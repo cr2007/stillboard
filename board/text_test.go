@@ -39,17 +39,6 @@ func TestFit(t *testing.T) {
 	}
 }
 
-func TestFolder(t *testing.T) {
-	cases := map[string]string{
-		"/work/webshop": "webshop", "/work/webshop/": "webshop", `C:\work\shop`: "shop", "": "", "/": "",
-	}
-	for in, want := range cases {
-		if got := Folder(in); got != want {
-			t.Errorf("Folder(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestMask(t *testing.T) {
 	cases := map[string]string{
 		"export API_KEY=abc123 && run":                     "export API_KEY=*** && run",

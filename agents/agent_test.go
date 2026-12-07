@@ -72,3 +72,14 @@ func TestFolderAndShortID(t *testing.T) {
 		t.Errorf("short window: %q", got)
 	}
 }
+
+func TestFolder(t *testing.T) {
+	cases := map[string]string{
+		"/work/webshop": "webshop", "/work/webshop/": "webshop", `C:\work\shop`: "shop", `C:\work\shop\`: "shop", "": "", "/": "",
+	}
+	for in, want := range cases {
+		if got := (Agent{Cwd: in}).Folder(); got != want {
+			t.Errorf("Folder(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

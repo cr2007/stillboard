@@ -170,12 +170,6 @@ func draws(s string) bool {
 	return ink
 }
 
-// Folder returns the last part of a path with / or \ separators.
-func Folder(cwd string) string {
-	cwd = strings.TrimRight(cwd, `/\`)
-	return cwd[strings.LastIndexAny(cwd, `/\`)+1:]
-}
-
 var (
 	maskAssign = regexp.MustCompile(`(?i)([A-Za-z0-9_-]*(?:key|token|secret|password))=("[^"]*"|'[^']*'|\S+)`)
 	maskFlag   = regexp.MustCompile(`(?i)(--?[A-Za-z0-9_-]*(?:key|token|secret|password)[ \t]+)[^\s-]\S*`)

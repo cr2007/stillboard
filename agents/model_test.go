@@ -246,8 +246,7 @@ func TestNextHold(t *testing.T) {
 	}
 	focused := ag("1", "a", "needs_input", 5*time.Second)
 	focused.Focused = true
-	unknown := ag("1", "a", "needs_input", 0)
-	unknown.StateAt = 0
+	unknown := Agent{Window: "1", Name: "a", State: "needs_input", StateAt: 0}
 	cases := []struct {
 		name string
 		list []Agent

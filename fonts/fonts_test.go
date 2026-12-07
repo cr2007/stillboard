@@ -1,7 +1,9 @@
 package fonts
 
 import (
-	"fmt"
+	"os"
+	"strconv"
+	"strings"
 	"testing"
 	"unicode"
 
@@ -62,38 +64,59 @@ func TestCoverage(t *testing.T) {
 		g, err := f.GlyphIndex(&b, r)
 		return err == nil && g != 0
 	}
+	hanzi := []rune("数据迁移你好世界中国人大小上下日月水火山木金土电话时间工作系统服务错误文件目录网络开始结束运行代码测")
+	if len(hanzi) != 50 {
+		t.Fatalf("hanzi sample has %d runes, want 50", len(hanzi))
+	}
+	gaps := readGaps(t)
+	if len(gaps) != 36 {
+		t.Fatalf("gap list has %d runes, want 36", len(gaps))
+	}
 	corpus := []struct {
 		name  string
 		runes []rune
+		font  *sfnt.Font // the font that must hold every rune
 	}{
-		{"hiragana", rng(0x3041, 0x3096, nil)},
-		{"katakana", rng(0x30A1, 0x30FA, nil)},
-		{"hangul", rng(0xAC00, 0xD7A3, nil)},
-		{"vietnamese", vietnamese()},
-		{"arabic", rng(0x0621, 0x064A, nil)},
-		{"arabic-forms-b", rng(0xFE70, 0xFEFC, unicode.IsLetter)},
-		{"hanzi", []rune("数据迁移你好世界中国人大小上下日月水火山木金土电话时间工作系统服务错误文件目录网络开始结束运行代码测")},
+		{"hiragana", rng(0x3041, 0x3096, nil), cjk},
+		{"katakana", rng(0x30A1, 0x30FA, nil), cjk},
+		{"hangul", rng(0xAC00, 0xD7A3, nil), cjk},
+		{"vietnamese", vietnamese(), cjk},
+		{"hanzi", hanzi, cjk},
+		{"arabic", rng(0x0621, 0x064A, nil), ar},
+		{"arabic-forms-b", rng(0xFE70, 0xFEFC, unicode.IsLetter), ar},
+		{"greek", rng(0x0391, 0x03C9, unicode.IsLetter), ar},
+		{"cyrillic", rng(0x0410, 0x044F, nil), ar},
+		{"gap-hanzi", gaps, ar},
 	}
 	for _, c := range corpus {
-		var nCJK, nAr, miss int
 		for _, r := range c.runes {
-			inC, inA := has(cjk, r), has(ar, r)
-			if inC {
-				nCJK++
-			}
-			if inA {
-				nAr++
-			}
-			if !inC && !inA {
-				miss++
-				t.Errorf("%s: %s has no glyph", c.name, fmt.Sprintf("U+%04X", r))
+			if !has(c.font, r) {
+				t.Errorf("%s: U+%04X is missing from its font", c.name, r)
 			}
 		}
-		t.Logf("%s: %d runes, CJK font %d, Arabic font %d, missing %d", c.name, len(c.runes), nCJK, nAr, miss)
 	}
-	if n := len(corpus[6].runes); n != 50 {
-		t.Errorf("hanzi sample has %d runes, want 50", n)
+	for _, r := range gaps {
+		if has(cjk, r) {
+			t.Errorf("gap hanzi U+%04X is in Fusion, so it is not a gap", r)
+		}
 	}
+}
+
+func readGaps(t *testing.T) []rune {
+	t.Helper()
+	data, err := os.ReadFile("subset/fusion-gaps.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []rune
+	for _, f := range strings.Split(strings.TrimSpace(string(data)), ",") {
+		n, err := strconv.ParseInt(strings.TrimPrefix(f, "U+"), 16, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, rune(n))
+	}
+	return out
 }
 
 func TestFusionKerning(t *testing.T) {

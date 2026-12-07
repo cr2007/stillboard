@@ -2,6 +2,7 @@ package agents
 
 import (
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -79,7 +80,7 @@ func Build(list []Agent, now time.Time) Model {
 			kids = append(kids, a)
 			continue
 		}
-		t := &tree{lead: a}
+		t := &tree{lead: a, children: subs(a)}
 		trees = append(trees, t)
 		byLead[a.Window] = t
 	}
@@ -89,11 +90,11 @@ func Build(list []Agent, now time.Time) Model {
 			t = byLead[rootOf(list, a.Root.Window)]
 		}
 		if t == nil { // root cycle: show as a lead
-			t = &tree{lead: a}
+			t = &tree{lead: a, children: subs(a)}
 			trees = append(trees, t)
 			continue
 		}
-		t.children = append(t.children, a)
+		t.children = append(append(t.children, a), subs(a)...)
 	}
 	for _, t := range trees {
 		sort.SliceStable(t.children, func(i, j int) bool { return less(t.children[i], t.children[j]) })
@@ -151,6 +152,24 @@ func Build(list []Agent, now time.Time) Model {
 	}
 	m.Working = m.Counts[Working]
 	return m
+}
+
+// subs gives a child row agent for each running subagent of a. These agents are display only: Build does not
+// count them, and they give no overlay and no Last.
+func subs(a Agent) []Agent {
+	var out []Agent
+	for _, s := range a.SubagentList {
+		if s.State != "running" {
+			continue
+		}
+		name := Mask(s.Description)
+		if strings.TrimSpace(name) == "" {
+			name = "subagent"
+		}
+		out = append(out, Agent{Window: a.Window + "/" + s.ID, Name: name, State: "working", StateAt: s.StartedAt,
+			Root: &Ref{Window: a.Window}, Sub: true})
+	}
+	return out
 }
 
 // rootOf follows Root links from a window to the top lead.

@@ -14,18 +14,28 @@ type Ref struct {
 
 // Agent is one tuios window that runs an AI agent.
 type Agent struct {
-	Window         string `json:"window_id"`
-	Name           string `json:"name"`
-	State          string `json:"state"`
-	StateAt        int64  `json:"agent_state_at"` // Unix nanoseconds
-	Cwd            string `json:"cwd"`
-	Message        string `json:"message"`
-	BlockedBy      string `json:"blocked_by"`
-	FinishedUnread bool   `json:"finished_unread"`
-	Focused        bool   `json:"focused"`
-	LimitResets    string `json:"limit_resets"`
-	Subagents      int    `json:"subagents"`
-	Root           *Ref   `json:"root"`
+	Window         string     `json:"window_id"`
+	Name           string     `json:"name"`
+	State          string     `json:"state"`
+	StateAt        int64      `json:"agent_state_at"` // Unix nanoseconds
+	Cwd            string     `json:"cwd"`
+	Message        string     `json:"message"`
+	BlockedBy      string     `json:"blocked_by"`
+	FinishedUnread bool       `json:"finished_unread"`
+	Focused        bool       `json:"focused"`
+	LimitResets    string     `json:"limit_resets"`
+	Subagents      int        `json:"subagents"` // running in-process subagents
+	SubagentList   []Subagent `json:"subagent_list"`
+	Root           *Ref       `json:"root"`
+	Sub            bool       `json:"-"` // a synthetic in-process subagent row: display only
+}
+
+// Subagent is one in-process subagent of an agent pane. The board never shows its tool fields (now, last).
+type Subagent struct {
+	ID          string `json:"id"`
+	Description string `json:"description"`
+	State       string `json:"state"`      // running, done, failed or stopped
+	StartedAt   int64  `json:"started_at"` // Unix nanoseconds
 }
 
 // Word is the display class of an agent, in sort order.

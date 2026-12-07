@@ -1,6 +1,9 @@
 package agents
 
 import (
+	"encoding/json"
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -264,5 +267,91 @@ func TestNextHold(t *testing.T) {
 		if got := Build(c.list, now).NextHold; !got.Equal(c.want) {
 			t.Errorf("%s: NextHold = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func sub(id, desc, state string, age time.Duration) Subagent {
+	return Subagent{ID: id, Description: desc, State: state, StartedAt: now.Add(-age).UnixNano()}
+}
+
+func TestSubagentDecode(t *testing.T) {
+	var a Agent
+	in := `{"window_id":"1","subagent_list":[{"id":"s1","type":"Explore","description":"find the parser","state":"running","started_at":5,"ended_at":0,"tools":3}]}`
+	if err := json.Unmarshal([]byte(in), &a); err != nil {
+		t.Fatal(err)
+	}
+	if want := []Subagent{{ID: "s1", Description: "find the parser", State: "running", StartedAt: 5}}; !reflect.DeepEqual(a.SubagentList, want) {
+		t.Fatalf("list %+v, want %+v", a.SubagentList, want)
+	}
+}
+
+func TestSubagentRows(t *testing.T) {
+	for _, tc := range []struct {
+		running int
+		names   []string
+		more    int
+	}{
+		{1, []string{"L", "s0"}, 0},
+		{2, []string{"L", "s1", "s0"}, 0},
+		{4, []string{"L", "s3"}, 3},
+	} {
+		l := ag("1", "L", "working", time.Minute)
+		for i := range tc.running {
+			l.SubagentList = append(l.SubagentList, sub(fmt.Sprint("a", i), fmt.Sprint("s", i), "running", time.Duration(i+1)*time.Minute))
+		}
+		l.SubagentList = append(l.SubagentList, sub("x", "finished", "done", time.Hour))
+		m := Build([]Agent{l, ag("2", "W", "working", 10*time.Second)}, now)
+		got := names(m)
+		if !eq(got[:len(got)-1], tc.names) {
+			t.Errorf("%d running: rows %v, want %v then W", tc.running, got, tc.names)
+			continue
+		}
+		r := m.Rows[1]
+		if !r.Child || !r.Agent.Sub || r.More != tc.more || r.Word != Working {
+			t.Errorf("%d running: row %+v", tc.running, r)
+		}
+		if m.Counts != [3]int{0, 0, 2} || m.Active != 2 || m.Working != 2 || m.Overlay != nil || m.Last == nil || m.Last.Window != "2" {
+			t.Errorf("%d running: counts %v active %d working %d overlay %v last %+v", tc.running, m.Counts, m.Active, m.Working, m.Overlay, m.Last)
+		}
+	}
+}
+
+func TestSubagentAgent(t *testing.T) {
+	l := ag("1", "L", "idle", time.Hour)
+	l.SubagentList = []Subagent{sub("a", "run with API_KEY=abc123", "running", 5*time.Minute)}
+	m := Build([]Agent{l}, now)
+	if len(m.Rows) != 2 {
+		t.Fatalf("rows %+v", m.Rows)
+	}
+	want := Agent{Window: "1/a", Name: "run with API_KEY=***", State: "working", StateAt: l.SubagentList[0].StartedAt, Root: &Ref{Window: "1"}, Sub: true}
+	if got := m.Rows[1].Agent; !reflect.DeepEqual(got, want) {
+		t.Errorf("agent %+v, want %+v", got, want)
+	}
+	if m.Counts != [3]int{} || m.Active != 0 || m.Last == nil || m.Last.Window != "1" {
+		t.Errorf("counts %v active %d last %+v", m.Counts, m.Active, m.Last)
+	}
+	l.SubagentList[0].Description = " "
+	if got := Build([]Agent{l}, now).Rows[1].Agent.Name; got != "subagent" {
+		t.Errorf("empty description: name %q, want %q", got, "subagent")
+	}
+}
+
+func TestSubagentsNextToChildPanes(t *testing.T) {
+	l := ag("1", "L", "working", time.Hour)
+	l.SubagentList = []Subagent{sub("a", "S", "running", 5*time.Minute)}
+	c := child(ag("2", "C", "working", 2*time.Minute), "1")
+	if got := names(Build([]Agent{l, c}, now)); !eq(got, []string{"L", "S", "C"}) {
+		t.Errorf("one pane, one subagent: %v", got)
+	}
+	d := child(ag("3", "D", "needs_input", time.Minute), "1")
+	m := Build([]Agent{l, c, d}, now)
+	if got := names(m); !eq(got, []string{"L", "D"}) || m.Rows[1].More != 2 {
+		t.Errorf("two panes, one subagent: %v, more %d", got, m.Rows[1].More)
+	}
+	// a subagent of a child pane sits in the same tree
+	l.SubagentList = nil
+	c.SubagentList = []Subagent{sub("b", "T", "running", 10*time.Minute)}
+	if got := names(Build([]Agent{l, c}, now)); !eq(got, []string{"L", "T", "C"}) {
+		t.Errorf("subagent of a child pane: %v", got)
 	}
 }

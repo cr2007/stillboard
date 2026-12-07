@@ -56,3 +56,11 @@ func TestChirpUnknownStart(t *testing.T) {
 	check(t, &c, on, ag("X", 0), t0, true)
 	check(t, &c, on, ag("X", 0), t0.Add(time.Minute), false)
 }
+
+func TestChirpUnknownThenKnown(t *testing.T) {
+	var c Chirps
+	check(t, &c, on, ag("X", 0), t0, true)
+	check(t, &c, on, ag("X", 5), t0.Add(6*time.Minute), false)
+	check(t, &c, on, ag("X", 5), t0.Add(12*time.Minute), false)
+	check(t, &c, on, ag("X", 6), t0.Add(18*time.Minute), true)
+}

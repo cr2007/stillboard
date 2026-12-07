@@ -26,7 +26,12 @@ func (c *Chirps) Decide(r Rule, overlay *agents.Agent, now time.Time) bool {
 	if overlay == nil {
 		return false
 	}
-	if prev, ok := c.seen[overlay.Window]; ok && prev == overlay.StateAt {
+	prev, ok := c.seen[overlay.Window]
+	if ok && prev == overlay.StateAt {
+		return false
+	}
+	if ok && prev == 0 {
+		c.seen[overlay.Window] = overlay.StateAt // the same wait, now with a known start
 		return false
 	}
 	if c.seen == nil {

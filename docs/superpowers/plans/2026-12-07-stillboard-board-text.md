@@ -133,13 +133,43 @@ parseMessage (input already masked):
 - Label: `m.Label`; pass the label in (change `Overlay(c, a, more, now)` to take `label string`).
 - [ ] Tests: `TestOverlayNameFirst` (400 x 300, the fixture: the head shows the full "release prep"); `TestOverlayOneLine` (296 x 128: ink in the box row and the label drawn, by a text width check); goldens for "approve Edit: <long path>" and the empty-message case at 800 x 480. Commit `fix(board): parse real message forms in the overlay`.
 
-### Task 5: fallback font and emoji on the board (after the go-opendisplay release)
+### Task 5: fallback fonts on the board (after the go-opendisplay release)
 
-Filled in from `deep/font-report.md` and the go-opendisplay release notes: the embedded subset font package, the
-fallback styles behind TRMNL12, TRMNL16, TRMNL21 and Inter 26, a coverage test (`Style.Has` for every rune of a
-per-script test corpus), and goldens per script (CJK, Vietnamese, emoji, Latin) at 800 x 480.
+**Files:** Create `fonts/fonts.go` (embed), `fonts/fallback-cjk.ttf`, `fonts/fallback-arabic.otf`, `fonts/OFL.txt`
+(both licences), `fonts/README.md` (sources, versions, the exact pyftsubset commands); modify `board/` styles;
+tests and script goldens. Inputs: `deep/font-report.md` (scratchpad) and the go-opendisplay release notes.
 
-### Task 6: verification
+- Fonts (SIL OFL 1.1; ship the licence text): Fusion Pixel Font 12px proportional zh_hans TTF 2026.11.10 (the OTF
+  does not load in x/image sfnt), subset to GB2312 + Big5 level-1 + JIS level-1 hanzi, kana, Hangul, Latin
+  extended and Vietnamese (3,672,464 bytes); GNU Unifont 18.0.02 OTF subset to the 36 hanzi gaps, Greek, Cyrillic,
+  Arabic and the Arabic presentation forms (88,388 bytes). Make the subsets with the commands in the font report.
+- Fallback chain per style (Fusion first, then Unifont): TRMNL12 and TRMNL16 -> Fusion 12, Unifont 16;
+  TRMNL21 and Inter 26 -> Fusion 24, Unifont 32; Inter 38 -> Fusion 36, Unifont 48. Behind TRMNL21 Bold the
+  fallbacks use the 1 px fake bold of the release.
+- Every data-text style in `board` gets its chain in one place (one helper, package-level styles).
+- Tests: `TestCoverage` (every rune of a per-script corpus: a GB2312 sample, kana, Hangul, all Vietnamese NFC
+  letters, Arabic letters and presentation forms, is drawable: `Style.Has` on each style); goldens per script at
+  800 x 480: CJK, Vietnamese, emoji, Arabic (after Task 6), mixed. Read each.
+
+### Task 6: Arabic letter joining and right-to-left order
+
+**Files:** Create `board/shape.go`, the generated table `board/arabic.go`, `board/shape_test.go`; modify
+`board/text.go` (textWidth and drawText call `shape`). Needs Task 2.
+
+- `shape(s string) string`: right-to-left order with `golang.org/x/text/unicode/bidi` (paragraph direction from the
+  first strong character), then Arabic joining into presentation forms (isolated, initial, medial, final) and
+  the required lam-alef ligatures (U+FEF5..U+FEFC). No optional ligatures. Text with no RTL character comes back
+  unchanged.
+- Generate `board/arabic.go` from Unicode `ArabicShaping.txt` (joining types) and `UnicodeData.txt` (the
+  `<isolated>`, `<initial>`, `<medial>`, `<final>` decompositions); the header names the URL and the version.
+- Oracle: `hb-shape --features=-liga` on the full Unifont (it has no GSUB, so HarfBuzz uses its own fallback
+  Arabic shaper; `-liga` turns off the optional ligatures, the lam-alef ligatures stay). Run it for a list of
+  names (single words, mixed with Latin, with lam-alef), map its glyph names to code points, and store the
+  expected output in `board/testdata/arabic-shape.txt` with the command that made it.
+  `TestShapeMatchesHarfBuzz` compares. Note any optional ligature HarfBuzz adds that stillboard does not do.
+- Fit stays logical: cut by cluster in logical order, then shape the result for measuring and drawing.
+
+### Task 7: verification
 
 - Run the break-ui harness on all states and sizes; Read every frame.
 - Compare shaped text with `hb-shape` for any script stillboard shapes itself.

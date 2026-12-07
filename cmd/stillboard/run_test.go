@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -200,5 +201,40 @@ func TestQuitOnHangup(t *testing.T) {
 	case <-ctx.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("SIGHUP does not end the run context")
+	}
+}
+
+// A terminal close with a shell in the pane gives two SIGHUPs: the shell sends one to its jobs, and the kernel
+// sends one to the old foreground group when the shell exits. The stop frame must still go out.
+func TestServeTwoHangups(t *testing.T) {
+	if os.Getenv("STILLBOARD_HUP_CHILD") == "1" {
+		ctx, stop := signal.NotifyContext(context.Background(), quitSignals...)
+		defer stop()
+		os.Exit(serve(ctx, stop, log.New(os.Stderr, "", 0), 10*time.Second, os.Exit, func() error {
+			<-ctx.Done()
+			time.Sleep(300 * time.Millisecond) // the stop frame
+			os.Stdout.WriteString("stop frame sent\n")
+			return nil
+		}))
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("no SIGHUP on Windows")
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestServeTwoHangups$")
+	cmd.Env = append(os.Environ(), "STILLBOARD_HUP_CHILD=1")
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond) // the child sets up its signals
+	for range 2 {
+		if err := cmd.Process.Signal(syscall.SIGHUP); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err := cmd.Wait(); err != nil || !strings.Contains(out.String(), "stop frame sent") {
+		t.Fatalf("exit %v, output %q; want exit 0 and the stop frame", err, out.String())
 	}
 }

@@ -60,13 +60,14 @@ func run(args []string, stderr io.Writer) int {
 	})
 }
 
-// serve runs body and gives the exit code. When ctx ends, serve calls stop, so that a second signal quits at
-// once. When body has not returned wait after ctx ends, serve logs and calls exit(1): the library Update ignores
+// serve runs body and gives the exit code. When ctx ends, serve calls stop, so that a second Ctrl-C or SIGTERM
+// quits at once; SIGHUP stays caught. When body has not returned wait after ctx ends, serve logs and calls exit(1): the library Update ignores
 // ctx, so only this ends a send that was in progress at the signal.
 func serve(ctx context.Context, stop func(), log *log.Logger, wait time.Duration, exit func(int), body func() error) int {
 	done := make(chan struct{})
 	defer close(done)
 	unhook := context.AfterFunc(ctx, func() {
+		signal.Ignore(syscall.SIGHUP) // a terminal close sends SIGHUP twice; only Ctrl-C or SIGTERM quits at once
 		stop()
 		log.Print("stopping: the stop frame goes to the display; press Ctrl-C again to quit now")
 		t := time.NewTimer(wait)

@@ -1,5 +1,5 @@
-github.com/cr2007/go-opendisplay v0.6.0 h1:xR+rGpscpUprC+jmM6rXpW6S5ZcQfN/Fzi8q9AoIXQE=
-github.com/cr2007/go-opendisplay v0.6.0/go.mod h1:nN6jKqCcj0c4v5H+2KIg5Vt1nVxJi0KUPjLfcJcIG/I=
+github.com/cr2007/go-opendisplay v0.6.1-0.20261207153816-300e945c7f9f h1:waM2EUKi7i6E/ti8CCw8oXtLkgT9/s9z3OkBpZy7GwM=
+github.com/cr2007/go-opendisplay v0.6.1-0.20261207153816-300e945c7f9f/go.mod h1:nN6jKqCcj0c4v5H+2KIg5Vt1nVxJi0KUPjLfcJcIG/I=
 github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06 h1:e3d0GqpC//2tTV8c43tVSNmUS/NaR0JUXyqigUuc6Co=
 github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06/go.mod h1:f2N4/YqLrDrVp5TT4AefKt4trMkR5vN6+yaqpJBUerQ=
 golang.org/x/image v0.48.0 h1:1AvuPcuoOTJpA7s4VZ5umrb90T3So0rkB/bSGmxkxik=

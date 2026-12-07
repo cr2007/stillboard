@@ -17,6 +17,7 @@ the GitHub contribution graph, GitHub repositories and stock prices.
 - Low battery use: redraw only on change.
 - Any display size that go-opendisplay reports, not only 800 x 480.
 - Configurable through a JSON file and a small desktop app with an e-paper preview.
+- Installable builds of the app for macOS, Windows and Linux (the person, 2026-12-07).
 
 ## Non-goals (v1)
 
@@ -24,6 +25,7 @@ the GitHub contribution graph, GitHub repositories and stock prices.
 - Colour or grey panels. v1 is 1 bit.
 - A plugin system or a view config language. A view is Go code in this repository.
 - The data views (contributions, repositories, stocks). Each gets its own short design later.
+- Code signing, notarization and auto-update. See Release.
 
 ## Anti-goals
 
@@ -39,9 +41,11 @@ the GitHub contribution graph, GitHub repositories and stock prices.
 - Never read, print or store the device key. Never log or store the MAC address, device name or
   board model. From the device config, read only the display size and the battery fields.
 - Builds and heavy runs go through `~/.local/bin/capped`. One browser-heavy process at a time.
-- The device lock `/run/user/$UID/opendisplay-device.lock` (`flock`) while stillboard holds a link.
+- The device lock `opendisplay-device.lock` (`flock`) while stillboard holds a link: in
+  `$XDG_RUNTIME_DIR` on Linux, in the user temp folder on macOS. Windows: no lock in v1 (no other
+  program there uses it).
 - All user-facing text in ASD-STE100. No em dashes and no emoji anywhere.
-- The display name and address go only to the app (over the socket). Never to the journal, to files
+- The display name and address go only to the app window (same process). Never to logs, to files
   in the repository, or to commits. The key stays in memory.
 
 ## Approaches
@@ -49,7 +53,7 @@ the GitHub contribution graph, GitHub repositories and stock prices.
 |     | Approach                                                                                                                       | Result                                                                                                                                                                                         |
 | --- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A   | Go program. Reads tuios through its CLI. Paints with `screen`. Sends with the go-opendisplay CLI.                              | First choice. Replaced by A2 when the person asked for one binary.                                                                                                                             |
-| A2  | As A, but go-opendisplay is imported as a library, in-process. The CLI-only parts that stillboard needs move into the library. | **Chosen by the person.** One binary. No PATH problem with the Python `opendisplay`. Other programs cannot use the display while stillboard holds a link; tests are rare and stop the service. |
+| A2  | As A, but go-opendisplay is imported as a library, in-process. The CLI-only parts that stillboard needs move into the library. | **Chosen by the person.** One binary. No PATH problem with the Python `opendisplay`. Other programs cannot use the display while stillboard holds a link; tests are rare and quit stillboard first. |
 | B   | Copy the CLI-only parts into stillboard.                                                                                       | Rejected. Two copies of the same logic.                                                                                                                                                        |
 | C   | HTML with the TRMNL framework in a headless browser.                                                                           | Rejected. Heavy, and `screen` already matches TRMNL at 1 bit.                                                                                                                                  |
 
@@ -60,12 +64,14 @@ One binary, `stillboard`, with three commands:
 | Command | Job |
 |---|---|
 | `stillboard render -o FILE.png [-w W -h H]` | Read tuios once, paint the board, write a PNG. No device. |
-| `stillboard run` | The service: watch tuios, paint, send, chirp. |
-| `stillboard app` | The desktop window: preview, settings, status, actions. |
+| `stillboard run` | Watch tuios, paint, send, chirp. No window. For headless use and the phase 2 tests. |
+| `stillboard app` | The desktop app: the work of `run`, plus a tray icon and a window (preview, settings, status, actions). |
 
 Packages (builder may rename): `agents` (the tuios socket client and the state model), `board` (layout and paint),
 `icons`, `display` (the library link, the lock, the refresh choice), `alert` (chirp rules), `config`,
 `app` (MyGo, web frontend).
+
+Only one of `run` and `app` drives the display at a time. Both take one instance lock.
 
 ## Data flow
 
@@ -73,6 +79,8 @@ Packages (builder may rename): `agents` (the tuios socket client and the state m
    protocol (version 1) on a Unix socket, `$XDG_RUNTIME_DIR/tuios/tuios.sock` (`$TUIOS_SOCKET` when
    set): one JSON request line, one JSON reply line. `tuios list-verbs --json` is the contract.
    stillboard speaks it directly (`net` and `encoding/json`, no new dependency, no subprocess).
+   macOS and Windows: find the socket with the folder rules of tuios (`internal/sockpath`,
+   `internal/session/manager_windows.go`). Windows has AF_UNIX sockets since Windows 10 1803.
 2. Connection 1: `subscribe` with `types: ["agent-state"]` is only a trigger. It resumes after a daemon
    restart with `after_seq` and `boot_id`. Connection 2: on each event, `list-agents` with
    `all_sessions: true` gives a full snapshot.
@@ -161,8 +169,8 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
   More than 20% changed: full refresh (overlay open or close, view change). Else partial, with a full
   frame after 5 partial frames in a row (`-full-after 5`).
 - Send: the library update call with the partial state and `UploadOptions.FullAfter`. A forced full
-  frame: no previous frame state for that call. The state and `frame.png` live in
-  `$XDG_RUNTIME_DIR/stillboard/`.
+  frame: no previous frame state for that call. The state file lives in
+  `os.UserCacheDir()/stillboard/`.
 - A failed upload ("display not found" in the 5 s scan happens) is tried again: 3 tries, 10 s apart,
   then the next trigger tries again.
 - Measured on this display: connect 14 to 26 s, full refresh 4.8 s, partial refresh 13 to 22 s.
@@ -204,12 +212,14 @@ Both modes, chosen by data. Config `display.mode`: `per_update` or `held` (call 
 - At the first connect, read the display config and keep only the width, height, rotation and colour
   scheme. Rotation 90 or 270: the frame is height x width.
 - Paint with `screen.NewSize(w, h, false)`. Keep the last read size in
-  `$XDG_STATE_HOME/stillboard/display.json`, so a start without the display still renders.
+  `os.UserCacheDir()/stillboard/display.json`, so a start without the display still renders.
 - `color_scheme` that is not monochrome: refuse with a clear message in v1.
 
 ## Config
 
-`~/.config/stillboard/config.json`. The service reads it again when it changes. Missing fields take the
+`config.json` in `os.UserConfigDir()/stillboard/`: `~/.config/stillboard/` on Linux,
+`~/Library/Application Support/stillboard/` on macOS, `%AppData%\stillboard\` on Windows.
+stillboard reads it again when it changes. Missing fields take the
 defaults below. An invalid file keeps the last good config and logs the error.
 
 ```json
@@ -225,26 +235,32 @@ defaults below. An invalid file keeps the last good config and logs the error.
 
 ## Running
 
-- systemd user service, `systemctl --user enable stillboard`. Starts at login. `Restart=always`,
-  `RestartSec=10`. Logs to the journal.
+Changed on 2026-12-07 for the release builds (call by Claude): the app is the runtime on all three
+systems, so it replaces the systemd unit, the status file and the app socket.
+
+- `stillboard app` is the normal way to run. Closing the window keeps it in the tray. Tray menu:
+  Show window, Send now, Quit.
+- Setting "Start at login" (off by default, MyGo `App.SetOpenAtLogin`): a login item on macOS, an XDG
+  autostart entry on Linux, a Run entry on Windows. A start at login opens no window
+  (`App.WasOpenedAtLogin`). A second start shows the open window (MyGo single instance).
+- `stillboard run` does the same work with no window and logs to stderr. The app logs to the MyGo
+  log folder.
 - Display tests during development: the go-opendisplay agent messages the stillboard pane and waits
-  for an OK. stillboard stops its service; a start always sends a full frame.
+  for an OK. Quit stillboard first; a start always sends a full frame.
 - tuios daemon down: try again every 10 s. Down for 5 minutes: draw one "tuios is not running" frame.
-- On stop: draw one "stillboard stopped at HH:MM" frame. `TimeoutStopSec=45`.
-- The service writes `$XDG_RUNTIME_DIR/stillboard/status.json` (connection, mode, battery, last frame
-  time, refresh type and seconds) and `frame.png` (the frame on the display).
-- The service listens on `$XDG_RUNTIME_DIR/stillboard.sock` (mode 0600) for the app's actions:
-  `send`, `full`, `chirp`. One JSON line per request, one JSON line per reply.
+- On quit: draw one "stillboard stopped at HH:MM" frame. Give up after 45 s.
+- No restart after a crash in v1.
 
 ## App
 
 Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, approved by the person).
 
-- `stillboard app` opens a MyGo window with a web frontend built with Bun. The service runs without it.
-- Phase 3 starts with a MyGo build check (the person says the WebKitGTK development files are installed).
+- `stillboard app` opens a MyGo window with a web frontend built with Bun. The loop runs in the same
+  process: the window gets status and frames through MyGo bindings and events, not through files.
+- Phase 3 starts with a MyGo build check on this machine (GTK 4.22 and WebKitGTK 6.0 are installed).
 - Top bar: Display state, display name, Battery ("47%" and the voltage), Mode. The address is hidden
   by default; an eye button shows it.
-- Preview: the frame from `frame.png`, drawn in e-paper colours (warm grey paper, soft black ink,
+- Preview: the frame on the display, drawn in e-paper colours (warm grey paper, soft black ink,
   fixed paper grain) on a canvas. Whole-pixel zoom only: 1x and 2x. New frames replay the panel
   effect: a full refresh flashes (inverse, black, white, frame); a partial refresh leaves a short ghost.
   Reduced motion: no effect. Switch "Needs you overlay" previews the overlay.
@@ -253,19 +269,43 @@ Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, a
 - Settings, saved on change with a short "Saved" next to the group heading:
   Views (on or off; views not built are shown off and disabled), Alerts (chirp, gap 1, 5 or 10 min,
   volume with "Apply and restart", Test chirp), Display (connection mode, refresh gap, full frame after),
-  Board (hide secrets). The settings file path with "Copy path".
+  Board (hide secrets), App (start at login). The settings file path with "Copy path".
 - States: connected, connecting, not found (with "Try again"). A failed action shows what broke.
 - Style: Hallmark theme Wayfind (Chivo Mono, square 2px borders, cobalt only for live state and the
   main action). Bundle the font file (OFL); no web font requests.
 
-## Buttons (phase 4)
+## Release (phase 4)
+
+The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes most of them.
+
+| Platform | Files | Made by |
+|---|---|---|
+| macOS, universal | `stillboard.app` in a `.dmg` | `mygo build` on a macOS runner, cgo on (CoreBluetooth needs it) |
+| Windows, amd64 and arm64 | `stillboard.exe`, setup `.exe` (NSIS) | `mygo build` on a Linux runner with NSIS |
+| Linux, amd64 and arm64 | binary, `.tar.gz` with `install.sh`, `.deb`, `.rpm`, `PKGBUILD` | `mygo build` |
+| Linux, amd64 and arm64 | `.AppImage` | `appimagetool` on the `mygo build` output (MyGo makes no AppImage) |
+
+- One GitHub Actions workflow on a `v*` tag: a macOS job and a Linux job, then `mygo build -upload`
+  to a draft GitHub release. The person publishes the draft. Tags and pushes only when the person asks.
+- Linux needs GTK 4.14 or later and WebKitGTK 6.0. The packages declare them. The AppImage uses the
+  ones on the system and does not bundle them (call by Claude: a bundled WebKitGTK is large and breaks
+  often).
+- macOS: `Info.plist` has `NSBluetoothAlwaysUsageDescription`. Without it, macOS stops the app at the
+  first scan.
+- No signing in v1 (call by Claude: an Apple Developer ID costs 99 USD a year, and a Windows
+  certificate also costs money). macOS: ad hoc signature, so Gatekeeper blocks the first open; the
+  README gives the steps (System Settings, Privacy and Security, Open Anyway). Windows: SmartScreen
+  warns; "More info", then "Run anyway". The signing settings come when the person has the accounts.
+- Version from the git tag. The MyGo slug is `stillboard`; it does not change after the first release.
+
+## Buttons (phase 5)
 
 - 1 = next view, 2 = move the tuios focus to the NEEDS YOU pane (`tuios focus-window`), 3 = next page.
 - Press events come only in the BLE advert. stillboard scans adverts with `ble.Scan`.
   Not tested: adverts while a link is held. The phase starts with that test.
 - The same scan gives the battery voltage without a connect; then use the median of several adverts.
 
-## Views (phase 5)
+## Views (phase 6)
 
 Order: contribution graph (month tiles, grey levels allowed with no text on them), repositories (both
 from the local `gh`), stock prices (needs an outside service and maybe a key). Each gets a short design
@@ -275,11 +315,12 @@ refresh rule.
 ## Phases
 
 1. `stillboard render`: snapshot, model, board, icons, tree, overlay, shadow, any size. PNG only.
-2. `stillboard run`: event loop, send policy, library link, lock, alerts, battery, config, systemd unit,
-   status file and socket. Then the live tests.
-3. `stillboard app`.
-4. Buttons.
-5. Views.
+2. `stillboard run`: event loop, send policy, library link, locks, alerts, battery, config. Then the
+   live tests.
+3. `stillboard app`: tray, window, start at login.
+4. Release builds.
+5. Buttons.
+6. Views.
 
 ## Tests
 
@@ -294,6 +335,8 @@ refresh rule.
     refresh still works after a new connect.
   - Update rate: count tuios agent-state events per hour and the frames they cause. A 24 h event log
     started on 2026-12-07 (scratchpad, deleted after the count).
+- Release: CI builds every target. On this machine, the `.deb`, the archive and the AppImage install
+  and open. macOS and Windows: open, scan and send once, when the person has such a machine.
 
 ## Mockup sources
 
@@ -303,7 +346,8 @@ Throwaway code from the brainstorm, in the session scratchpad (may be gone): the
 
 ## Left to the builder
 
+- The instance lock mechanism.
+- The tray icon art, in the style of the board icons.
 - Package names and file layout.
-- How the app reads status (file watch or socket stream).
 - The exact secret patterns beyond the list above, if real messages need more.
 - The look of the "tuios is not running" and "stopped" frames, in the board's style.

@@ -326,3 +326,6 @@ Follow-up 1, the app (person agreed to all parts):
   `$XDG_RUNTIME_DIR/tuios/tuios.sock`, NDJSON, `tuios list-verbs --json` is the contract. stillboard
   speaks it directly: `subscribe` (agent-state, resume with `after_seq` and `boot_id`) and
   `list-agents` (`all_sessions`). Later, `subscribe` with `hosts: true` covers other machines.
+- Release (person, 2026-12-07): publish `stillboard app` as installable builds: `.exe`, `.dmg`, Linux
+  binaries, AppImage. Design: section "Release (phase 4)". The app becomes the runtime (tray, start at
+  login) on all three systems, in place of the systemd unit (call by Claude).

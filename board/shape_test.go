@@ -102,5 +102,9 @@ func TestFitArabicLogical(t *testing.T) {
 		if got != "" && !strings.HasPrefix(s, strings.TrimSuffix(got, "...")) || textWidth(st, got) > w {
 			t.Errorf("Fit(%d) = %q: not a logical start of s, or too wide", w, got)
 		}
+		// the name is right-to-left, so the "..." at its logical end shows at the left
+		if got != "" && got != s && !strings.HasPrefix(shape(got), "...") {
+			t.Errorf("shape(Fit(%d)) = %q, want it to start with \"...\"", w, shape(got))
+		}
 	}
 }

@@ -28,6 +28,10 @@ NAMES = [
     "تقرير (2)",
     "chat الآن",
     "الأمر",
+    "agent علي 1.5",
+    "agent علي 10:30",
+    "agent علي 1,000",
+    "agent علي 1/2",
 ]
 
 font_path, out_path = sys.argv[1], sys.argv[2]

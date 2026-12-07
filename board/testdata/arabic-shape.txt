@@ -57,3 +57,23 @@ chat الآن	0063 0068 0061 0074 0020 FEE5 FEF5 FE8D
 
 # hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "الأمر"
 الأمر	FEAE FEE3 FEF7 FE8D
+
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "agent "
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "علي "
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "1.5"
+agent علي 1.5	0061 0067 0065 006E 0074 0020 0031 002E 0035 0020 FEF2 FEE0 FECB
+
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "agent "
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "علي "
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "10:30"
+agent علي 10:30	0061 0067 0065 006E 0074 0020 0031 0030 003A 0033 0030 0020 FEF2 FEE0 FECB
+
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "agent "
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "علي "
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "1,000"
+agent علي 1,000	0061 0067 0065 006E 0074 0020 0031 002C 0030 0030 0030 0020 FEF2 FEE0 FECB
+
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "agent "
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "علي "
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "1/2"
+agent علي 1/2	0061 0067 0065 006E 0074 0020 0031 002F 0032 0020 FEF2 FEE0 FECB

@@ -52,14 +52,20 @@ func shape(s string) string {
 	}
 	if base == 0 {
 		// shortcut: x/text gives only the direction of a run. In a left-to-right paragraph, digits after
-		// right-to-left text are at level 2 (rules W2, W7, I1). This finds them, but not the separator in "1.5"
-		// (rule W4). Upgrade if mixed names with such numbers show in the wrong order.
+		// right-to-left text are at level 2 (rules W2, W7, I1). This finds them and a common separator between
+		// them (rule W4), but not other weak types. Upgrade if mixed names show in the wrong order.
 		strong := bidi.L
 		for k, r := range rs {
 			switch c := class(r); {
 			case c == bidi.L || c == bidi.R || c == bidi.AL:
 				strong = c
 			case lv[k] == 0 && (c == bidi.AN || c == bidi.EN && strong != bidi.L || c == bidi.NSM && k > 0 && lv[k-1] == 2):
+				lv[k] = 2
+			}
+		}
+		// rule W4: "1.5" stays one number
+		for k := 1; k+1 < len(rs); k++ {
+			if lv[k] == 0 && lv[k-1] == 2 && lv[k+1] == 2 && class(rs[k]) == bidi.CS {
 				lv[k] = 2
 			}
 		}

@@ -1,7 +1,11 @@
 package lock
 
 import (
+	"bufio"
 	"errors"
+	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -69,4 +73,53 @@ func TestReleaseTwice(t *testing.T) {
 		t.Fatalf("want ErrBusy, got %v", err)
 	}
 	rel2()
+}
+
+// TestHelperHoldsLock is the helper process of TestTryAcrossProcesses. It does nothing in a normal run.
+func TestHelperHoldsLock(t *testing.T) {
+	p := os.Getenv("STILLBOARD_LOCK_HELPER")
+	if p == "" {
+		t.Skip("helper only")
+	}
+	rel, err := Try(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rel()
+	os.Stdout.WriteString("held\n")
+	io.Copy(io.Discard, os.Stdin) // hold until the parent closes stdin
+}
+
+func TestTryAcrossProcesses(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.lock")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperHoldsLock$")
+	cmd.Env = append(os.Environ(), "STILLBOARD_LOCK_HELPER="+p)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if line, _ := bufio.NewReader(out).ReadString('\n'); line != "held\n" {
+		in.Close()
+		cmd.Wait()
+		t.Fatalf("helper did not take the lock: %q", line)
+	}
+	if _, err := Try(p); !errors.Is(err, ErrBusy) {
+		t.Errorf("while held: want ErrBusy, got %v", err)
+	}
+	in.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	rel, err := Try(p)
+	if err != nil {
+		t.Fatalf("after the helper ended: %v", err)
+	}
+	rel()
 }

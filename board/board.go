@@ -152,7 +152,10 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 // When another row shows the same label, it adds the short id to both. A subagent row shows its name, and takes no part in this.
 func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
 	if a.Sub {
-		return a.Name
+		if draws(st, a.Name) {
+			return a.Name
+		}
+		return "subagent"
 	}
 	l := baseLabel(m, a, st)
 	for _, r := range m.Rows {

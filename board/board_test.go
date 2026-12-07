@@ -449,3 +449,13 @@ func TestSubagentLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestSubagentLabelDrawsNothing(t *testing.T) {
+	l := agents.Agent{Window: "w1", Name: "lead", State: "working", StateAt: now.Add(-time.Hour).UnixNano(), SubagentList: []agents.Subagent{
+		{ID: "a", Description: "สวัสดี", State: "running", StartedAt: now.Add(-time.Minute).UnixNano()},
+	}}
+	m := agents.Build([]agents.Agent{l}, now)
+	if got := labelOf(m, m.Rows[1].Agent, titleBase); got != "subagent" {
+		t.Errorf("label %q, want %q", got, "subagent")
+	}
+}

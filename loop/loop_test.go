@@ -360,6 +360,70 @@ func TestTickInGap(t *testing.T) {
 	})
 }
 
+func TestTickWaitSurvivesRevert(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const m, s = time.Minute, time.Second
+		r := newRig(t)
+		r.run(t)
+		r.at(4*m + 50*s)
+		r.tu.add(ag("b", "working", 0))
+		r.fire()
+		r.at(5*m + 5*s) // the tick at 5m waits for the gap; then a change and its revert
+		r.tu.add(ag("c", "working", 0))
+		r.fire()
+		r.at(5*m + 10*s)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:2] })
+		r.fire()
+		r.at(6 * m)
+		r.wantTimes(t, 0, 4*m+50*s, 5*m+20*s)
+	})
+}
+
+func TestTickInWaitSurvivesRevert(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const m, s = time.Minute, time.Second
+		r := newRig(t)
+		r.run(t)
+		r.at(4*m + 40*s)
+		r.tu.add(ag("b", "working", 0))
+		r.fire()
+		r.at(4*m + 50*s) // c waits for the gap, the tick at 5m comes in that wait, then c goes
+		r.tu.add(ag("c", "working", 0))
+		r.fire()
+		r.at(5*m + 5*s)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:2] })
+		r.fire()
+		r.at(6 * m)
+		r.wantTimes(t, 0, 4*m+40*s, 5*m+10*s)
+	})
+}
+
+func TestTickWaitClearsOnSend(t *testing.T) {
+	// b crosses 2m at 5m35s; after the tick send, a change and its revert in the next gap send nothing
+	for _, revert := range []bool{true, false} {
+		synctest.Test(t, func(t *testing.T) {
+			const m, s = time.Minute, time.Second
+			r := newRig(t)
+			r.run(t)
+			r.at(4*m + 50*s)
+			r.tu.add(ag("b", "working", m+15*s))
+			r.fire()
+			r.at(5*m + 30*s)
+			r.tu.add(ag("c", "working", 0))
+			r.fire()
+			want := []time.Duration{0, 4*m + 50*s, 5*m + 20*s, 5*m + 50*s}
+			if revert {
+				r.at(5*m + 35*s)
+				r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:2] })
+				r.fire()
+				want = want[:3]
+			}
+			r.at(9 * m)
+			r.wantTimes(t, want...)
+		})
+	}
+}
+
 func TestTick(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)

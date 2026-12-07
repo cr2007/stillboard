@@ -42,7 +42,7 @@ func FuzzWrap2(f *testing.F) {
 		after := strings.TrimPrefix(in, l1)
 		from := strings.TrimPrefix(after, " ") // the break space is dropped
 		cut, dots := strings.CutSuffix(l2, "...")
-		if l2 != "" && l2 != from && l2 != after && !(dots && strings.HasPrefix(from, cut) && len(cut) < len(from)) {
+		if l2 != "" && l2 != from && l2 != after && !(dots && (strings.HasPrefix(from, cut) || strings.HasPrefix(after, cut)) && len(cut) < len(after)) {
 			t.Errorf("Wrap2(%q, %d): l2 %q is not the input after %q", s, w, l2, l1)
 		}
 	})

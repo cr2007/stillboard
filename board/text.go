@@ -55,8 +55,16 @@ func FitMiddle(st screen.Style, s string, w int) string {
 	b := bounds(s)
 	n := len(b) - 1
 	// a space next to the dots is wasted width: drop it
+	// only whole space clusters go: a space can carry a combining mark
 	cut := func(k int) string {
-		return strings.TrimRight(s[:b[k/3]], " ") + "..." + strings.TrimLeft(s[b[n-(k-k/3)]:], " ")
+		l, r := k/3, n-(k-k/3)
+		for l > 0 && s[b[l-1]:b[l]] == " " {
+			l--
+		}
+		for r < n && s[b[r]:b[r+1]] == " " {
+			r++
+		}
+		return s[:b[l]] + "..." + s[b[r]:]
 	}
 	i := sort.Search(n, func(k int) bool { return textWidth(st, cut(k)) > w })
 	if i == 0 {

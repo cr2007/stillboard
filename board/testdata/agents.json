@@ -1,0 +1,17 @@
+{
+  "agents": [
+    {"window_id": "w1", "name": "release prep", "state": "needs_input", "agent_state_at": 1796653680000000000, "cwd": "/work/webshop", "subagents": 2, "message": "Allow Bash?\ngit push origin release-1.2 --token=ghp_a1B2c3D4e5F6g7H8i9J0"},
+    {"window_id": "w2", "name": "api tests", "state": "working", "agent_state_at": 1796653740000000000, "cwd": "/work/webshop", "root": {"session": "s", "window": "w1"}},
+    {"window_id": "w3", "name": "docs pass", "state": "working", "agent_state_at": 1796653200000000000, "cwd": "/work/webshop", "root": {"session": "s", "window": "w1"}, "blocked_by": "w1"},
+    {"window_id": "w4", "name": "data import", "state": "working", "agent_state_at": 1796652840000000000, "cwd": "/work/etl"},
+    {"window_id": "w5", "name": "schema check", "state": "done", "agent_state_at": 1796653620000000000, "cwd": "/work/etl", "root": {"session": "s", "window": "w4"}, "finished_unread": true},
+    {"window_id": "w6", "name": "load test", "state": "working", "agent_state_at": 1796653500000000000, "cwd": "/work/etl", "root": {"session": "s", "window": "w4"}},
+    {"window_id": "w7", "name": "index rebuild", "state": "working", "agent_state_at": 1796653380000000000, "cwd": "/work/etl", "root": {"session": "s", "window": "w4"}},
+    {"window_id": "w8", "name": "vacuum", "state": "idle", "agent_state_at": 1796652120000000000, "cwd": "/work/etl", "root": {"session": "s", "window": "w4"}},
+    {"window_id": "w9", "name": "audit fixes", "state": "done", "agent_state_at": 1796653860000000000, "cwd": "/work/display-lib", "finished_unread": true},
+    {"window_id": "w10", "name": "notes cleanup", "state": "idle", "agent_state_at": 1796650320000000000, "cwd": "/work/notes"},
+    {"window_id": "w11", "name": "billing sync", "state": "limit_reached", "agent_state_at": 1796651520000000000, "cwd": "/work/billing", "limit_resets": "2026-12-07T15:00:00Z"},
+    {"window_id": "w12", "name": "a very long pane name that does not fit in its column", "state": "working", "agent_state_at": 1796652420000000000, "cwd": "/work/a-folder-name-that-is-far-too-long-for-the-board"},
+    {"window_id": "w13", "name": "deploy check", "state": "needs_input", "agent_state_at": 1796653800000000000, "cwd": "/work/deploy", "message": "Continue?"}
+  ]
+}

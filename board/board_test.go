@@ -1,0 +1,146 @@
+package board
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/agents"
+)
+
+var update = flag.Bool("update", false, "write the golden PNG files")
+var now = time.Date(2026, 12, 7, 14, 32, 0, 0, time.UTC)
+
+// fixture decodes testdata/agents.json and builds the model at now.
+func fixture(t *testing.T) agents.Model {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "agents.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r struct{ Agents []agents.Agent }
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatal(err)
+	}
+	return agents.Build(r.Agents, now)
+}
+
+func writePNG(t *testing.T, path string, c *screen.Canvas) {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, c.Paletted); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// golden writes testdata/name with -update. Else it compares c with testdata/name, ink or paper per pixel.
+func golden(t *testing.T, c *screen.Canvas, name string) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
+	if *update {
+		writePNG(t, path, c)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	want, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want.Bounds() != c.Bounds() {
+		t.Fatalf("%s: size %v, want %v", name, c.Bounds(), want.Bounds())
+	}
+	diff := 0
+	for y := c.Rect.Min.Y; y < c.Rect.Max.Y; y++ {
+		for x := c.Rect.Min.X; x < c.Rect.Max.X; x++ {
+			ink := color.GrayModel.Convert(want.At(x, y)).(color.Gray).Y < 128
+			if ink != (c.ColorIndexAt(x, y) == 1) {
+				diff++
+			}
+		}
+	}
+	if diff > 0 {
+		dir, err := os.MkdirTemp("", "stillboard-golden-") // not t.TempDir: it is removed when the test ends
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := filepath.Join(dir, name)
+		writePNG(t, got, c)
+		t.Errorf("%s: %d pixels differ; got image in %s", name, diff, got)
+	}
+}
+
+func TestBoardGolden(t *testing.T) {
+	for _, s := range []image.Point{{800, 480}, {400, 300}} {
+		c := screen.NewSize(s.X, s.Y, false)
+		Paint(c, fixture(t), now)
+		golden(t, c, fmt.Sprintf("board-%dx%d.png", s.X, s.Y))
+	}
+}
+
+func TestBoardSmall(t *testing.T) {
+	c := screen.NewSize(296, 128, false)
+	Paint(c, fixture(t), now)
+	for y := 10; y < 52; y++ {
+		for x := 0; x < 296; x++ {
+			if c.ColorIndexAt(x, y) == 1 {
+				return
+			}
+		}
+	}
+	t.Error("no ink in rows 10 to 52: the top line is missing")
+}
+
+func TestBoardEmpty(t *testing.T) {
+	Paint(screen.NewSize(800, 480, false), agents.Build(nil, now), now)
+}
+
+func TestTopLine(t *testing.T) {
+	if got := topLine(agents.Model{}); got != "No agents working" {
+		t.Errorf("empty: %q", got)
+	}
+	if got := topLine(agents.Model{Working: 5, Active: 11}); got != "5 of 11 agents working" {
+		t.Errorf("5 of 11: %q", got)
+	}
+}
+
+func TestInstance(t *testing.T) {
+	if got, want := instance(fixture(t), now), "audit fixes done 14:31  |  updated 14:32"; got != want {
+		t.Errorf("fixture: %q, want %q", got, want)
+	}
+	if got := instance(agents.Model{}, now); got != "updated 14:32" {
+		t.Errorf("empty: %q", got)
+	}
+}
+
+func TestFitRows(t *testing.T) {
+	rows := make([]agents.Row, 10)
+	if shown, more := fitRows(rows, 4); len(shown) != 3 || more != 7 {
+		t.Errorf("10 rows, 4 slots: %d shown, more %d; want 3, 7", len(shown), more)
+	}
+	rows[9].More = 3
+	if shown, more := fitRows(rows, 4); len(shown) != 3 || more != 10 {
+		t.Errorf("hidden row with More 3: %d shown, more %d; want 3, 10", len(shown), more)
+	}
+	if shown, more := fitRows(rows[:3], 4); len(shown) != 3 || more != 0 {
+		t.Errorf("3 rows, 4 slots: %d shown, more %d; want 3, 0", len(shown), more)
+	}
+	if shown, more := fitRows(rows, 0); len(shown) != 0 || more != 0 {
+		t.Errorf("no slots: %d shown, more %d; want 0, 0", len(shown), more)
+	}
+}

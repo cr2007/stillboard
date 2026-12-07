@@ -1,8 +1,8 @@
 {
   "agents": [
-    {"window_id": "w1", "name": "release prep", "state": "needs_input", "agent_state_at": 1796653680000000000, "cwd": "/work/webshop", "subagents": 2, "message": "Allow Bash?\ngit push origin release-1.2 --token=ghp_a1B2c3D4e5F6g7H8i9J0"},
+    {"window_id": "w1", "name": "release prep", "state": "needs_input", "agent_state_at": 1796653680000000000, "cwd": "/work/webshop", "subagents": 2, "blocked_by": "approval", "message": "approve Bash: git push origin release-1.2 --token=ghp_a1B2c3D4e5F6g7H8i9J0"},
     {"window_id": "w2", "name": "api tests", "state": "working", "agent_state_at": 1796653740000000000, "cwd": "/work/webshop", "root": {"session": "s", "window": "w1"}},
-    {"window_id": "w3", "name": "docs pass", "state": "working", "agent_state_at": 1796653200000000000, "cwd": "/work/webshop", "root": {"session": "s", "window": "w1"}, "blocked_by": "w1"},
+    {"window_id": "w3", "name": "docs pass", "state": "working", "agent_state_at": 1796653200000000000, "cwd": "/work/webshop", "root": {"session": "s", "window": "w1"}},
     {"window_id": "w4", "name": "data import", "state": "working", "agent_state_at": 1796652840000000000, "cwd": "/work/etl"},
     {"window_id": "w5", "name": "schema check", "state": "done", "agent_state_at": 1796653620000000000, "cwd": "/work/etl", "root": {"session": "s", "window": "w4"}, "finished_unread": true},
     {"window_id": "w6", "name": "load test", "state": "working", "agent_state_at": 1796653500000000000, "cwd": "/work/etl", "root": {"session": "s", "window": "w4"}},

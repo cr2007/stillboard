@@ -33,7 +33,6 @@ func eq(a, b []string) bool {
 
 func TestCounts(t *testing.T) {
 	bl := ag("5", "bl", "working", time.Minute)
-	bl.BlockedBy = "x"
 	dn := ag("6", "dn", "done", time.Minute)
 	dn.FinishedUnread = true
 	m := Build([]Agent{
@@ -41,8 +40,8 @@ func TestCounts(t *testing.T) {
 		ag("3", "c", "working", time.Minute), bl, dn,
 		ag("7", "e", "done", time.Minute), ag("8", "f", "idle", time.Minute),
 	}, now)
-	// done+unread is Done, plain done is Idle; here dn adds one Done and bl one Blocked
-	if m.Counts != [4]int{2, 1, 1, 1} || m.Working != 1 || m.Active != 5 {
+	// done+unread is Done, plain done is Idle
+	if m.Counts != [3]int{2, 1, 2} || m.Working != 2 || m.Active != 5 {
 		t.Fatalf("counts %v working %d active %d", m.Counts, m.Working, m.Active)
 	}
 }
@@ -63,13 +62,12 @@ func child(a Agent, lead string) Agent { a.Root = &Ref{Window: lead}; return a }
 
 func TestTreeShowsTwoChildren(t *testing.T) {
 	c1 := child(ag("2", "C1", "working", time.Minute), "1")
-	c1.BlockedBy = "x"
 	c2 := child(ag("3", "C2", "working", 3*time.Minute), "1")
 	m := Build([]Agent{ag("4", "W", "working", 30*time.Minute), ag("1", "L", "working", 10*time.Minute), c2, c1}, now)
-	if got := names(m); !eq(got, []string{"L", "C1", "C2", "W"}) {
+	if got := names(m); !eq(got, []string{"W", "L", "C2", "C1"}) {
 		t.Fatalf("order %v", got)
 	}
-	if m.Rows[0].Child || !m.Rows[1].Child || !m.Rows[2].Child || m.Rows[1].More != 0 {
+	if m.Rows[0].Child || m.Rows[1].Child || !m.Rows[2].Child || !m.Rows[3].Child || m.Rows[2].More != 0 {
 		t.Fatalf("rows %+v", m.Rows)
 	}
 }
@@ -88,7 +86,7 @@ func TestTreeCollapsesThreeOrMore(t *testing.T) {
 	if !m.Rows[1].Child || m.Rows[1].More != 3 {
 		t.Fatalf("row %+v", m.Rows[1])
 	}
-	if m.Counts != [4]int{0, 0, 1, 3} {
+	if m.Counts != [3]int{0, 1, 3} {
 		t.Fatalf("counts %v", m.Counts)
 	}
 }
@@ -128,4 +126,83 @@ func TestLast(t *testing.T) {
 	if Build(nil, now).Last != nil {
 		t.Fatal("empty list must give nil Last")
 	}
+}
+
+func TestOrderNeedsInputFirst(t *testing.T) {
+	m := Build([]Agent{
+		ag("1", "limit", "limit_reached", 2*time.Hour), ag("2", "err", "errored", 7*time.Minute),
+		ag("3", "needs3m", "needs_input", 3*time.Minute), ag("4", "needs90s", "needs_input", 90*time.Second),
+	}, now)
+	if got := names(m); !eq(got, []string{"needs3m", "needs90s", "limit", "err"}) {
+		t.Fatalf("order %v", got)
+	}
+}
+
+func TestUnknownTime(t *testing.T) {
+	unk := Agent{Window: "1", Name: "unk", State: "working"}
+	m := Build([]Agent{unk, ag("2", "known", "working", 5*time.Minute)}, now)
+	if got := names(m); !eq(got, []string{"known", "unk"}) {
+		t.Fatalf("order %v", got)
+	}
+	if Build([]Agent{unk, {Window: "3", State: "idle"}}, now).Last != nil {
+		t.Fatal("Last must be nil when no time is known")
+	}
+	nu := Agent{Window: "4", Name: "nu", State: "needs_input"}
+	if m := Build([]Agent{nu}, now); m.Overlay == nil || m.Overlay.Name != "nu" {
+		t.Fatalf("overlay %+v", m.Overlay)
+	}
+	m = Build([]Agent{nu, ag("5", "k", "needs_input", time.Minute)}, now)
+	if m.Overlay.Name != "k" || m.MoreNeedYou != 1 {
+		t.Fatalf("overlay %+v more %d", m.Overlay, m.MoreNeedYou)
+	}
+	// a known one that has not passed the hold does not block the unknown one
+	m = Build([]Agent{nu, ag("6", "fresh", "needs_input", time.Second)}, now)
+	if m.Overlay.Name != "nu" || m.MoreNeedYou != 0 {
+		t.Fatalf("overlay %+v more %d", m.Overlay, m.MoreNeedYou)
+	}
+}
+
+func TestLabel(t *testing.T) {
+	a := Agent{Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431", Name: "claude"}
+	b := Agent{Window: "dfbecb9b-0000", Name: "claude"}
+	c := Agent{Window: "11111111-2", Name: "solo"}
+	d := Agent{Window: "22222222-3", Cwd: "/work/x"}
+	e := Agent{Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431"}
+	m := Build([]Agent{a, b, c, d, e}, now)
+	for want, ag := range map[string]Agent{"claude 6df48c29": a, "claude dfbecb9b": b, "solo": c, "x": d, "6df48c29": e} {
+		if got := m.Label(ag); got != want {
+			t.Errorf("Label = %q, want %q", got, want)
+		}
+	}
+}
+
+func FuzzBuild(f *testing.F) {
+	f.Add(uint8(3), int64(0), uint8(1), true)
+	f.Add(uint8(13), int64(1796653680000000000), uint8(2), false)
+	states := []string{"needs_input", "errored", "limit_reached", "done", "working", "idle", "none"}
+	f.Fuzz(func(t *testing.T, n uint8, at int64, seed uint8, unread bool) {
+		var list []Agent
+		for i := 0; i < int(n%20); i++ {
+			a := Agent{Window: string(rune('a' + i)), Name: "n", State: states[(i+int(seed))%len(states)],
+				StateAt: at * int64(i%3), FinishedUnread: unread, Focused: i%4 == 0}
+			if i > 0 && (i+int(seed))%3 != 0 {
+				a.Root = &Ref{Window: string(rune('a' + (i+int(seed))%int(n%20)))}
+			}
+			list = append(list, a)
+		}
+		m := Build(list, now)
+		if m.Counts[0]+m.Counts[1]+m.Counts[2] != m.Active {
+			t.Fatalf("counts %v active %d", m.Counts, m.Active)
+		}
+		total := 0
+		for _, r := range m.Rows {
+			total += 1 + r.More
+		}
+		if total != len(list) {
+			t.Fatalf("rows stand for %d of %d agents", total, len(list))
+		}
+		for _, a := range list {
+			_ = m.Label(a)
+		}
+	})
 }

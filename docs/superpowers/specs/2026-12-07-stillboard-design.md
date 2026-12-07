@@ -93,15 +93,27 @@ Only one of `run` and `app` drives the display at a time. Both take one instance
 
 | Board word | tuios source | Counter |
 |---|---|---|
-| NEEDS YOU | `needs_input`, `errored`, `limit_reached` (row shows "error" or "limit until X" from `limit_resets`) | yes |
-| BLOCKED | `blocked_by` is not empty | yes |
+| NEEDS YOU | `needs_input`, `errored`, `limit_reached` | yes |
 | DONE | `done` and `finished_unread` | yes |
 | WORKING | `working` | yes |
 | idle | `idle`, `done` and read, `none`, `unknown` | no |
 
 "N of M agents working": N counts WORKING, M counts every agent that is not idle.
-Urgency order: NEEDS YOU, BLOCKED, DONE, WORKING, idle. Inside one state: the longest time in that
-state first. Do not depend on the undocumented `needs_you` field.
+The row word of a `needs_input` agent comes from `blocked_by`: "approval", "question", or "needs you"
+when it is empty. An `errored` row shows "error". A `limit_reached` row shows "limit until X" from
+`limit_resets`. `blocked_by` does not change the board word of any other state.
+
+Urgency order: NEEDS YOU, DONE, WORKING, idle. Inside NEEDS YOU, `needs_input` rows come before
+`errored` and `limit_reached` rows. Inside one group: the longest time in that state first. An agent
+with no state time (`agent_state_at` is 0, for example after a tuios restore) sorts after the agents
+with a known time and never counts as the newest event. Such an agent can fill the overlay only when
+no agent with a known time passes the hold. Do not depend on the undocumented `needs_you` field.
+
+### Display label
+
+The pane label is the name. With an empty name, use the last part of the folder, then the first 8
+characters of the window id (tuios shows pane ids the same way). When more than one agent has the
+same name, add the short id: "name 6df48c29".
 
 ## Board layout
 
@@ -110,7 +122,7 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
 - TRMNL rules through `screen`: full view, the 40 px title bar at the bottom. Title bar: the working
   icon, the title "Agents", and the instance "<last event> | updated HH:MM".
 - Top: "N of M agents working" in `ValueBase`.
-- Four counter tiles in urgency order, each with its icon, label and count. Plain 1 px rounded border;
+- Three counter tiles (NEEDS YOU, DONE, WORKING) in urgency order, each with its icon, label and count. Plain 1 px rounded border;
   the NEEDS YOU tile has a 3 px border. No grey fill under text.
 - Rows: state icon, pane name, last part of the folder name (never a full path), state word, time in
   state. NEEDS YOU rows in TRMNL21 Bold. Time in coarse steps: 1m to 59m, then 1h, 2h.
@@ -131,7 +143,6 @@ their license limits them to software for Apple platforms. Do not trace SF Symbo
 | State | Icon |
 |---|---|
 | needs you | filled circle, "!" cut out |
-| blocked | circle, two pause bars |
 | done | circle, check mark |
 | working | circle, three dots |
 | idle | dashed circle |

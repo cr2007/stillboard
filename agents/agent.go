@@ -1,7 +1,10 @@
 // Package agents holds the tuios agent type and the state words.
 package agents
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Ref names a window inside a tuios session.
 type Ref struct {
@@ -30,13 +33,12 @@ type Word int
 
 const (
 	NeedsYou Word = iota
-	Blocked
 	Done
 	Working
 	Idle
 )
 
-var words = [...]string{"needs you", "blocked", "done", "working", "idle"}
+var words = [...]string{"needs you", "done", "working", "idle"}
 
 func (w Word) String() string { return words[w] }
 
@@ -45,8 +47,6 @@ func WordOf(a Agent) Word {
 	switch {
 	case a.State == "needs_input", a.State == "errored", a.State == "limit_reached":
 		return NeedsYou
-	case a.BlockedBy != "":
-		return Blocked
 	case a.State == "done" && a.FinishedUnread:
 		return Done
 	case a.State == "working":
@@ -58,6 +58,10 @@ func WordOf(a Agent) Word {
 // StateWord gives the short state text for an agent. loc shows limit times.
 func StateWord(a Agent, loc *time.Location) string {
 	switch a.State {
+	case "needs_input":
+		if a.BlockedBy == "approval" || a.BlockedBy == "question" {
+			return a.BlockedBy
+		}
 	case "errored":
 		return "error"
 	case "limit_reached":
@@ -70,4 +74,19 @@ func StateWord(a Agent, loc *time.Location) string {
 		return "limit until " + a.LimitResets
 	}
 	return WordOf(a).String()
+}
+
+// Folder gives the last part of the working folder.
+func (a Agent) Folder() string {
+	cwd := strings.TrimRight(a.Cwd, `/\`)
+	return cwd[strings.LastIndexAny(cwd, `/\`)+1:]
+}
+
+// ShortID gives the first 8 characters of the window id, as tuios shows pane ids.
+func (a Agent) ShortID() string {
+	r := []rune(a.Window)
+	if len(r) > 8 {
+		r = r[:8]
+	}
+	return string(r)
 }

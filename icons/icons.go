@@ -62,9 +62,6 @@ func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
 		}
 		line(c, x, y, n, 0.5, 0.22, 0.5, 0.52, bw, false)
 		line(c, x, y, n, 0.5, 0.74, 0.5, 0.75, bw, false)
-	case agents.Blocked: // two pause bars
-		line(c, x, y, n, 0.39, 0.32, 0.39, 0.68, w, true)
-		line(c, x, y, n, 0.61, 0.32, 0.61, 0.68, w, true)
 	case agents.Done: // check mark
 		line(c, x, y, n, 0.29, 0.52, 0.44, 0.67, w, true)
 		line(c, x, y, n, 0.44, 0.67, 0.72, 0.35, w, true)

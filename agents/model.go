@@ -19,16 +19,27 @@ type Row struct {
 // Model is everything the board painter needs.
 type Model struct {
 	Working, Active int    // "N of M agents working": Working = WORKING, Active = all not idle
-	Counts          [4]int // index NeedsYou, Blocked, Done, Working
+	Counts          [3]int // index NeedsYou, Done, Working
 	Rows            []Row  // in draw order
 	Overlay         *Agent // the needs_input agent to show, nil for none
 	MoreNeedYou     int    // other agents that pass the overlay rule
-	Last            *Agent // the agent with the newest StateAt, nil when the list is empty
+	Last            *Agent // the agent with the newest known StateAt, nil when there is none
+
+	dup map[string]int // how many agents use each name
 }
 
 func less(a, b Agent) bool {
-	if wa, wb := WordOf(a), WordOf(b); wa != wb {
+	wa, wb := WordOf(a), WordOf(b)
+	if wa != wb {
 		return wa < wb
+	}
+	if wa == NeedsYou {
+		if na, nb := a.State == "needs_input", b.State == "needs_input"; na != nb {
+			return na
+		}
+	}
+	if (a.StateAt == 0) != (b.StateAt == 0) {
+		return b.StateAt == 0
 	}
 	if a.StateAt != b.StateAt {
 		return a.StateAt < b.StateAt
@@ -100,25 +111,36 @@ func Build(list []Agent, now time.Time) Model {
 		}
 	}
 
+	m.dup = map[string]int{}
+	var unknown *Agent // an eligible needs_input agent with no time, used only when no known one passes
+	eligible := 0
 	for i := range list {
 		a := &list[i]
+		m.dup[a.Name]++
 		if w := WordOf(*a); w != Idle {
 			m.Active++
 			m.Counts[w]++
 		}
-		if a.State == "needs_input" && !a.Focused && now.UnixNano()-a.StateAt >= int64(Hold) {
-			if m.Overlay == nil {
-				m.Overlay = a
-			} else {
-				m.MoreNeedYou++
-				if a.StateAt < m.Overlay.StateAt {
-					m.Overlay = a
+		if a.State == "needs_input" && !a.Focused && (a.StateAt == 0 || now.UnixNano()-a.StateAt >= int64(Hold)) {
+			eligible++
+			switch {
+			case a.StateAt == 0:
+				if unknown == nil {
+					unknown = a
 				}
+			case m.Overlay == nil || a.StateAt < m.Overlay.StateAt:
+				m.Overlay = a
 			}
 		}
-		if m.Last == nil || a.StateAt > m.Last.StateAt {
+		if a.StateAt != 0 && (m.Last == nil || a.StateAt > m.Last.StateAt) {
 			m.Last = a
 		}
+	}
+	if m.Overlay == nil {
+		m.Overlay = unknown
+	}
+	if eligible > 0 {
+		m.MoreNeedYou = eligible - 1
 	}
 	m.Working = m.Counts[Working]
 	return m
@@ -139,4 +161,19 @@ func rootOf(list []Agent, win string) string {
 		win = next.Window
 	}
 	return win
+}
+
+// Label gives the name to show for an agent: the name, else the folder, else the short id.
+// A name that more than one agent uses gets the short id added.
+func (m Model) Label(a Agent) string {
+	switch {
+	case a.Name != "":
+		if m.dup[a.Name] > 1 {
+			return a.Name + " " + a.ShortID()
+		}
+		return a.Name
+	case a.Folder() != "":
+		return a.Folder()
+	}
+	return a.ShortID()
 }

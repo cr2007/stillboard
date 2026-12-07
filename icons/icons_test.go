@@ -8,7 +8,7 @@ import (
 	"github.com/cr2007/stillboard/agents"
 )
 
-var words = []agents.Word{agents.NeedsYou, agents.Blocked, agents.Done, agents.Working, agents.Idle}
+var words = []agents.Word{agents.NeedsYou, agents.Done, agents.Working, agents.Idle}
 
 // draw paints one icon on a fresh 64 x 64 canvas, at (8, 8), and returns the canvas.
 func draw(n int, w agents.Word) *screen.Canvas {

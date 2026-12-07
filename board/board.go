@@ -34,7 +34,7 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 		top = lay.Min.Y + ts.LineHeight + 16
 	}
 	if tiles := image.Rect(lay.Min.X, lay.Min.Y+52, lay.Max.X, lay.Min.Y+110); tiles.Max.Y <= lay.Max.Y {
-		for i, r := range screen.Columns(tiles, 4, screen.GapMedium) {
+		for i, r := range screen.Columns(tiles, 3, screen.GapMedium) {
 			tile(c, r, agents.Word(i), m.Counts[i])
 		}
 		top = tiles.Max.Y + 16

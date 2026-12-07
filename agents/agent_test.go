@@ -13,8 +13,8 @@ func TestWordOf(t *testing.T) {
 		{Agent{State: "needs_input"}, NeedsYou},
 		{Agent{State: "errored"}, NeedsYou},
 		{Agent{State: "limit_reached"}, NeedsYou},
-		{Agent{State: "needs_input", BlockedBy: "w1"}, NeedsYou},
-		{Agent{State: "working", BlockedBy: "w1"}, Blocked},
+		{Agent{State: "needs_input", BlockedBy: "approval"}, NeedsYou},
+		{Agent{State: "working", BlockedBy: "approval"}, Working},
 		{Agent{State: "done", FinishedUnread: true}, Done},
 		{Agent{State: "done"}, Idle},
 		{Agent{State: "working"}, Working},
@@ -37,7 +37,6 @@ func TestStateWord(t *testing.T) {
 		"limit until 15:00": {State: "limit_reached", LimitResets: "2026-12-07T15:00:00Z"},
 		"limit until in 2h": {State: "limit_reached", LimitResets: "in 2h"},
 		"limit":             {State: "limit_reached"},
-		"blocked":           {State: "working", BlockedBy: "w1"},
 		"done":              {State: "done", FinishedUnread: true},
 		"idle":              {State: "none"},
 	}
@@ -45,5 +44,31 @@ func TestStateWord(t *testing.T) {
 		if got := StateWord(a, time.UTC); got != want {
 			t.Errorf("StateWord(%+v) = %q, want %q", a, got, want)
 		}
+	}
+}
+
+func TestWordOfIgnoresBlockedBy(t *testing.T) {
+	if got := WordOf(Agent{State: "working", BlockedBy: "approval"}); got != Working {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestStateWordNeedsInput(t *testing.T) {
+	for by, want := range map[string]string{"approval": "approval", "question": "question", "": "needs you"} {
+		if got := StateWord(Agent{State: "needs_input", BlockedBy: by}, time.UTC); got != want {
+			t.Errorf("blocked_by %q: got %q, want %q", by, got, want)
+		}
+	}
+}
+
+func TestFolderAndShortID(t *testing.T) {
+	if got := (Agent{Cwd: "/work/x/"}).Folder(); got != "x" {
+		t.Errorf("Folder = %q", got)
+	}
+	if got := (Agent{Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431"}).ShortID(); got != "6df48c29" {
+		t.Errorf("ShortID = %q", got)
+	}
+	if got := (Agent{Window: "w1"}).ShortID(); got != "w1" {
+		t.Errorf("short window: %q", got)
 	}
 }

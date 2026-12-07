@@ -270,6 +270,19 @@ func TestBarEmoji(t *testing.T) {
 			}
 		}
 	}
+	// the square is paper at its corners, and the bar around it has ink
+	for _, p := range []image.Point{{x0, y - 1}, {x0 + n + 1, y - 1}, {x0, y + n}, {x0 + n + 1, y + n}} {
+		if c.ColorIndexAt(p.X, p.Y) != 0 {
+			t.Errorf("corner (%d, %d) of the paper square is ink", p.X, p.Y)
+		}
+	}
+	ring := 0
+	for px := x0 - 3; px < x0+n+5; px++ {
+		ring += int(c.ColorIndexAt(px, y-2)) + int(c.ColorIndexAt(px, y+n+1))
+	}
+	if ring == 0 {
+		t.Error("no ink on the bar around the paper square: the test does not prove the square")
+	}
 }
 
 func TestBarArabicLabel(t *testing.T) {

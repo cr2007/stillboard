@@ -3,8 +3,6 @@ package board
 import (
 	"strings"
 	"testing"
-
-	"github.com/cr2007/go-opendisplay/screen"
 )
 
 func FuzzFitInter(f *testing.F) {
@@ -13,11 +11,11 @@ func FuzzFitInter(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string, w int) {
 		w = (w%601 + 601) % 601
-		if got := Fit(screen.ValueSmall, s, w); textWidth(screen.ValueSmall, got) > w {
-			t.Errorf("Fit(%q, %d) = %q: %d px", s, w, got, textWidth(screen.ValueSmall, got))
+		if got := Fit(valueSmall, s, w); textWidth(valueSmall, got) > w {
+			t.Errorf("Fit(%q, %d) = %q: %d px", s, w, got, textWidth(valueSmall, got))
 		}
-		if got := FitMiddle(screen.ValueSmall, s, w); textWidth(screen.ValueSmall, got) > w {
-			t.Errorf("FitMiddle(%q, %d) = %q: %d px", s, w, got, textWidth(screen.ValueSmall, got))
+		if got := FitMiddle(valueSmall, s, w); textWidth(valueSmall, got) > w {
+			t.Errorf("FitMiddle(%q, %d) = %q: %d px", s, w, got, textWidth(valueSmall, got))
 		}
 	})
 }
@@ -29,8 +27,8 @@ func FuzzWrap2(f *testing.F) {
 	f.Add("Which database should I migrate first, the orders one?", 200)
 	f.Fuzz(func(t *testing.T, s string, w int) {
 		w = (w%601 + 601) % 601
-		l1, l2 := Wrap2(screen.ValueSmall, s, w)
-		if textWidth(screen.ValueSmall, l1) > w || textWidth(screen.ValueSmall, l2) > w {
+		l1, l2 := Wrap2(valueSmall, s, w)
+		if textWidth(valueSmall, l1) > w || textWidth(valueSmall, l2) > w {
 			t.Errorf("Wrap2(%q, %d) = %q, %q: a line is too wide", s, w, l1, l2)
 		}
 		// l2 may end in "..." that Fit adds; the rest must come from the input, in order

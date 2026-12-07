@@ -82,12 +82,12 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	}
 
 	question, command, path := parseMessage(Mask(a.Message), a.BlockedBy)
-	q1, q2 := Fit(screen.ValueSmall, question, cut), ""
+	q1, q2 := Fit(valueSmall, question, cut), ""
 	if command == "" {
-		q1, q2 = Wrap2(screen.ValueSmall, question, cut)
+		q1, q2 = Wrap2(valueSmall, question, cut)
 	}
 	if show(r.Min.Y+66, r.Min.Y+66+screen.ValueSmall.LineHeight) {
-		drawText(c, x, r.Min.Y+66, screen.ValueSmall, q1)
+		drawText(c, x, r.Min.Y+66, valueSmall, q1)
 	}
 
 	folder := ""
@@ -98,13 +98,13 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		folderTop := r.Min.Y + 140
 		if q2 != "" {
 			if show(r.Min.Y+98, r.Min.Y+98+screen.ValueSmall.LineHeight) {
-				drawText(c, x, r.Min.Y+98, screen.ValueSmall, q2)
+				drawText(c, x, r.Min.Y+98, valueSmall, q2)
 			}
 		} else {
 			folderTop = r.Min.Y + 98 // no second question line: close the gap
 		}
 		if folder != "" && show(folderTop, folderTop+screen.LabelBase.LineHeight) {
-			drawText(c, x, folderTop, screen.LabelBase, Fit(screen.LabelBase, folder, cut))
+			drawText(c, x, folderTop, labelBase, Fit(labelBase, folder, cut))
 		}
 	} else if show(r.Min.Y+110, r.Min.Y+170) {
 		fit := Fit
@@ -114,7 +114,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		c.StrokeRounded(image.Rect(x, r.Min.Y+110, r.Max.X-20, r.Min.Y+170), 8)
 		drawText(c, x+12, r.Min.Y+120, bold21, fit(bold21, command, cut-24))
 		if folder != "" {
-			drawText(c, x+12, r.Min.Y+146, screen.LabelBase, Fit(screen.LabelBase, folder, cut-24))
+			drawText(c, x+12, r.Min.Y+146, labelBase, Fit(labelBase, folder, cut-24))
 		}
 	}
 

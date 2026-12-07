@@ -157,10 +157,11 @@ func TestBarText(t *testing.T) {
 }
 
 func TestTopStyle(t *testing.T) {
-	if topStyle("5 of 11 agents working", 780) != screen.ValueBase {
+	// Style holds a slice: compare Font and Size
+	if st := topStyle("5 of 11 agents working", 780); st.Font != screen.ValueBase.Font || st.Size != screen.ValueBase.Size {
 		t.Error("780 px: want ValueBase")
 	}
-	if topStyle("5 of 11 agents working", 380) != screen.ValueSmall {
+	if st := topStyle("5 of 11 agents working", 380); st.Font != screen.ValueSmall.Font || st.Size != screen.ValueSmall.Size {
 		t.Error("380 px: want ValueSmall")
 	}
 }

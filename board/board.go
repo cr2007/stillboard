@@ -11,12 +11,10 @@ import (
 	"github.com/cr2007/stillboard/icons"
 )
 
-var bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
-
 // Paint draws the agent board on c. now.Location() sets the HH:MM zone.
 func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	c.Fill(c.Bounds(), screen.White, 0)
-	st := screen.TitleBarText
+	st := titleBarText
 	// the instance starts 10 px right of "Agents" (at 38) and ends 10 px before the bar edge
 	inst := barText(m, now, c.Bounds().Inset(screen.Gap).Dx()-58-st.Width("Agents"))
 	// FullView paints the bar only with a title or an instance. Its StrokedText has no emoji icons: draw the instance here.
@@ -54,7 +52,7 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 
 // barInstance draws s at the right end of bar as FullView does, with each emoji cluster as an icon on a paper square.
 func barInstance(c *screen.Canvas, bar image.Rectangle, s string) {
-	st := screen.TitleBarText
+	st := titleBarText
 	x := bar.Max.X - screen.Gap - textWidth(st, s)
 	top := bar.Min.Y + (bar.Dy()-st.LineHeight)/2 + 1
 	runs(s, func(part string, emoji bool) {
@@ -94,7 +92,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 		c.Fill(image.Rect(lay.Min.X+12, y+8, lay.Min.X+28, y+10), screen.Black, 0)
 	}
 	icons.Draw(c, x0, y, 20, r.Word)
-	st := screen.TitleBase
+	st := titleBase
 	if r.Word == agents.NeedsYou {
 		st = bold21
 	}
@@ -105,10 +103,10 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	if lay.Dx() < 600 {
 		stateX = lay.Min.X + lay.Dx()*60/100
 		nameEnd = stateX - 10
-		stateSt = screen.TitleBase
+		stateSt = titleBase
 	} else {
-		fs := Fit(screen.LabelBase, r.Agent.Folder(), stateX-10-folderX)
-		drawText(c, folderX, y+2, screen.LabelBase, fs)
+		fs := Fit(labelBase, r.Agent.Folder(), stateX-10-folderX)
+		drawText(c, folderX, y+2, labelBase, fs)
 	}
 
 	stateEnd := lay.Max.X
@@ -177,10 +175,10 @@ func topStyle(s string, w int) screen.Style {
 
 // barText is the instance when it fits in w px, else the update time alone, cut to w.
 func barText(m agents.Model, now time.Time, w int) string {
-	if s := instance(m, now); textWidth(screen.TitleBarText, s) <= w {
+	if s := instance(m, now); textWidth(titleBarText, s) <= w {
 		return s
 	}
-	return Fit(screen.TitleBarText, "updated "+now.Format("15:04"), w)
+	return Fit(titleBarText, "updated "+now.Format("15:04"), w)
 }
 
 // instance is the title bar text: the last event, then the paint time.

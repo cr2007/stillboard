@@ -36,3 +36,11 @@ func TestText(t *testing.T) {
 		}
 	}
 }
+
+func TestTakeUploadWins(t *testing.T) {
+	seen := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	old := Battery{MV: 3700, At: seen.Add(-7 * time.Hour)}
+	if old.Take(seen, seen.Add(-time.Minute)) {
+		t.Error("an old reading with an upload 1 min ago: got true, want false")
+	}
+}

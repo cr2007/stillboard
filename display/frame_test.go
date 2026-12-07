@@ -2,6 +2,7 @@ package display
 
 import (
 	"errors"
+	"image"
 	"os"
 	"path/filepath"
 	"testing"
@@ -96,5 +97,25 @@ func TestPrepareOnePixel(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("%d Idx pixels differ, want 1", n)
+	}
+}
+
+// TestPrepareRotation90: ink at canvas (10, 20) lands at panel (779, 10) for rotation 90.
+func TestPrepareRotation90(t *testing.T) {
+	f, err := Prepare(frameCanvas(480, 800, [2]int{10, 20}), Size{Width: 800, Height: 480, Rotation: 90})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, at := 0, image.Point{}
+	for y := 0; y < 480; y++ {
+		for x := 0; x < 800; x++ {
+			if f.Idx.ColorIndexAt(x, y) == 0 {
+				n++
+				at = image.Pt(x, y)
+			}
+		}
+	}
+	if n != 1 || at != image.Pt(779, 10) {
+		t.Errorf("%d ink pixels, at %v, want 1 at (779,10)", n, at)
 	}
 }

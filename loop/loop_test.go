@@ -1,0 +1,479 @@
+package loop
+
+import (
+	"context"
+	"errors"
+	"image"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/config"
+	"github.com/cr2007/stillboard/display"
+)
+
+// fakeSend is one call of fakeDisplay.Send.
+type fakeSend struct {
+	at   time.Duration // since t0
+	o    display.SendOptions
+	size image.Point // the Idx bounds
+}
+
+// fakeDisplay records each Send. It can fail every Send, block the first one, or answer the first one with ErrSize.
+type fakeDisplay struct {
+	mu     sync.Mutex
+	t0     time.Time
+	size   display.Size
+	sends  []fakeSend
+	closed int
+	err    error         // every Send fails with err
+	block  time.Duration // the first Send takes this long
+	resize *display.Size // the first Send changes the size to this and returns ErrSize
+}
+
+func (d *fakeDisplay) Size() display.Size {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.size
+}
+
+func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendOptions) (display.Sent, error) {
+	d.mu.Lock()
+	first := len(d.sends) == 0
+	d.sends = append(d.sends, fakeSend{time.Since(d.t0), o, f.Idx.Bounds().Size()})
+	block, err := d.block, d.err
+	if first && d.resize != nil {
+		d.size, err = *d.resize, display.ErrSize
+	}
+	d.mu.Unlock()
+	if first {
+		time.Sleep(block)
+	}
+	if err != nil {
+		return display.Sent{}, err
+	}
+	return display.Sent{MV: 3730, Seen: time.Now()}, nil
+}
+
+func (d *fakeDisplay) Close() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.closed++
+	return nil
+}
+
+// fakeTuios is the list function. The test changes the list.
+type fakeTuios struct {
+	mu   sync.Mutex
+	list []agents.Agent
+	err  error
+}
+
+func (f *fakeTuios) List(context.Context) ([]agents.Agent, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.list), f.err
+}
+
+func (f *fakeTuios) edit(fn func(list []agents.Agent) []agents.Agent) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.list, f.err = fn(f.list), nil
+}
+
+func (f *fakeTuios) add(a agents.Agent) {
+	f.edit(func(l []agents.Agent) []agents.Agent { return append(l, a) })
+}
+
+// logBuf is a log output that the test can read while Run writes.
+type logBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *logBuf) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// ag gives an agent that changed to state age ago.
+func ag(win, state string, age time.Duration) agents.Agent {
+	return agents.Agent{Window: win, Name: win, State: state, StateAt: time.Now().Add(-age).UnixNano()}
+}
+
+type rig struct {
+	d    *fakeDisplay
+	tu   *fakeTuios
+	trig chan struct{}
+	log  *logBuf
+	cfg  *config.File
+	stop func() error // cancels Run and gives its error
+}
+
+// newRig gives an 800 x 480 display, one working agent and no config file. Call it at t0.
+func newRig(t *testing.T) *rig {
+	return &rig{
+		d:    &fakeDisplay{t0: time.Now(), size: display.DefaultSize},
+		tu:   &fakeTuios{list: []agents.Agent{ag("a", "working", time.Minute)}},
+		trig: make(chan struct{}, 1),
+		log:  &logBuf{},
+		cfg:  &config.File{Path: filepath.Join(t.TempDir(), "config.json")},
+	}
+}
+
+// run starts Run and lets its first pass end. Run stops at the end of the test.
+func (r *rig) run(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, r.cfg, r.tu.List, r.trig, r.d, log.New(r.log, "", 0)) }()
+	r.stop = sync.OnceValue(func() error { cancel(); return <-done })
+	t.Cleanup(func() { r.stop() })
+	synctest.Wait()
+}
+
+// at waits until t0+d and until Run blocks.
+func (r *rig) at(d time.Duration) {
+	time.Sleep(time.Until(r.d.t0.Add(d)))
+	synctest.Wait()
+}
+
+// fire sends a trigger as agents.Triggers does and waits until Run blocks.
+func (r *rig) fire() {
+	select {
+	case r.trig <- struct{}{}:
+	default:
+	}
+	synctest.Wait()
+}
+
+func (r *rig) sends() []fakeSend {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	return slices.Clone(r.d.sends)
+}
+
+func (r *rig) wantTimes(t *testing.T, want ...time.Duration) {
+	t.Helper()
+	var got []time.Duration
+	for _, s := range r.sends() {
+		got = append(got, s.at)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("sends at %v, want %v\nlog:\n%s", got, want, r.log)
+	}
+}
+
+func (r *rig) sendAt(t *testing.T, at time.Duration) fakeSend {
+	t.Helper()
+	for _, s := range r.sends() {
+		if s.at == at {
+			return s
+		}
+	}
+	t.Fatalf("no send at %v; sends %v", at, r.sends())
+	return fakeSend{}
+}
+
+func noChirp(t *testing.T, r *rig, after time.Duration) {
+	t.Helper()
+	for _, s := range r.sends() {
+		if s.at > after && s.o.Chirp {
+			t.Fatalf("chirp at %v", s.at)
+		}
+	}
+}
+
+func TestStartSendsFull(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0)
+		if s := r.sends()[0]; !s.o.Full || s.o.Mode != "per_update" || s.o.FullAfter != 5 || s.size != image.Pt(800, 480) {
+			t.Fatalf("send %+v", s)
+		}
+		if !strings.Contains(r.log.String(), "sent full frame in 0.0 s") {
+			t.Fatalf("log:\n%s", r.log)
+		}
+	})
+}
+
+func TestGapJoins(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(10 * time.Second)
+		r.tu.add(ag("b", "working", 0))
+		r.fire()
+		r.at(20 * time.Second)
+		r.tu.add(ag("c", "working", 0))
+		r.fire()
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0, 30*time.Second)
+	})
+}
+
+func TestNeedsYouSkipsGap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("x", "needs_input", 0))
+		r.fire()
+		r.at(60 * time.Second)
+		r.tu.add(ag("y", "needs_input", 0))
+		r.fire()
+		r.at(4 * time.Minute)
+		if s := r.sendAt(t, 5*time.Second); s.o.Chirp {
+			t.Fatalf("chirp at 5s: %+v", s)
+		}
+		if s := r.sendAt(t, 25*time.Second); !s.o.Full || !s.o.Chirp {
+			t.Fatalf("hold wake send %+v, want Full and Chirp", s)
+		}
+		noChirp(t, r, 25*time.Second)
+	})
+}
+
+func TestAnswerInHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("x", "needs_input", 0))
+		r.fire()
+		r.at(15 * time.Second)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], ag("x", "working", 0)} })
+		r.fire()
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0, 5*time.Second, 35*time.Second)
+		noChirp(t, r, -1)
+	})
+}
+
+func TestAnswerAfterFailedChirp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("x", "needs_input", 0))
+		r.fire()
+		r.d.mu.Lock()
+		r.d.err = errors.New("the link is lost") // the overlay frame at the hold wake fails
+		r.d.mu.Unlock()
+		r.at(30 * time.Second)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], ag("x", "working", 0)} })
+		r.d.mu.Lock()
+		r.d.err = nil
+		r.d.mu.Unlock()
+		r.fire()
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0, 5*time.Second, 25*time.Second, 35*time.Second)
+		if s := r.sendAt(t, 25*time.Second); !s.o.Chirp {
+			t.Fatalf("hold wake send %+v, want Chirp", s)
+		}
+		noChirp(t, r, 25*time.Second)
+	})
+}
+
+func TestFocusedNoOverlay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * time.Second)
+		x := ag("x", "needs_input", 0)
+		x.Focused = true
+		r.tu.add(x)
+		r.fire()
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0, 5*time.Second)
+		noChirp(t, r, -1)
+	})
+}
+
+func TestEqualFrame(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(10 * time.Second)
+		r.fire()
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0)
+	})
+}
+
+func TestFocusOnlyNoSend(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(2 * time.Minute)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { l[0].Focused = true; return l })
+		r.fire()
+		r.at(2*time.Minute + time.Second)
+		r.wantTimes(t, 0)
+		r.at(5*time.Minute + time.Second)
+		r.wantTimes(t, 0, 5*time.Minute)
+	})
+}
+
+func TestTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(6 * time.Minute)
+		r.wantTimes(t, 0, 5*time.Minute)
+		if n := strings.Count(r.log.String(), "battery 3730 mV"); n != 1 {
+			t.Fatalf("%d battery lines, want 1 (6 h rule)\nlog:\n%s", n, r.log)
+		}
+	})
+}
+
+func TestNoTickWhenIdle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}
+		r.run(t)
+		r.at(7 * time.Minute) // a focus change with every agent idle is not a tick pass
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { l[0].Focused = true; return l })
+		r.fire()
+		r.at(11 * time.Minute)
+		r.wantTimes(t, 0)
+		r.tu.edit(func([]agents.Agent) []agents.Agent { return []agents.Agent{ag("a", "working", 0)} })
+		r.fire()
+		r.at(16 * time.Minute)
+		r.wantTimes(t, 0, 11*time.Minute, 15*time.Minute)
+	})
+}
+
+func TestRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.err = errors.New("the link is lost")
+		r.run(t)
+		r.at(6 * time.Minute)
+		s := time.Second
+		r.wantTimes(t, 0, 10*s, 20*s, 5*time.Minute, 5*time.Minute+10*s, 5*time.Minute+20*s)
+		if !strings.Contains(r.log.String(), "send failed (try 3 of 3): the link is lost") {
+			t.Fatalf("log:\n%s", r.log)
+		}
+	})
+}
+
+func TestTuiosDown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.err = errors.New("tuios is not running")
+		r.run(t)
+		r.at(5*time.Minute - time.Second)
+		r.wantTimes(t)
+		r.at(10 * time.Minute)
+		r.wantTimes(t, 5*time.Minute)
+		r.at(11 * time.Minute)
+		r.tu.edit(func([]agents.Agent) []agents.Agent { return []agents.Agent{ag("a", "working", 0)} })
+		r.fire()
+		r.at(14 * time.Minute)
+		r.wantTimes(t, 5*time.Minute, 11*time.Minute)
+		if l := r.log.String(); strings.Count(l, "tuios is not running") != 1 || !strings.Contains(l, "tuios is back") {
+			t.Fatalf("log:\n%s", l)
+		}
+	})
+}
+
+func TestQuit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(time.Minute)
+		if err := r.stop(); err != nil {
+			t.Fatalf("Run = %v", err)
+		}
+		r.wantTimes(t, 0, time.Minute)
+		if s := r.sends()[1]; !s.o.Full || s.o.Chirp {
+			t.Fatalf("stop frame %+v, want Full and no Chirp", s)
+		}
+		r.d.mu.Lock()
+		defer r.d.mu.Unlock()
+		if r.d.closed != 1 {
+			t.Fatalf("Close called %d times", r.d.closed)
+		}
+	})
+}
+
+func TestBurst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.block = 40 * time.Second
+		r.run(t)
+		for i := range 10 {
+			r.at(time.Duration(i+1) * time.Second)
+			r.tu.add(ag(string(rune('b'+i)), "working", 0))
+			r.fire()
+		}
+		r.at(100*time.Second - 1)
+		r.wantTimes(t, 0, 70*time.Second)
+	})
+}
+
+func TestSizeChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.resize = &display.Size{Width: 400, Height: 300}
+		r.run(t)
+		r.at(time.Second)
+		r.wantTimes(t, 0, 0)
+		if s := r.sends(); s[0].size != image.Pt(800, 480) || s[1].size != image.Pt(400, 300) || !s[1].o.Full {
+			t.Fatalf("sends %+v", s)
+		}
+		if strings.Contains(r.log.String(), "send failed") {
+			t.Fatalf("log:\n%s", r.log)
+		}
+	})
+}
+
+func TestConfigInvalid(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		if err := os.WriteFile(r.cfg.Path, []byte(`{"display":{"mode":"held"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r.run(t)
+		r.at(10 * time.Second)
+		if err := os.WriteFile(r.cfg.Path, []byte(`{bad`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r.fire()
+		if l := r.log.String(); !strings.Contains(l, "config: ") || !strings.Contains(l, "the last good config stays") {
+			t.Fatalf("log:\n%s", l)
+		}
+		r.at(5*time.Minute + time.Second)
+		r.wantTimes(t, 0, 5*time.Minute)
+		if s := r.sends()[1]; s.o.Mode != "held" {
+			t.Fatalf("mode %q, want held", s.o.Mode)
+		}
+	})
+}
+
+func TestNotMono(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.size.Scheme = 3
+		r.run(t)
+		if err := r.stop(); !errors.Is(err, display.ErrNotMono) {
+			t.Fatalf("Run = %v, want ErrNotMono", err)
+		}
+		r.wantTimes(t)
+	})
+}

@@ -22,3 +22,20 @@ func parseMessage(msg, blockedBy string) (question, command string, path bool) {
 	}
 	return question, command, strings.Contains(command, "/") && !strings.ContainsAny(command, " \t")
 }
+
+// splitMessage gives the first non-empty line as the question,
+// and the other non-empty lines, joined with a space, as the command.
+func splitMessage(s string) (question, command string) {
+	var rest []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l == "" {
+			continue
+		}
+		if question == "" {
+			question = l
+		} else {
+			rest = append(rest, l)
+		}
+	}
+	return question, strings.Join(rest, " ")
+}

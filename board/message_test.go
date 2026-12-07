@@ -26,3 +26,16 @@ func TestParseMessage(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitMessage(t *testing.T) {
+	for _, tc := range []struct{ in, q, cmd string }{
+		{"Allow Bash?\ngit push", "Allow Bash?", "git push"},
+		{"Just one line", "Just one line", ""},
+		{"", "", ""},
+		{"\n\nQ\nC1\nC2", "Q", "C1 C2"},
+	} {
+		if q, cmd := splitMessage(tc.in); q != tc.q || cmd != tc.cmd {
+			t.Errorf("%q: (%q, %q), want (%q, %q)", tc.in, q, cmd, tc.q, tc.cmd)
+		}
+	}
+}

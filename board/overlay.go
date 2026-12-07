@@ -3,7 +3,6 @@ package board
 import (
 	"fmt"
 	"image"
-	"strings"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
@@ -16,7 +15,7 @@ func Frame(c *screen.Canvas, m agents.Model, now time.Time) {
 	Paint(c, m, now)
 	if m.Overlay != nil {
 		Shade(c, 0.40)
-		Overlay(c, *m.Overlay, m.MoreNeedYou, now)
+		Overlay(c, *m.Overlay, m.Label(*m.Overlay), m.MoreNeedYou, now)
 	}
 }
 
@@ -34,16 +33,45 @@ func Shade(c *screen.Canvas, share float64) {
 	}
 }
 
-// Overlay paints the NEEDS YOU box for a in the centre of c. more is the count of other agents that need you.
-func Overlay(c *screen.Canvas, a agents.Agent, more int, now time.Time) {
+// Overlay paints the NEEDS YOU box for a in the centre of c. label is the name to show for a. more is the count
+// of other agents that need you. When the box would be under 150 px high, it paints a one-line box.
+func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.Time) {
 	b := c.Bounds()
 	w, h := min(620, b.Dx()-40), min(260, b.Dy()-40)
+	small := h < 150
+	if small {
+		h = 52
+	}
 	r := image.Rect(0, 0, w, h).Add(b.Min.Add(image.Pt((b.Dx()-w)/2, (b.Dy()-h)/2)))
 	x := r.Min.X + 20
 	cut := r.Dx() - 40
 
+	c.Fill(r, screen.White, 12)
+	for i := range 3 {
+		c.StrokeRounded(r.Inset(i), 12-i)
+	}
+	icons.Draw(c, r.Min.X+18, r.Min.Y+14, 24, agents.NeedsYou)
+	age := ""
+	if a.StateAt != 0 {
+		age = Coarse(now.Sub(time.Unix(0, a.StateAt)))
+	}
+	room := r.Max.X - 20 - (r.Min.X + 52)
+	if small {
+		drawText(c, r.Min.X+52, r.Min.Y+17, bold21, lineText(label, age, room))
+		return
+	}
+
+	words, name := headText(label, age, room)
+	nx := r.Max.X - 20 - textWidth(bold21, name)
+	if words == "" {
+		nx = r.Min.X + 52
+	}
+	c.Text(r.Min.X+52, r.Min.Y+17, bold21, words)
+	drawText(c, nx, r.Min.Y+17, bold21, name)
+	c.Fill(image.Rect(r.Min.X+3, r.Min.Y+50, r.Max.X-3, r.Min.Y+52), screen.Black, 0)
+
 	// low is the bottom of the last part shown. A part shows only when it is below low and above r.Max.Y-8.
-	low := r.Min.Y
+	low := r.Min.Y + 52
 	show := func(top, bottom int) bool {
 		if top < low || bottom > r.Max.Y-8 {
 			return false
@@ -52,34 +80,31 @@ func Overlay(c *screen.Canvas, a agents.Agent, more int, now time.Time) {
 		return true
 	}
 
-	c.Fill(r, screen.White, 12)
-	for i := range 3 {
-		c.StrokeRounded(r.Inset(i), 12-i)
+	question, command, path := parseMessage(Mask(a.Message), a.BlockedBy)
+	q1, q2 := Fit(screen.ValueSmall, question, cut), ""
+	if command == "" {
+		q1, q2 = Wrap2(screen.ValueSmall, question, cut)
 	}
-
-	if show(r.Min.Y, r.Min.Y+52) {
-		icons.Draw(c, r.Min.X+18, r.Min.Y+14, 24, agents.NeedsYou)
-		head := r.Min.X + 52 + c.Text(r.Min.X+52, r.Min.Y+17, bold21, Fit(bold21, "NEEDS YOU", r.Max.X-20-(r.Min.X+52))) + 20
-		age := "  " + Coarse(now.Sub(time.Unix(0, a.StateAt)))
-		s := Fit(bold21, a.Name, r.Max.X-20-head-bold21.Width(age)) + age
-		c.Text(r.Max.X-20-bold21.Width(s), r.Min.Y+17, bold21, s)
-		c.Fill(image.Rect(r.Min.X+3, r.Min.Y+50, r.Max.X-3, r.Min.Y+52), screen.Black, 0)
-	}
-
-	question, command := splitMessage(Mask(a.Message))
 	if show(r.Min.Y+66, r.Min.Y+66+screen.ValueSmall.LineHeight) {
-		c.Text(x, r.Min.Y+66, screen.ValueSmall, Fit(screen.ValueSmall, question, cut))
+		drawText(c, x, r.Min.Y+66, screen.ValueSmall, q1)
 	}
 
 	folder := "in " + Folder(a.Cwd)
 	if command == "" {
-		if show(r.Min.Y+120, r.Min.Y+120+screen.LabelBase.LineHeight) {
-			c.Text(x, r.Min.Y+120, screen.LabelBase, Fit(screen.LabelBase, folder, cut))
+		if show(r.Min.Y+98, r.Min.Y+98+screen.ValueSmall.LineHeight) {
+			drawText(c, x, r.Min.Y+98, screen.ValueSmall, q2)
+		}
+		if show(r.Min.Y+140, r.Min.Y+140+screen.LabelBase.LineHeight) {
+			drawText(c, x, r.Min.Y+140, screen.LabelBase, Fit(screen.LabelBase, folder, cut))
 		}
 	} else if show(r.Min.Y+110, r.Min.Y+170) {
+		fit := Fit
+		if path { // the file name is at the end
+			fit = FitMiddle
+		}
 		c.StrokeRounded(image.Rect(x, r.Min.Y+110, r.Max.X-20, r.Min.Y+170), 8)
-		c.Text(x+12, r.Min.Y+120, bold21, Fit(bold21, command, cut-24))
-		c.Text(x+12, r.Min.Y+146, screen.LabelBase, Fit(screen.LabelBase, folder, cut-24))
+		drawText(c, x+12, r.Min.Y+120, bold21, fit(bold21, command, cut-24))
+		drawText(c, x+12, r.Min.Y+146, screen.LabelBase, Fit(screen.LabelBase, folder, cut-24))
 	}
 
 	if more > 0 && show(r.Min.Y+180, r.Min.Y+180+screen.LabelBase.LineHeight) {
@@ -93,19 +118,34 @@ func Overlay(c *screen.Canvas, a agents.Agent, more int, now time.Time) {
 	}
 }
 
-// splitMessage gives the first non-empty line as the question,
-// and the other non-empty lines, joined with a space, as the command.
-func splitMessage(s string) (question, command string) {
-	var rest []string
-	for _, l := range strings.Split(s, "\n") {
-		if l = strings.TrimSpace(l); l == "" {
-			continue
-		}
-		if question == "" {
-			question = l
-		} else {
-			rest = append(rest, l)
-		}
+// headText gives the head text right of the icon in room px: the words "NEEDS YOU", and the label with the age.
+// When the full label and the age do not fit next to the words, it drops the words and gives the label their room.
+func headText(label, age string, room int) (words, name string) {
+	if age != "" {
+		age = "  " + age
 	}
-	return question, strings.Join(rest, " ")
+	words = "NEEDS YOU"
+	if w := bold21.Width(words) + 20; w+textWidth(bold21, label+age) <= room {
+		room -= w
+	} else {
+		words = ""
+	}
+	return words, cutName(label, age, room)
+}
+
+// lineText gives "<label> needs you <age>" in room px. When that does not fit, it drops "needs you" (the icon
+// says it) and cuts the label.
+func lineText(label, age string, room int) string {
+	if s := label + " needs you " + age; textWidth(bold21, s) <= room {
+		return Fit(bold21, s, room)
+	}
+	if age != "" {
+		age = " " + age
+	}
+	return cutName(label, age, room)
+}
+
+// cutName gives the label and then age in room px. It cuts the label first, then the age.
+func cutName(label, age string, room int) string {
+	return Fit(bold21, Fit(bold21, label, room-bold21.Width(age))+age, room)
 }

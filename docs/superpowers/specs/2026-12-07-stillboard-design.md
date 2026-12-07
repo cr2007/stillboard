@@ -39,8 +39,8 @@ the GitHub contribution graph, GitHub repositories and stock prices.
   `transport/ble`, `screen`, `advert`, `payload` packages), in-process. No `od` CLI at run time.
   It needs v0.6.0: the library helpers below, and `screen.NewSize` (since v0.5.0). Bun for the frontend. uv for any Python.
 - Never read, print or store the device key. Never log or store the MAC address, device name or
-  board model. From the device config, read only the display size, the upload fields (transmission modes, partial update
-  support, session timeout) and the battery field `power.capacity_estimator`.
+  board model. From the device config, read only the display size, the upload fields (transmission
+  modes, partial update support, session timeout) and the battery field `power.capacity_estimator`.
 - Builds and heavy runs go through `~/.local/bin/capped`. One browser-heavy process at a time.
 - The device lock `opendisplay-device.lock` (`flock`) while stillboard holds a link: in
   `$XDG_RUNTIME_DIR` on Linux, in the user temp folder on macOS. Windows: no lock in v1 (no other
@@ -82,10 +82,10 @@ Only one of `run` and `app` drives the display at a time. Both take one instance
    stillboard speaks it directly (`net` and `encoding/json`, no new dependency, no subprocess).
    macOS and Windows: find the socket with the folder rules of tuios (`internal/sockpath`,
    `internal/session/manager_windows.go`). Windows has AF_UNIX sockets since Windows 10 1803.
-2. Connection 1: `subscribe` with `types: ["agent-state", "window-closed", "agent-seen", "window-focused"]`: each event of
-   any of these types is only a trigger, so a closed pane, a DONE pane that was read and a focus change also
-   reach the board. It resumes after a daemon
-   restart with `after_seq` and `boot_id`. Connection 2: on each event, `list-agents` with
+2. Connection 1 sends `subscribe` with `types: ["agent-state", "window-closed", "agent-seen",
+   "window-focused"]`. Each event of these types is only a trigger. So a closed pane, a DONE pane that
+   was read and a focus change also reach the board. The subscription resumes after a daemon restart
+   with `after_seq` and `boot_id`. Connection 2: on each event, `list-agents` with
    `all_sessions: true` gives a full snapshot.
 3. The snapshot becomes the model (states, tree, counts). The model becomes a frame at the display size.
 4. The frame is compared with the last frame sent (kept in memory and in the go-opendisplay state file).
@@ -228,11 +228,11 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
 ## Send policy
 
 - Trigger: a frame change. Also a tick every 5 minutes while an agent is not idle, so time values
-  move; with every agent idle, no tick and no time-driven send. A change in time values only (ages,
-  "updated HH:MM") waits for the tick. Also the hold timer: `agents.Build` gives `Model.NextHold`,
-  the time the next agent in `needs_input` passes the 20 s hold, and the loop wakes then, so the
-  overlay opens on time. No other trigger. The loop also wakes at the end of the gap, for a retry,
-  and when tuios is down for 5 minutes; these send a frame that waits.
+  move. With every agent idle, there is no tick and no time-driven send. A change in time values only
+  (ages, "updated HH:MM") waits for the tick. Also the hold timer. `agents.Build` gives
+  `Model.NextHold`: the time the next `needs_input` agent passes the 20 s hold. The loop wakes then,
+  so the overlay opens on time. No other trigger. The loop also wakes at the end of the gap, for a
+  retry, and when tuios is down for 5 minutes. These wakes send a frame that waits.
 - Minimum gap 30 s between sends. Changes in the gap join into one frame. A change into NEEDS YOU
   skips the gap.
 - Refresh type: stillboard counts changed pixels between the last frame sent and the new frame.
@@ -277,8 +277,8 @@ Both modes, chosen by data. Config `display.mode`: `per_update` or `held` (call 
 - Voltage: the advert seen at each connect (`advert` package). Read at start and every
   6 hours, never within 2 minutes after an upload.
 - Percent: `advert.VoltageToPercent(mv, chemistry)`. The chemistry is the device config field
-  `power.capacity_estimator`, read in-process at each connect and kept in memory (5 on this display). 0 or an
-  unknown value: show only the voltage.
+  `power.capacity_estimator`. The app reads it in-process at each connect and keeps it in memory
+  (5 on this display). For 0 or an unknown value, show only the voltage.
 - Show the age of the reading when it is older than 1 hour.
 
 ## Display size

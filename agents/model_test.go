@@ -355,3 +355,28 @@ func TestSubagentsNextToChildPanes(t *testing.T) {
 		t.Errorf("subagent of a child pane: %v", got)
 	}
 }
+
+func TestSubagentsNotListed(t *testing.T) {
+	l := ag("1", "L", "working", time.Hour)
+	l.Subagents = 20
+	for i := range 16 {
+		l.SubagentList = append(l.SubagentList, sub(fmt.Sprint("a", i), fmt.Sprint("s", i), "running", time.Duration(i+1)*time.Minute))
+	}
+	m := Build([]Agent{l}, now)
+	if got := names(m); !eq(got, []string{"L", "s15"}) || m.Rows[0].More != 0 || m.Rows[1].More != 19 {
+		t.Errorf("20 running, 16 listed: %v, more %d and %d, want [L s15], 0 and 19", got, m.Rows[0].More, m.Rows[1].More)
+	}
+	// the missing ones go on the last child row
+	l.Subagents, l.SubagentList = 3, l.SubagentList[:1]
+	m = Build([]Agent{l, child(ag("2", "C", "working", 30*time.Second), "1")}, now)
+	if got := names(m); !eq(got, []string{"L", "s0", "C"}) || m.Rows[1].More != 0 || m.Rows[2].More != 2 {
+		t.Errorf("3 running, 1 listed, 1 pane: %v, rows %+v", got, m.Rows)
+	}
+	// with no subagent row, the count goes after the lead name
+	for _, list := range [][]Subagent{nil, {sub("x", "finished", "done", time.Minute)}} {
+		l.Subagents, l.SubagentList = 2, list
+		if m := Build([]Agent{l}, now); len(m.Rows) != 1 || m.Rows[0].More != 2 {
+			t.Errorf("count 2, list %v: rows %+v", list, m.Rows)
+		}
+	}
+}

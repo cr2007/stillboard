@@ -14,7 +14,7 @@ type Row struct {
 	Agent Agent
 	Word  Word
 	Child bool // drawn under its lead with a tree line
-	More  int  // collapsed row: the number of other children it stands for
+	More  int  // the "+N" of the row: the other children of a collapsed row, or subagents with no row
 }
 
 // Model is everything the board painter needs.
@@ -52,6 +52,19 @@ func less(a, b Agent) bool {
 type tree struct {
 	lead     Agent
 	children []Agent
+	leadMore int // subagents of the lead with no row: "+N" after the lead name
+	unlisted int // running subagents that tuios counts but does not list: "+N" on the last child row
+}
+
+// addSubs adds a child for each running subagent of a, a member of t.
+func (t *tree) addSubs(a Agent) {
+	switch s := subs(a); {
+	case len(s) > 0:
+		t.children = append(t.children, s...)
+		t.unlisted += max(0, a.Subagents-len(s)) // tuios lists at most 16
+	case a.Window == t.lead.Window:
+		t.leadMore = a.Subagents
+	}
 }
 
 // best is the most urgent member of the tree.
@@ -80,7 +93,8 @@ func Build(list []Agent, now time.Time) Model {
 			kids = append(kids, a)
 			continue
 		}
-		t := &tree{lead: a, children: subs(a)}
+		t := &tree{lead: a}
+		t.addSubs(a)
 		trees = append(trees, t)
 		byLead[a.Window] = t
 	}
@@ -90,18 +104,20 @@ func Build(list []Agent, now time.Time) Model {
 			t = byLead[rootOf(list, a.Root.Window)]
 		}
 		if t == nil { // root cycle: show as a lead
-			t = &tree{lead: a, children: subs(a)}
+			t = &tree{lead: a}
+			t.addSubs(a)
 			trees = append(trees, t)
 			continue
 		}
-		t.children = append(append(t.children, a), subs(a)...)
+		t.children = append(t.children, a)
+		t.addSubs(a)
 	}
 	for _, t := range trees {
 		sort.SliceStable(t.children, func(i, j int) bool { return less(t.children[i], t.children[j]) })
 	}
 	sort.SliceStable(trees, func(i, j int) bool { return less(trees[i].best(), trees[j].best()) })
 	for _, t := range trees {
-		m.Rows = append(m.Rows, Row{Agent: t.lead, Word: WordOf(t.lead)})
+		m.Rows = append(m.Rows, Row{Agent: t.lead, Word: WordOf(t.lead), More: t.leadMore})
 		switch n := len(t.children); {
 		case n >= 3:
 			c := t.children[0]
@@ -111,6 +127,7 @@ func Build(list []Agent, now time.Time) Model {
 				m.Rows = append(m.Rows, Row{Agent: c, Word: WordOf(c), Child: true})
 			}
 		}
+		m.Rows[len(m.Rows)-1].More += t.unlisted
 	}
 
 	m.dup = map[string]int{}

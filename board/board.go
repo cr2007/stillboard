@@ -135,13 +135,9 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	}
 	drawText(c, stateX, y, stateSt, stateText(stateSt, agents.StateWord(r.Agent, now.Location()), stateEnd-stateX))
 
-	n := r.More
-	if !r.Child && len(r.Agent.SubagentList) == 0 { // with a list, the subagent rows replace the count
-		n = r.Agent.Subagents
-	}
 	nx := x0 + 30
-	if n > 0 {
-		plus := fmt.Sprintf("+%d", n)
+	if r.More > 0 {
+		plus := fmt.Sprintf("+%d", r.More)
 		nameEnd -= 10 + textWidth(screen.LabelBase, plus)
 		w := drawText(c, nx, y, st, Fit(st, label, nameEnd-nx))
 		drawText(c, nx+w+10, y, screen.LabelBase, plus)

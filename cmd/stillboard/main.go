@@ -56,7 +56,7 @@ func render(args []string, stderr io.Writer) int {
 	}
 	now := time.Now()
 	c := screen.NewSize(*w, *h, false)
-	board.Frame(c, agents.Build(list, now), now)
+	board.Frame(c, agents.Build(list, now), now, true)
 	f, err := os.Create(*out)
 	if err != nil {
 		fmt.Fprintln(stderr, err)

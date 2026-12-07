@@ -10,12 +10,12 @@ import (
 	"github.com/cr2007/stillboard/icons"
 )
 
-// Frame paints the board, then the NEEDS YOU overlay over a 40% shadow when m has one.
-func Frame(c *screen.Canvas, m agents.Model, now time.Time) {
+// Frame paints the board (mask true masks secrets in the overlay text), then the NEEDS YOU overlay over a 40% shadow when m has one.
+func Frame(c *screen.Canvas, m agents.Model, now time.Time, mask bool) {
 	Paint(c, m, now)
 	if m.Overlay != nil {
 		Shade(c, 0.40)
-		Overlay(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now)
+		Overlay(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now, mask)
 	}
 }
 
@@ -35,7 +35,7 @@ func Shade(c *screen.Canvas, share float64) {
 
 // Overlay paints the NEEDS YOU box for a in the centre of c. label is the name to show for a. more is the count
 // of other agents that need you. When the box would be under 150 px high, it paints a one-line box.
-func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.Time) {
+func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.Time, mask bool) {
 	b := c.Bounds()
 	w, h := min(620, b.Dx()-40), min(260, b.Dy()-40)
 	small := h < 150
@@ -84,7 +84,11 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		return true
 	}
 
-	question, command, path := parseMessage(Mask(a.Message), a.BlockedBy)
+	msg := a.Message
+	if mask {
+		msg = Mask(msg)
+	}
+	question, command, path := parseMessage(msg, a.BlockedBy)
 	q1, q2 := Fit(valueSmall, question, cut), ""
 	if command == "" {
 		q1, q2 = Wrap2(valueSmall, question, cut)

@@ -13,16 +13,8 @@ import (
 
 // Paint draws the agent board on c. now.Location() sets the HH:MM zone.
 func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
-	c.Fill(c.Bounds(), screen.White, 0)
-	st := titleBarText
-	// the instance starts 20 px right of "Agents" (at 38) and ends 10 px before the bar edge
-	label, rest := barText(m, now, c.Bounds().Inset(screen.Gap).Dx()-68-st.Width("Agents"))
-	// FullView paints the bar only with a title or an instance. Its StrokedText has no emoji icons: draw the instance here.
-	lay := c.FullView("", " ")
-	bar := image.Rect(lay.Min.X, lay.Max.Y+10, lay.Max.X, lay.Max.Y+50)
-	barInstance(c, bar, label, rest)
-	icons.Draw(c, bar.Min.X+10, bar.Min.Y+10, 20, agents.Working)
-	c.StrokedText(bar.Min.X+38, bar.Min.Y+13, st, Fit(st, "Agents", bar.Dx()-48))
+	label, rest := barText(m, now, barRoom(c))
+	lay := titleBar(c, label, rest, agents.Working)
 
 	top := lay.Min.Y
 	line := topLine(m)
@@ -48,6 +40,24 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	if more > 0 {
 		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, Fit(screen.TitleBase, fmt.Sprintf("+%d more", more), lay.Dx()-34))
 	}
+}
+
+// barRoom is the width for the title bar text: the bar less "Agents", the icon and the margins.
+func barRoom(c *screen.Canvas) int {
+	return c.Bounds().Inset(screen.Gap).Dx() - 68 - titleBarText.Width("Agents")
+}
+
+// titleBar clears c, paints the title bar with the icon of w and the text label and rest, and gives the full-view box.
+func titleBar(c *screen.Canvas, label, rest string, w agents.Word) image.Rectangle {
+	c.Fill(c.Bounds(), screen.White, 0)
+	st := titleBarText
+	// FullView paints the bar only with a title or an instance. Its StrokedText has no emoji icons: draw the instance here.
+	lay := c.FullView("", " ")
+	bar := image.Rect(lay.Min.X, lay.Max.Y+10, lay.Max.X, lay.Max.Y+50)
+	barInstance(c, bar, label, rest)
+	icons.Draw(c, bar.Min.X+10, bar.Min.Y+10, 20, w)
+	c.StrokedText(bar.Min.X+38, bar.Min.Y+13, st, Fit(st, "Agents", bar.Dx()-48))
+	return lay
 }
 
 // barInstance draws the parts one after the other at the right end of bar as FullView does. Each part is in visual

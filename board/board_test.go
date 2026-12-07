@@ -210,7 +210,7 @@ func TestInstanceLimit(t *testing.T) {
 func TestStateText(t *testing.T) {
 	st := screen.TitleBase
 	s := "limit until 11:10am (Australia/Sydney)"
-	want := Fit(st, "limit until 11:10am", 160)
+	want := "until 11:10am" // "limit until 11:10am" is wider than 160 px
 	if got := stateText(st, s, 160); got != want || textWidth(st, got) > 160 {
 		t.Errorf("160 px: %q, want %q", got, want)
 	}
@@ -313,5 +313,23 @@ func TestLabelDrawsNothing(t *testing.T) {
 		if got, _ := instance(agents.Build([]agents.Agent{a}, now), now); got != tc.want {
 			t.Errorf("name %q, cwd %q: label %q, want %q", tc.name, tc.cwd, got, tc.want)
 		}
+	}
+}
+
+func TestStateTextNarrow(t *testing.T) {
+	st := titleBase
+	s := "limit until 11:10am (Australia/Sydney)"
+	w := textWidth(st, "until 11:10am") // the 400x300 state column is 152 px
+	if textWidth(st, "limit until 11:10am") <= w {
+		t.Fatal("test setup: the shorter text must be narrower")
+	}
+	if got := stateText(st, s, w); got != "until 11:10am" {
+		t.Errorf("%d px: %q, want %q", w, got, "until 11:10am")
+	}
+	if got := stateText(st, s, 152); textWidth(st, got) > 152 {
+		t.Errorf("152 px: %q does not fit", got)
+	}
+	if got := stateText(st, s, 20); textWidth(st, got) > 20 {
+		t.Errorf("20 px: %q does not fit", got)
 	}
 }

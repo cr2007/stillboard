@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft. Waits for the person: the 5-minute tick and the subscribe event types (see the end of the plan).
+**Status:** approved by the person on 2026-12-07 with the three recommendations at the end.
 
 **Goal:** `stillboard run` watches tuios, paints the board at the display size, sends changed frames to the e-paper
 display by the send policy, chirps when the overlay opens, reads the battery from the advert, and reloads its config.
@@ -30,13 +30,16 @@ Tasks in one wave touch no common file. A task starts when every task it waits f
 
 | Wave | Tasks | Waits for |
 |---|---|---|
-| 1 | 1 event stream, 2 NextHold and spec line, 3 config, 4 send policy, 5 chirp rule, 6 battery rule, 7 locks, 8 display size and frame, 9 notice frames and mask switch | nothing (Task 9: phase 1b merged) |
+| 1 | 1 event stream, 2 NextHold and spec edits, 3 config, 4 send policy, 5 chirp rule, 6 battery rule, 7 locks, 8 display size and frame, 9 notice frames and mask switch | nothing (Task 9: phase 1b merged) |
 | 2 | 10 display link | 7, 8 |
 | 2 | 11 loop | 1, 2, 3, 4, 5, 6, 8, 9 |
 | 3 | 12 `stillboard run` command | 7, 10, 11 |
 | 4 | 13 live tests (the person, the display) | 12 |
 
 Tasks 4, 6, 8 and 10 all add files to package `display`. Only Task 8 writes the package comment (`display/frame.go`).
+Tasks 1 and 2 both add to package `agents`. In a package that two tasks of one wave share, a new unexported name
+(test helpers too) starts with the topic of its file, for example `policyImage`, `batteryAt`, `frameCanvas`,
+`linkFake`, `streamServer`, so that the merged package has no name twice.
 Only Task 10 changes `go.mod` and `go.sum` (it is the first import of `transport/ble`).
 
 ## Global Constraints
@@ -44,19 +47,23 @@ Only Task 10 changes `go.mod` and `go.sum` (it is the first import of `transport
 - Module `github.com/cr2007/stillboard`, `go 1.27.4`, `github.com/cr2007/go-opendisplay v0.7.0`. No new module.
   No fsnotify, no `golang.org/x/sys` import: `syscall` covers the locks.
 - tuios: control protocol version 1, socket from `agents.SocketPath()`. One JSON request line, one reply line.
-  Subscribe: `types: ["agent-state"]`, resume with `after_seq` and `boot_id`. Each event is only a trigger:
-  every pass reads a full snapshot with `agents.List` (`all_sessions: true`).
+  Subscribe: `types: ["agent-state", "window-closed", "agent-seen", "window-focused"]` (names as in the accepted
+  list of `tuios list-verbs --json`), resume with `after_seq` and `boot_id`. Each event of any of these types is
+  only a trigger: every pass reads a full snapshot with `agents.List` (`all_sessions: true`).
 - Never read, print or store the device key: only `ble.Open` (through `opendisplay.OpenKeyFile`) touches it.
   Never log or store the address, the device name or the board model. Every library error goes through the
   scrubber of Task 10 before it reaches a log. The address and name stay in memory only.
 - From the device config, keep only: width, height, rotation, color scheme (stored in `display.json`), and, in
-  memory for the upload, `transmission_modes`, `partial_update_support` and `security.session_timeout_seconds`.
+  memory for the upload, `transmission_modes`, `partial_update_support`, `security.session_timeout_seconds` and
+  `power.capacity_estimator` (the battery chemistry; there is no config value for it).
 - Device lock: exclusive `flock` on `opendisplay-device.lock`, in `$XDG_RUNTIME_DIR` (Linux; else `/run/user/<uid>`),
   in `os.TempDir()` (macOS), none on Windows in v1. Take it with no wait. Hold it only while a link is open.
 - One instance lock for `run` and `app`: `os.UserCacheDir()/stillboard/instance.lock`.
 - Files: config `os.UserConfigDir()/stillboard/config.json`; `display.json` and `frame.state` in
   `os.UserCacheDir()/stillboard/`.
-- Values from the spec: hold 20 s; tick 5 min; gap `display.refresh_gap_s` 30 s; full refresh above
+- Values from the spec: hold 20 s; tick 5 min, only while an agent is not idle (`Model.Active > 0`; with every
+  agent idle, no tick and no time-driven send); a change in time values only (ages, "updated HH:MM") waits for the
+  tick; gap `display.refresh_gap_s` 30 s; full refresh above
   `display.full_share` 0.2 of the pixels; `display.full_after` 5; retries 3 tries 10 s apart, then the next trigger;
   chirp gap `alerts.gap_min` 5 min; tuios retry every 10 s, notice after 5 min down; quit gives up after 45 s;
   battery read at start and every 6 h, never within 2 min after an upload; scan 5 s (inside `ble.Open`).
@@ -76,8 +83,9 @@ Only Task 10 changes `go.mod` and `go.sum` (it is the first import of `transport
 
 ## Review Focus
 
-1. A burst of agent-state events (0.12 s apart) while a send takes 40 s: the triggers join, and after the send
-   the loop makes at most one more frame. Test `TestBurst` in Task 11.
+1. A burst of events (agent-state 0.12 s apart; `window-focused` each time the person moves between panes) while a
+   send takes 40 s: the triggers join, and after the send the loop makes at most one more frame. A focus change
+   that changes no pixel except the clock sends nothing. Tests `TestBurst` and `TestFocusOnlyNoSend` in Task 11.
 2. A library error that holds the address or the name (`ble.Connect` returns `connect AA:BB:...: ...`,
    `transport/ble/ble.go:283`; a BlueZ path `dev_AA_BB_...`; a macOS UUID address): the log shows `<display>`.
    Test `TestScrub` in Task 10.
@@ -94,15 +102,19 @@ Only Task 10 changes `go.mod` and `go.sum` (it is the first import of `transport
 
 ### Task 1: agents: event stream with resume
 
-**Files:** Create `agents/watch.go`, `agents/watch_test.go`. Waits for: nothing.
+**Files:** Create `agents/watch.go`, `agents/watch_test.go`. Modify `agents/client.go` (move the dial out of `List`).
+Waits for: nothing.
 
 **Interfaces:**
-- Consumes: `SocketPath() string`; the dial error text of `List` ("tuios is not running at %s: %w").
+- Consumes: `SocketPath() string`; the dial of `List` (5 s deadline when ctx has none, the error text
+  "tuios is not running at %s: %w"), moved into `func dial(ctx context.Context, path string) (net.Conn, error)` in
+  `client.go` so that `List` and `Watch` share it. The existing `List` tests must pass unchanged.
 - Produces:
   ```go
   // Cursor is where a subscribe resumes: the last seq and the boot id it came with.
   type Cursor struct { Seq uint64; BootID string }
-  // Watch subscribes to agent-state events at path. It calls fn once when the stream is live, once for each
+  // Watch subscribes at path to the event types in var types (agent-state, window-closed, agent-seen,
+  // window-focused). It calls fn once when the stream is live, once for each
   // event and once for each gap marker. It returns when the stream ends (error) or ctx ends (nil error).
   // The Cursor it returns resumes the next call; a refused resume returns Cursor{}.
   func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, error)
@@ -113,17 +125,21 @@ Only Task 10 changes `go.mod` and `go.sum` (it is the first import of `transport
   ```
 
 Wire format (tuios `internal/session/verb_subscribe.go:198`, `daemon_events.go:180-233`):
-request `{"id":1,"verb":"subscribe","params":{"types":["agent-state"],"after_seq":N,"boot_id":"B"}}` (no
-`after_seq` and `boot_id` for `Cursor{}`); ack `{"id":1,"result":{"type":"subscribed","seq":S,"boot_id":"B"}}`;
-then bare event lines `{"seq":N,"type":"agent-state",...,"boot_id":"B"}`; gap marker
+request `{"id":1,"verb":"subscribe","params":{"types":["agent-state","window-closed","agent-seen","window-focused"],"after_seq":N,"boot_id":"B"}}`
+(no `after_seq` and `boot_id` for `Cursor{}`); ack `{"id":1,"result":{"type":"subscribed","seq":S,"boot_id":"B"}}`;
+then bare event lines `{"seq":N,"type":"<one of the four types>","session":"...","window":"...",...,"boot_id":"B"}`
+(every type is only a trigger; `Watch` reads only `seq`, `type` and `boot_id`); gap marker
 `{"type":"gap","dropped":N,"reason":"overflow|evicted|boot_changed|not_retained","boot_id":"B"}` (no seq).
 Error reply `{"id":1,"error":{"code":"...","message":"..."}}`.
 
-- [ ] **Step 1: Write the failing tests.** Fake server as `fakeServer` in `client_test.go` (socket in
-  `os.MkdirTemp("", "sb")`, short path), but it writes several lines and then closes.
-  - `TestWatchSubscribe`: `Cursor{}`; the request has `verb == "subscribe"`, `params.types == ["agent-state"]`,
-    no `after_seq`; the server sends the ack `seq 118, boot_id "b1"`, events `seq 119` and `120`, then closes.
-    fn is called 3 times; the result is `Cursor{120, "b1"}` and a non-nil error.
+- [ ] **Step 1: Write the failing tests.** A new helper `streamServer` (not `fakeServer`, which exists in
+  `client_test.go`): socket in `os.MkdirTemp("", "sb")` (short path), it reads the request, writes several lines
+  and then closes.
+  - `TestWatchSubscribe`: `Cursor{}`; the request has `verb == "subscribe"`,
+    `params.types == ["agent-state", "window-closed", "agent-seen", "window-focused"]`, no `after_seq`; the server
+    sends the ack `seq 118, boot_id "b1"`, an `agent-state` event `seq 119`, a `window-focused` event `seq 120`,
+    a `window-closed` event `seq 121` and an `agent-seen` event `seq 122`, then closes.
+    fn is called 5 times; the result is `Cursor{122, "b1"}` and a non-nil error.
   - `TestWatchResume`: `Cursor{120, "b1"}` gives `params.after_seq == 120` and `params.boot_id == "b1"`.
   - `TestWatchGap`: ack `seq 7, boot_id "b2"`, then `{"type":"gap","reason":"boot_changed","boot_id":"b2"}`:
     fn is called 2 times; the result has `BootID == "b2"`, `Seq == 7`.
@@ -138,9 +154,10 @@ Error reply `{"id":1,"error":{"code":"...","message":"..."}}`.
   Cursor rule: after the ack, `Cursor{ack.seq, ack.boot_id}`; after each event, `Seq = max(Seq, event.seq)`.
   Close the connection when ctx ends (`context.AfterFunc`). Each trigger is only a trigger: no event data is used.
 - [ ] **Step 4: Run all agents tests.** `~/.local/bin/capped go test ./agents/` Expected: PASS.
-- [ ] **Step 5: Commit** `feat(agents): watch the tuios agent-state stream with resume` (`agents/watch.go`, `agents/watch_test.go`).
+- [ ] **Step 5: Commit** `feat(agents): watch the tuios event stream with resume` (`agents/watch.go`,
+  `agents/watch_test.go`, `agents/client.go`).
 
-### Task 2: agents: NextHold and the spec timer line
+### Task 2: agents: NextHold and the spec edits of phase 2
 
 **Files:** Modify `agents/model.go`, `agents/model_test.go`, `docs/superpowers/specs/2026-12-07-stillboard-design.md`.
 Waits for: nothing.
@@ -161,16 +178,33 @@ Waits for: nothing.
   Expected: FAIL, `m.NextHold undefined`.
 - [ ] **Step 3: Implement** in the agent pass of `Build` (the loop that already checks the overlay rule).
 - [ ] **Step 4: Run all agents tests.** `~/.local/bin/capped go test ./agents/` Expected: PASS.
-- [ ] **Step 5: Update the spec, section "Send policy".** Replace the line
-  "- Trigger: a frame change. Also a tick every 5 minutes, so time values move. No other timer." with:
-  ```
-  - Trigger: a frame change. Also a tick every 5 minutes, so time values move. Also the hold timer:
-    `agents.Build` gives `Model.NextHold`, the time the next agent in `needs_input` passes the 20 s hold,
-    and the loop wakes then, so the overlay opens on time. No other trigger. The loop also wakes at the
-    end of the gap, for a retry, and when tuios is down for 5 minutes; these send a frame that waits.
-  ```
-- [ ] **Step 6: Commit** `feat(agents): give the time the next held agent passes the hold` (`agents/model.go`,
-  `agents/model_test.go`, the spec). The spec change rides in the same commit: it names the new field.
+- [ ] **Step 5: Commit** `feat(agents): give the time the next held agent passes the hold` (`agents/model.go`,
+  `agents/model_test.go`).
+- [ ] **Step 6: Update the spec** with the decisions of 2026-12-07 (see "Decisions" at the end of this plan):
+  - "Send policy": replace the line
+    "- Trigger: a frame change. Also a tick every 5 minutes, so time values move. No other timer." with:
+    ```
+    - Trigger: a frame change. Also a tick every 5 minutes while an agent is not idle, so time values
+      move; with every agent idle, no tick and no time-driven send. A change in time values only (ages,
+      "updated HH:MM") waits for the tick. Also the hold timer: `agents.Build` gives `Model.NextHold`,
+      the time the next agent in `needs_input` passes the 20 s hold, and the loop wakes then, so the
+      overlay opens on time. No other trigger. The loop also wakes at the end of the gap, for a retry,
+      and when tuios is down for 5 minutes; these send a frame that waits.
+    ```
+  - "Data flow", item 2: replace "`subscribe` with `types: ["agent-state"]` is only a trigger." with
+    "`subscribe` with `types: ["agent-state", "window-closed", "agent-seen", "window-focused"]`: each event of
+    any of these types is only a trigger, so a closed pane, a DONE pane that was read and a focus change also
+    reach the board."
+  - "Constraints": replace "From the device config, read only the display size and the battery fields." with
+    "From the device config, read only the display size, the upload fields (transmission modes, partial update
+    support, session timeout) and the battery field `power.capacity_estimator`."
+  - "Battery": replace the whole "Percent" item (four lines, to "is never needed.") with "Percent:
+    `advert.VoltageToPercent(mv, chemistry)`. The chemistry is the device config field
+    `power.capacity_estimator`, read in-process at each connect and kept in memory (5 on this display). 0 or an
+    unknown value: show only the voltage." The request to go-opendisplay for `info -json` goes with it.
+  - "Config": remove the line `"battery": { "chemistry": 5 }` from the JSON block, and the comma at the end of
+    the `"board"` line before it.
+- [ ] **Step 7: Commit** `docs(spec): record the phase 2 trigger, tick and battery decisions` (the spec only).
 
 ### Task 3: config: load, defaults, reload
 
@@ -184,14 +218,12 @@ Waits for: nothing.
       Alerts  Alerts  `json:"alerts"`
       Display Display `json:"display"`
       Board   Board   `json:"board"`
-      Battery Battery `json:"battery"`
-  }
+  } // no battery field: the chemistry comes from the device config (Task 10, Sent.Chemistry)
   type View struct { Name string `json:"name"`; On bool `json:"on"` }
   type Alerts struct { Chirp bool `json:"chirp"`; GapMin int `json:"gap_min"`; Volume int `json:"volume"` }
   type Display struct { Mode string `json:"mode"`; RefreshGapS int `json:"refresh_gap_s"`; FullAfter int `json:"full_after"`; FullShare float64 `json:"full_share"` }
   type Board struct { MaskSecrets bool `json:"mask_secrets"` }
-  type Battery struct { Chemistry int `json:"chemistry"` }
-  func Default() Config               // the spec JSON block, section "Config"
+  func Default() Config               // the JSON block of TestDefault (the spec block, section "Config", with no "battery")
   func Path() (string, error)         // os.UserConfigDir()/stillboard/config.json
   func Parse(b []byte) (Config, error) // missing fields keep Default(); unknown fields and bad values are errors
   // File holds the last good config of one file. It reads the file again when its size or mod time changes.
@@ -201,15 +233,24 @@ Waits for: nothing.
   func (f *File) Get() (Config, error)
   ```
   Valid values: `display.mode` "per_update" or "held"; `refresh_gap_s`, `full_after`, `alerts.gap_min` 0 or more;
-  `full_share` 0 to 1; `alerts.volume` 1 to 50; `battery.chemistry` 0 to 5. `views` is not checked.
+  `full_share` 0 to 1; `alerts.volume` 1 to 50. `views` is not checked. A `battery` key is an unknown field.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `TestDefault`: `Parse` of the exact JSON block in the spec equals `Default()`.
+  - `TestDefault`: `Parse` of this JSON, kept in the test (do not read the spec file: Task 2 edits it in the same
+    wave), equals `Default()`:
+    ```json
+    {
+      "views": [{ "name": "agents", "on": true }],
+      "alerts": { "chirp": true, "gap_min": 5, "volume": 10 },
+      "display": { "mode": "per_update", "refresh_gap_s": 30, "full_after": 5, "full_share": 0.2 },
+      "board": { "mask_secrets": true }
+    }
+    ```
   - `TestParseMissingFields`: `{"display":{"mode":"held"}}` gives Mode "held", RefreshGapS 30, FullAfter 5,
-    FullShare 0.2, Chirp true, GapMin 5, Volume 10, MaskSecrets true, Chemistry 5, Views `[{agents true}]`.
+    FullShare 0.2, Chirp true, GapMin 5, Volume 10, MaskSecrets true, Views `[{agents true}]`.
   - `TestParseInvalid`: `{"display":{"mode":"sometimes"}}` error has "display.mode";
     `{"alerts":{"chrip":true}}` error has "chrip"; `{"display":{"full_share":1.5}}` error has "full_share";
-    `not json` gives an error.
+    `{"battery":{"chemistry":5}}` error has "battery"; `not json` gives an error.
   - `TestFileGet` (Review Focus 4): missing file gives `Default()`, nil; write `{"display":{"mode":"held"}}`:
     Mode "held"; write `{"display":{"mode":"x"}}`: Mode "held" and an error; `Get` again: Mode "held", nil;
     remove the file: `Default()`.
@@ -308,6 +349,8 @@ Waits for: nothing.
   // Text gives "3730 mV, 47%"; with chemistry 0 or an unknown chemistry, "3730 mV".
   func (b Battery) Text(chemistry int) string
   ```
+  The loop passes `display.Sent.Chemistry int` (Task 8 type, filled by Task 10 from the device config field
+  `power.capacity_estimator` of the same connect). No config value carries the chemistry.
 
 - [ ] **Step 1: Write the failing tests.**
   - `TestTake`: zero Battery, zero lastUpload: true; seen = upload+1m: false; upload+2m: true;
@@ -384,7 +427,10 @@ Waits for: nothing.
   var DefaultSize = Size{Width: 800, Height: 480}
   func (s Size) Canvas() (w, h int)         // rotation 90 or 270: Height x Width
   func LoadSize(path string) Size           // missing, bad or zero size: DefaultSize
-  func SaveSize(path string, s Size) error  // write a temp file, then rename
+  func SaveSize(path string, s Size) error  // through writeFile
+  // writeFile (unexported) makes the folder, writes path+".tmp", then renames it to path.
+  // SaveSize and the state file of Task 10 both use it.
+  func writeFile(path string, b []byte) error
   // Frame is one board frame, ready for the panel.
   type Frame struct { Data []byte; Idx *image.Paletted } // Idx is in panel orientation; compare frames by Idx
   var ErrNotMono = errors.New("the display is not monochrome; stillboard v1 supports only monochrome displays")
@@ -397,6 +443,7 @@ Waits for: nothing.
       Refresh  opendisplay.UpdateResult
       MV       int       // battery from the advert of a new connect; 0 when Send made no new connect
       Seen     time.Time // when that advert was seen
+      Chemistry int      // power.capacity_estimator of that connect, for Battery.Text; 0 with MV 0
       ChirpErr error     // a failed chirp does not fail the send
   }
   ```
@@ -442,7 +489,8 @@ Waits for: nothing, but start after phase 1b is merged and read `board/overlay.g
   - `TestNoticeGolden`: 800 x 480 with "tuios is not running" and 296 x 128 with "stillboard stopped at 14:32",
     `now` 14:32 UTC, golden `notice-WxH.png`.
   - `TestOverlayUnmasked`: an agent with message `"approve Bash: deploy --token=ghp_a1B2c3D4e5F6g7H8i9J0"`: the
-    overlay with mask false and with mask true differ in ink; mask true matches the current golden.
+    overlay with mask false and with mask true differ in ink. (The existing goldens, painted with mask true,
+    prove that the masked overlay does not change.)
 - [ ] **Step 2: Run them, see them fail.** `~/.local/bin/capped go test ./board/ -run 'TestNotice|TestOverlayUnmasked'`
 - [ ] **Step 3: Implement.** Pass `true` in every existing caller (tests, `render`). The goldens do not change.
 - [ ] **Step 4: Make the goldens and look at them.** `~/.local/bin/capped go test ./board/ -run TestNoticeGolden -update`,
@@ -499,6 +547,8 @@ Waits for: nothing, but start after phase 1b is merged and read `board/overlay.g
   func (d DisplayConfig) SupportsZip() bool
   func (d DisplayConfig) SupportsPipeWrite() bool
   DisplayConfig.PartialUpdateSupport uint8; SecurityConfig.SessionTimeoutSeconds uint16
+  // config/config.go:24; config/packets.go:71, :80
+  Config.Power *PowerOption; type PowerOption struct; PowerOption.CapacityEstimator uint8 // battery chemistry
   // advert/advert.go:49-60, :70
   type Advertisement struct { BatteryMV int; /* ... */ RebootFlag bool; /* ... */ }
   func Parse(data []byte) (Advertisement, error)
@@ -512,8 +562,8 @@ Waits for: nothing, but start after phase 1b is merged and read `board/overlay.g
   ```
   The CLI does the same flow: `cmd/opendisplay/main.go:51-66` (config, session timeout), `:418-430` (open,
   reboot flag), `upload.go:125-129` (UploadOptions), `:207-210` (compress), `:219-231` and `:373-385` (state file).
-- Consumes from Tasks 7 and 8: `lock.Try`, `lock.ErrBusy`, `Size`, `LoadSize`, `SaveSize`, `Frame`, `SendOptions`,
-  `Sent`, `ErrSize`.
+- Consumes from Tasks 7 and 8: `lock.Try`, `lock.ErrBusy`, `Size`, `LoadSize`, `SaveSize`, `writeFile` (for
+  `frame.state`), `Frame`, `SendOptions`, `Sent`, `ErrSize`.
 - Produces:
   ```go
   // NewLink reads dir/display.json. lockPath "" means no device lock (Windows).
@@ -532,6 +582,7 @@ Send rules:
    `l.open`. On an open error: unlock, return the scrubbed error. Keep `Found.Address` and `Found.Name` in memory
    for the scrubber only. `advert.Parse(Found.MSD)` gives `Sent.MV`, `Sent.Seen = time.Now()` and the reboot flag.
    `ReadConfig`, `config.Parse(raw, false)`, `Capabilities()`; `Security` not nil: `SetSessionTimeout`.
+   `Power` not nil: `Sent.Chemistry = int(Power.CapacityEstimator)` (kept in memory with the upload fields).
 2. The size from the config differs from `l.Size()`: keep it, `SaveSize`, return `ErrSize` (the loop paints again).
 3. `o.Full`: `state.Invalidate()` first (no previous frame for this call). UploadOptions from `Displays[0]`, with
    `FullAfter: o.FullAfter` and the reboot flag. `opendisplay.Frame{Data: f.Data}`, `Compressed` when zip or
@@ -546,7 +597,7 @@ Send rules:
    `(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}`, become `<display>`.
 
 - [ ] **Step 1: Write the failing tests** with a fake device (records calls; `ReadConfig` returns
-  `config.Serialize` of a config with System, Manufacturer, Power and one 800 x 480 DisplayConfig with
+  `config.Serialize` of a config with System, Manufacturer, Power (`CapacityEstimator 5`) and one 800 x 480 DisplayConfig with
   `TransmissionModes 0x11`, `PartialUpdateSupport 1`) and a fake `open` (counts calls; `Found.MSD` is a v1 advert:
   14 bytes, `p[12] = 0x75`, `p[13] = 0x01` for 3730 mV; `p[13] = 0x03` adds the reboot flag). Lock path in `t.TempDir()`.
   - `TestPerUpdate`: 2 Sends: 2 opens, 2 closes; between them `lock.Try(path)` works.
@@ -562,7 +613,8 @@ Send rules:
     it: the error has `<display>`, not the UUID; a BlueZ path `dev_AA_BB_CC_DD_EE_FF` is scrubbed.
   - `TestChirp`: Chirp true: Buzzer called once, after Update, instance 0.
   - `TestRebooted`: MSD with the reboot flag: the first Update has `Rebooted` true, the second false.
-  - `TestBattery`: per_update Send gives `MV == 3730`; the second Send in held mode gives `MV == 0`.
+  - `TestBattery`: per_update Send gives `MV == 3730` and `Chemistry == 5`; the second Send in held mode gives
+    `MV == 0` and `Chemistry == 0`.
   - `TestStateFile`: after a Send, `UnmarshalBinary(dir/frame.state)` gives `Last()` equal to `f.Idx`.
 - [ ] **Step 2: Run them, see them fail.** `~/.local/bin/capped go test ./display/ -run 'TestPerUpdate|TestHeld|TestFull|TestLost|TestSize|TestBusy|TestScrub|TestChirp|TestRebooted|TestBattery|TestStateFile'`
 - [ ] **Step 3: Implement `display/link.go`.**
@@ -597,24 +649,29 @@ Send rules:
   ```
 
 Rules (one goroutine; one `time.Timer` reset after each pass to the earliest non-zero wake time):
-1. A pass runs at start, on a trigger, and on the wake timer. A trigger, the tick and the hold wake call
-   `retry.Trigger()`; a retry wake does not.
+1. A pass runs at start, on a trigger, and on the wake timer. A pass with `now >= nextTick` is a tick pass; it
+   moves `nextTick` to the next point of the grid start + k x 5 min after `now`. A trigger, the tick and the hold
+   wake call `retry.Trigger()`; a retry wake does not.
 2. Each pass: `cfg.Get()` (an error: log "config: <error>; the last good config stays"), then `list(ctx)`.
 3. List fails: the first failure sets `downSince` and logs it. At `downSince + 5 min`, paint one
    `board.Notice(c, "tuios is not running", now)` frame and send it; while tuios stays down, send no other frame.
    List works again: clear `downSince`, log "tuios is back".
-4. List works: `m := agents.Build(list, now)`, paint `board.Frame(c, m, now, cfg.Board.MaskSecrets)` at
-   `d.Size().Canvas()`, `display.Prepare` (ErrNotMono: return it).
+4. List works: `m := agents.Build(list, now)`. Paint with `board.Frame(c, m, t, cfg.Board.MaskSecrets)` at
+   `d.Size().Canvas()`, then `display.Prepare` (ErrNotMono: return it). A time-only change waits for the tick:
+   on a pass that is not a tick pass, with a sent frame and no frame that waits, paint first with `t = shownAt` (the `now` of the
+   last sent frame); when `Changed(last, f.Idx) == 0`, only time values changed (for example a focus change):
+   nothing waits, stop this pass. In all other cases paint with `t = now`.
 5. `Changed(last, f.Idx) == 0`: nothing waits. Else the frame waits; `chirps.Decide(rule, m.Overlay, now)` true sets the waiting chirp;
    a frame with no overlay clears it. `sendAt = policy.SendAt(lastSent, Urgent(shown, m), now)`.
 6. Send when `now >= sendAt` and `retry.Ready(now)`: `SendOptions{Mode, Full: policy.Full(last, f.Idx), Chirp,
    FullAfter}`. `ErrSize`: paint at the new `d.Size()` and send again in the same pass (not a failure).
    Other error: `retry.Failed(now)`, log "send failed (try N of 3): <error>". Success: `retry.Sent()`, `last = f.Idx`,
-   `lastSent = time.Now()`, `shown = m`, clear the waiting chirp, log "sent <full|partial> frame in N.N s"
-   ("frame unchanged on the display" for `Unchanged`), log a `ChirpErr`. `Sent.MV > 0` and
-   `battery.Take(Sent.Seen, previous lastSent)`: keep the reading, log "battery <Text(chemistry)>".
-7. Wake times: next tick (start + k x 5 min), `m.NextHold`, `sendAt` (a frame waits), `retry.At`,
-   `downSince + 5 min` (down, no notice yet).
+   `lastSent = time.Now()`, `shownAt` = the paint time of the sent frame, `shown = m`, clear the waiting chirp,
+   log "sent <full|partial> frame in N.N s" ("frame unchanged on the display" for `Unchanged`), log a `ChirpErr`.
+   `Sent.MV > 0` and `battery.Take(Sent.Seen, previous lastSent)`: keep the reading, log
+   "battery <battery.Text(Sent.Chemistry)>".
+7. Wake times: `nextTick` only while the last built model has `Active > 0` (every agent idle, or tuios down: no
+   tick), `m.NextHold`, `sendAt` (a frame waits), `retry.At`, `downSince + 5 min` (down, no notice yet).
 8. `ctx` ends: paint `board.Notice(c, "stillboard stopped at HH:MM", now)`, send it once with Full true, Chirp false,
    with `context.WithoutCancel(ctx)` and a 45 s deadline, then `d.Close()`, return nil.
 9. Never log the address, the name or the board model (`d` gives only scrubbed errors).
@@ -622,7 +679,8 @@ Rules (one goroutine; one `time.Timer` reset after each pass to the earliest non
 - [ ] **Step 1: Write the failing tests.** Each test runs in `synctest.Test`. The fake Display records each Send
   (time, SendOptions, Idx bounds) and can fail, block or return ErrSize. The fake list returns a list that the test
   changes. Triggers: a channel with room for one, sends with `select default` (as Task 1). Config: a temp file.
-  Agents: `ag(win, state, age)` with `StateAt` from `time.Now()` in the bubble. t0 is the start.
+  Agents: `ag(win, state, age)` with `StateAt` from `time.Now()` in the bubble. t0 is the start. Unless a test
+  says other, the list holds one working agent (so the tick runs).
   - `TestStartSendsFull`: one working agent: one Send at t0, Full true.
   - `TestGapJoins`: triggers with changes at t0+10s and t0+20s: Sends at t0 and t0+30s only.
   - `TestNeedsYouSkipsGap`: X needs_input at t0+5s: Send at t0+5s (Chirp false); Send at t0+25s with no trigger
@@ -630,7 +688,11 @@ Rules (one goroutine; one `time.Timer` reset after each pass to the earliest non
   - `TestAnswerInHold`: X needs_input at t0+5s, X working at t0+15s: Sends at t0, t0+5s, t0+35s; no Chirp.
   - `TestFocusedNoOverlay`: X needs_input and Focused: no Send has Chirp true; nothing at t0+25s.
   - `TestEqualFrame`: a trigger at t0+10s with the same list: one Send only.
-  - `TestTick`: no trigger: a Send at t0+5m.
+  - `TestFocusOnlyNoSend` (Review Focus 1): at t0+2m a trigger where only `Focused` changes on the working agent:
+    no Send at t0+2m; the next Send is at t0+5m (the tick).
+  - `TestTick`: one working agent, no trigger: a Send at t0+5m.
+  - `TestNoTickWhenIdle`: one idle agent, no trigger: one Send at t0, no Send at t0+5m or t0+10m. A trigger at
+    t0+11m that makes the agent working: a Send at t0+11m and the next at the tick t0+15m.
   - `TestRetry`: Send always fails: tries at t0, t0+10s, t0+20s, then t0+5m, t0+5m10s, t0+5m20s.
   - `TestTuiosDown`: list fails: no Send before t0+5m; one Send at t0+5m; no Send at t0+10m; list works at
     t0+11m plus a trigger: one Send.
@@ -693,7 +755,9 @@ board model into a report; filter CLI output as the device-check skill does.
   new needs_input; needs_input with the pane focused; a second needs_input within 5 min; errored; limit_reached
   `-m "resets 3pm"`; done. Expected: a partial row frame at once, the overlay as a full frame about 20 s later with one
   chirp; no overlay and no chirp for the answer in 10 s and for the focused pane; no second chirp within 5 min;
-  errored and limit rows with no overlay. The person checks each frame on the display; the log shows the refresh types.
+  errored and limit rows with no overlay. Focus the needs-you pane while the overlay shows: the overlay closes within
+  the gap (30 s). Close the scratch pane: its row goes within the gap. Move between panes with no state change: no
+  frame until the tick. The person checks each frame on the display; the log shows the refresh types.
 - [ ] **Step 2: The message field.** In a scratch pane, run a real Claude Code session that asks to run a Bash command
   and one that asks a question. Read `message` and `blocked_by` with `tuios list-agents --json`. Record the forms (not
   the text) in the spec, section "NEEDS YOU overlay", when they differ from the table there.
@@ -709,17 +773,20 @@ board model into a report; filter CLI output as the device-check skill does.
   process are not measured). In the held run, check whether the display advertises while held (`opendisplay scan`,
   battery column only) and whether partial refresh works after a new connect (the log after a lost link).
 - [ ] **Step 5: Update rate.** Count agent-state events per hour in `tuios-events.jsonl` and the frames per hour in
-  the two battery logs (same schedule). Delete `tuios-events.jsonl` after the count.
+  the two battery logs (same schedule). For one hour of real work, also log the four subscribed types with
+  `tuios subscribe` and count them against the frames in a real-tuios run log (focus events alone must give no
+  frame). Delete `tuios-events.jsonl` and that log after the count.
 - [ ] **Step 6: Decide the default mode with the person.** Record the numbers (mV per 24 h per mode, frames per hour,
   RSS) and the choice in the spec, section "Connection". Change `config.Default()` only when the person picks held.
 - [ ] **Step 7: Commit** `docs(spec): record the phase 2 live test results` (the spec only).
 
-## Open decisions for the person
+## Decisions (approved 2026-12-07)
 
-1. The 5-minute tick re-sends the board every time, because the title bar shows "updated HH:MM". That is about
-   288 sends a day with no agent activity. Options: tick only while an agent is not idle (recommended), or a
-   longer tick, or no time in the title bar.
-2. `subscribe` takes only `agent-state`. It misses `window-closed`, `agent-seen` (a DONE pane that was read) and
-   focus changes, so the board and the focus rule can be up to 5 minutes late. Recommended: add these types.
-3. `battery.chemistry` in the config is not needed: the device config gives `capacity_estimator`. Recommended:
-   drop the config field.
+1. The 5-minute tick runs only while an agent is not idle (`Model.Active > 0`). With every agent idle, there is no
+   tick and no time-driven send. A change in time values only waits for the tick. Tasks 2 (spec) and 11.
+2. `subscribe` takes `types: ["agent-state", "window-closed", "agent-seen", "window-focused"]`. Each event of any of
+   these types is only a trigger for a snapshot, so a closed pane, a DONE pane that was read and a focus change
+   reach the board without the 5-minute wait. Tasks 1, 2 (spec) and 11.
+3. `battery.chemistry` is not in the config. The chemistry is the device config field `power.capacity_estimator`,
+   read at each connect and kept in memory; `display.Sent.Chemistry int` carries it from the link to
+   `Battery.Text`. Tasks 2 (spec), 3, 6, 8, 10 and 11.

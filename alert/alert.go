@@ -1,0 +1,38 @@
+// Package alert holds the chirp rules of the spec, section "Alerts".
+package alert
+
+import (
+	"time"
+
+	"github.com/cr2007/stillboard/agents"
+)
+
+// Rule is the chirp setting: alerts.chirp and alerts.gap_min.
+type Rule struct {
+	On  bool
+	Gap time.Duration
+}
+
+// Chirps remembers the overlay agents it decided for and the time of the last chirp.
+type Chirps struct {
+	last time.Time
+	seen map[string]int64 // window to StateAt
+}
+
+// Decide says whether to chirp for the overlay agent of a new frame.
+// An agent is new when its StateAt differs from the one seen. Every new agent
+// is recorded, also when the answer is false. A chirp that the gap blocks is dropped.
+func (c *Chirps) Decide(r Rule, overlay *agents.Agent, now time.Time) bool {
+	if overlay == nil || c.seen[overlay.Window] == overlay.StateAt {
+		return false
+	}
+	if c.seen == nil {
+		c.seen = map[string]int64{}
+	}
+	c.seen[overlay.Window] = overlay.StateAt
+	if !r.On || (!c.last.IsZero() && now.Sub(c.last) < r.Gap) {
+		return false
+	}
+	c.last = now
+	return true
+}

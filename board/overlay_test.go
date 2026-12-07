@@ -40,6 +40,8 @@ func TestOverlayGolden(t *testing.T) {
 	for _, tc := range []struct{ name, msg, blockedBy string }{
 		{"path", "approve Edit: /work/app/src/routes/settings/members/page.tsx", "approval"},
 		{"empty", "", "question"},
+		// "should I delete the old table and rebuild the index from the backup, or keep both until the review?"
+		{"cjk-question", "\u6211\u5E94\u8BE5\u5220\u9664\u65E7\u8868\u5E76\u4ECE\u5907\u4EFD\u91CD\u5EFA\u7D22\u5F15\u5417\uFF0C\u8FD8\u662F\u5728\u5BA1\u67E5\u4E4B\u524D\u4E24\u8005\u90FD\u4FDD\u7559\uFF1F", "question"},
 	} {
 		m := fixture(t)
 		a := *m.Overlay

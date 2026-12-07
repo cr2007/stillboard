@@ -4,6 +4,8 @@ import "testing"
 
 func TestParseMessage(t *testing.T) {
 	path := "/work/app/src/routes/settings/members/page.tsx"
+	spaced := "/Users/x/Library/Application Support/app/settings.json"
+	win := `C:\Users\x\project\src\file.go`
 	cases := []struct {
 		msg, blockedBy, question, command string
 		path                              bool
@@ -20,6 +22,10 @@ func TestParseMessage(t *testing.T) {
 		{"plan: Split the board text layer", "approval", "Approve the plan?", "Split the board text layer", false},
 		{"Line one\nline two\nline three", "", "Line one", "line two line three", false},
 		{"Which database should I migrate first?", "question", "Which database should I migrate first?", "", false},
+		{"approve Edit: " + spaced, "approval", "Approve Edit?", spaced, true},
+		{"approve Edit: " + win, "approval", "Approve Edit?", win, true},
+		{"approve Read: ~/notes/a b.md", "approval", "Approve Read?", "~/notes/a b.md", true},
+		{"approve the following change?", "approval", "Approve the following change?", "", false},
 	}
 	for _, c := range cases {
 		q, cmd, p := parseMessage(c.msg, c.blockedBy)

@@ -1,9 +1,16 @@
 package board
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+// pathStart matches the start of a path: "/", "~/" or a drive letter such as "C:\".
+var pathStart = regexp.MustCompile(`^(?:/|~/|[A-Za-z]:[\\/])`)
 
 // parseMessage reads the tuios message forms of a masked agent message. It gives the question to show and the
-// command under it. path is true when the command is one token with a "/": then the end of it is the important part.
+// command under it. path is true when the command starts as a path, also with spaces or backslashes: then the end
+// of it is the important part.
 func parseMessage(msg, blockedBy string) (question, command string, path bool) {
 	question, command = splitMessage(msg)
 	switch {
@@ -16,11 +23,11 @@ func parseMessage(msg, blockedBy string) (question, command string, path bool) {
 	case command != "": // more than one line: not a hook form
 	case strings.HasPrefix(question, "approve "):
 		tool, detail, _ := strings.Cut(strings.TrimPrefix(question, "approve "), ":")
-		question, command = "Approve "+strings.TrimSpace(tool)+"?", strings.TrimSpace(detail)
+		question, command = "Approve "+strings.TrimSuffix(strings.TrimSpace(tool), "?")+"?", strings.TrimSpace(detail)
 	case strings.HasPrefix(question, "plan:"):
 		question, command = "Approve the plan?", strings.TrimSpace(strings.TrimPrefix(question, "plan:"))
 	}
-	return question, command, strings.Contains(command, "/") && !strings.ContainsAny(command, " \t")
+	return question, command, pathStart.MatchString(command)
 }
 
 // splitMessage gives the first non-empty line as the question,

@@ -5,7 +5,9 @@ import (
 	"testing"
 	"unicode"
 
+	"golang.org/x/image/font"
 	"golang.org/x/image/font/sfnt"
+	"golang.org/x/image/math/fixed"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -91,5 +93,32 @@ func TestCoverage(t *testing.T) {
 	}
 	if n := len(corpus[6].runes); n != 50 {
 		t.Errorf("hanzi sample has %d runes, want 50", n)
+	}
+}
+
+func TestFusionKerning(t *testing.T) {
+	f := parse(t, "CJK", CJK)
+	var b sfnt.Buffer
+	const ppem = 12
+	ppemFx := fixed.I(ppem)
+	g0, _ := f.GlyphIndex(&b, 0xC0)
+	g1, _ := f.GlyphIndex(&b, 0xDD)
+	a0, err := f.GlyphAdvance(&b, g0, ppemFx, font.HintingNone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a1, err := f.GlyphAdvance(&b, g1, ppemFx, font.HintingNone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := f.Kern(&b, g0, g1, ppemFx, font.HintingNone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k != -fixed.I(1) {
+		t.Errorf("kern U+00C0 U+00DD = %v, want -1 px", k)
+	}
+	if got, want := a0+a1+k, a0+a1-fixed.I(1); got != want {
+		t.Errorf("pair width %v, want %v", got, want)
 	}
 }

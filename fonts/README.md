@@ -2,7 +2,9 @@
 
 Both files are subsets of OFL 1.1 fonts. Licence texts are in `LICENSES/`.
 Neither font declares a Reserved Font Name.
-The subsets drop GSUB, GPOS and hinting. The sfnt reader uses only the `kern` table.
+The subsets drop GSUB, hinting and the vertical tables. The CJK subset keeps GPOS with the `kern` feature only.
+The sfnt reader (x/image v0.48.0) reads GPOS PairPos kerning first, then the `kern` table.
+Fusion has 11,420 kern pairs in the subset, each -1 px at 12 px. Unifont has no kerning.
 
 ## fallback-cjk.ttf
 
@@ -10,7 +12,7 @@ The subsets drop GSUB, GPOS and hinting. The sfnt reader uses only the `kern` ta
 - Version: 2026.11.10.
 - Source: https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10
 - Licence: SIL OFL 1.1, copyright (c) 2022 TakWolf. The zip also ships the Ark Pixel, Cubic 11 and Galmuri licences.
-- Size: 3,672,464 bytes.
+- Size: 3,680,356 bytes.
 - Keeps: 9,237 hanzi (GB2312, Big5 level-1 and JIS X 0208 level-1, minus gaps in Fusion),
   U+0080-024F, U+1E00-1EFF, U+3000-30FF, U+3131-318E, U+AC00-D7A3, U+FF00-FFEF.
 - Use the TTF. The OTF does not load in x/image sfnt.
@@ -19,7 +21,7 @@ The subsets drop GSUB, GPOS and hinting. The sfnt reader uses only the `kern` ta
 pyftsubset fusion-pixel-12px-proportional-zh_hans.ttf \
   --unicodes-file=han-union.txt \
   --unicodes=U+0080-024F,U+1E00-1EFF,U+3000-30FF,U+3131-318E,U+AC00-D7A3,U+FF00-FFEF \
-  --layout-features= --drop-tables+=GSUB,GPOS,vhea,vmtx --no-hinting \
+  --layout-features=kern --drop-tables+=GSUB,vhea,vmtx --no-hinting \
   '--name-IDs=*' '--name-languages=*' --output-file=../fallback-cjk.ttf
 ```
 

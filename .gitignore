@@ -35,3 +35,6 @@ go.work.sum
 
 # Built binary
 /stillboard
+
+# Python virtual environments of the uv tool projects
+.venv/

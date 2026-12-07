@@ -20,10 +20,10 @@ pyftsubset fusion-pixel-12px-proportional-zh_hans.ttf \
   --unicodes-file=han-union.txt \
   --unicodes=U+0080-024F,U+1E00-1EFF,U+3000-30FF,U+3131-318E,U+AC00-D7A3,U+FF00-FFEF \
   --layout-features= --drop-tables+=GSUB,GPOS,vhea,vmtx --no-hinting \
-  '--name-IDs=*' '--name-languages=*' --output-file=fallback-cjk.ttf
+  '--name-IDs=*' '--name-languages=*' --output-file=../fallback-cjk.ttf
 ```
 
-`han-union.txt` is a comma-separated list of the 9,237 code points of the three hanzi sets.
+`subset/han-union.txt` is a comma-separated list of the 9,237 code points of the three hanzi sets.
 
 ## fallback-arabic.otf
 
@@ -40,8 +40,13 @@ pyftsubset unifont-18.0.02.otf \
   --unicodes-file=fusion-gaps.txt \
   --unicodes=U+0370-04FF,U+0600-06FF,U+FB50-FDFF,U+FE70-FEFF \
   --layout-features= --drop-tables+=GSUB,GPOS,vhea,vmtx --no-hinting \
-  '--name-IDs=*' '--name-languages=*' --output-file=fallback-arabic.otf
+  '--name-IDs=*' '--name-languages=*' --output-file=../fallback-arabic.otf
 ```
 
-`fusion-gaps.txt` is `han-union.txt` minus the Fusion cmap (36 code points).
-Run pyftsubset with `uvx --from fonttools pyftsubset`.
+`subset/fusion-gaps.txt` is `han-union.txt` minus the Fusion cmap (36 code points).
+
+## Sources
+
+`subset/sets.py` makes `han-union.txt` and `fusion-gaps.txt` from the Python codecs and the Fusion TTF.
+Run it in `subset/` (a uv project): `uv run python -I sets.py fusion-pixel-12px-proportional-zh_hans.ttf`.
+Run the two pyftsubset commands in `subset/` with `uvx --from fonttools pyftsubset`.

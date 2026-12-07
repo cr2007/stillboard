@@ -125,7 +125,7 @@ func Build(list []Agent, now time.Time) Model {
 			eligible++
 			switch {
 			case a.StateAt == 0:
-				if unknown == nil {
+				if unknown == nil || a.Window < unknown.Window {
 					unknown = a
 				}
 			case m.Overlay == nil || a.StateAt < m.Overlay.StateAt:

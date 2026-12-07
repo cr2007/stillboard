@@ -18,12 +18,13 @@ type Row struct {
 
 // Model is everything the board painter needs.
 type Model struct {
-	Working, Active int    // "N of M agents working": Working = WORKING, Active = all not idle
-	Counts          [3]int // index NeedsYou, Done, Working
-	Rows            []Row  // in draw order
-	Overlay         *Agent // the needs_input agent to show, nil for none
-	MoreNeedYou     int    // other agents that pass the overlay rule
-	Last            *Agent // the agent with the newest known StateAt, nil when there is none
+	Working, Active int       // "N of M agents working": Working = WORKING, Active = all not idle
+	Counts          [3]int    // index NeedsYou, Done, Working
+	Rows            []Row     // in draw order
+	Overlay         *Agent    // the needs_input agent to show, nil for none
+	MoreNeedYou     int       // other agents that pass the overlay rule
+	Last            *Agent    // the agent with the newest known StateAt, nil when there is none
+	NextHold        time.Time // the earliest time a held agent passes Hold; zero when no agent waits for it
 
 	dup map[string]int // how many agents use each label
 }
@@ -130,6 +131,11 @@ func Build(list []Agent, now time.Time) Model {
 				}
 			case m.Overlay == nil || a.StateAt < m.Overlay.StateAt:
 				m.Overlay = a
+			}
+		}
+		if a.State == "needs_input" && !a.Focused && a.StateAt != 0 && now.UnixNano()-a.StateAt < int64(Hold) {
+			if t := time.Unix(0, a.StateAt).Add(Hold); m.NextHold.IsZero() || t.Before(m.NextHold) {
+				m.NextHold = t
 			}
 		}
 		if a.StateAt != 0 && (m.Last == nil || a.StateAt > m.Last.StateAt) {

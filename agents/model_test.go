@@ -235,3 +235,35 @@ func TestLabelSameFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestNextHold(t *testing.T) {
+	at := func(s string) time.Time {
+		d, err := time.Parse("15:04:05", s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return time.Date(2026, 12, 7, d.Hour(), d.Minute(), d.Second(), 0, time.UTC)
+	}
+	focused := ag("1", "a", "needs_input", 5*time.Second)
+	focused.Focused = true
+	unknown := ag("1", "a", "needs_input", 0)
+	unknown.StateAt = 0
+	cases := []struct {
+		name string
+		list []Agent
+		want time.Time
+	}{
+		{"one held", []Agent{ag("1", "a", "needs_input", 5*time.Second)}, at("14:32:15")},
+		{"earliest of two", []Agent{ag("1", "a", "needs_input", 5*time.Second), ag("2", "b", "needs_input", 12*time.Second)}, at("14:32:08")},
+		{"focused", []Agent{focused}, time.Time{}},
+		{"already past", []Agent{ag("1", "a", "needs_input", 30*time.Second)}, time.Time{}},
+		{"no time", []Agent{unknown}, time.Time{}},
+		{"errored", []Agent{ag("1", "a", "errored", 5*time.Second)}, time.Time{}},
+		{"future", []Agent{ag("1", "a", "needs_input", -time.Minute)}, at("14:33:20")},
+	}
+	for _, c := range cases {
+		if got := Build(c.list, now).NextHold; !got.Equal(c.want) {
+			t.Errorf("%s: NextHold = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

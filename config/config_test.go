@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 const specJSON = `{
@@ -121,5 +122,52 @@ func TestFileGetBadKeepsGood(t *testing.T) {
 	os.WriteFile(p, []byte(`{"display":{"mode":"per_update"},"alerts":{"volume":20}}`), 0o644)
 	if c, err := f.Get(); err != nil || c.Alerts.Volume != 20 {
 		t.Fatalf("reload: %+v %v", c, err)
+	}
+}
+
+func TestFileGetReadErrorRetried(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	if err := os.Mkdir(p, 0o755); err != nil { // Stat works, ReadFile fails
+		t.Fatal(err)
+	}
+	f := &File{Path: p}
+	for i := 0; i < 2; i++ {
+		if _, err := f.Get(); err == nil {
+			t.Fatalf("try %d: want read error", i)
+		}
+	}
+	os.Remove(p)
+	os.WriteFile(p, []byte(`{"display":{"mode":"held"}}`), 0o644)
+	if c, err := f.Get(); err != nil || c.Display.Mode != "held" {
+		t.Fatalf("after fix: %+v %v", c, err)
+	}
+}
+
+func TestFileGetStatErrorOnce(t *testing.T) {
+	d := t.TempDir()
+	blocker := filepath.Join(d, "f")
+	os.WriteFile(blocker, nil, 0o644)
+	f := &File{Path: filepath.Join(blocker, "config.json")} // ENOTDIR, not "not exist"
+	if _, err := f.Get(); err == nil {
+		t.Fatal("first: want stat error")
+	}
+	if _, err := f.Get(); err != nil {
+		t.Fatalf("second: want no repeat, got %v", err)
+	}
+}
+
+func TestFileGetModTimeOnly(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	f := &File{Path: p}
+	t1 := time.Now().Add(-time.Hour)
+	os.WriteFile(p, []byte(`{"alerts":{"gap_min":1}}`), 0o644)
+	os.Chtimes(p, t1, t1)
+	if c, err := f.Get(); err != nil || c.Alerts.GapMin != 1 {
+		t.Fatalf("first: %+v %v", c, err)
+	}
+	os.WriteFile(p, []byte(`{"alerts":{"gap_min":2}}`), 0o644) // same size
+	os.Chtimes(p, t1.Add(time.Minute), t1.Add(time.Minute))
+	if c, err := f.Get(); err != nil || c.Alerts.GapMin != 2 {
+		t.Fatalf("same size, new mod time: %+v %v", c, err)
 	}
 }

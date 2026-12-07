@@ -98,6 +98,7 @@ type File struct {
 	read    bool
 	have    bool // good holds a parsed config
 	missing bool
+	statErr bool // a stat error was reported and the file has not been seen since
 }
 
 // Get gives the last good config. A missing file gives Default(). When the
@@ -110,17 +111,22 @@ func (f *File) Get() (Config, error) {
 			f.good, f.have, f.read, f.missing = Default(), true, true, true
 			return f.good, nil
 		}
+		if f.statErr {
+			return f.lastGood(), nil
+		}
+		f.statErr = true
 		return f.lastGood(), err
 	}
+	f.statErr = false
 	// shortcut: a write with the same size in the same mod time tick is missed; phase 3 tells the loop directly.
 	if f.read && !f.missing && st.Size() == f.size && st.ModTime().Equal(f.mod) {
 		return f.good, nil
 	}
-	f.size, f.mod, f.read, f.missing = st.Size(), st.ModTime(), true, false
 	b, err := os.ReadFile(f.Path)
-	if err != nil {
+	if err != nil { // the stat state stays old, so the next Get reads again
 		return f.lastGood(), err
 	}
+	f.size, f.mod, f.read, f.missing = st.Size(), st.ModTime(), true, false
 	c, err := Parse(b)
 	if err != nil {
 		return f.lastGood(), err

@@ -64,3 +64,24 @@ func TestChirpUnknownThenKnown(t *testing.T) {
 	check(t, &c, on, ag("X", 5), t0.Add(12*time.Minute), false)
 	check(t, &c, on, ag("X", 6), t0.Add(18*time.Minute), true)
 }
+
+func TestChirpUnknownAnsweredNewWait(t *testing.T) {
+	var c Chirps
+	check(t, &c, on, ag("X", 0), t0, true)
+	check(t, &c, on, nil, t0.Add(time.Minute), false)
+	check(t, &c, on, ag("X", 9), t0.Add(6*time.Minute), true)
+}
+
+func TestChirpUnknownThenOtherWindow(t *testing.T) {
+	var c Chirps
+	check(t, &c, on, ag("X", 0), t0, true)
+	check(t, &c, on, ag("Y", 3), t0.Add(6*time.Minute), true)
+	check(t, &c, on, ag("X", 9), t0.Add(12*time.Minute), true)
+}
+
+func TestChirpKnownAnsweredNewWait(t *testing.T) {
+	var c Chirps
+	check(t, &c, on, ag("X", 5), t0, true)
+	check(t, &c, on, nil, t0.Add(time.Minute), false)
+	check(t, &c, on, ag("X", 9), t0.Add(6*time.Minute), true)
+}

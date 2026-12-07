@@ -23,6 +23,12 @@ type Chirps struct {
 // An agent is new when its StateAt differs from the one seen. Every new agent
 // is recorded, also when the answer is false. A chirp that the gap blocks is dropped.
 func (c *Chirps) Decide(r Rule, overlay *agents.Agent, now time.Time) bool {
+	// An unknown-start entry lives only while its window stays the overlay.
+	for w, at := range c.seen {
+		if at == 0 && (overlay == nil || w != overlay.Window) {
+			delete(c.seen, w)
+		}
+	}
 	if overlay == nil {
 		return false
 	}

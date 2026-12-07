@@ -37,7 +37,7 @@ the GitHub contribution graph, GitHub repositories and stock prices.
 
 - Go. One binary. go-opendisplay imported as a library (`github.com/cr2007/go-opendisplay` and its
   `transport/ble`, `screen`, `advert`, `payload` packages), in-process. No `od` CLI at run time.
-  It needs v0.6.0: the library helpers below, and `screen.NewSize` (since v0.5.0). Bun for the frontend. uv for any Python.
+  It needs v0.7.0: the library helpers below, and `screen.NewSize` (since v0.5.0). Bun for the frontend. uv for any Python.
 - Never read, print or store the device key. Never log or store the MAC address, device name or
   board model. From the device config, read only the display size, the upload fields (transmission
   modes, partial update support, session timeout) and the battery field `power.capacity_estimator`.
@@ -229,7 +229,7 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
 
 - Trigger: a frame change. Also a tick every 5 minutes while an agent is not idle, so time values
   move. With every agent idle, there is no tick and no time-driven send. A change in time values only
-  (ages, "updated HH:MM") waits for the tick. Also the hold timer. `agents.Build` gives
+  (ages, "updated HH:MM") waits for the tick. The hold timer is also a trigger. `agents.Build` gives
   `Model.NextHold`: the time the next `needs_input` agent passes the 20 s hold. The loop wakes then,
   so the overlay opens on time. No other trigger. The loop also wakes at the end of the gap, for a
   retry, and when tuios is down for 5 minutes. These wakes send a frame that waits.
@@ -321,6 +321,7 @@ systems, so it replaces the systemd unit, the status file and the app socket.
 - Display tests during development: the go-opendisplay agent messages the stillboard pane and waits
   for an OK. Quit stillboard first; a start always sends a full frame.
 - tuios daemon down: try again every 10 s. Down for 5 minutes: draw one "tuios is not running" frame.
+  The notice line uses the smaller TitleBase when the larger line does not fit.
 - On quit: draw one "stillboard stopped at HH:MM" frame. Give up after 45 s.
 - No restart after a crash in v1.
 

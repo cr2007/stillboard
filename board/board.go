@@ -17,7 +17,7 @@ var bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
 func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	st := screen.TitleBarText
 	// the instance starts 10 px right of "Agents" (at 38) and ends 10 px before the bar edge
-	inst := Fit(st, instance(m, now), c.Bounds().Inset(screen.Gap).Dx()-58-st.Width("Agents"))
+	inst := barText(m, now, c.Bounds().Inset(screen.Gap).Dx()-58-st.Width("Agents"))
 	if inst == "" {
 		inst = " " // FullView paints the title bar only with a title or an instance
 	}
@@ -27,9 +27,10 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	c.StrokedText(bar.Min.X+38, bar.Min.Y+13, st, Fit(st, "Agents", bar.Dx()-48))
 
 	top := lay.Min.Y
-	if lay.Min.Y+screen.ValueBase.LineHeight <= lay.Max.Y {
-		c.Text(lay.Min.X, lay.Min.Y, screen.ValueBase, Fit(screen.ValueBase, topLine(m), lay.Dx()))
-		top = lay.Min.Y + screen.ValueBase.LineHeight + 16
+	line := topLine(m)
+	if ts := topStyle(line, lay.Dx()); lay.Min.Y+ts.LineHeight <= lay.Max.Y {
+		c.Text(lay.Min.X, lay.Min.Y, ts, Fit(ts, line, lay.Dx()))
+		top = lay.Min.Y + ts.LineHeight + 16
 	}
 	if tiles := image.Rect(lay.Min.X, lay.Min.Y+52, lay.Max.X, lay.Min.Y+110); tiles.Max.Y <= lay.Max.Y {
 		for i, r := range screen.Columns(tiles, 4, screen.GapMedium) {
@@ -78,20 +79,26 @@ func row(c *screen.Canvas, lay image.Rectangle, r agents.Row, y int, now time.Ti
 	if r.Word == agents.NeedsYou {
 		st = bold21
 	}
+	stateSt := st
 	folderX := lay.Min.X + lay.Dx()*42/100
 	stateX := lay.Min.X + lay.Dx()*74/100
 	nameEnd := folderX - 10
 	if lay.Dx() < 600 {
 		stateX = lay.Min.X + lay.Dx()*60/100
 		nameEnd = stateX - 10
+		stateSt = screen.TitleBase
 	} else {
 		c.Text(folderX, y+2, screen.LabelBase, Fit(screen.LabelBase, Folder(r.Agent.Cwd), stateX-10-folderX))
 	}
 
-	age := Coarse(now.Sub(time.Unix(0, r.Agent.StateAt)))
-	ageX := lay.Max.X - screen.TitleBase.Width(age)
-	c.Text(ageX, y, screen.TitleBase, age)
-	c.Text(stateX, y, st, Fit(st, agents.StateWord(r.Agent, now.Location()), ageX-10-stateX))
+	stateEnd := lay.Max.X
+	if r.Agent.State != "limit_reached" { // a limit row shows the reset time in place of the age
+		age := Coarse(now.Sub(time.Unix(0, r.Agent.StateAt)))
+		ageX := lay.Max.X - screen.TitleBase.Width(age)
+		c.Text(ageX, y, screen.TitleBase, age)
+		stateEnd = ageX - 10
+	}
+	c.Text(stateX, y, stateSt, Fit(stateSt, agents.StateWord(r.Agent, now.Location()), stateEnd-stateX))
 
 	n := r.More
 	if !r.Child {
@@ -115,6 +122,22 @@ func topLine(m agents.Model) string {
 		return "No agents working"
 	}
 	return fmt.Sprintf("%d of %d agents working", m.Working, m.Active)
+}
+
+// topStyle is ValueBase when s fits in w px, else ValueSmall.
+func topStyle(s string, w int) screen.Style {
+	if screen.ValueBase.Width(s) <= w {
+		return screen.ValueBase
+	}
+	return screen.ValueSmall
+}
+
+// barText is the instance when it fits in w px, else the update time alone, cut to w.
+func barText(m agents.Model, now time.Time, w int) string {
+	if s := instance(m, now); screen.TitleBarText.Width(s) <= w {
+		return s
+	}
+	return Fit(screen.TitleBarText, "updated "+now.Format("15:04"), w)
 }
 
 // instance is the title bar text: the last event, then the paint time.

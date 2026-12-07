@@ -144,3 +144,22 @@ func TestFitRows(t *testing.T) {
 		t.Errorf("no slots: %d shown, more %d; want 0, 0", len(shown), more)
 	}
 }
+
+func TestBarText(t *testing.T) {
+	m := fixture(t)
+	if got, want := barText(m, now, 1000), instance(m, now); got != want {
+		t.Errorf("wide: %q, want %q", got, want)
+	}
+	if got := barText(m, now, 150); got != "updated 14:32" {
+		t.Errorf("150 px: %q, want the update time alone", got)
+	}
+}
+
+func TestTopStyle(t *testing.T) {
+	if topStyle("5 of 11 agents working", 780) != screen.ValueBase {
+		t.Error("780 px: want ValueBase")
+	}
+	if topStyle("5 of 11 agents working", 380) != screen.ValueSmall {
+		t.Error("380 px: want ValueSmall")
+	}
+}

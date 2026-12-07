@@ -25,7 +25,7 @@ type Model struct {
 	MoreNeedYou     int    // other agents that pass the overlay rule
 	Last            *Agent // the agent with the newest known StateAt, nil when there is none
 
-	dup map[string]int // how many agents use each name
+	dup map[string]int // how many agents use each label
 }
 
 func less(a, b Agent) bool {
@@ -116,7 +116,7 @@ func Build(list []Agent, now time.Time) Model {
 	eligible := 0
 	for i := range list {
 		a := &list[i]
-		m.dup[a.Name]++
+		m.dup[a.label()]++
 		if w := WordOf(*a); w != Idle {
 			m.Active++
 			m.Counts[w]++
@@ -164,13 +164,19 @@ func rootOf(list []Agent, win string) string {
 }
 
 // Label gives the name to show for an agent: the name, else the folder, else the short id.
-// A name that more than one agent uses gets the short id added.
+// A label that more than one agent has gets the short id added.
 func (m Model) Label(a Agent) string {
+	l := a.label()
+	if m.dup[l] > 1 {
+		l += " " + a.ShortID()
+	}
+	return l
+}
+
+// label is the name, else the folder, else the short id.
+func (a Agent) label() string {
 	switch {
 	case a.Name != "":
-		if m.dup[a.Name] > 1 {
-			return a.Name + " " + a.ShortID()
-		}
 		return a.Name
 	case a.Folder() != "":
 		return a.Folder()

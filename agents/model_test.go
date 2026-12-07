@@ -223,3 +223,15 @@ func TestStateWordUnknownBlockedBy(t *testing.T) {
 		t.Errorf("StateWord = %q, want %q", got, "needs you")
 	}
 }
+
+func TestLabelSameFolder(t *testing.T) {
+	a := Agent{Window: "6df48c29-1111", Cwd: "/work/x"}
+	b := Agent{Window: "dfbecb9b-2222", Cwd: "/other/x"}
+	c := Agent{Window: "11111111-3333", Name: "x"}
+	m := Build([]Agent{a, b, c}, now)
+	for want, ag := range map[string]Agent{"x 6df48c29": a, "x dfbecb9b": b, "x 11111111": c} {
+		if got := m.Label(ag); got != want {
+			t.Errorf("Label = %q, want %q", got, want)
+		}
+	}
+}

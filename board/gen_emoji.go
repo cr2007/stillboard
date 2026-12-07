@@ -19,6 +19,10 @@ import (
 type rng struct{ lo, hi uint32 }
 
 func main() {
+	if len(os.Args) != 4 {
+		fmt.Fprintln(os.Stderr, "usage: go run gen_emoji.go <emoji-data.txt> <source URL> <version>")
+		os.Exit(2)
+	}
 	f, err := os.Open(os.Args[1])
 	if err != nil {
 		panic(err)

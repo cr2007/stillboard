@@ -90,7 +90,6 @@ func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int) {
 }
 
 func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y int, now time.Time) {
-	label := labelOf(m, r.Agent)
 	x0 := lay.Min.X + 4
 	if r.Child {
 		x0 = lay.Min.X + 34
@@ -102,6 +101,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	if r.Word == agents.NeedsYou {
 		st = bold21
 	}
+	label := labelOf(m, r.Agent, st)
 	stateSt := st
 	folderX := lay.Min.X + lay.Dx()*42/100
 	stateX := lay.Min.X + lay.Dx()*74/100
@@ -143,9 +143,9 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 
 // labelOf gives the name to show for a (see agents.Model.Label). When no character of it draws (a script that the
 // fonts do not have, or only spaces), it gives the folder, then the short id.
-func labelOf(m agents.Model, a agents.Agent) string {
+func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
 	for _, s := range []string{m.Label(a), a.Folder()} {
-		if draws(s) {
+		if draws(st, s) {
 			return s
 		}
 	}
@@ -206,7 +206,7 @@ func instance(m agents.Model, now time.Time) (label, rest string) {
 		return "", updated
 	}
 	at := time.Unix(0, m.Last.StateAt).In(now.Location()).Format("15:04")
-	return labelOf(m, *m.Last), fmt.Sprintf(" %s %s  |  %s", agents.WordOf(*m.Last), at, updated)
+	return labelOf(m, *m.Last, titleBarText), fmt.Sprintf(" %s %s  |  %s", agents.WordOf(*m.Last), at, updated)
 }
 
 // fitRows picks the rows for slots. When they do not all fit, the last slot is for "+N more".

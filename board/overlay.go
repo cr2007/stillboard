@@ -15,7 +15,7 @@ func Frame(c *screen.Canvas, m agents.Model, now time.Time) {
 	Paint(c, m, now)
 	if m.Overlay != nil {
 		Shade(c, 0.40)
-		Overlay(c, *m.Overlay, labelOf(m, *m.Overlay), m.MoreNeedYou, now)
+		Overlay(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now)
 	}
 }
 

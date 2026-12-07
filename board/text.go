@@ -157,14 +157,14 @@ func isEmoji(cluster string) bool {
 	return rest == "\uFE0F\u20E3" && strings.ContainsRune("0123456789#*", r)
 }
 
-// draws reports whether s shows ink: an emoji cluster, or a visible character that the board fonts have.
+// draws reports whether s shows ink in st: an emoji cluster, or a visible character that st has.
 // Spaces and default ignorable characters (such as U+3164 HANGUL FILLER) draw nothing.
-func draws(s string) bool {
+func draws(st screen.Style, s string) bool {
 	ink := false
 	runs(s, func(part string, emoji bool) {
 		ink = ink || emoji || strings.ContainsFunc(part, func(r rune) bool {
 			return unicode.IsGraphic(r) && !unicode.IsSpace(r) &&
-				!unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) && titleBase.Has(r)
+				!unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) && st.Has(r)
 		})
 	})
 	return ink

@@ -136,7 +136,11 @@ func Build(list []Agent, now time.Time) Model {
 	for i := range list {
 		a := &list[i]
 		m.dup[a.label()]++
-		if w := WordOf(*a); w != Idle {
+		w := WordOf(*a)
+		if w == Idle && a.Subagents > 0 { // a pane at rest while its subagents run is working
+			w = Working
+		}
+		if w != Idle {
 			m.Active++
 			m.Counts[w]++
 		}

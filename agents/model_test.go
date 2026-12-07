@@ -380,3 +380,17 @@ func TestSubagentsNotListed(t *testing.T) {
 		}
 	}
 }
+
+func TestIdleLeadWithSubagentsCountsAsWorking(t *testing.T) {
+	l := ag("1", "L", "idle", time.Hour)
+	l.Subagents, l.SubagentList = 1, []Subagent{sub("a", "S", "running", time.Minute)}
+	d := ag("2", "D", "done", time.Hour)
+	d.Subagents, d.FinishedUnread = 1, true // the word done stays done
+	m := Build([]Agent{l, d}, now)
+	if m.Counts != [3]int{0, 1, 1} || m.Working != 1 || m.Active != 2 {
+		t.Errorf("counts %v working %d active %d, want [0 1 1], 1, 2", m.Counts, m.Working, m.Active)
+	}
+	if r := m.Rows[1]; r.Agent.Window != "1" || r.Word != Idle { // the done tree sorts first
+		t.Errorf("lead row %+v, want its own word idle", r)
+	}
+}

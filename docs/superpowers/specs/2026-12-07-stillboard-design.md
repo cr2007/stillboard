@@ -144,7 +144,8 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
   masked, the state "working" and the time since the subagent started. An empty description, or one
   that draws nothing, shows "subagent". The row shows no folder and no short id. Subagent rows are for
   display only. They do not count in the top line or the tiles. They open no overlay, give no chirp and
-  do not change the last event. tuios lists at most 16 subagents. When the `subagents` count is larger
+  do not change the last event. A pane with the word idle and a `subagents` count above 0 counts as
+  working in the top line and the tiles. Its row keeps its own icon and state word. tuios lists at most 16 subagents. When the `subagents` count is larger
   than the running subagents in the list, the difference adds to the "+N" of the last child row. When a
   pane has no subagent row, its `subagents` count shows as "+N" after the lead name.
 - Rows that do not fit: the last row says "+N more".

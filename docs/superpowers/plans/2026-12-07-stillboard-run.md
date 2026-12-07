@@ -665,7 +665,7 @@ Rules (one goroutine; one `time.Timer` reset after each pass to the earliest non
    a frame with no overlay clears it. `sendAt = policy.SendAt(lastSent, Urgent(shown, m), now)`.
 6. Send when `now >= sendAt` and `retry.Ready(now)`: `SendOptions{Mode, Full: policy.Full(last, f.Idx), Chirp,
    FullAfter}`. `ErrSize`: paint at the new `d.Size()` and send again in the same pass (not a failure).
-   Other error: `retry.Failed(now)`, log "send failed (try N of 3): <error>". Success: `retry.Sent()`, `last = f.Idx`,
+   Other error: `retry.Failed(time.Now())` (the time the failed send ends, so the retry starts 10 s after it), log "send failed (try N of 3): <error>". Success: `retry.Sent()`, `last = f.Idx`,
    `lastSent = time.Now()`, `shownAt` = the paint time of the sent frame, `shown = m`, clear the waiting chirp,
    log "sent <full|partial> frame in N.N s" ("frame unchanged on the display" for `Unchanged`), log a `ChirpErr`.
    `Sent.MV > 0` and `battery.Take(Sent.Seen, previous lastSent)`: keep the reading, log

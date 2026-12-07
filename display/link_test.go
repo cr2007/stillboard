@@ -373,22 +373,14 @@ func TestBattery(t *testing.T) {
 	}
 }
 
-func TestStateFile(t *testing.T) {
+// TestNoStateFile: the partial state holds pane names and the overlay text, so it stays in memory only.
+func TestNoStateFile(t *testing.T) {
 	l, _, _ := linkNew(t)
-	f := linkFrame()
-	if _, err := l.Send(t.Context(), f, linkPer); err != nil {
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(l.dir, "frame.state"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var s imaging.PartialState
-	if err := s.UnmarshalBinary(b); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.Last(); got == nil || got.Rect != f.Idx.Rect || !slices.Equal(got.Pix, f.Idx.Pix) {
-		t.Errorf("frame.state does not hold the sent frame")
+	if _, err := os.Stat(filepath.Join(l.dir, "frame.state")); !os.IsNotExist(err) {
+		t.Errorf("frame.state is written: %v", err)
 	}
 }
 
@@ -475,27 +467,24 @@ func TestSizeChangedHeld(t *testing.T) {
 	linkLockFree(t, lockPath)
 }
 
-// TestBusyKeepsState: a busy lock must not clear frame.state.
+// TestBusyKeepsState: a busy lock must not clear the partial state in memory.
 func TestBusyKeepsState(t *testing.T) {
-	l, _, lockPath := linkNew(t)
+	l, d, lockPath := linkNew(t)
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(l.dir, "frame.state")
-	before, err := os.ReadFile(path)
-	if err != nil {
 		t.Fatal(err)
 	}
 	release, err := lock.Try(lockPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil {
 		t.Fatal("Send = nil, want busy")
 	}
-	after, _ := os.ReadFile(path)
-	if !slices.Equal(before, after) {
-		t.Error("a busy lock changed frame.state")
+	release()
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if want := []bool{false, true}; !slices.Equal(d.sawLast, want) {
+		t.Errorf("Update saw a last frame: %v, want %v", d.sawLast, want)
 	}
 }

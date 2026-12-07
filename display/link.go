@@ -45,7 +45,7 @@ type Link struct {
 	upload   opendisplay.UploadOptions
 	compress bool
 	rebooted bool
-	state    imaging.PartialState
+	state    imaging.PartialState // in memory only: it holds pane names and the overlay text
 }
 
 // NewLink reads dir/display.json. lockPath "" means no device lock (Windows).
@@ -78,16 +78,11 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	if o.Full {
 		l.state.Invalidate()
 	}
-	statePath := filepath.Join(l.dir, "frame.state")
 	for try := 0; ; try++ {
 		if l.dev == nil {
 			if err := l.connect(ctx, &sent); err != nil {
 				return sent, err
 			}
-		}
-		// an empty file first: after a crash in Update, the file claims no frame
-		if err := saveState(statePath, &imaging.PartialState{}); err != nil {
-			return sent, err
 		}
 		uo := l.upload
 		uo.FullAfter, uo.Rebooted = o.FullAfter, l.rebooted
@@ -101,15 +96,10 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 		}
 		_ = l.Close()
 	}
-	if err == nil {
-		l.rebooted = false
-	}
-	if serr := saveState(statePath, &l.state); err == nil {
-		err = serr
-	}
 	if err != nil {
 		return sent, err
 	}
+	l.rebooted = false
 	if o.Chirp {
 		m, cerr := payload.BuzzerMelody(chirp, payload.DefaultMelodyOptions())
 		if cerr == nil {
@@ -223,12 +213,4 @@ func (l *Link) scrub(err error) error {
 		}
 	}
 	return errors.New(linkAddress.ReplaceAllLiteralString(s, "<display>"))
-}
-
-func saveState(path string, s *imaging.PartialState) error {
-	b, err := s.MarshalBinary()
-	if err != nil {
-		return err
-	}
-	return writeFile(path, b)
 }

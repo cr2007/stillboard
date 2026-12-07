@@ -88,7 +88,7 @@ Only one of `run` and `app` drives the display at a time. Both take one instance
    with `after_seq` and `boot_id`. Connection 2: on each event, `list-agents` with
    `all_sessions: true` gives a full snapshot.
 3. The snapshot becomes the model (states, tree, counts). The model becomes a frame at the display size.
-4. The frame is compared with the last frame sent (kept in memory and in the go-opendisplay state file).
+4. The frame is compared with the last frame sent. That frame stays in memory only.
    An equal frame sends nothing.
 5. The send policy (below) picks the moment and the refresh type, and sends through the library.
 
@@ -239,8 +239,8 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
   More than 20% changed: full refresh (overlay open or close, view change). Else partial, with a full
   frame after 5 partial frames in a row (`-full-after 5`).
 - Send: the library update call with the partial state and `UploadOptions.FullAfter`. A forced full
-  frame: no previous frame state for that call. The state file lives in
-  `os.UserCacheDir()/stillboard/`.
+  frame: no previous frame state for that call. The partial state stays in memory only, because it
+  holds pane names and the overlay text. No file keeps it, so each start sends a full frame.
 - A failed upload ("display not found" in the 5 s scan happens) is tried again: 3 tries, 10 s apart,
   then the next trigger tries again. That new round starts at least one gap (30 s) after the last
   failed try, also for a change into NEEDS YOU.

@@ -34,10 +34,9 @@ func List(ctx context.Context, path string) ([]Agent, error) {
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 	}
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "unix", path)
+	conn, err := dial(ctx, path)
 	if err != nil {
-		return nil, fmt.Errorf("tuios is not running at %s: %w", path, err)
+		return nil, err
 	}
 	defer conn.Close()
 	if dl, ok := ctx.Deadline(); ok {
@@ -67,4 +66,19 @@ func List(ctx context.Context, path string) ([]Agent, error) {
 		return nil, fmt.Errorf("tuios %s: %s", rep.Error.Code, rep.Error.Message)
 	}
 	return rep.Result.Agents, nil
+}
+
+// dial connects to the tuios socket. It gives up after 5 s when ctx has no deadline.
+func dial(ctx context.Context, path string) (net.Conn, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+	}
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "unix", path)
+	if err != nil {
+		return nil, fmt.Errorf("tuios is not running at %s: %w", path, err)
+	}
+	return conn, nil
 }

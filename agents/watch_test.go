@@ -1,0 +1,165 @@
+package agents
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+// streamServer reads one request, writes the lines and closes. With hold it keeps the connection open.
+func streamServer(t *testing.T, lines []string, hold bool) (string, chan map[string]any) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "sb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s.sock")
+	got := make(chan map[string]any, 4)
+	serveStream(t, path, lines, hold, got)
+	return path, got
+}
+
+func serveStream(t *testing.T, path string, lines []string, hold bool, got chan map[string]any) {
+	t.Helper()
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				line, _ := bufio.NewReader(c).ReadBytes('\n')
+				var req map[string]any
+				json.Unmarshal(line, &req)
+				got <- req
+				for _, l := range lines {
+					c.Write([]byte(l + "\n"))
+				}
+				if hold {
+					buf := make([]byte, 1)
+					c.Read(buf)
+				}
+			}()
+		}
+	}()
+}
+
+const ack = `{"id":1,"result":{"type":"subscribed","seq":118,"boot_id":"b1"}}`
+
+func evt(seq, typ string) string {
+	return `{"seq":` + seq + `,"type":"` + typ + `","session":"s","window":"w","boot_id":"b1"}`
+}
+
+func TestWatchSubscribe(t *testing.T) {
+	path, got := streamServer(t, []string{ack, evt("119", "agent-state"), evt("120", "window-focused"), evt("121", "window-closed"), evt("122", "agent-seen")}, false)
+	n := 0
+	cur, err := Watch(t.Context(), path, Cursor{}, func() { n++ })
+	req := <-got
+	params, _ := req["params"].(map[string]any)
+	want := []any{"agent-state", "window-closed", "agent-seen", "window-focused"}
+	if req["verb"] != "subscribe" || !reflect.DeepEqual(params["types"], want) {
+		t.Fatalf("bad request: %v", req)
+	}
+	if _, ok := params["after_seq"]; ok {
+		t.Fatalf("after_seq set: %v", req)
+	}
+	if n != 5 || cur != (Cursor{122, "b1"}) || err == nil {
+		t.Fatalf("n=%d cur=%+v err=%v", n, cur, err)
+	}
+}
+
+func TestWatchResume(t *testing.T) {
+	path, got := streamServer(t, []string{ack}, false)
+	Watch(t.Context(), path, Cursor{120, "b1"}, func() {})
+	params, _ := (<-got)["params"].(map[string]any)
+	if params["after_seq"] != float64(120) || params["boot_id"] != "b1" {
+		t.Fatalf("bad params: %v", params)
+	}
+}
+
+func TestWatchGap(t *testing.T) {
+	path, _ := streamServer(t, []string{`{"id":1,"result":{"type":"subscribed","seq":7,"boot_id":"b2"}}`, `{"type":"gap","reason":"boot_changed","boot_id":"b2"}`}, false)
+	n := 0
+	cur, _ := Watch(t.Context(), path, Cursor{3, "b1"}, func() { n++ })
+	if n != 2 || cur != (Cursor{7, "b2"}) {
+		t.Fatalf("n=%d cur=%+v", n, cur)
+	}
+}
+
+func TestWatchRefused(t *testing.T) {
+	path, _ := streamServer(t, []string{`{"id":1,"error":{"code":"invalid_params","message":"x"}}`}, false)
+	n := 0
+	cur, err := Watch(t.Context(), path, Cursor{5, "b1"}, func() { n++ })
+	if n != 0 || cur != (Cursor{}) || err == nil || !strings.Contains(err.Error(), "invalid_params") {
+		t.Fatalf("n=%d cur=%+v err=%v", n, cur, err)
+	}
+}
+
+func TestWatchNoDaemon(t *testing.T) {
+	_, err := Watch(t.Context(), filepath.Join(t.TempDir(), "none.sock"), Cursor{}, func() {})
+	if err == nil || !strings.Contains(err.Error(), "tuios is not running") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestWatchCancel(t *testing.T) {
+	path, _ := streamServer(t, []string{ack}, true)
+	ctx, cancel := context.WithCancel(t.Context())
+	live := make(chan struct{}, 1)
+	done := make(chan error, 1)
+	go func() {
+		_, err := Watch(ctx, path, Cursor{}, func() { live <- struct{}{} })
+		done <- err
+	}()
+	<-live
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Watch did not return")
+	}
+}
+
+func TestTriggers(t *testing.T) {
+	old := retry
+	retry = 10 * time.Millisecond
+	t.Cleanup(func() { retry = old })
+	dir, err := os.MkdirTemp("", "sb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s.sock")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ch := Triggers(ctx, path)
+	wait := func(what string) {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-time.After(2 * time.Second):
+			t.Fatal("no trigger: " + what)
+		}
+	}
+	wait("failed try")
+	serveStream(t, path, []string{ack, evt("119", "agent-state")}, true, make(chan map[string]any, 8))
+	wait("ack")
+	wait("event")
+}

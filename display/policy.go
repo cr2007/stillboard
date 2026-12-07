@@ -1,0 +1,95 @@
+package display
+
+import (
+	"image"
+	"time"
+
+	"github.com/cr2007/stillboard/agents"
+)
+
+// Policy holds the send timing and refresh settings.
+type Policy struct {
+	Gap       time.Duration // display.refresh_gap_s
+	FullShare float64       // display.full_share
+}
+
+// Changed returns the share of pixels with another index. It returns 1 when
+// a or b is nil or the bounds differ.
+func Changed(a, b *image.Paletted) float64 {
+	if a == nil || b == nil || a.Bounds() != b.Bounds() {
+		return 1
+	}
+	if len(a.Pix) == 0 {
+		return 0
+	}
+	n := 0
+	for y := a.Rect.Min.Y; y < a.Rect.Max.Y; y++ {
+		ra, rb := a.Pix[a.PixOffset(a.Rect.Min.X, y):], b.Pix[b.PixOffset(b.Rect.Min.X, y):]
+		for x := 0; x < a.Rect.Dx(); x++ {
+			if ra[x] != rb[x] {
+				n++
+			}
+		}
+	}
+	return float64(n) / float64(a.Rect.Dx()*a.Rect.Dy())
+}
+
+// Full reports whether the next frame needs a full refresh.
+func (p Policy) Full(last, next *image.Paletted) bool {
+	return Changed(last, next) > p.FullShare
+}
+
+// SendAt returns the time to send: now when urgent or never sent, else after the gap.
+func (p Policy) SendAt(lastSent time.Time, urgent bool, now time.Time) time.Time {
+	if urgent || lastSent.IsZero() {
+		return now
+	}
+	if t := lastSent.Add(p.Gap); t.After(now) {
+		return t
+	}
+	return now
+}
+
+// Urgent reports a change into NEEDS YOU.
+func Urgent(shown, next agents.Model) bool {
+	if next.Counts[agents.NeedsYou] > shown.Counts[agents.NeedsYou] {
+		return true
+	}
+	return next.Overlay != nil && (shown.Overlay == nil || shown.Overlay.Window != next.Overlay.Window)
+}
+
+const (
+	retryTries = 3
+	retryGap   = 10 * time.Second
+)
+
+// Retry counts failed sends: 3 tries, 10 s apart, then wait for the next trigger.
+type Retry struct {
+	Fails int
+	At    time.Time
+}
+
+// Failed records a failed send.
+func (r *Retry) Failed(now time.Time) {
+	r.Fails++
+	if r.Fails < retryTries {
+		r.At = now.Add(retryGap)
+	} else {
+		r.At = time.Time{}
+	}
+}
+
+// Trigger lets a new trigger restart the tries after the last one failed.
+func (r *Retry) Trigger() {
+	if r.Fails >= retryTries {
+		*r = Retry{}
+	}
+}
+
+// Sent clears the failures.
+func (r *Retry) Sent() { *r = Retry{} }
+
+// Ready reports whether a send may start now.
+func (r Retry) Ready(now time.Time) bool {
+	return r.Fails == 0 || (r.Fails < retryTries && !now.Before(r.At))
+}

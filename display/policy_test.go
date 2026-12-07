@@ -1,0 +1,122 @@
+package display
+
+import (
+	"image"
+	"image/color"
+	"testing"
+	"time"
+
+	"github.com/cr2007/stillboard/agents"
+)
+
+func policyImage(w, h, diff int) *image.Paletted {
+	im := image.NewPaletted(image.Rect(0, 0, w, h), color.Palette{color.Black, color.White})
+	for i := 0; i < diff; i++ {
+		im.Pix[i] = 1
+	}
+	return im
+}
+
+func TestChanged(t *testing.T) {
+	if Changed(nil, policyImage(10, 10, 0)) != 1 {
+		t.Fatal("nil")
+	}
+	if Changed(policyImage(10, 10, 0), policyImage(10, 10, 0)) != 0 {
+		t.Fatal("equal")
+	}
+	if g := Changed(policyImage(10, 10, 0), policyImage(10, 10, 10)); g != 0.1 {
+		t.Fatal(g)
+	}
+	if Changed(policyImage(10, 10, 0), policyImage(20, 10, 0)) != 1 {
+		t.Fatal("size")
+	}
+}
+
+func TestFull(t *testing.T) {
+	p := Policy{FullShare: 0.2}
+	base := policyImage(10, 10, 0)
+	if p.Full(base, policyImage(10, 10, 20)) {
+		t.Fatal("0.2")
+	}
+	if !p.Full(base, policyImage(10, 10, 21)) {
+		t.Fatal("0.21")
+	}
+	if !p.Full(nil, base) {
+		t.Fatal("nil")
+	}
+}
+
+func TestSendAt(t *testing.T) {
+	p := Policy{Gap: 30 * time.Second}
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := t0.Add(10 * time.Second)
+	if g := p.SendAt(time.Time{}, false, now); !g.Equal(now) {
+		t.Fatal(g)
+	}
+	if g := p.SendAt(t0, false, now); !g.Equal(t0.Add(30 * time.Second)) {
+		t.Fatal(g)
+	}
+	if g := p.SendAt(t0, true, now); !g.Equal(now) {
+		t.Fatal(g)
+	}
+	late := t0.Add(40 * time.Second)
+	if g := p.SendAt(t0, false, late); !g.Equal(late) {
+		t.Fatal(g)
+	}
+}
+
+func TestUrgent(t *testing.T) {
+	x := &agents.Agent{Window: "x"}
+	y := &agents.Agent{Window: "y"}
+	n := func(c int) agents.Model {
+		var m agents.Model
+		m.Counts[agents.NeedsYou] = c
+		return m
+	}
+	cases := []struct {
+		s, n agents.Model
+		want bool
+	}{
+		{agents.Model{}, agents.Model{Overlay: x}, true},
+		{agents.Model{Overlay: x}, agents.Model{Overlay: x}, false},
+		{agents.Model{Overlay: x}, agents.Model{Overlay: y}, true},
+		{agents.Model{Overlay: x}, agents.Model{}, false},
+		{n(1), n(2), true},
+		{n(2), n(1), false},
+	}
+	for i, c := range cases {
+		if got := Urgent(c.s, c.n); got != c.want {
+			t.Errorf("case %d: %v", i, got)
+		}
+	}
+}
+
+func TestRetry(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var r Retry
+	if !r.Ready(t0) {
+		t.Fatal("fresh")
+	}
+	r.Failed(t0)
+	if r.Ready(t0.Add(9*time.Second)) || !r.Ready(t0.Add(10*time.Second)) {
+		t.Fatal("10 s")
+	}
+	r.Trigger()
+	if r.Fails != 1 {
+		t.Fatal("trigger kept")
+	}
+	r.Failed(t0)
+	r.Failed(t0)
+	if r.Ready(t0.Add(time.Hour)) || !r.At.IsZero() {
+		t.Fatal("third")
+	}
+	r.Trigger()
+	if !r.Ready(t0) {
+		t.Fatal("after trigger")
+	}
+	r.Failed(t0)
+	r.Sent()
+	if r.Fails != 0 {
+		t.Fatal("sent")
+	}
+}

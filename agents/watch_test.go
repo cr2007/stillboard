@@ -70,7 +70,7 @@ func TestWatchSubscribe(t *testing.T) {
 	cur, err := Watch(t.Context(), path, Cursor{}, func() { n++ })
 	req := <-got
 	params, _ := req["params"].(map[string]any)
-	want := []any{"agent-state", "window-closed", "agent-seen", "window-focused"}
+	want := []any{"agent-state", "window-closed", "agent-seen", "window-focused", "agent-activity"}
 	if req["verb"] != "subscribe" || !reflect.DeepEqual(params["types"], want) {
 		t.Fatalf("bad request: %v", req)
 	}
@@ -79,6 +79,19 @@ func TestWatchSubscribe(t *testing.T) {
 	}
 	if n != 5 || cur != (Cursor{122, "b1"}) || err == nil {
 		t.Fatalf("n=%d cur=%+v err=%v", n, cur, err)
+	}
+}
+
+func TestWatchActivity(t *testing.T) {
+	act := func(seq, kind string) string {
+		return `{"seq":` + seq + `,"type":"agent-activity","session":"s","window":"w","boot_id":"b1","entry":{"kind":"` + kind + `","tool":"Bash"}}`
+	}
+	path, _ := streamServer(t, []string{ack, act("119", "subagent_start"), act("120", "subagent_stop"), act("121", "tool")}, false)
+	n := 0
+	cur, _ := Watch(t.Context(), path, Cursor{}, func() { n++ })
+	// live, start and stop call fn; the tool entry does not, but its seq moves the cursor
+	if n != 3 || cur != (Cursor{121, "b1"}) {
+		t.Fatalf("n=%d cur=%+v", n, cur)
 	}
 }
 

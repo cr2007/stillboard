@@ -17,11 +17,13 @@ type Cursor struct {
 // retry is the wait before Triggers tries again.
 var retry = 10 * time.Second
 
-const subscribeTypes = `["agent-state","window-closed","agent-seen","window-focused"]`
+const subscribeTypes = `["agent-state","window-closed","agent-seen","window-focused","agent-activity"]`
 
-// Watch subscribes at path to the event types agent-state, window-closed, agent-seen and
-// window-focused, which can change the board. It calls fn once
-// when the stream is live, once for each event and once for each gap marker. It returns
+// Watch subscribes at path to the event types agent-state, window-closed, agent-seen,
+// window-focused and agent-activity, which can change the board. It calls fn once when the
+// stream is live, once for each event and once for each gap marker. An agent-activity event
+// calls fn only for a subagent_start or subagent_stop entry; other entries only move the cursor.
+// Of an event, Watch reads only seq, type and entry.kind. It returns
 // when the stream ends (error) or ctx ends (nil error). The Cursor it returns resumes the
 // next call; a refused resume returns Cursor{}.
 func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, error) {
@@ -79,10 +81,17 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 			return end(cur, fmt.Errorf("tuios stream: %w", err))
 		}
 		var ev struct {
-			Seq uint64 `json:"seq"`
+			Seq   uint64 `json:"seq"`
+			Type  string `json:"type"`
+			Entry struct {
+				Kind string `json:"kind"`
+			} `json:"entry"`
 		}
 		if json.Unmarshal(line, &ev) == nil && ev.Seq > cur.Seq {
 			cur.Seq = ev.Seq
+		}
+		if ev.Type == "agent-activity" && ev.Entry.Kind != "subagent_start" && ev.Entry.Kind != "subagent_stop" {
+			continue // prompts, tool calls and turn ends of a pane do not change the board
 		}
 		fn()
 	}

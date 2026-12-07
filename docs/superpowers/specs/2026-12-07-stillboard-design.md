@@ -83,8 +83,10 @@ Only one of `run` and `app` drives the display at a time. Both take one instance
    macOS and Windows: find the socket with the folder rules of tuios (`internal/sockpath`,
    `internal/session/manager_windows.go`). Windows has AF_UNIX sockets since Windows 10 1803.
 2. Connection 1 sends `subscribe` with `types: ["agent-state", "window-closed", "agent-seen",
-   "window-focused"]`. Each event of these types is only a trigger. So a closed pane, a DONE pane that
-   was read and a focus change also reach the board. The subscription resumes after a daemon restart
+   "window-focused", "agent-activity"]`. Each event is only a trigger. An `agent-activity` event is a
+   trigger only when its entry kind is `subagent_start` or `subagent_stop`. Its other entries only move
+   the resume point. So a closed pane, a DONE pane that was read, a focus change and a subagent start or
+   stop also reach the board. The subscription resumes after a daemon restart
    with `after_seq` and `boot_id`. Connection 2: on each event, `list-agents` with
    `all_sessions: true` gives a full snapshot.
 3. The snapshot becomes the model (states, tree, counts). The model becomes a frame at the display size.

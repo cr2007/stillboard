@@ -1,0 +1,370 @@
+package display
+
+import (
+	"context"
+	"errors"
+	"image"
+	"image/color"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	opendisplay "github.com/cr2007/go-opendisplay"
+	"github.com/cr2007/go-opendisplay/config"
+	"github.com/cr2007/go-opendisplay/imaging"
+	"github.com/cr2007/go-opendisplay/payload"
+	"github.com/cr2007/go-opendisplay/transport/ble"
+	"github.com/cr2007/stillboard/lock"
+)
+
+// linkFake is the display and the Bluetooth scan in one. It records each call.
+type linkFake struct {
+	cfg        []byte
+	found      ble.Found
+	openErr    error
+	updateErrs []error // returned by Update in order; nil means success
+	buzzErr    error
+
+	opens   int
+	calls   []string // "update", "buzzer", "close"
+	opts    []opendisplay.UploadOptions
+	sawLast []bool // state.Last() != nil at each Update
+	buzz    []byte // the instance of each Buzzer call
+}
+
+func (d *linkFake) ReadConfig() ([]byte, error)     { return d.cfg, nil }
+func (d *linkFake) SetSessionTimeout(time.Duration) {}
+func (d *linkFake) Close() error                    { d.calls = append(d.calls, "close"); return nil }
+
+func (d *linkFake) Update(p *image.Paletted, _ opendisplay.Frame, s *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error) {
+	d.calls = append(d.calls, "update")
+	d.opts = append(d.opts, o)
+	d.sawLast = append(d.sawLast, s.Last() != nil)
+	if len(d.updateErrs) > 0 {
+		err := d.updateErrs[0]
+		d.updateErrs = d.updateErrs[1:]
+		if err != nil {
+			return opendisplay.UpdatedFull, err
+		}
+	}
+	s.Commit(1, p)
+	return opendisplay.UpdatedFull, nil
+}
+
+func (d *linkFake) Buzzer(instance byte, _ payload.BuzzerActivateConfig) error {
+	d.calls = append(d.calls, "buzzer")
+	d.buzz = append(d.buzz, instance)
+	return d.buzzErr
+}
+
+func (d *linkFake) count(call string) int {
+	n := 0
+	for _, c := range d.calls {
+		if c == call {
+			n++
+		}
+	}
+	return n
+}
+
+// linkConfig is the raw device config of one w x h monochrome display with pipe write and streaming decompression.
+func linkConfig(t *testing.T, w, h uint16) []byte {
+	t.Helper()
+	b, err := config.Serialize(&config.Config{
+		System:       &config.SystemConfig{},
+		Manufacturer: &config.ManufacturerData{},
+		Power:        &config.PowerOption{CapacityEstimator: 5},
+		Displays:     []config.DisplayConfig{{PixelWidth: w, PixelHeight: h, TransmissionModes: 0x11, PartialUpdateSupport: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// linkAdvert is a v1 advert with 3730 mV; status 0x03 adds the reboot flag.
+func linkAdvert(status byte) []byte {
+	p := make([]byte, 14)
+	p[12], p[13] = 0x75, status
+	return p
+}
+
+// linkNew gives a Link in a temp folder with the fake as its display, and the lock path.
+func linkNew(t *testing.T) (*Link, *linkFake, string) {
+	t.Helper()
+	dir := t.TempDir()
+	lockPath := filepath.Join(dir, "run", "opendisplay-device.lock")
+	d := &linkFake{cfg: linkConfig(t, 800, 480), found: ble.Found{MSD: linkAdvert(0x01)}}
+	l := NewLink(dir, lockPath)
+	l.open = func(context.Context) (device, ble.Found, error) {
+		d.opens++
+		if d.openErr != nil {
+			return nil, d.found, d.openErr
+		}
+		return d, d.found, nil
+	}
+	return l, d, lockPath
+}
+
+func linkFrame() Frame {
+	p := image.NewPaletted(image.Rect(0, 0, 800, 480), color.Palette{color.White, color.Black})
+	p.Pix[5] = 1
+	return Frame{Data: []byte{1, 2, 3}, Idx: p}
+}
+
+// linkLockFree fails the test when the lock at path is held.
+func linkLockFree(t *testing.T, path string) {
+	t.Helper()
+	release, err := lock.Try(path)
+	if err != nil {
+		t.Fatalf("the lock is not free: %v", err)
+	}
+	release()
+}
+
+var linkPer = SendOptions{Mode: "per_update", FullAfter: 5}
+var linkHeld = SendOptions{Mode: "held", FullAfter: 5}
+
+func TestPerUpdate(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	for i := range 2 {
+		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+			t.Fatal(err)
+		}
+		linkLockFree(t, lockPath)
+		if d.opens != i+1 || d.count("close") != i+1 {
+			t.Fatalf("send %d: %d opens, %d closes, want %d", i+1, d.opens, d.count("close"), i+1)
+		}
+	}
+	if got := d.opts[0]; !got.Pipe || !got.StreamingDecompress || got.Partial != 1 || got.FullAfter != 5 {
+		t.Errorf("UploadOptions = %+v", got)
+	}
+}
+
+func TestHeld(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	for range 2 {
+		if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.opens != 1 || d.count("close") != 0 {
+		t.Fatalf("%d opens, %d closes, want 1, 0", d.opens, d.count("close"))
+	}
+	if _, err := lock.Try(lockPath); !errors.Is(err, lock.ErrBusy) {
+		t.Fatalf("lock.Try while held = %v, want ErrBusy", err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if d.count("close") != 1 {
+		t.Errorf("%d closes after Close, want 1", d.count("close"))
+	}
+	linkLockFree(t, lockPath)
+
+	// an error closes a held link and unlocks
+	d.updateErrs = []error{opendisplay.ErrPanelBusy}
+	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err == nil {
+		t.Fatal("Send = nil, want the Update error")
+	}
+	if d.count("close") != 2 {
+		t.Errorf("%d closes after a failed held Send, want 2", d.count("close"))
+	}
+	linkLockFree(t, lockPath)
+}
+
+func TestHeldToPerUpdate(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if d.opens != 1 || d.count("close") != 1 {
+		t.Fatalf("%d opens, %d closes, want 1, 1", d.opens, d.count("close"))
+	}
+	linkLockFree(t, lockPath)
+}
+
+func TestFullInvalidates(t *testing.T) {
+	l, d, _ := linkNew(t)
+	for _, full := range []bool{false, false, true} {
+		o := linkHeld
+		o.Full = full
+		if _, err := l.Send(t.Context(), linkFrame(), o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []bool{false, true, false}; !slices.Equal(d.sawLast, want) {
+		t.Errorf("Update saw a last frame: %v, want %v", d.sawLast, want)
+	}
+}
+
+func TestLostLink(t *testing.T) {
+	for _, lost := range []error{opendisplay.ErrDisconnected, opendisplay.ErrSessionLost} {
+		l, d, lockPath := linkNew(t)
+		d.updateErrs = []error{lost}
+		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+			t.Fatalf("%v: Send = %v, want nil", lost, err)
+		}
+		if want := []string{"update", "close", "update", "close"}; d.opens != 2 || !slices.Equal(d.calls, want) {
+			t.Errorf("%v: %d opens, calls %v, want 2, %v", lost, d.opens, d.calls, want)
+		}
+		linkLockFree(t, lockPath)
+	}
+}
+
+func TestSizeChanged(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	d.cfg = linkConfig(t, 400, 300)
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != ErrSize {
+		t.Fatalf("Send = %v, want ErrSize", err)
+	}
+	want := Size{Width: 400, Height: 300}
+	if got := l.Size(); got != want {
+		t.Errorf("Size() = %+v, want %+v", got, want)
+	}
+	if got := LoadSize(filepath.Join(l.dir, "display.json")); got != want {
+		t.Errorf("display.json = %+v, want %+v", got, want)
+	}
+	if d.count("update") != 0 {
+		t.Errorf("%d updates, want 0", d.count("update"))
+	}
+	linkLockFree(t, lockPath)
+}
+
+// TestSizeBad: a size from the device that stillboard cannot paint is an error, not a new size.
+func TestSizeBad(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.cfg = linkConfig(t, 0, 480)
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil || err == ErrSize {
+		t.Fatalf("Send = %v, want an error that is not ErrSize", err)
+	}
+	if got := l.Size(); got != DefaultSize {
+		t.Errorf("Size() = %+v, want DefaultSize", got)
+	}
+}
+
+func TestBusy(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	release, err := lock.Try(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil || !strings.Contains(err.Error(), "in use") {
+		t.Fatalf("Send = %v, want \"in use\"", err)
+	}
+	if d.opens != 0 {
+		t.Errorf("%d opens, want 0", d.opens)
+	}
+}
+
+func TestScrub(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	d.openErr = errors.New("connect AA:BB:CC:DD:EE:FF: le-connection-abort-by-local")
+	_, err := l.Send(t.Context(), linkFrame(), linkPer)
+	if err == nil || strings.Contains(err.Error(), "AA:BB") || !strings.Contains(err.Error(), "<display>") {
+		t.Errorf("open error = %v, want the address as <display>", err)
+	}
+	linkLockFree(t, lockPath)
+
+	const uuid = "1A2B3C4D-0000-4000-8000-00805F9B34FB"
+	l, d, _ = linkNew(t)
+	d.found.Address, d.found.Name = uuid, "Board1A2B"
+	d.updateErrs = []error{errors.New("write " + uuid + " (Board1A2B): " + strings.ToLower(uuid) + " gone")}
+	_, err = l.Send(t.Context(), linkFrame(), linkPer)
+	if err == nil || strings.Contains(strings.ToUpper(err.Error()), uuid) || strings.Contains(err.Error(), "Board1A2B") ||
+		!strings.Contains(err.Error(), "<display>") {
+		t.Errorf("update error = %v, want the address and the name as <display>", err)
+	}
+
+	for _, s := range []string{
+		"read /org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF/service0010: not connected",
+		"device aa-bb-cc-dd-ee-ff lost",
+	} {
+		if got := l.scrub(errors.New(s)).Error(); strings.Contains(strings.ToUpper(got), "AA") || !strings.Contains(got, "<display>") {
+			t.Errorf("scrub(%q) = %q", s, got)
+		}
+	}
+	if l.scrub(nil) != nil {
+		t.Error("scrub(nil) is not nil")
+	}
+}
+
+func TestChirp(t *testing.T) {
+	l, d, _ := linkNew(t)
+	o := linkPer
+	o.Chirp = true
+	sent, err := l.Send(t.Context(), linkFrame(), o)
+	if err != nil || sent.ChirpErr != nil {
+		t.Fatalf("Send = %v, ChirpErr %v", err, sent.ChirpErr)
+	}
+	if want := []string{"update", "buzzer", "close"}; !slices.Equal(d.calls, want) || !slices.Equal(d.buzz, []byte{0}) {
+		t.Errorf("calls %v, buzzer instances %v, want %v, [0]", d.calls, d.buzz, want)
+	}
+
+	// a failed chirp does not fail the send, and its error is scrubbed
+	l, d, _ = linkNew(t)
+	d.buzzErr = errors.New("buzzer on AA:BB:CC:DD:EE:FF failed")
+	sent, err = l.Send(t.Context(), linkFrame(), o)
+	if err != nil || sent.ChirpErr == nil || strings.Contains(sent.ChirpErr.Error(), "AA:BB") {
+		t.Errorf("Send = %v, ChirpErr %v", err, sent.ChirpErr)
+	}
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || d.count("buzzer") != 1 {
+		t.Errorf("Chirp false: Send = %v, %d buzzer calls, want 1", err, d.count("buzzer"))
+	}
+}
+
+func TestRebooted(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.found.MSD = linkAdvert(0x03)
+	for range 2 {
+		if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !d.opts[0].Rebooted || d.opts[1].Rebooted {
+		t.Errorf("Rebooted = %v, %v, want true, false", d.opts[0].Rebooted, d.opts[1].Rebooted)
+	}
+}
+
+func TestBattery(t *testing.T) {
+	l, _, _ := linkNew(t)
+	before := time.Now()
+	for i, c := range []struct {
+		o      SendOptions
+		mv, ch int
+	}{{linkPer, 3730, 5}, {linkHeld, 3730, 5}, {linkHeld, 0, 0}} {
+		sent, err := l.Send(t.Context(), linkFrame(), c.o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sent.MV != c.mv || sent.Chemistry != c.ch || (c.mv > 0) == sent.Seen.Before(before) {
+			t.Errorf("send %d (%s): MV %d, Chemistry %d, Seen %v, want %d, %d", i+1, c.o.Mode, sent.MV, sent.Chemistry, sent.Seen, c.mv, c.ch)
+		}
+	}
+}
+
+func TestStateFile(t *testing.T) {
+	l, _, _ := linkNew(t)
+	f := linkFrame()
+	if _, err := l.Send(t.Context(), f, linkPer); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(l.dir, "frame.state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s imaging.PartialState
+	if err := s.UnmarshalBinary(b); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Last(); got == nil || got.Rect != f.Idx.Rect || !slices.Equal(got.Pix, f.Idx.Pix) {
+		t.Errorf("frame.state does not hold the sent frame")
+	}
+}

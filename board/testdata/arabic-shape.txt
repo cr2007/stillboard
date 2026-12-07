@@ -1,0 +1,59 @@
+# Arabic shaping oracle for TestShapeMatchesHarfBuzz (board/shape_test.go).
+# Font: GNU Unifont 18.0.02 OTF. Tools: HarfBuzz 15.2.0 hb-shape, GNU FriBidi 1.0.18.
+# Unifont has no Arabic GSUB, so hb-shape uses the HarfBuzz fallback Arabic shaper.
+# Method: `fribidi --levels --novisual` gives the bidi level of each character (logical order).
+# Each run of one level goes through the hb-shape command on its comment line (rtl for odd levels).
+# The runs go in visual order (UAX #9 rule L2). Glyph IDs map to code points through the font cmap.
+# HarfBuzz keeps a mark before its base in visual order; Unifont draws Arabic marks to the right of the pen.
+# Check: `fribidi --nopad` gives the same code points for each line, after its U+FEFF fillers are removed.
+# Format: input<TAB>expected code points in visual order.
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "سلام"
+سلام	FEE1 FEFC FEB3
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "الله"
+الله	FEEA FEE0 FEDF FE8D
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "نور الهدى"
+# hb-shape --features=-liga,-rlig --no-positions --direction=rtl unifont-18.0.02.otf "نور الهدى"
+# HarfBuzz makes the optional ligature U+FCCD; stillboard draws U+FEEC U+FEDF (from --features=-liga,-rlig).
+نور الهدى	FEEF FEAA FEEC FEDF FE8D 0020 FEAD FEEE FEE7
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "نور الهدى "
+# hb-shape --features=-liga,-rlig --no-positions --direction=rtl unifont-18.0.02.otf "نور الهدى "
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "agent"
+# HarfBuzz makes the optional ligature U+FCCD; stillboard draws U+FEEC U+FEDF (from --features=-liga,-rlig).
+نور الهدى agent	0061 0067 0065 006E 0074 0020 FEEF FEAA FEEC FEDF FE8D 0020 FEAD FEEE FEE7
+
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "agent "
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "علي "
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "2"
+agent علي 2	0061 0067 0065 006E 0074 0020 0032 0020 FEF2 FEE0 FECB
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "مشروع "
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "2"
+مشروع 2	0032 0020 FEC9 FEED FEAE FEB8 FEE3
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "خادم "
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "٣"
+خادم ٣	0663 0020 FEE1 FEA9 FE8E FEA7
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "الإعدادات"
+الإعدادات	FE95 FE8D FEA9 FE8D FEAA FECB FEF9 FE8D
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "محمّد"
+# hb-shape --features=-liga,-rlig --no-positions --direction=rtl unifont-18.0.02.otf "محمّد"
+# HarfBuzz makes the optional ligature U+FCCF; stillboard draws U+FEA4 U+FEE3 (from --features=-liga,-rlig).
+محمّد	FEAA 0651 FEE4 FEA4 FEE3
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "تقرير ("
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "2"
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf ")"
+تقرير (2)	0028 0032 0029 0020 FEAE FEF3 FEAE FED8 FE97
+
+# hb-shape --features=-liga --no-positions --direction=ltr unifont-18.0.02.otf "chat "
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "الآن"
+chat الآن	0063 0068 0061 0074 0020 FEE5 FEF5 FE8D
+
+# hb-shape --features=-liga --no-positions --direction=rtl unifont-18.0.02.otf "الأمر"
+الأمر	FEAE FEE3 FEF7 FE8D

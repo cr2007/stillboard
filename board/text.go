@@ -26,7 +26,7 @@ func Coarse(d time.Duration) string {
 }
 
 // Fit cuts s and adds "..." until it fits in w pixels. It returns "" if no text fits.
-// It cuts between grapheme clusters, after NFC.
+// It cuts between grapheme clusters in logical order, after NFC; textWidth shapes the result.
 func Fit(st screen.Style, s string, w int) string {
 	s = clean(s)
 	if textWidth(st, s) <= w {
@@ -110,10 +110,10 @@ func runs(s string, f func(part string, emoji bool)) {
 // emojiSize is the size of the emoji icon in a line of st.
 func emojiSize(st screen.Style) int { return max(8, st.Size*4/5) }
 
-// textWidth is the advance width of s in px, as drawText draws it.
+// textWidth is the advance width of s in px, as drawText draws it (after shape).
 func textWidth(st screen.Style, s string) int {
 	w := 0
-	runs(s, func(part string, emoji bool) {
+	runs(shape(s), func(part string, emoji bool) {
 		if emoji {
 			w += emojiSize(st) + 2
 		} else {
@@ -123,10 +123,11 @@ func textWidth(st screen.Style, s string) int {
 	return w
 }
 
-// drawText draws s with its line box top-left at (x, top), each emoji cluster as one icon. It returns the advance width.
+// drawText draws s in visual order (see shape) with its line box top-left at (x, top), each emoji cluster as one icon.
+// It returns the advance width.
 func drawText(c *screen.Canvas, x, top int, st screen.Style, s string) int {
 	x0 := x
-	runs(s, func(part string, emoji bool) {
+	runs(shape(s), func(part string, emoji bool) {
 		if emoji {
 			n := emojiSize(st)
 			icons.Emoji(c, x+1, top+(st.LineHeight-n)/2, n)

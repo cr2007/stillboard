@@ -15,10 +15,10 @@ func parseMessage(msg, blockedBy string) (question, command string, path bool) {
 		return "Waits for you", "", false
 	case command != "": // more than one line: not a hook form
 	case strings.HasPrefix(question, "approve "):
-		tool, detail, _ := strings.Cut(strings.TrimPrefix(question, "approve "), ": ")
-		question, command = "Approve "+tool+"?", detail
-	case strings.HasPrefix(question, "plan: "):
-		question, command = "Approve the plan?", strings.TrimPrefix(question, "plan: ")
+		tool, detail, _ := strings.Cut(strings.TrimPrefix(question, "approve "), ":")
+		question, command = "Approve "+strings.TrimSpace(tool)+"?", strings.TrimSpace(detail)
+	case strings.HasPrefix(question, "plan:"):
+		question, command = "Approve the plan?", strings.TrimSpace(strings.TrimPrefix(question, "plan:"))
 	}
 	return question, command, strings.Contains(command, "/") && !strings.ContainsAny(command, " \t")
 }

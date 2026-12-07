@@ -15,6 +15,8 @@ func TestParseMessage(t *testing.T) {
 		{"approve Bash: git push origin main", "approval", "Approve Bash?", "git push origin main", false},
 		{"approve a tool call", "approval", "Approve a tool call?", "", false},
 		{"approve WebFetch", "approval", "Approve WebFetch?", "", false},
+		{"approve Edit: ", "approval", "Approve Edit?", "", false},
+		{"plan: ", "approval", "Approve the plan?", "", false},
 		{"plan: Split the board text layer", "approval", "Approve the plan?", "Split the board text layer", false},
 		{"Line one\nline two\nline three", "", "Line one", "line two line three", false},
 		{"Which database should I migrate first?", "question", "Which database should I migrate first?", "", false},

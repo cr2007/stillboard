@@ -120,9 +120,10 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 		stateX = lay.Min.X + lay.Dx()*60/100
 		nameEnd = stateX - 10
 		stateSt = titleBase
+	} else if f := r.Agent.Folder(); f == "" {
+		nameEnd = stateX - 10 // no folder: the name takes its space
 	} else {
-		fs := Fit(labelBase, r.Agent.Folder(), stateX-10-folderX)
-		drawText(c, folderX, y+2, labelBase, fs)
+		drawText(c, folderX, y+2, labelBase, Fit(labelBase, f, stateX-10-folderX))
 	}
 
 	stateEnd := lay.Max.X

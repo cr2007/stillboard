@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/advert"
@@ -212,8 +213,12 @@ func (l *Link) scrub(err error) error {
 		}
 	}
 	// a short name is a common word: scrub a whole word of 4 or more characters only
-	if len(l.name) >= 4 {
-		s = regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(l.name)+`\b`).ReplaceAllLiteralString(s, "<display>")
+	if utf8.RuneCountInString(l.name) >= 4 {
+		// the edges need no word character; run twice so two names with one space between both go
+		re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(l.name) + `($|[^\p{L}\p{N}_])`)
+		for range 2 {
+			s = re.ReplaceAllString(s, "${1}<display>${2}")
+		}
 	}
 	return errors.New(linkAddress.ReplaceAllLiteralString(s, "<display>"))
 }

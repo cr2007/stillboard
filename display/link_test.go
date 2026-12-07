@@ -396,6 +396,24 @@ func TestScrubName(t *testing.T) {
 			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
 		}
 	}
+	for in, want := range map[string]string{
+		"dev Disp+ gone": "dev <display> gone", "dev (Desk) gone": "dev <display> gone",
+		"\u00c9co1 gone": "<display> gone", "xBoard": "xBoard", "Dashboard": "Dashboard",
+		"Board Board": "<display> <display>",
+	} {
+		l.name = map[bool]string{true: "Board", false: ""}[strings.Contains(in, "oard")]
+		switch {
+		case strings.Contains(in, "Disp"):
+			l.name = "Disp+"
+		case strings.Contains(in, "Desk"):
+			l.name = "(Desk)"
+		case strings.Contains(in, "co1"):
+			l.name = "\u00c9co1"
+		}
+		if got := l.scrub(errors.New(in)).Error(); got != want {
+			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
+		}
+	}
 	l.name = "Tag" // under 4 characters: not scrubbed
 	if got := l.scrub(errors.New("a Tag here")).Error(); got != "a Tag here" {
 		t.Errorf("short name: %q", got)

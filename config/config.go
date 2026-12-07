@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -66,6 +67,9 @@ func Parse(b []byte) (Config, error) {
 	if err := dec.Decode(&c); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return Config{}, fmt.Errorf("config: data after the JSON value")
+	}
 	switch {
 	case c.Display.Mode != "per_update" && c.Display.Mode != "held":
 		return Config{}, fmt.Errorf("config: display.mode must be per_update or held, got %q", c.Display.Mode)
@@ -83,7 +87,7 @@ func Parse(b []byte) (Config, error) {
 	return c, nil
 }
 
-// File holds the last good config of one file. It reads the file again
+// File holds the last good config of one file. It is not safe for concurrent use. It reads the file again
 // when its size or mod time changes.
 type File struct {
 	Path string
@@ -92,6 +96,7 @@ type File struct {
 	size    int64
 	mod     time.Time
 	read    bool
+	have    bool // good holds a parsed config
 	missing bool
 }
 
@@ -102,7 +107,7 @@ func (f *File) Get() (Config, error) {
 	st, err := os.Stat(f.Path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			f.good, f.read, f.missing = Default(), true, true
+			f.good, f.have, f.read, f.missing = Default(), true, true, true
 			return f.good, nil
 		}
 		return f.lastGood(), err
@@ -120,13 +125,13 @@ func (f *File) Get() (Config, error) {
 	if err != nil {
 		return f.lastGood(), err
 	}
-	f.good = c
+	f.good, f.have = c, true
 	return c, nil
 }
 
 func (f *File) lastGood() Config {
-	if f.good.Views == nil {
-		f.good = Default()
+	if !f.have {
+		f.good, f.have = Default(), true
 	}
 	return f.good
 }

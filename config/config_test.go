@@ -90,3 +90,36 @@ func TestPath(t *testing.T) {
 		t.Fatalf("%q %v", p, err)
 	}
 }
+
+func TestParseTrailing(t *testing.T) {
+	for _, in := range []string{`{} junk`, `{"views":[]}{"alerts":{}}`} {
+		if _, err := Parse([]byte(in)); err == nil {
+			t.Errorf("%s: want error", in)
+		}
+	}
+}
+
+func TestFileGetBadKeepsGood(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	f := &File{Path: p}
+	os.WriteFile(p, []byte(`{"display":{"mode":"he`), 0o644)
+	if c, err := f.Get(); err == nil || !reflect.DeepEqual(c, Default()) {
+		t.Fatalf("first bad: %+v %v", c, err)
+	}
+	os.WriteFile(p, []byte(`{"views":null,"display":{"mode":"held"}}`), 0o644)
+	want, err := f.Get()
+	if err != nil || want.Display.Mode != "held" || want.Views != nil {
+		t.Fatalf("good: %+v %v", want, err)
+	}
+	os.WriteFile(p, []byte(`{"display":{"mode":"he`), 0o644)
+	if c, err := f.Get(); err == nil || !reflect.DeepEqual(c, want) {
+		t.Fatalf("truncated: %+v %v", c, err)
+	}
+	if c, err := f.Get(); err != nil || !reflect.DeepEqual(c, want) {
+		t.Fatalf("again: %+v %v", c, err)
+	}
+	os.WriteFile(p, []byte(`{"display":{"mode":"per_update"},"alerts":{"volume":20}}`), 0o644)
+	if c, err := f.Get(); err != nil || c.Alerts.Volume != 20 {
+		t.Fatalf("reload: %+v %v", c, err)
+	}
+}

@@ -179,7 +179,9 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	}
 	if s != l.size {
 		l.size = s
-		_ = SaveSize(filepath.Join(l.dir, "display.json"), s) // only a cache: the size in memory is correct
+		if s.Scheme == 0 { // a cached colour size would refuse every later start before a connect
+			_ = SaveSize(filepath.Join(l.dir, "display.json"), s) // only a cache: the size in memory is correct
+		}
 		return ErrSize
 	}
 	return nil

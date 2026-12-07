@@ -237,6 +237,29 @@ func TestSizeChanged(t *testing.T) {
 	linkLockFree(t, lockPath)
 }
 
+// TestColourNotCached: a colour display is refused in memory, but display.json keeps no colour size,
+// so it does not refuse every later start before a connect.
+func TestColourNotCached(t *testing.T) {
+	l, d, _ := linkNew(t)
+	b, err := config.Serialize(&config.Config{
+		System: &config.SystemConfig{}, Manufacturer: &config.ManufacturerData{}, Power: &config.PowerOption{},
+		Displays: []config.DisplayConfig{{PixelWidth: 800, PixelHeight: 480, ColorScheme: 3}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.cfg = b
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != ErrSize {
+		t.Fatalf("Send = %v, want ErrSize", err)
+	}
+	if got := l.Size(); got.Scheme != 3 {
+		t.Errorf("Size() = %+v, want scheme 3", got)
+	}
+	if _, err := os.Stat(filepath.Join(l.dir, "display.json")); !os.IsNotExist(err) {
+		t.Errorf("display.json written for a colour display: %v", err)
+	}
+}
+
 // TestSizeBad: a size from the device that stillboard cannot paint is an error, not a new size.
 func TestSizeBad(t *testing.T) {
 	l, d, _ := linkNew(t)

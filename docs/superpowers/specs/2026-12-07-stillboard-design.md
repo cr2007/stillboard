@@ -1,0 +1,309 @@
+# stillboard: design
+
+Date: 2026-12-07. Status: approved by the person on 2026-12-07. Source of the decisions: `docs/BRIEF.md`,
+section "Answers from the brainstorming session".
+
+## Intent
+
+The person runs several AI coding agents in tuios on this machine. stillboard shows their state on an
+e-paper display on the desk. One look tells how many agents work, which agent needs the person, which
+is blocked, and what finished. When an agent needs the person, the display chirps and shows the
+question, and the person reviews it on the machine. Later, the same display shows other views:
+the GitHub contribution graph, GitHub repositories and stock prices.
+
+## Goals
+
+- A board that is correct at a glance and never stale without a sign.
+- Low battery use: redraw only on change.
+- Any display size that go-opendisplay reports, not only 800 x 480.
+- Configurable through a JSON file and a small desktop app with an e-paper preview.
+
+## Non-goals (v1)
+
+- Other machines. They come later through tuios hosts, not through stillboard code.
+- Colour or grey panels. v1 is 1 bit.
+- A plugin system or a view config language. A view is Go code in this repository.
+- The data views (contributions, repositories, stocks). Each gets its own short design later.
+
+## Anti-goals
+
+- A board that shows secrets or full paths to colleagues who see the desk.
+- A chirp that becomes noise.
+- Code "for later" that no current step needs.
+
+## Constraints
+
+- Go. One binary. go-opendisplay imported as a library (`github.com/cr2007/go-opendisplay` and its
+  `transport/ble`, `screen`, `advert`, `payload` packages), in-process. No `od` CLI at run time.
+  It needs the release with the 4 library helpers below; v0.5.0 has `screen.NewSize`. Bun for the frontend. uv for any Python.
+- Never read, print or store the device key. Never log or store the MAC address, device name or
+  board model. From the device config, read only the display size and the battery fields.
+- Builds and heavy runs go through `~/.local/bin/capped`. One browser-heavy process at a time.
+- The device lock `/run/user/$UID/opendisplay-device.lock` (`flock`) while stillboard holds a link.
+- All user-facing text in ASD-STE100. No em dashes and no emoji anywhere.
+- The display name and address go only to the app (over the socket). Never to the journal, to files
+  in the repository, or to commits. The key stays in memory.
+
+## Approaches
+
+|     | Approach                                                                                                                       | Result                                                                                                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A   | Go program. Reads tuios through its CLI. Paints with `screen`. Sends with the go-opendisplay CLI.                              | First choice. Replaced by A2 when the person asked for one binary.                                                                                                                             |
+| A2  | As A, but go-opendisplay is imported as a library, in-process. The CLI-only parts that stillboard needs move into the library. | **Chosen by the person.** One binary. No PATH problem with the Python `opendisplay`. Other programs cannot use the display while stillboard holds a link; tests are rare and stop the service. |
+| B   | Copy the CLI-only parts into stillboard.                                                                                       | Rejected. Two copies of the same logic.                                                                                                                                                        |
+| C   | HTML with the TRMNL framework in a headless browser.                                                                           | Rejected. Heavy, and `screen` already matches TRMNL at 1 bit.                                                                                                                                  |
+
+## Parts
+
+One binary, `stillboard`, with three commands:
+
+| Command | Job |
+|---|---|
+| `stillboard render -o FILE.png [-w W -h H]` | Read tuios once, paint the board, write a PNG. No device. |
+| `stillboard run` | The service: watch tuios, paint, send, chirp. |
+| `stillboard app` | The desktop window: preview, settings, status, actions. |
+
+Packages (builder may rename): `agents` (the tuios socket client and the state model), `board` (layout and paint),
+`icons`, `display` (the library link, the lock, the refresh choice), `alert` (chirp rules), `config`,
+`app` (MyGo, web frontend).
+
+## Data flow
+
+1. tuios has no importable Go client (its client is in `internal/`). It has a versioned control
+   protocol (version 1) on a Unix socket, `$XDG_RUNTIME_DIR/tuios/tuios.sock` (`$TUIOS_SOCKET` when
+   set): one JSON request line, one JSON reply line. `tuios list-verbs --json` is the contract.
+   stillboard speaks it directly (`net` and `encoding/json`, no new dependency, no subprocess).
+2. Connection 1: `subscribe` with `types: ["agent-state"]` is only a trigger. It resumes after a daemon
+   restart with `after_seq` and `boot_id`. Connection 2: on each event, `list-agents` with
+   `all_sessions: true` gives a full snapshot.
+3. The snapshot becomes the model (states, tree, counts). The model becomes a frame at the display size.
+4. The frame is compared with the last frame sent (kept in memory and in the go-opendisplay state file).
+   An equal frame sends nothing.
+5. The send policy (below) picks the moment and the refresh type, and sends through the library.
+
+## State mapping
+
+| Board word | tuios source | Counter |
+|---|---|---|
+| NEEDS YOU | `needs_input`, `errored`, `limit_reached` (row shows "error" or "limit until X" from `limit_resets`) | yes |
+| BLOCKED | `blocked_by` is not empty | yes |
+| DONE | `done` and `finished_unread` | yes |
+| WORKING | `working` | yes |
+| idle | `idle`, `done` and read, `none`, `unknown` | no |
+
+"N of M agents working": N counts WORKING, M counts every agent that is not idle.
+Urgency order: NEEDS YOU, BLOCKED, DONE, WORKING, idle. Inside one state: the longest time in that
+state first. Do not depend on the undocumented `needs_you` field.
+
+## Board layout
+
+Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up data).
+
+- TRMNL rules through `screen`: full view, the 40 px title bar at the bottom. Title bar: the working
+  icon, the title "Agents", and the instance "<last event> | updated HH:MM".
+- Top: "N of M agents working" in `ValueBase`.
+- Four counter tiles in urgency order, each with its icon, label and count. Plain 1 px rounded border;
+  the NEEDS YOU tile has a 3 px border. No grey fill under text.
+- Rows: state icon, pane name, last part of the folder name (never a full path), state word, time in
+  state. NEEDS YOU rows in TRMNL21 Bold. Time in coarse steps: 1m to 59m, then 1h, 2h.
+- Tree: child panes (from `parent` and `root`) sit under their lead with a tree line. A lead with
+  1 or 2 child panes shows each. With 3 or more, one row: the most urgent child and "+N". Trees sort
+  by their most urgent member; the lead stays on top. Hidden children still count. In-process
+  subagents (the `subagents` count) show as "+N" after the lead name.
+- Rows that do not fit: the last row says "+N more".
+- Small text uses TRMNL pixel fonts. Inter only at 26 px and larger.
+- All positions come from the canvas bounds. The row count is what fits.
+
+## Icons
+
+Own pixel icons, drawn in code by the SF Symbols design rules (HIG): enclosed circle, outline next to
+text, fill only for emphasis, stroke weight matched to the text. SF Symbols themselves cannot be used:
+their license limits them to software for Apple platforms. Do not trace SF Symbols shapes.
+
+| State | Icon |
+|---|---|
+| needs you | filled circle, "!" cut out |
+| blocked | circle, two pause bars |
+| done | circle, check mark |
+| working | circle, three dots |
+| idle | dashed circle |
+
+Minimum size 20 px. The mockup code that draws them is the starting point (see "Mockup sources").
+
+## NEEDS YOU overlay
+
+- Trigger (call by Claude): only `needs_input`. `errored` and `limit_reached` count as NEEDS YOU and
+  show a row with the reason, but open no overlay and give no chirp: they have no question, and a usage
+  limit can last hours.
+- Hold (call by Claude): the agent must stay in `needs_input` for 20 s before the overlay opens. No
+  overlay when that agent's pane has the focus (tuios `focused`): the person already sees it. An
+  answer in less than 20 s or at the focused pane gives no flash.
+- When an agent goes into NEEDS YOU, an overlay opens over the current view. It shows the needs-you
+  icon, "NEEDS YOU", the pane name and the time (TRMNL21 Bold), the question in one line, the command
+  in one line in a bordered box, the project folder name, and "Review it on the machine. Button 2:
+  go to the pane." Text is cut to fit.
+- The text comes from the tuios `message` field. Not verified: whether it holds the full question or
+  command. The end-to-end test checks it. If it does not, show what it holds.
+- Several agents in NEEDS YOU: show the one that waits longest and add "+N more need you".
+- Shadow: before the overlay paints, 40% of the paper pixels of the whole frame turn to ink by an
+  ordered 4x4 (Bayer) pattern. Ink stays ink. The overlay paints over it.
+- The overlay closes when no agent is in NEEDS YOU.
+- Secret mask on the overlay text: hide `KEY=...`, `TOKEN=...`, `SECRET=...`, `PASSWORD=...`,
+  `Authorization:` header values, and long random strings (20 or more characters of letters, digits,
+  `_` and `-` with digits in them). Show them as `***`.
+
+## Send policy
+
+- Trigger: a frame change. Also a tick every 5 minutes, so time values move. No other timer.
+- Minimum gap 30 s between sends. Changes in the gap join into one frame. A change into NEEDS YOU
+  skips the gap.
+- Refresh type: stillboard counts changed pixels between the last frame sent and the new frame.
+  More than 20% changed: full refresh (overlay open or close, view change). Else partial, with a full
+  frame after 5 partial frames in a row (`-full-after 5`).
+- Send: the library update call with the partial state and `UploadOptions.FullAfter`. A forced full
+  frame: no previous frame state for that call. The state and `frame.png` live in
+  `$XDG_RUNTIME_DIR/stillboard/`.
+- A failed upload ("display not found" in the 5 s scan happens) is tried again: 3 tries, 10 s apart,
+  then the next trigger tries again.
+- Measured on this display: connect 14 to 26 s, full refresh 4.8 s, partial refresh 13 to 22 s.
+
+## Connection
+
+Both modes, chosen by data. Config `display.mode`: `per_update` or `held` (call by Claude).
+- Per update (default): find, connect, send, disconnect for each frame. The lock is held only for that.
+- Held: stillboard keeps one link and the lock. It connects again after a lost link (library helper).
+  No `opendisplay serve` is needed.
+- Library helpers that stillboard needs, approved by the person on 2026-12-07 and requested from the
+  go-opendisplay agent: find the only display in range, the exact-pixel check, load the staged key
+  after a key rotation, connect again after a lost link. Names come with the release.
+- The 24 h test also watches the process memory, because many connects in one process are not measured.
+- The battery test (below) and the tuios update rate decide the default.
+
+## Alerts
+
+- Buzzer only. One short chirp when the overlay opens (same trigger, hold and focus rule). No chirp
+  again while the agent stays there.
+- At most one chirp every 5 minutes for all agents.
+- No chirp when that agent's pane has the focus (tuios `focused`).
+- Low volume, set by the person in the app. `volume -set` restarts the display, so the app asks first.
+- The chirp goes in the same link as the upload (`d.Buzzer` with one short melody frame).
+- No LED. On at all times.
+
+## Battery
+
+- Voltage: the advert seen at each connect (`advert` package). Read at start and every
+  6 hours, never within 2 minutes after an upload.
+- Percent: `advert.VoltageToPercent(mv, chemistry)`. The chemistry is a config value
+  (`battery.chemistry`), set to 5 for this display (read from the device config on 2026-12-07).
+  0 means unknown: show only the voltage. Ask go-opendisplay to add `capacity_estimator` to
+  `info -json`, so the config export (which writes the key to a file) is never needed.
+- Show the age of the reading when it is older than 1 hour.
+
+## Display size
+
+- At the first connect, read the display config and keep only the width, height, rotation and colour
+  scheme. Rotation 90 or 270: the frame is height x width.
+- Paint with `screen.NewSize(w, h, false)`. Keep the last read size in
+  `$XDG_STATE_HOME/stillboard/display.json`, so a start without the display still renders.
+- `color_scheme` that is not monochrome: refuse with a clear message in v1.
+
+## Config
+
+`~/.config/stillboard/config.json`. The service reads it again when it changes. Missing fields take the
+defaults below. An invalid file keeps the last good config and logs the error.
+
+```json
+{
+  "views": [{ "name": "agents", "on": true }],
+  "alerts": { "chirp": true, "gap_min": 5, "volume": 10 },
+  "display": { "mode": "per_update", "refresh_gap_s": 30, "full_after": 5, "full_share": 0.2 },
+  "board": { "mask_secrets": true },
+  "battery": { "chemistry": 5 }
+}
+```
+
+
+## Running
+
+- systemd user service, `systemctl --user enable stillboard`. Starts at login. `Restart=always`,
+  `RestartSec=10`. Logs to the journal.
+- Display tests during development: the go-opendisplay agent messages the stillboard pane and waits
+  for an OK. stillboard stops its service; a start always sends a full frame.
+- tuios daemon down: try again every 10 s. Down for 5 minutes: draw one "tuios is not running" frame.
+- On stop: draw one "stillboard stopped at HH:MM" frame. `TimeoutStopSec=45`.
+- The service writes `$XDG_RUNTIME_DIR/stillboard/status.json` (connection, mode, battery, last frame
+  time, refresh type and seconds) and `frame.png` (the frame on the display).
+- The service listens on `$XDG_RUNTIME_DIR/stillboard.sock` (mode 0600) for the app's actions:
+  `send`, `full`, `chirp`. One JSON line per request, one JSON line per reply.
+
+## App
+
+Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, approved by the person).
+
+- `stillboard app` opens a MyGo window with a web frontend built with Bun. The service runs without it.
+- Phase 3 starts with a MyGo build check (the person says the WebKitGTK development files are installed).
+- Top bar: Display state, display name, Battery ("47%" and the voltage), Mode. The address is hidden
+  by default; an eye button shows it.
+- Preview: the frame from `frame.png`, drawn in e-paper colours (warm grey paper, soft black ink,
+  fixed paper grain) on a canvas. Whole-pixel zoom only: 1x and 2x. New frames replay the panel
+  effect: a full refresh flashes (inverse, black, white, frame); a partial refresh leaves a short ghost.
+  Reduced motion: no effect. Switch "Needs you overlay" previews the overlay.
+- Meta line: since HH:MM, refresh type and seconds, size and bit depth.
+- Actions: Send now (counts seconds while it works), Full refresh.
+- Settings, saved on change with a short "Saved" next to the group heading:
+  Views (on or off; views not built are shown off and disabled), Alerts (chirp, gap 1, 5 or 10 min,
+  volume with "Apply and restart", Test chirp), Display (connection mode, refresh gap, full frame after),
+  Board (hide secrets). The settings file path with "Copy path".
+- States: connected, connecting, not found (with "Try again"). A failed action shows what broke.
+- Style: Hallmark theme Wayfind (Chivo Mono, square 2px borders, cobalt only for live state and the
+  main action). Bundle the font file (OFL); no web font requests.
+
+## Buttons (phase 4)
+
+- 1 = next view, 2 = move the tuios focus to the NEEDS YOU pane (`tuios focus-window`), 3 = next page.
+- Press events come only in the BLE advert. stillboard scans adverts with `ble.Scan`.
+  Not tested: adverts while a link is held. The phase starts with that test.
+- The same scan gives the battery voltage without a connect; then use the median of several adverts.
+
+## Views (phase 5)
+
+Order: contribution graph (month tiles, grey levels allowed with no text on them), repositories (both
+from the local `gh`), stock prices (needs an outside service and maybe a key). Each gets a short design
+first. A view paints one frame from data with `screen` (full view or 2x2 mashup) and has its own
+refresh rule.
+
+## Phases
+
+1. `stillboard render`: snapshot, model, board, icons, tree, overlay, shadow, any size. PNG only.
+2. `stillboard run`: event loop, send policy, library link, lock, alerts, battery, config, systemd unit,
+   status file and socket. Then the live tests.
+3. `stillboard app`.
+4. Buttons.
+5. Views.
+
+## Tests
+
+- Unit: state mapping, urgency sort, tree collapse, coarse time, secret mask, changed-pixel share and
+  the refresh choice, chirp rate limit and focus rule, config defaults and the invalid-file case.
+- Golden PNGs for the board and the overlay at 800 x 480 and at one other size, from fixed tuios JSON.
+- Live tests, with the device lock, after phase 2:
+  - End to end on this display: agent changes give the expected frames, refresh types and chirps.
+    Check what the tuios `message` field holds for a real question and command.
+  - Battery: per update for 24 h, then held link for 24 h, same frame schedule. Read the battery at the
+    start and end of each run. Check whether the display advertises while held, and whether partial
+    refresh still works after a new connect.
+  - Update rate: count tuios agent-state events per hour and the frames they cause. A 24 h event log
+    started on 2026-12-07 (scratchpad, deleted after the count).
+
+## Mockup sources
+
+Throwaway code from the brainstorm, in the session scratchpad (may be gone): the frame mockup
+(`mock/main.go`: layout, icons, shadow) and the app mockup. The app mockup and the frames are kept in
+`docs/design/`. The board code is written new in phase 1, with the mockup as a guide.
+
+## Left to the builder
+
+- Package names and file layout.
+- How the app reads status (file watch or socket stream).
+- The exact secret patterns beyond the list above, if real messages need more.
+- The look of the "tuios is not running" and "stopped" frames, in the board's style.

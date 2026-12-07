@@ -112,8 +112,10 @@ no agent with a known time passes the hold. Do not depend on the undocumented `n
 ### Display label
 
 The pane label is the name. With an empty name, use the last part of the folder, then the first 8
-characters of the window id (tuios shows pane ids the same way). When more than one agent has the
-same name, add the short id: "name 6df48c29".
+characters of the window id, the short id (tuios shows pane ids the same way). When more than one
+agent has the same label, add the short id: "name 6df48c29". This also applies to two unnamed agents
+whose folders have the same last part. When no character of the label draws (a script that the fonts
+do not have, such as Hebrew or Thai, or only spaces), the board uses the folder, then the short id.
 
 ## Board layout
 
@@ -132,6 +134,26 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
   subagents (the `subagents` count) show as "+N" after the lead name.
 - Rows that do not fit: the last row says "+N more".
 - Small text uses TRMNL pixel fonts. Inter only at 26 px and larger.
+- Data text (names, folders, state words, messages) has two fallback pixel fonts for the characters
+  that the TRMNL fonts and Inter do not have. Fixed English text and the top line do not use them.
+  Fusion Pixel 12 px draws Chinese, Japanese, Korean, Vietnamese and Latin extended letters. GNU
+  Unifont 16 px draws Arabic, Greek, Cyrillic and 36 rare hanzi that Fusion does not have. Each
+  fallback size is a whole multiple of its design size, so the pixels stay crisp:
+
+  | Base style | Fusion | Unifont |
+  |---|---|---|
+  | TRMNL16 Bold (title bar, folder) | 12 px | 16 px |
+  | TRMNL21, TRMNL21 Bold, Inter 26 | 24 px | 32 px |
+
+  Behind TRMNL21 Bold, the fallback glyphs get a 1 px fake bold. The 16 px styles do not use it: at
+  12 px, a fake bold fills the small spaces in complex hanzi. See `fonts/README.md`.
+- Arabic letters get their joined forms and the required lam-alef ligatures. Text with a right-to-left
+  character goes in visual order (Unicode bidi algorithm). A label draws apart from the text after
+  it, so a right-to-left label does not move the age or the words.
+- Each emoji (a grapheme cluster that shows as emoji, UTS #51) draws as one pixel emoji icon of 4/5
+  of the font size, at least 8 px. In the title bar, the icon is on a paper square.
+- Text that does not fit is cut between grapheme clusters. It ends in "..." with no space before it.
+- Pane labels: see "Display label". A row with no known time (`agent_state_at` is 0) shows no age.
 - All positions come from the canvas bounds. The row count is what fits.
 
 ## Icons
@@ -157,10 +179,36 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
 - Hold (call by Claude): the agent must stay in `needs_input` for 20 s before the overlay opens. No
   overlay when that agent's pane has the focus (tuios `focused`): the person already sees it. An
   answer in less than 20 s or at the focused pane gives no flash.
-- When an agent goes into NEEDS YOU, an overlay opens over the current view. It shows the needs-you
-  icon, "NEEDS YOU", the pane name and the time (TRMNL21 Bold), the question in one line, the command
-  in one line in a bordered box, the project folder name, and "Review it on the machine. Button 2:
-  go to the pane." Text is cut to fit.
+- When an agent goes into NEEDS YOU, an overlay opens over the current view. Text is cut to fit. A
+  part shows only when it fits in the box. The overlay shows:
+  - The head (TRMNL21 Bold): the needs-you icon, "NEEDS YOU", and at the right end the pane label and
+    the time in state. With no known time, no age shows. When the label and the age do not fit next to
+    "NEEDS YOU", the words go and the label gets their room. The label is cut first, then the age.
+  - The question (Inter 26). With no command, the question can use two lines: the break is at the last
+    space that fits, and the second line is cut. With one line, the folder line moves up.
+  - The command in one line in a bordered box (TRMNL21 Bold), with the folder under it. A path keeps
+    its start and its end, with "..." in the middle, because the file name is at the end. Other
+    commands are cut at the end.
+  - The folder line "in <folder>", "+N more need you", and "Review it on the machine." Phase 5 adds
+    "Button 2: go to the pane."
+  - When the box would be less than 150 px high (296x128 display), a one-line box shows the icon and
+    "<label> needs you <age>". When that does not fit, "needs you" goes (the icon says it) and the
+    label is cut.
+- The overlay reads the message forms of tuios after the secret mask (see below):
+
+  | Message | Question | Command |
+  |---|---|---|
+  | `approve <Tool>: <detail>` | "Approve <Tool>?" | the detail |
+  | `approve <tool>`, `approve a tool call` | "Approve <tool>?", with one "?" | none |
+  | `plan: <title>` | "Approve the plan?" | the title |
+  | two or more lines | the first line | the other lines, joined with a space |
+  | other text: a question, free text | the text | none |
+  | empty, `blocked_by` "approval" | "Waits for your approval" | none |
+  | empty, `blocked_by` "question" | "Has a question for you" | none |
+  | empty, other `blocked_by` | "Waits for you" | none |
+
+  The command is a path when it starts with "/", "~/" or a drive letter ("C:\"). A path can contain
+  spaces and backslashes.
 - The text comes from the tuios `message` field. Not verified: whether it holds the full question or
   command. The end-to-end test checks it. If it does not, show what it holds.
 - Several agents in NEEDS YOU: show the one that waits longest and add "+N more need you".
@@ -313,6 +361,8 @@ The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes m
   README gives the steps (System Settings, Privacy and Security, Open Anyway). Windows: SmartScreen
   warns; "More info", then "Run anyway". The signing settings come when the person has the accounts.
 - Version from the git tag. The MyGo slug is `stillboard`; it does not change after the first release.
+- `fonts/LICENSES` ships with every artifact. The binary holds the fallback fonts, and the SIL OFL 1.1
+  (condition 2) requires the copyright notice and the licence with each copy of the fonts.
 
 ## Buttons (phase 5)
 

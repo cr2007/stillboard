@@ -329,6 +329,37 @@ func TestFocusOnlyNoSend(t *testing.T) {
 	})
 }
 
+func TestRevertInGap(t *testing.T) {
+	// the age of a turns from 4m to 5m (or 59m to 1h) between t0 and t0+8s; the frame must wait for the tick
+	for _, age := range []time.Duration{4*time.Minute + 55*time.Second, 59*time.Minute + 55*time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.tu.list = []agents.Agent{ag("a", "working", age)}
+			r.run(t)
+			r.at(3 * time.Second)
+			r.tu.add(ag("b", "working", 0))
+			r.fire()
+			r.at(8 * time.Second)
+			r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
+			r.fire()
+			r.at(4 * time.Minute)
+			r.wantTimes(t, 0)
+		})
+	}
+}
+
+func TestTickInGap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(4*time.Minute + 50*time.Second)
+		r.tu.add(ag("b", "working", 0))
+		r.fire()
+		r.at(6 * time.Minute) // the tick at 5m waits for the gap: no later pass drops it
+		r.wantTimes(t, 0, 4*time.Minute+50*time.Second, 5*time.Minute+20*time.Second)
+	})
+}
+
 func TestTick(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
@@ -372,6 +403,17 @@ func TestRetry(t *testing.T) {
 	})
 }
 
+func TestRetryAfterSlowSend(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.err = errors.New("the link is lost")
+		r.d.block = 40 * time.Second // the first try fails at t0+40s
+		r.run(t)
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0, 50*time.Second, 60*time.Second)
+	})
+}
+
 func TestTuiosDown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
@@ -408,6 +450,26 @@ func TestQuit(t *testing.T) {
 		defer r.d.mu.Unlock()
 		if r.d.closed != 1 {
 			t.Fatalf("Close called %d times", r.d.closed)
+		}
+	})
+}
+
+func TestQuitSizeChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.err = errors.New("tuios is not running") // no frame before the stop frame
+		r.d.resize = &display.Size{Width: 400, Height: 300}
+		r.run(t)
+		r.at(time.Minute)
+		if err := r.stop(); err != nil {
+			t.Fatalf("Run = %v", err)
+		}
+		r.wantTimes(t, time.Minute, time.Minute)
+		if s := r.sends(); s[0].size != image.Pt(800, 480) || s[1].size != image.Pt(400, 300) || !s[1].o.Full || s[1].o.Chirp {
+			t.Fatalf("sends %+v", s)
+		}
+		if strings.Contains(r.log.String(), "stop frame failed") {
+			t.Fatalf("log:\n%s", r.log)
 		}
 	})
 }

@@ -75,6 +75,7 @@ type loop struct {
 	downSince time.Time
 
 	waiting, chirp bool // a frame waits to be sent, with a chirp
+	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
 	sendAt         time.Time
 	chirps         alert.Chirps
 	retry          display.Retry
@@ -112,7 +113,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 		}
 		l.m = agents.Model{}
 		if now.Before(l.downSince.Add(downAfter)) { // while tuios is down, send no frame but the notice
-			l.waiting, l.chirp = false, false
+			l.settle()
 			return nil
 		}
 		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
@@ -126,12 +127,14 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets) }
 	}
 
-	if !tick && l.last != nil && !l.waiting {
+	// a frame that waits for a real change does not go when that change goes back, unless a tick made it wait
+	if !tick && l.last != nil && (!l.waiting || !l.tickWait) {
 		f, err := l.paint(draw, l.shownAt)
 		if err != nil {
 			return err
 		}
 		if display.Changed(l.last, f.Idx) == 0 { // only time values changed: they wait for the tick
+			l.settle()
 			return nil
 		}
 	}
@@ -140,10 +143,10 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 		return err
 	}
 	if display.Changed(l.last, f.Idx) == 0 {
-		l.waiting, l.chirp = false, false
+		l.settle()
 		return nil
 	}
-	l.waiting = true
+	l.waiting, l.tickWait = true, l.tickWait || tick
 	if l.m.Overlay == nil {
 		l.chirp = false
 	} else if l.chirps.Decide(alert.Rule{On: c.Alerts.Chirp, Gap: time.Duration(c.Alerts.GapMin) * time.Minute}, l.m.Overlay, now) {
@@ -157,22 +160,20 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 	return l.send(ctx, p, draw, now, f)
 }
 
-// send sends f, painted at t. ErrSize paints it again at the new size and sends again. Its only error is from
-// display.Prepare.
+// settle records that no frame waits.
+func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
+
+// send sends f, painted at t. Its only error is ErrNotMono from a paint at a new size.
 func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t time.Time, f display.Frame) error {
 	begin := time.Now()
 	o := display.SendOptions{Mode: l.c.Display.Mode, Full: p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}
-	sent, err := l.d.Send(ctx, f, o)
-	if errors.Is(err, display.ErrSize) {
-		if f, err = l.paint(draw, t); err != nil {
-			return err
-		}
-		o.Full = p.Full(l.last, f.Idx)
-		sent, err = l.d.Send(ctx, f, o)
+	f, sent, err := l.resend(ctx, draw, t, f, o)
+	if errors.Is(err, display.ErrNotMono) {
+		return err
 	}
 	if err != nil {
 		if ctx.Err() == nil { // else it is a quit, not a failure
-			l.retry.Failed(time.Now()) // not the pass time: after a long send the next try is still 10 s away
+			l.retry.Failed(time.Now()) // the next try is 10 s after the failed send ends, not after the pass starts
 			l.log.Printf("send failed (try %d of 3): %v", l.retry.Fails, err)
 		}
 		return nil
@@ -180,7 +181,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	prev := l.lastSent
 	l.retry.Sent()
 	l.last, l.lastSent, l.shownAt, l.shown = f.Idx, time.Now(), t, l.m
-	l.waiting, l.chirp = false, false
+	l.settle()
 	if sent.Refresh == opendisplay.Unchanged {
 		l.log.Print("frame unchanged on the display")
 	} else {
@@ -194,6 +195,22 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 		l.log.Printf("battery %s", l.battery.Text(sent.Chemistry))
 	}
 	return nil
+}
+
+// resend sends f, painted by draw at t. ErrSize paints it again at the new size and sends it again, with Full
+// true. It gives the frame that it sent last.
+func (l *loop) resend(ctx context.Context, draw func(*screen.Canvas, time.Time), t time.Time, f display.Frame,
+	o display.SendOptions) (display.Frame, display.Sent, error) {
+	sent, err := l.d.Send(ctx, f, o)
+	if !errors.Is(err, display.ErrSize) {
+		return f, sent, err
+	}
+	if f, err = l.paint(draw, t); err != nil {
+		return f, sent, err
+	}
+	o.Full = true
+	sent, err = l.d.Send(ctx, f, o)
+	return f, sent, err
 }
 
 // paint draws at t on a canvas of the display size and prepares the frame.
@@ -225,14 +242,15 @@ func (l *loop) wake(now time.Time) time.Time {
 	return w
 }
 
-// stop sends the stop frame once. It gives up after 45 s.
+// stop sends the stop frame once (again at a new size after ErrSize). It gives up after 45 s.
 func (l *loop) stop(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopWait)
 	defer cancel()
 	line := func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "stillboard stopped at "+t.Format("15:04"), t) }
-	f, err := l.paint(line, time.Now())
+	now := time.Now()
+	f, err := l.paint(line, now)
 	if err == nil {
-		_, err = l.d.Send(ctx, f, display.SendOptions{Mode: l.c.Display.Mode, Full: true, FullAfter: l.c.Display.FullAfter})
+		_, _, err = l.resend(ctx, line, now, f, display.SendOptions{Mode: l.c.Display.Mode, Full: true, FullAfter: l.c.Display.FullAfter})
 	}
 	if err != nil {
 		l.log.Printf("stop frame failed: %v", err)

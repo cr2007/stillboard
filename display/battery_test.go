@@ -1,0 +1,38 @@
+package display
+
+import (
+	"testing"
+	"time"
+)
+
+func TestTake(t *testing.T) {
+	seen := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	fresh := Battery{MV: 3700, At: seen.Add(-time.Hour)}
+	cases := []struct {
+		name   string
+		b      Battery
+		upload time.Time
+		want   bool
+	}{
+		{"none, no upload", Battery{}, time.Time{}, true},
+		{"1 min after upload", Battery{}, seen.Add(-time.Minute), false},
+		{"2 min after upload", Battery{}, seen.Add(-2 * time.Minute), true},
+		{"reading 5h59m old", Battery{MV: 3700, At: seen.Add(-5*time.Hour - 59*time.Minute)}, time.Time{}, false},
+		{"reading 6h old", Battery{MV: 3700, At: seen.Add(-6 * time.Hour)}, time.Time{}, true},
+		{"fresh reading", fresh, time.Time{}, false},
+	}
+	for _, c := range cases {
+		if got := c.b.Take(seen, c.upload); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestText(t *testing.T) {
+	b := Battery{MV: 3730}
+	for chem, want := range map[int]string{5: "3730 mV, 47%", 0: "3730 mV", 9: "3730 mV"} {
+		if got := b.Text(chem); got != want {
+			t.Errorf("chemistry %d: got %q, want %q", chem, got, want)
+		}
+	}
+}

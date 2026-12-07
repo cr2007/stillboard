@@ -135,8 +135,13 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
   state. NEEDS YOU rows in TRMNL21 Bold. Time in coarse steps: 1m to 59m, then 1h, 2h.
 - Tree: child panes (from `parent` and `root`) sit under their lead with a tree line. A lead with
   1 or 2 child panes shows each. With 3 or more, one row: the most urgent child and "+N". Trees sort
-  by their most urgent member; the lead stays on top. Hidden children still count. In-process
-  subagents (the `subagents` count) show as "+N" after the lead name.
+  by their most urgent member; the lead stays on top. Hidden child panes still count.
+- In-process subagents (`subagent_list`): each running subagent is a child row of its pane, next to the
+  child panes. The same sort and fold rule applies. A subagent row shows the description with secrets
+  masked (else "subagent"), the state "working" and the time since the subagent started. It shows no
+  folder and no short id. Subagent rows are for display only. They do not count in the top line or the
+  tiles. They open no overlay, give no chirp and do not change the last event. When a pane gives only
+  the `subagents` count with no list, the count shows as "+N" after the lead name.
 - Rows that do not fit: the last row says "+N more".
 - Small text uses TRMNL pixel fonts. Inter only at 26 px and larger.
 - Data text (names, folders, state words, messages) has two fallback pixel fonts for the characters

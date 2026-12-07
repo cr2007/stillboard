@@ -39,7 +39,8 @@ the GitHub contribution graph, GitHub repositories and stock prices.
   `transport/ble`, `screen`, `advert`, `payload` packages), in-process. No `od` CLI at run time.
   It needs v0.6.0: the library helpers below, and `screen.NewSize` (since v0.5.0). Bun for the frontend. uv for any Python.
 - Never read, print or store the device key. Never log or store the MAC address, device name or
-  board model. From the device config, read only the display size and the battery fields.
+  board model. From the device config, read only the display size, the upload fields (transmission modes, partial update
+  support, session timeout) and the battery field `power.capacity_estimator`.
 - Builds and heavy runs go through `~/.local/bin/capped`. One browser-heavy process at a time.
 - The device lock `opendisplay-device.lock` (`flock`) while stillboard holds a link: in
   `$XDG_RUNTIME_DIR` on Linux, in the user temp folder on macOS. Windows: no lock in v1 (no other
@@ -81,7 +82,9 @@ Only one of `run` and `app` drives the display at a time. Both take one instance
    stillboard speaks it directly (`net` and `encoding/json`, no new dependency, no subprocess).
    macOS and Windows: find the socket with the folder rules of tuios (`internal/sockpath`,
    `internal/session/manager_windows.go`). Windows has AF_UNIX sockets since Windows 10 1803.
-2. Connection 1: `subscribe` with `types: ["agent-state"]` is only a trigger. It resumes after a daemon
+2. Connection 1: `subscribe` with `types: ["agent-state", "window-closed", "agent-seen", "window-focused"]`: each event of
+   any of these types is only a trigger, so a closed pane, a DONE pane that was read and a focus change also
+   reach the board. It resumes after a daemon
    restart with `after_seq` and `boot_id`. Connection 2: on each event, `list-agents` with
    `all_sessions: true` gives a full snapshot.
 3. The snapshot becomes the model (states, tree, counts). The model becomes a frame at the display size.
@@ -224,7 +227,12 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
 
 ## Send policy
 
-- Trigger: a frame change. Also a tick every 5 minutes, so time values move. No other timer.
+- Trigger: a frame change. Also a tick every 5 minutes while an agent is not idle, so time values
+  move; with every agent idle, no tick and no time-driven send. A change in time values only (ages,
+  "updated HH:MM") waits for the tick. Also the hold timer: `agents.Build` gives `Model.NextHold`,
+  the time the next agent in `needs_input` passes the 20 s hold, and the loop wakes then, so the
+  overlay opens on time. No other trigger. The loop also wakes at the end of the gap, for a retry,
+  and when tuios is down for 5 minutes; these send a frame that waits.
 - Minimum gap 30 s between sends. Changes in the gap join into one frame. A change into NEEDS YOU
   skips the gap.
 - Refresh type: stillboard counts changed pixels between the last frame sent and the new frame.
@@ -268,10 +276,9 @@ Both modes, chosen by data. Config `display.mode`: `per_update` or `held` (call 
 
 - Voltage: the advert seen at each connect (`advert` package). Read at start and every
   6 hours, never within 2 minutes after an upload.
-- Percent: `advert.VoltageToPercent(mv, chemistry)`. The chemistry is a config value
-  (`battery.chemistry`), set to 5 for this display (read from the device config on 2026-12-07).
-  0 means unknown: show only the voltage. Ask go-opendisplay to add `capacity_estimator` to
-  `info -json`, so the config export (which writes the key to a file) is never needed.
+- Percent: `advert.VoltageToPercent(mv, chemistry)`. The chemistry is the device config field
+  `power.capacity_estimator`, read in-process at each connect and kept in memory (5 on this display). 0 or an
+  unknown value: show only the voltage.
 - Show the age of the reading when it is older than 1 hour.
 
 ## Display size
@@ -294,8 +301,7 @@ defaults below. An invalid file keeps the last good config and logs the error.
   "views": [{ "name": "agents", "on": true }],
   "alerts": { "chirp": true, "gap_min": 5, "volume": 10 },
   "display": { "mode": "per_update", "refresh_gap_s": 30, "full_after": 5, "full_share": 0.2 },
-  "board": { "mask_secrets": true },
-  "battery": { "chemistry": 5 }
+  "board": { "mask_secrets": true }
 }
 ```
 

@@ -19,18 +19,12 @@ var retry = 10 * time.Second
 
 const subscribeTypes = `["agent-state","window-closed","agent-seen","window-focused"]`
 
-// Watch subscribes at path to the event types that can change the board. It calls fn once
+// Watch subscribes at path to the event types agent-state, window-closed, agent-seen and
+// window-focused, which can change the board. It calls fn once
 // when the stream is live, once for each event and once for each gap marker. It returns
 // when the stream ends (error) or ctx ends (nil error). The Cursor it returns resumes the
 // next call; a refused resume returns Cursor{}.
 func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, error) {
-	conn, err := dial(ctx, path)
-	if err != nil {
-		return from, err
-	}
-	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	defer stop()
 	// end maps a read or write error to nil when ctx ended.
 	end := func(cur Cursor, err error) (Cursor, error) {
 		if ctx.Err() != nil {
@@ -38,6 +32,13 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 		}
 		return cur, err
 	}
+	conn, err := dial(ctx, path)
+	if err != nil {
+		return end(from, err)
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 	req := `{"id":1,"verb":"subscribe","params":{"types":` + subscribeTypes
 	if from != (Cursor{}) {
 		b, _ := json.Marshal(from.BootID)

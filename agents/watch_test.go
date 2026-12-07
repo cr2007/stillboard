@@ -163,3 +163,13 @@ func TestTriggers(t *testing.T) {
 	wait("ack")
 	wait("event")
 }
+
+func TestWatchCancelDuringDial(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	from := Cursor{5, "b1"}
+	cur, err := Watch(ctx, filepath.Join(t.TempDir(), "none.sock"), from, func() {})
+	if err != nil || cur != from {
+		t.Fatalf("cur=%+v err=%v", cur, err)
+	}
+}

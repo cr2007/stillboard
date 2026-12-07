@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>stillboard</title>
+<meta name="description" content="Configure and preview the stillboard e-paper display.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chivo+Mono:wght@400;500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="bar">
+  <div class="bar__in">
+    <span class="mark">stillboard</span>
+    <dl class="status" aria-live="polite">
+      <div><dt>Display</dt><dd id="st-conn" data-tone="live">Connected</dd></div>
+      <div><dt>Battery</dt><dd class="num">47% <span class="sub">3.73 V</span></dd></div>
+      <div><dt>Mode</dt><dd id="st-mode">Per update</dd></div>
+    </dl>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="stage" aria-labelledby="stage-h">
+    <div class="stage__head">
+      <h1 id="stage-h">On the display</h1>
+      <div class="tools">
+        <label class="switch">
+          <input type="checkbox" id="ov">
+          <span class="switch__track" aria-hidden="true"></span>
+          <span>Needs you overlay</span>
+        </label>
+        <div class="cells" role="radiogroup" aria-label="Preview size">
+          <label><input type="radio" name="zoom" value="1" checked><span>1x</span></label>
+          <label><input type="radio" name="zoom" value="2"><span>2x</span></label>
+        </div>
+      </div>
+    </div>
+
+    <p class="alert" id="alert" role="alert" hidden>
+      <span id="alert-text">Display not found. Put it in range and wake it.</span>
+      <button class="link" type="button" id="retry">Try again</button>
+    </p>
+
+    <figure class="panel" id="panel" data-zoom="1">
+      <div class="panel__glass">
+        <img id="frame-img" src="board2.png" width="800" height="480" alt="The agent board: 5 of 9 agents working, one agent needs you.">
+        <canvas id="frame" width="800" height="480" hidden aria-hidden="true"></canvas>
+      </div>
+      <figcaption class="panel__meta">
+        <span id="meta-when">Since 14:32</span>
+        <span id="meta-how" class="num">Partial refresh, 12.9 s</span>
+        <span>800 x 480, 1 bit</span>
+      </figcaption>
+    </figure>
+
+    <div class="actions">
+      <button class="btn btn--primary" type="button" id="send"><span class="btn__label">Send now</span></button>
+      <button class="btn" type="button" id="full">Full refresh</button>
+      <p class="hint">The next frame goes out when an agent changes state.</p>
+    </div>
+  </section>
+
+  <aside class="settings" aria-label="Settings">
+    <section class="group" aria-labelledby="g-views">
+      <div class="group__head"><h2 id="g-views">Views</h2><span class="saved" aria-live="polite"></span></div>
+      <ul class="views">
+        <li><label class="check"><input type="checkbox" checked data-save><span>Agents</span></label><span class="views__note">Button 1 shows the next view</span></li>
+        <li><label class="check"><input type="checkbox" disabled><span>Contributions</span></label><span class="views__note">Not built yet</span></li>
+        <li><label class="check"><input type="checkbox" disabled><span>Repositories</span></label><span class="views__note">Not built yet</span></li>
+        <li><label class="check"><input type="checkbox" disabled><span>Stocks</span></label><span class="views__note">Not built yet</span></li>
+      </ul>
+    </section>
+
+    <section class="group" aria-labelledby="g-alerts">
+      <div class="group__head"><h2 id="g-alerts">Alerts</h2><span class="saved" aria-live="polite"></span></div>
+      <label class="switch">
+        <input type="checkbox" checked data-save>
+        <span class="switch__track" aria-hidden="true"></span>
+        <span>Chirp when an agent needs you</span>
+      </label>
+      <fieldset class="field">
+        <legend>Minimum gap between chirps</legend>
+        <div class="cells">
+          <label><input type="radio" name="gap" value="1" data-save><span>1 min</span></label>
+          <label><input type="radio" name="gap" value="5" checked data-save><span>5 min</span></label>
+          <label><input type="radio" name="gap" value="10" data-save><span>10 min</span></label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label for="vol">Volume <output id="vol-out" for="vol" class="num">10</output></label>
+        <input type="range" id="vol" min="1" max="50" value="10">
+        <p class="field__help" id="vol-help">A change restarts the display.</p>
+        <div class="apply" id="vol-apply" hidden>
+          <button class="btn btn--small" type="button" id="vol-ok">Apply and restart</button>
+          <button class="link" type="button" id="vol-cancel">Cancel</button>
+        </div>
+      </div>
+      <button class="btn btn--small" type="button" id="chirp"><span class="btn__label">Test chirp</span></button>
+    </section>
+
+    <section class="group" aria-labelledby="g-display">
+      <div class="group__head"><h2 id="g-display">Display</h2><span class="saved" aria-live="polite"></span></div>
+      <fieldset class="field">
+        <legend>Connection</legend>
+        <div class="cells">
+          <label><input type="radio" name="conn" value="Per update" checked data-save><span>Per update</span></label>
+          <label><input type="radio" name="conn" value="Held link" data-save><span>Held link</span></label>
+        </div>
+      </fieldset>
+      <div class="pair">
+        <div class="field">
+          <label for="gap-s">Refresh gap</label>
+          <div class="unit"><input id="gap-s" type="number" min="10" max="600" value="30" inputmode="numeric" data-save><span>s</span></div>
+        </div>
+        <div class="field">
+          <label for="full-after">Full frame after</label>
+          <div class="unit"><input id="full-after" type="number" min="0" max="50" value="5" inputmode="numeric" data-save><span>partial</span></div>
+        </div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" checked data-save>
+        <span class="switch__track" aria-hidden="true"></span>
+        <span>Hide secrets in commands</span>
+      </label>
+    </section>
+
+    <div class="file">
+      <span>Settings file</span>
+      <code>~/.config/stillboard/config.json</code>
+      <button class="link" type="button" id="copy">Copy path</button>
+    </div>
+  </aside>
+</main>
+
+<footer class="mockbar">
+  <span>Mockup state</span>
+  <div class="cells cells--quiet" role="radiogroup" aria-label="Mockup state">
+    <label><input type="radio" name="state" value="live" checked><span>Live</span></label>
+    <label><input type="radio" name="state" value="connecting"><span>Connecting</span></label>
+    <label><input type="radio" name="state" value="lost"><span>Not found</span></label>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

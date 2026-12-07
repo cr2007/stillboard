@@ -1,0 +1,88 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/config"
+	"github.com/cr2007/stillboard/display"
+	"github.com/cr2007/stillboard/lock"
+	"github.com/cr2007/stillboard/loop"
+)
+
+// stopWait is how long the quit can take from the signal.
+const stopWait = 45 * time.Second
+
+// run shows the agent board on the display until SIGINT or SIGTERM and returns the exit code.
+func run(args []string, stderr io.Writer) int {
+	if len(args) > 0 {
+		fmt.Fprintln(stderr, "run: unexpected argument", args[0])
+		return 2
+	}
+	path, err := lock.InstancePath()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	release, err := lock.Try(path)
+	if errors.Is(err, lock.ErrBusy) {
+		fmt.Fprintln(stderr, "stillboard is already running")
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	defer release()
+	cfgPath, err := config.Path()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	logger := log.New(stderr, "", log.LstdFlags) // the battery line gets its time from these flags
+	sock := agents.SocketPath()
+	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
+	d := display.NewLink(filepath.Dir(path), lock.DevicePath()) // the instance lock is in the cache folder
+	return serve(ctx, logger, stopWait, os.Exit, func() error {
+		return loop.Run(ctx, &config.File{Path: cfgPath}, list, agents.Triggers(ctx, sock), d, logger)
+	})
+}
+
+// serve runs body and gives the exit code. When body has not returned wait after ctx ends, serve logs and calls
+// exit(1): the library Update ignores ctx, so only this ends a send that was in progress at the signal.
+func serve(ctx context.Context, log *log.Logger, wait time.Duration, exit func(int), body func() error) int {
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-done:
+			return
+		case <-ctx.Done():
+		}
+		t := time.NewTimer(wait)
+		defer t.Stop()
+		select {
+		case <-done:
+		case <-t.C:
+			log.Printf("gave up the stop frame after %g s", wait.Seconds())
+			exit(1)
+		}
+	}()
+	if err := body(); err != nil {
+		log.Print(err)
+		return 1
+	}
+	return 0
+}

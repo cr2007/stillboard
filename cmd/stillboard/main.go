@@ -15,14 +15,19 @@ import (
 	"github.com/cr2007/stillboard/board"
 )
 
-const usage = "usage: stillboard render -o FILE.png [-w W -h H]"
+const usage = "usage: stillboard render -o FILE.png [-w W -h H] | stillboard run"
 
 func main() {
-	if len(os.Args) < 2 || os.Args[1] != "render" {
-		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
+	if len(os.Args) >= 2 {
+		switch os.Args[1] {
+		case "render":
+			os.Exit(render(os.Args[2:], os.Stderr))
+		case "run":
+			os.Exit(run(os.Args[2:], os.Stderr))
+		}
 	}
-	os.Exit(render(os.Args[2:], os.Stderr))
+	fmt.Fprintln(os.Stderr, usage)
+	os.Exit(2)
 }
 
 // render paints the live board to a PNG file and returns the exit code.

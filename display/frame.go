@@ -10,6 +10,7 @@ import (
 	"time"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
+	"github.com/cr2007/go-opendisplay/config"
 	"github.com/cr2007/go-opendisplay/dither"
 )
 
@@ -32,14 +33,21 @@ func (s Size) Canvas() (w, h int) {
 	return s.Width, s.Height
 }
 
-// LoadSize reads path. A missing or bad file, or a zero size, gives DefaultSize.
+// LoadSize reads path. A missing or bad file, or a size that is not valid, gives DefaultSize.
 func LoadSize(path string) Size {
 	var s Size
 	b, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(b, &s) != nil || s.Width <= 0 || s.Height <= 0 {
+	if err != nil || json.Unmarshal(b, &s) != nil || !s.valid() {
 		return DefaultSize
 	}
 	return s
+}
+
+// valid reports a width and height of 1 to 4000 px, a rotation of 0, 90, 180 or 270, and a known scheme.
+func (s Size) valid() bool {
+	return s.Width >= 1 && s.Width <= 4000 && s.Height >= 1 && s.Height <= 4000 &&
+		s.Rotation >= 0 && s.Rotation < 360 && s.Rotation%90 == 0 &&
+		s.Scheme >= 0 && s.Scheme <= 255 && config.ColorScheme(s.Scheme).Valid()
 }
 
 // SaveSize writes s to path.

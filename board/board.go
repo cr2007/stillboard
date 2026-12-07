@@ -19,11 +19,10 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	st := screen.TitleBarText
 	// the instance starts 10 px right of "Agents" (at 38) and ends 10 px before the bar edge
 	inst := barText(m, now, c.Bounds().Inset(screen.Gap).Dx()-58-st.Width("Agents"))
-	if inst == "" {
-		inst = " " // FullView paints the title bar only with a title or an instance
-	}
-	lay := c.FullView("", inst)
+	// FullView paints the bar only with a title or an instance. Its StrokedText has no emoji icons: draw the instance here.
+	lay := c.FullView("", " ")
 	bar := image.Rect(lay.Min.X, lay.Max.Y+10, lay.Max.X, lay.Max.Y+50)
+	barInstance(c, bar, inst)
 	icons.Draw(c, bar.Min.X+10, bar.Min.Y+10, 20, agents.Working)
 	c.StrokedText(bar.Min.X+38, bar.Min.Y+13, st, Fit(st, "Agents", bar.Dx()-48))
 
@@ -51,6 +50,24 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	if more > 0 {
 		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, Fit(screen.TitleBase, fmt.Sprintf("+%d more", more), lay.Dx()-34))
 	}
+}
+
+// barInstance draws s at the right end of bar as FullView does, with each emoji cluster as an icon on a paper square.
+func barInstance(c *screen.Canvas, bar image.Rectangle, s string) {
+	st := screen.TitleBarText
+	x := bar.Max.X - screen.Gap - textWidth(st, s)
+	top := bar.Min.Y + (bar.Dy()-st.LineHeight)/2 + 1
+	runs(s, func(part string, emoji bool) {
+		if !emoji {
+			x += c.StrokedText(x, top, st, part)
+			return
+		}
+		n := emojiSize(st)
+		y := top + (st.LineHeight-n)/2
+		c.Fill(image.Rect(x, y-1, x+n+2, y+n+1), screen.White, 0)
+		icons.Emoji(c, x+1, y, n)
+		x += n + 2
+	})
 }
 
 func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int) {

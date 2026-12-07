@@ -15,6 +15,7 @@ import (
 
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/icons"
 )
 
 var update = flag.Bool("update", false, "write the golden PNG files")
@@ -245,4 +246,25 @@ func TestBoardEmoji(t *testing.T) {
 	c := screen.NewSize(800, 480, false)
 	Paint(c, agents.Build(as, now), now)
 	golden(t, c, "board-emoji-800x480.png")
+}
+
+func TestBarEmoji(t *testing.T) {
+	a := agents.Agent{Window: "w1", Name: "\U0001F98A fox", State: "working", Cwd: "/work/fox", StateAt: now.Add(-time.Minute).UnixNano()}
+	m := agents.Build([]agents.Agent{a}, now)
+	c := screen.NewSize(800, 480, false)
+	Paint(c, m, now)
+	// bar (10,430)-(790,470): the instance ends 10 px before the edge and starts with the emoji
+	st := screen.TitleBarText
+	x0 := 790 - 10 - textWidth(st, instance(m, now))
+	n := emojiSize(st)
+	y := 430 + (40-st.LineHeight)/2 + 1 + (st.LineHeight-n)/2
+	want := screen.NewSize(800, 480, false)
+	icons.Emoji(want, x0+1, y, n)
+	for py := y - 1; py < y+n+1; py++ {
+		for px := x0; px < x0+n+2; px++ {
+			if c.ColorIndexAt(px, py) != want.ColorIndexAt(px, py) {
+				t.Fatalf("title bar emoji differs at (%d, %d)", px, py)
+			}
+		}
+	}
 }

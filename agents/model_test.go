@@ -206,3 +206,20 @@ func FuzzBuild(f *testing.F) {
 		}
 	})
 }
+
+func TestUnknownTimeOverlayByWindow(t *testing.T) {
+	a := Agent{Window: "a", Name: "first", State: "needs_input"}
+	b := Agent{Window: "b", Name: "second", State: "needs_input"}
+	for _, list := range [][]Agent{{a, b}, {b, a}} {
+		if m := Build(list, now); m.Overlay.Name != "first" || m.MoreNeedYou != 1 {
+			t.Errorf("order %s%s: overlay %q more %d", list[0].Window, list[1].Window, m.Overlay.Name, m.MoreNeedYou)
+		}
+	}
+}
+
+func TestStateWordUnknownBlockedBy(t *testing.T) {
+	a := Agent{State: "needs_input", BlockedBy: "other"}
+	if got := StateWord(a, time.UTC); got != "needs you" {
+		t.Errorf("StateWord = %q, want %q", got, "needs you")
+	}
+}

@@ -54,7 +54,10 @@ func FitMiddle(st screen.Style, s string, w int) string {
 	}
 	b := bounds(s)
 	n := len(b) - 1
-	cut := func(k int) string { return s[:b[k/3]] + "..." + s[b[n-(k-k/3)]:] }
+	// a space next to the dots is wasted width: drop it
+	cut := func(k int) string {
+		return strings.TrimRight(s[:b[k/3]], " ") + "..." + strings.TrimLeft(s[b[n-(k-k/3)]:], " ")
+	}
 	i := sort.Search(n, func(k int) bool { return textWidth(st, cut(k)) > w })
 	if i == 0 {
 		return ""
@@ -149,7 +152,11 @@ func isEmoji(cluster string) bool {
 	rest := cluster[size:]
 	switch {
 	case unicode.Is(extPict, r):
-		return unicode.Is(emojiPres, r) || strings.ContainsAny(rest, "\uFE0F\u200D")
+		if strings.HasPrefix(rest, "\uFE0E") {
+			return false // text presentation
+		}
+		// U+1F3FB to U+1F3FF are the skin tone modifiers
+		return unicode.Is(emojiPres, r) || strings.ContainsAny(rest, "\uFE0F\u200D\U0001F3FB\U0001F3FC\U0001F3FD\U0001F3FE\U0001F3FF")
 	case unicode.Is(unicode.Regional_Indicator, r):
 		r2, _ := utf8.DecodeRuneInString(rest)
 		return unicode.Is(unicode.Regional_Indicator, r2)

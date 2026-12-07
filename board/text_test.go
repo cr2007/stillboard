@@ -128,6 +128,15 @@ func TestFitMiddle(t *testing.T) {
 	}
 }
 
+func TestFitMiddleSpaces(t *testing.T) {
+	p := "/work/app/src routes/settings/members dir/page.tsx"
+	for w := 40; w < 300; w++ {
+		if got := FitMiddle(bold21, p, w); strings.Contains(got, " ...") || strings.Contains(got, "... ") {
+			t.Fatalf("FitMiddle(%d) = %q: space next to the dots", w, got)
+		}
+	}
+}
+
 func TestWrap2(t *testing.T) {
 	st := screen.ValueSmall
 	s := "Which database should I migrate first?"
@@ -152,6 +161,7 @@ func TestIsEmoji(t *testing.T) {
 	cases := map[string]bool{
 		"\U0001F98A": true, "\u00A9": false, "\u2764\uFE0F": true, "\u2764": false, "\U0001F1E6\U0001F1EA": true,
 		"\U0001F1E6": false, "1\uFE0F\u20E3": true, "1": false, family: true, "a": false, "\u00E9": false,
+		"\u261D\U0001F3FD": true, "\u231A\uFE0E": false,
 	}
 	for c, want := range cases {
 		if got := isEmoji(c); got != want {

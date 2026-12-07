@@ -114,8 +114,9 @@ no agent with a known time passes the hold. Do not depend on the undocumented `n
 The pane label is the name. With an empty name, use the last part of the folder, then the first 8
 characters of the window id, the short id (tuios shows pane ids the same way). When more than one
 agent has the same label, add the short id: "name 6df48c29". This also applies to two unnamed agents
-whose folders have the same last part. When no character of the label draws (a script that the fonts
-do not have, such as Hebrew or Thai, or only spaces), the board uses the folder, then the short id.
+whose folders have the same last part. Sometimes no character of the label draws, for example a
+script that the fonts do not have (Hebrew, Thai) or only spaces. Then the board uses the folder, then
+the short id.
 
 ## Board layout
 
@@ -150,8 +151,9 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
 - Arabic letters get their joined forms and the required lam-alef ligatures. Text with a right-to-left
   character goes in visual order (Unicode bidi algorithm). A label draws apart from the text after
   it, so a right-to-left label does not move the age or the words.
-- Each emoji (a grapheme cluster that shows as emoji, UTS #51) draws as one pixel emoji icon of 4/5
-  of the font size, at least 8 px. In the title bar, the icon is on a paper square.
+- Each emoji draws as one pixel emoji icon. An emoji is a grapheme cluster that shows as emoji
+  (UTS #51). The icon is 4/5 of the font size, at least 8 px. In the title bar, the icon is on a
+  paper square.
 - Text that does not fit is cut between grapheme clusters. It ends in "..." with no space before it.
 - Pane labels: see "Display label". A row with no known time (`agent_state_at` is 0) shows no age.
 - All positions come from the canvas bounds. The row count is what fits.
@@ -361,8 +363,8 @@ The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes m
   README gives the steps (System Settings, Privacy and Security, Open Anyway). Windows: SmartScreen
   warns; "More info", then "Run anyway". The signing settings come when the person has the accounts.
 - Version from the git tag. The MyGo slug is `stillboard`; it does not change after the first release.
-- `fonts/LICENSES` ships with every artifact. The binary holds the fallback fonts, and the SIL OFL 1.1
-  (condition 2) requires the copyright notice and the licence with each copy of the fonts.
+- `fonts/LICENSES` ships with every artifact. The binary holds the fallback fonts. The SIL OFL 1.1
+  (condition 2) requires the copyright notice and the licence with each copy.
 
 ## Buttons (phase 5)
 

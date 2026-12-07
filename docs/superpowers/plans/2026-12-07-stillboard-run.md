@@ -59,7 +59,7 @@ Only Task 10 changes `go.mod` and `go.sum` (it is the first import of `transport
 - Device lock: exclusive `flock` on `opendisplay-device.lock`, in `$XDG_RUNTIME_DIR` (Linux; else `/run/user/<uid>`),
   in `os.TempDir()` (macOS), none on Windows in v1. Take it with no wait. Hold it only while a link is open.
 - One instance lock for `run` and `app`: `os.UserCacheDir()/stillboard/instance.lock`.
-- Files: config `os.UserConfigDir()/stillboard/config.json`; `display.json` and `frame.state` in
+- Files (note: the final fix wave removed `frame.state`; the partial state is in memory only): config `os.UserConfigDir()/stillboard/config.json`; `display.json` and `frame.state` in
   `os.UserCacheDir()/stillboard/`.
 - Values from the spec: hold 20 s; tick 5 min, only while an agent is not idle (`Model.Active > 0`; with every
   agent idle, no tick and no time-driven send); a change in time values only (ages, "updated HH:MM") waits for the

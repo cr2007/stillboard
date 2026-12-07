@@ -25,6 +25,8 @@ func TestParseMessage(t *testing.T) {
 		{"approve Edit: " + spaced, "approval", "Approve Edit?", spaced, true},
 		{"approve Edit: " + win, "approval", "Approve Edit?", win, true},
 		{"approve Read: ~/notes/a b.md", "approval", "Approve Read?", "~/notes/a b.md", true},
+		{"approve Read: src/app/page.tsx", "approval", "Approve Read?", "src/app/page.tsx", true},
+		{"approve Bash: git push", "approval", "Approve Bash?", "git push", false},
 		{"approve the following change?", "approval", "Approve the following change?", "", false},
 	}
 	for _, c := range cases {

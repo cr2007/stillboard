@@ -27,7 +27,8 @@ func parseMessage(msg, blockedBy string) (question, command string, path bool) {
 	case strings.HasPrefix(question, "plan:"):
 		question, command = "Approve the plan?", strings.TrimSpace(strings.TrimPrefix(question, "plan:"))
 	}
-	return question, command, pathStart.MatchString(command)
+	// one token with "/" and no space is a relative path
+	return question, command, pathStart.MatchString(command) || strings.Contains(command, "/") && !strings.ContainsAny(command, " \t")
 }
 
 // splitMessage gives the first non-empty line as the question,

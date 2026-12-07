@@ -3,7 +3,6 @@ package board
 import (
 	"fmt"
 	"image"
-	"strings"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
@@ -57,18 +56,22 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		age = Coarse(now.Sub(time.Unix(0, a.StateAt)))
 	}
 	room := r.Max.X - 20 - (r.Min.X + 52)
+	// The label and the text after it draw apart: a right-to-left label must not reorder the age and the words.
 	if small {
-		drawText(c, r.Min.X+52, r.Min.Y+17, bold21, lineText(label, age, room))
+		name, rest := lineText(label, age, room)
+		x := r.Min.X + 52 + drawText(c, r.Min.X+52, r.Min.Y+17, bold21, name)
+		drawText(c, x, r.Min.Y+17, bold21, rest)
 		return
 	}
 
-	words, name := headText(label, age, room)
-	nx := r.Max.X - 20 - textWidth(bold21, name)
+	words, name, rest := headText(label, age, room)
+	nx := r.Max.X - 20 - textWidth(bold21, name) - textWidth(bold21, rest)
 	if words == "" {
 		nx = r.Min.X + 52
 	}
 	c.Text(r.Min.X+52, r.Min.Y+17, bold21, words)
-	drawText(c, nx, r.Min.Y+17, bold21, name)
+	nx += drawText(c, nx, r.Min.Y+17, bold21, name)
+	drawText(c, nx, r.Min.Y+17, bold21, rest)
 	c.Fill(image.Rect(r.Min.X+3, r.Min.Y+50, r.Max.X-3, r.Min.Y+52), screen.Black, 0)
 
 	// low is the bottom of the last part shown. A part shows only when it is below low and above r.Max.Y-8.
@@ -129,34 +132,36 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	}
 }
 
-// headText gives the head text right of the icon in room px: the words "NEEDS YOU", and the label with the age.
+// headText gives the head text right of the icon in room px: the words "NEEDS YOU", the label, and the age after it.
 // When the full label and the age do not fit next to the words, it drops the words and gives the label their room.
-func headText(label, age string, room int) (words, name string) {
+func headText(label, age string, room int) (words, name, rest string) {
 	if age != "" {
 		age = "  " + age
 	}
 	words = "NEEDS YOU"
-	if w := bold21.Width(words) + 20; w+textWidth(bold21, label+age) <= room {
+	if w := bold21.Width(words) + 20; w+textWidth(bold21, label)+textWidth(bold21, age) <= room {
 		room -= w
 	} else {
 		words = ""
 	}
-	return words, cutName(label, age, room)
+	name, rest = cutName(label, age, room)
+	return words, name, rest
 }
 
-// lineText gives "<label> needs you <age>" in room px. When that does not fit, it drops "needs you" (the icon
-// says it) and cuts the label.
-func lineText(label, age string, room int) string {
-	if s := strings.TrimSpace(label + " needs you " + age); textWidth(bold21, s) <= room {
-		return s
-	}
+// lineText gives the label and the rest of "<label> needs you <age>" in room px. When that does not fit, it drops
+// "needs you" (the icon says it) and cuts the label.
+func lineText(label, age string, room int) (name, rest string) {
 	if age != "" {
 		age = " " + age
+	}
+	if rest = " needs you" + age; textWidth(bold21, label)+textWidth(bold21, rest) <= room {
+		return label, rest
 	}
 	return cutName(label, age, room)
 }
 
-// cutName gives the label and then age in room px. It cuts the label first, then the age.
-func cutName(label, age string, room int) string {
-	return Fit(bold21, Fit(bold21, label, room-bold21.Width(age))+age, room)
+// cutName gives the label and then rest in room px. It cuts the label first, then rest.
+func cutName(label, rest string, room int) (string, string) {
+	label = Fit(bold21, label, room-textWidth(bold21, rest))
+	return label, Fit(bold21, rest, room-textWidth(bold21, label))
 }

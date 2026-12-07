@@ -16,11 +16,11 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	c.Fill(c.Bounds(), screen.White, 0)
 	st := titleBarText
 	// the instance starts 10 px right of "Agents" (at 38) and ends 10 px before the bar edge
-	inst := barText(m, now, c.Bounds().Inset(screen.Gap).Dx()-58-st.Width("Agents"))
+	label, rest := barText(m, now, c.Bounds().Inset(screen.Gap).Dx()-58-st.Width("Agents"))
 	// FullView paints the bar only with a title or an instance. Its StrokedText has no emoji icons: draw the instance here.
 	lay := c.FullView("", " ")
 	bar := image.Rect(lay.Min.X, lay.Max.Y+10, lay.Max.X, lay.Max.Y+50)
-	barInstance(c, bar, inst)
+	barInstance(c, bar, label, rest)
 	icons.Draw(c, bar.Min.X+10, bar.Min.Y+10, 20, agents.Working)
 	c.StrokedText(bar.Min.X+38, bar.Min.Y+13, st, Fit(st, "Agents", bar.Dx()-48))
 
@@ -50,22 +50,28 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	}
 }
 
-// barInstance draws s at the right end of bar as FullView does, with each emoji cluster as an icon on a paper square.
-func barInstance(c *screen.Canvas, bar image.Rectangle, s string) {
+// barInstance draws the parts one after the other at the right end of bar as FullView does. Each part is in visual
+// order (see shape), with each emoji cluster as an icon on a paper square.
+func barInstance(c *screen.Canvas, bar image.Rectangle, parts ...string) {
 	st := titleBarText
-	x := bar.Max.X - screen.Gap - textWidth(st, s)
+	x := bar.Max.X - screen.Gap
+	for _, p := range parts {
+		x -= textWidth(st, p)
+	}
 	top := bar.Min.Y + (bar.Dy()-st.LineHeight)/2 + 1
-	runs(s, func(part string, emoji bool) {
-		if !emoji {
-			x += c.StrokedText(x, top, st, part)
-			return
-		}
-		n := emojiSize(st)
-		y := top + (st.LineHeight-n)/2
-		c.Fill(image.Rect(x, y-1, x+n+2, y+n+1), screen.White, 0)
-		icons.Emoji(c, x+1, y, n)
-		x += n + 2
-	})
+	for _, p := range parts {
+		runs(shape(p), func(part string, emoji bool) {
+			if !emoji {
+				x += c.StrokedText(x, top, st, part)
+				return
+			}
+			n := emojiSize(st)
+			y := top + (st.LineHeight-n)/2
+			c.Fill(image.Rect(x, y-1, x+n+2, y+n+1), screen.White, 0)
+			icons.Emoji(c, x+1, y, n)
+			x += n + 2
+		})
+	}
 }
 
 func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int) {
@@ -174,21 +180,22 @@ func topStyle(s string, w int) screen.Style {
 }
 
 // barText is the instance when it fits in w px, else the update time alone, cut to w.
-func barText(m agents.Model, now time.Time, w int) string {
-	if s := instance(m, now); textWidth(titleBarText, s) <= w {
-		return s
+func barText(m agents.Model, now time.Time, w int) (label, rest string) {
+	if label, rest = instance(m, now); textWidth(titleBarText, label)+textWidth(titleBarText, rest) <= w {
+		return label, rest
 	}
-	return Fit(titleBarText, "updated "+now.Format("15:04"), w)
+	return "", Fit(titleBarText, "updated "+now.Format("15:04"), w)
 }
 
-// instance is the title bar text: the last event, then the paint time.
-func instance(m agents.Model, now time.Time) string {
+// instance is the title bar text in two parts: the label of the last event, and the rest with the paint time.
+// They draw apart, so a right-to-left label does not reorder the rest.
+func instance(m agents.Model, now time.Time) (label, rest string) {
 	updated := "updated " + now.Format("15:04")
 	if m.Last == nil {
-		return updated
+		return "", updated
 	}
 	at := time.Unix(0, m.Last.StateAt).In(now.Location()).Format("15:04")
-	return fmt.Sprintf("%s %s %s  |  %s", m.Label(*m.Last), agents.WordOf(*m.Last), at, updated)
+	return m.Label(*m.Last), fmt.Sprintf(" %s %s  |  %s", agents.WordOf(*m.Last), at, updated)
 }
 
 // fitRows picks the rows for slots. When they do not all fit, the last slot is for "+N more".

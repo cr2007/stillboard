@@ -136,12 +136,12 @@ func TestLineText(t *testing.T) {
 		{"ab", "4m", "ab needs you 4m"},
 		{"ab", "", "ab needs you"},
 	} {
-		if got := lineText(tc.label, tc.age, 1000); got != tc.want {
-			t.Errorf("lineText(%q, %q) = %q, want %q", tc.label, tc.age, got, tc.want)
+		if l, r := lineText(tc.label, tc.age, 1000); l != tc.label || l+r != tc.want {
+			t.Errorf("lineText(%q, %q) = %q, %q, want %q", tc.label, tc.age, l, r, tc.want)
 		}
 	}
-	if got := lineText("a-long-agent-name", "4m", 150); strings.Contains(got, "needs you") || !strings.HasSuffix(got, "4m") {
-		t.Errorf("narrow room: %q", got)
+	if l, r := lineText("a-long-agent-name", "4m", 150); strings.Contains(r, "needs you") || r != " 4m" || !strings.HasSuffix(l, "...") {
+		t.Errorf("narrow room: %q, %q", l, r)
 	}
 }
 
@@ -154,5 +154,28 @@ func TestOverlayOneLineNeedsYou(t *testing.T) {
 	// one-line box (20,34)-(380,86): the text starts at x 72, top 51
 	if !shows(c, 72, 51, 360, bold21, "ab needs you 4m") {
 		t.Error("the one-line box does not show the label, needs you and the age")
+	}
+}
+
+// nur is an Arabic name (noon, waw, reh).
+const nur = "نور"
+
+func TestOverlayArabicLabelFirst(t *testing.T) {
+	a := *fixture(t).Overlay // waits 4m
+	wl := textWidth(bold21, nur)
+	// head, 400x300: "NEEDS YOU" fits, so the label and the age end at x 360; one-line boxes: the text starts at x 72
+	for _, tc := range []struct {
+		w, h, x, top int
+		rest         string
+	}{
+		{400, 300, 360 - wl - textWidth(bold21, "  4m"), 37, "  4m"},
+		{296, 128, 72, 55, " 4m"},
+		{400, 120, 72, 51, " needs you 4m"},
+	} {
+		c := screen.NewSize(tc.w, tc.h, false)
+		Overlay(c, a, nur, 0, now)
+		if !shows(c, tc.x, tc.top, tc.x+wl, bold21, nur) || !shows(c, tc.x+wl, tc.top, tc.w-40, bold21, tc.rest) {
+			t.Errorf("%dx%d: want the label, then %q", tc.w, tc.h, tc.rest)
+		}
 	}
 }

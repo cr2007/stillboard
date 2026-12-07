@@ -121,11 +121,11 @@ func TestTopLine(t *testing.T) {
 }
 
 func TestInstance(t *testing.T) {
-	if got, want := instance(fixture(t), now), "audit fixes done 14:31  |  updated 14:32"; got != want {
-		t.Errorf("fixture: %q, want %q", got, want)
+	if l, r := instance(fixture(t), now); l != "audit fixes" || r != " done 14:31  |  updated 14:32" {
+		t.Errorf("fixture: %q, %q", l, r)
 	}
-	if got := instance(agents.Model{}, now); got != "updated 14:32" {
-		t.Errorf("empty: %q", got)
+	if l, r := instance(agents.Model{}, now); l != "" || r != "updated 14:32" {
+		t.Errorf("empty: %q, %q", l, r)
 	}
 }
 
@@ -148,11 +148,12 @@ func TestFitRows(t *testing.T) {
 
 func TestBarText(t *testing.T) {
 	m := fixture(t)
-	if got, want := barText(m, now, 1000), instance(m, now); got != want {
-		t.Errorf("wide: %q, want %q", got, want)
+	l, r := barText(m, now, 1000)
+	if wl, wr := instance(m, now); l != wl || r != wr {
+		t.Errorf("wide: %q, %q, want %q, %q", l, r, wl, wr)
 	}
-	if got := barText(m, now, 150); got != "updated 14:32" {
-		t.Errorf("150 px: %q, want the update time alone", got)
+	if l, r := barText(m, now, 150); l != "" || r != "updated 14:32" {
+		t.Errorf("150 px: %q, %q, want the update time alone", l, r)
 	}
 }
 
@@ -201,8 +202,8 @@ func TestInstanceLimit(t *testing.T) {
 		Name: "billing sync", State: "limit_reached", LimitResets: "2026-12-07T15:00:00Z",
 		StateAt: time.Date(2026, 12, 7, 13, 52, 0, 0, time.UTC).UnixNano(),
 	}}
-	if got, want := instance(m, now), "billing sync needs you 13:52  |  updated 14:32"; got != want {
-		t.Errorf("limit: %q, want %q", got, want)
+	if l, r := instance(m, now); l+r != "billing sync needs you 13:52  |  updated 14:32" {
+		t.Errorf("limit: %q, %q", l, r)
 	}
 }
 
@@ -256,7 +257,8 @@ func TestBarEmoji(t *testing.T) {
 	Paint(c, m, now)
 	// bar (10,430)-(790,470): the instance ends 10 px before the edge and starts with the emoji
 	st := screen.TitleBarText
-	x0 := 790 - 10 - textWidth(st, instance(m, now))
+	l, r := instance(m, now)
+	x0 := 790 - 10 - textWidth(st, l) - textWidth(st, r)
 	n := emojiSize(st)
 	y := 430 + (40-st.LineHeight)/2 + 1 + (st.LineHeight-n)/2
 	want := screen.NewSize(800, 480, false)
@@ -265,6 +267,30 @@ func TestBarEmoji(t *testing.T) {
 		for px := x0; px < x0+n+2; px++ {
 			if c.ColorIndexAt(px, py) != want.ColorIndexAt(px, py) {
 				t.Fatalf("title bar emoji differs at (%d, %d)", px, py)
+			}
+		}
+	}
+}
+
+func TestBarArabicLabel(t *testing.T) {
+	st := titleBarText
+	for _, label := range []string{nur, "سلام"} { // salaam has a lam-alef ligature
+		a := agents.Agent{Window: "w1", Name: label, State: "working", Cwd: "/work/x", StateAt: now.Add(-time.Minute).UnixNano()}
+		c := screen.NewSize(800, 480, false)
+		Paint(c, agents.Build([]agents.Agent{a}, now), now)
+		// bar (10,430)-(790,470): the shaped label, then the rest, end 10 px before the edge
+		rest := " working 14:31  |  updated 14:32"
+		want := screen.NewSize(800, 480, false)
+		want.FullView("", " ") // the bar background, as Paint draws it
+		x := 780 - st.Width(shape(label)) - st.Width(rest)
+		top := 430 + (40-st.LineHeight)/2 + 1
+		x += want.StrokedText(x, top, st, shape(label))
+		want.StrokedText(x, top, st, rest)
+		for py := 430; py < 470; py++ {
+			for px := 400; px < 790; px++ {
+				if c.ColorIndexAt(px, py) != want.ColorIndexAt(px, py) {
+					t.Fatalf("%q: the bar differs at (%d, %d)", label, px, py)
+				}
 			}
 		}
 	}

@@ -295,3 +295,23 @@ func TestBarArabicLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestLabelDrawsNothing(t *testing.T) {
+	thai := "สวัสดี"
+	for _, tc := range []struct{ name, cwd, want string }{
+		{thai, "/work/x", "x"},
+		{"   ", "/work/x", "x"},
+		{"   ", "", "w1"},
+		{thai, "/work/" + thai, "w1"},
+		{"שלום", "/work/x", "x"}, // Hebrew
+		{"\U0001F1E6", "/work/x", "x"},               // a lone regional indicator
+		{"ㅤ", "/work/x", "x"},                   // Hangul filler
+		{"\U0001F98A", "/work/x", "\U0001F98A"},
+		{"ok", "/work/x", "ok"},
+	} {
+		a := agents.Agent{Window: "w1", Name: tc.name, State: "working", Cwd: tc.cwd, StateAt: now.Add(-time.Minute).UnixNano()}
+		if got, _ := instance(agents.Build([]agents.Agent{a}, now), now); got != tc.want {
+			t.Errorf("name %q, cwd %q: label %q, want %q", tc.name, tc.cwd, got, tc.want)
+		}
+	}
+}

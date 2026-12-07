@@ -23,6 +23,8 @@ func FuzzFitInter(f *testing.F) {
 func FuzzWrap2(f *testing.F) {
 	for _, s := range fitSeeds {
 		f.Add(s, 30)
+		f.Add(s, 120)
+		f.Add(s, 400)
 	}
 	f.Add("Which database should I migrate first, the orders one?", 200)
 	f.Fuzz(func(t *testing.T, s string, w int) {
@@ -33,11 +35,15 @@ func FuzzWrap2(f *testing.F) {
 		}
 		// l2 may end in "..." that Fit adds; the rest must come from the input, in order
 		in := clean(s)
-		rest := strings.TrimSuffix(l2, "...")
 		if !strings.HasPrefix(in, l1) {
 			t.Errorf("Wrap2(%q, %d): l1 %q is not the start of the input", s, w, l1)
-		} else if after := strings.TrimPrefix(in, l1); !strings.HasPrefix(after, rest) && !strings.HasPrefix(strings.TrimPrefix(after, " "), rest) { // the break space is dropped
-			t.Errorf("Wrap2(%q, %d): l2 %q is not from the input after %q", s, w, l2, l1)
+			return
+		}
+		after := strings.TrimPrefix(in, l1)
+		from := strings.TrimPrefix(after, " ") // the break space is dropped
+		cut, dots := strings.CutSuffix(l2, "...")
+		if l2 != "" && l2 != from && l2 != after && !(dots && strings.HasPrefix(from, cut) && len(cut) < len(from)) {
+			t.Errorf("Wrap2(%q, %d): l2 %q is not the input after %q", s, w, l2, l1)
 		}
 	})
 }

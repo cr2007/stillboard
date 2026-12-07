@@ -5,10 +5,14 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os"
+	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -172,5 +176,29 @@ func TestServeError(t *testing.T) {
 	}
 	if got := e.list(); len(got) != 0 || stops.Load() != 0 {
 		t.Fatalf("exit %v, stop calls %d, want none", got, stops.Load())
+	}
+}
+
+// Closing the terminal or the tuios pane sends SIGHUP: run must quit with the stop frame, not die.
+func TestQuitOnHangup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no SIGHUP on Windows")
+	}
+	guard := make(chan os.Signal, 1) // without SIGHUP in quitSignals, the hangup must not kill the test
+	signal.Notify(guard, syscall.SIGHUP)
+	defer signal.Stop(guard)
+	ctx, stop := signal.NotifyContext(context.Background(), quitSignals...)
+	defer stop()
+	p, err := os.FindProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Signal(syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("SIGHUP does not end the run context")
 	}
 }

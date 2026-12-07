@@ -19,7 +19,10 @@ import (
 	"github.com/cr2007/stillboard/loop"
 )
 
-// run shows the agent board on the display until SIGINT or SIGTERM and returns the exit code.
+// quitSignals end run with the stop frame. SIGHUP comes when the terminal or the tuios pane closes.
+var quitSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
+
+// run shows the agent board on the display until a quit signal and returns the exit code.
 func run(args []string, stderr io.Writer) int {
 	if len(args) > 0 {
 		fmt.Fprintln(stderr, "run: unexpected argument", args[0])
@@ -46,7 +49,7 @@ func run(args []string, stderr io.Writer) int {
 		return 1
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), quitSignals...)
 	defer stop()
 	logger := log.New(stderr, "", log.LstdFlags) // the battery line gets its time from these flags
 	sock := agents.SocketPath()

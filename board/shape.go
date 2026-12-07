@@ -137,7 +137,7 @@ func join(rs []rune) []rune {
 	out := make([]rune, 0, len(rs))
 	for i := 0; i < len(rs); i++ {
 		forms, ok := arabicForms[rs[i]]
-		if !ok {
+		if !ok || joinType(rs[i]) == 'U' { // HarfBuzz keeps a non-joining letter (hamza) as it is
 			out = append(out, rs[i])
 			continue
 		}

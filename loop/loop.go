@@ -21,8 +21,10 @@ import (
 const (
 	tickEvery = 5 * time.Minute
 	downAfter = 5 * time.Minute // tuios down this long gives the notice frame
-	stopWait  = 45 * time.Second
 )
+
+// StopWait is how long the quit can take from the signal. Run gives up the stop frame after it.
+const StopWait = 45 * time.Second
 
 // Display is what the loop needs of the display. *display.Link has these methods.
 type Display interface {
@@ -244,7 +246,7 @@ func (l *loop) wake(now time.Time) time.Time {
 
 // stop sends the stop frame once (again at a new size after ErrSize). It gives up after 45 s.
 func (l *loop) stop(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopWait)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), StopWait)
 	defer cancel()
 	line := func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "stillboard stopped at "+t.Format("15:04"), t) }
 	now := time.Now()

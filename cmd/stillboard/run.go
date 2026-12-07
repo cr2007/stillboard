@@ -19,9 +19,6 @@ import (
 	"github.com/cr2007/stillboard/loop"
 )
 
-// stopWait is how long the quit can take from the signal.
-const stopWait = 45 * time.Second
-
 // run shows the agent board on the display until SIGINT or SIGTERM and returns the exit code.
 func run(args []string, stderr io.Writer) int {
 	if len(args) > 0 {
@@ -55,22 +52,20 @@ func run(args []string, stderr io.Writer) int {
 	sock := agents.SocketPath()
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
 	d := display.NewLink(filepath.Dir(path), lock.DevicePath()) // the instance lock is in the cache folder
-	return serve(ctx, logger, stopWait, os.Exit, func() error {
+	return serve(ctx, stop, logger, loop.StopWait, os.Exit, func() error {
 		return loop.Run(ctx, &config.File{Path: cfgPath}, list, agents.Triggers(ctx, sock), d, logger)
 	})
 }
 
-// serve runs body and gives the exit code. When body has not returned wait after ctx ends, serve logs and calls
-// exit(1): the library Update ignores ctx, so only this ends a send that was in progress at the signal.
-func serve(ctx context.Context, log *log.Logger, wait time.Duration, exit func(int), body func() error) int {
+// serve runs body and gives the exit code. When ctx ends, serve calls stop, so that a second signal quits at
+// once. When body has not returned wait after ctx ends, serve logs and calls exit(1): the library Update ignores
+// ctx, so only this ends a send that was in progress at the signal.
+func serve(ctx context.Context, stop func(), log *log.Logger, wait time.Duration, exit func(int), body func() error) int {
 	done := make(chan struct{})
 	defer close(done)
-	go func() {
-		select {
-		case <-done:
-			return
-		case <-ctx.Done():
-		}
+	unhook := context.AfterFunc(ctx, func() {
+		stop()
+		log.Print("stopping: the stop frame goes to the display; press Ctrl-C again to quit now")
 		t := time.NewTimer(wait)
 		defer t.Stop()
 		select {
@@ -79,7 +74,8 @@ func serve(ctx context.Context, log *log.Logger, wait time.Duration, exit func(i
 			log.Printf("gave up the stop frame after %g s", wait.Seconds())
 			exit(1)
 		}
-	}()
+	})
+	defer unhook() // before close(done) and before the stop of run: an end with no signal logs nothing
 	if err := body(); err != nil {
 		log.Print(err)
 		return 1

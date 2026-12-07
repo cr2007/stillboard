@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"log"
+	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,7 +26,10 @@ func TestRunExtraArg(t *testing.T) {
 }
 
 func TestRunSecondInstance(t *testing.T) {
+	// run must stop at the lock: if it does not, it finds no tuios and no device lock of the person.
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("TUIOS_SOCKET", filepath.Join(t.TempDir(), "none.sock"))
 	p, err := lock.InstancePath()
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +39,9 @@ func TestRunSecondInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
+	if _, err := lock.Try(p); !errors.Is(err, lock.ErrBusy) {
+		t.Fatalf("a second lock.Try gives %v, want ErrBusy; run would start", err)
+	}
 	var buf bytes.Buffer
 	if got := run(nil, &buf); got != 1 {
 		t.Fatalf("exit = %d, want 1", got)
@@ -89,20 +97,24 @@ func (s *syncBuf) String() string {
 	return s.b.String()
 }
 
+const stopping = "stopping: the stop frame goes to the display; press Ctrl-C again to quit now\n"
+
 // A body that never returns after the quit signal (a hung send) must end through exit(1) after the wait.
+// The first signal also calls stop, so that a second signal quits at once.
 func TestServeGivesUp(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var buf syncBuf
+	var stops atomic.Int32
 	e := newExits()
 	hang := make(chan struct{})
 	t.Cleanup(func() { close(hang) })
-	go serve(ctx, log.New(&buf, "", 0), 20*time.Millisecond, e.exit, func() error {
+	go serve(ctx, func() { stops.Add(1) }, log.New(&buf, "", 0), 20*time.Millisecond, e.exit, func() error {
 		<-hang // like the library Update, it ignores ctx
 		return nil
 	})
 	time.Sleep(50 * time.Millisecond)
-	if got := e.list(); len(got) != 0 {
-		t.Fatalf("exit before the signal: %v", got)
+	if got := e.list(); len(got) != 0 || stops.Load() != 0 {
+		t.Fatalf("before the signal: exit %v, stop calls %d", got, stops.Load())
 	}
 	cancel()
 	select {
@@ -113,36 +125,52 @@ func TestServeGivesUp(t *testing.T) {
 	if got := e.list(); len(got) != 1 || got[0] != 1 {
 		t.Fatalf("exit codes = %v, want [1]", got)
 	}
-	if got := buf.String(); got != "gave up the stop frame after 0.02 s\n" {
+	if got := buf.String(); got != stopping+"gave up the stop frame after 0.02 s\n" {
 		t.Fatalf("log = %q", got)
+	}
+	if n := stops.Load(); n != 1 {
+		t.Fatalf("stop calls = %d, want 1", n)
 	}
 }
 
 func TestServeStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
 	var buf syncBuf
+	var stops atomic.Int32
 	e := newExits()
-	if got := serve(ctx, log.New(&buf, "", 0), 20*time.Millisecond, e.exit, func() error { return nil }); got != 0 {
+	time.AfterFunc(10*time.Millisecond, cancel)
+	body := func() error { <-ctx.Done(); return nil } // like loop.Run after its stop frame
+	if got := serve(ctx, func() { stops.Add(1) }, log.New(&buf, "", 0), 20*time.Millisecond, e.exit, body); got != 0 {
 		t.Fatalf("serve = %d, want 0", got)
 	}
 	time.Sleep(100 * time.Millisecond)
 	if got := e.list(); len(got) != 0 {
 		t.Fatalf("exit after serve returned: %v", got)
 	}
-	if buf.String() != "" {
-		t.Fatalf("log = %q", buf.String())
+	if got := buf.String(); got != stopping {
+		t.Fatalf("log = %q", got)
+	}
+	if n := stops.Load(); n != 1 {
+		t.Fatalf("stop calls = %d, want 1", n)
 	}
 }
 
+// An end with no signal logs only the error, also when run cancels ctx after serve returns.
 func TestServeError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
 	var buf syncBuf
+	var stops atomic.Int32
 	e := newExits()
 	body := func() error { return errors.New("the display is not monochrome") }
-	if got := serve(context.Background(), log.New(&buf, "", 0), time.Hour, e.exit, body); got != 1 {
+	if got := serve(ctx, func() { stops.Add(1) }, log.New(&buf, "", 0), 20*time.Millisecond, e.exit, body); got != 1 {
 		t.Fatalf("serve = %d, want 1", got)
 	}
-	if buf.String() != "the display is not monochrome\n" {
-		t.Fatalf("log = %q", buf.String())
+	cancel() // the deferred stop of run
+	time.Sleep(100 * time.Millisecond)
+	if got := buf.String(); got != "the display is not monochrome\n" {
+		t.Fatalf("log = %q", got)
+	}
+	if got := e.list(); len(got) != 0 || stops.Load() != 0 {
+		t.Fatalf("exit %v, stop calls %d, want none", got, stops.Load())
 	}
 }

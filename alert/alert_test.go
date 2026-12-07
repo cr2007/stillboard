@@ -50,3 +50,9 @@ func TestChirpNoOverlay(t *testing.T) {
 	var c Chirps
 	check(t, &c, on, nil, t0, false)
 }
+
+func TestChirpUnknownStart(t *testing.T) {
+	var c Chirps
+	check(t, &c, on, ag("X", 0), t0, true)
+	check(t, &c, on, ag("X", 0), t0.Add(time.Minute), false)
+}

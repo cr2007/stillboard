@@ -391,3 +391,61 @@ func TestLabelCollision(t *testing.T) {
 		}
 	}
 }
+
+// subagentPanes is one lead with a child pane and 1 subagent, and one lead with 3 subagents (and 1 done).
+func subagentPanes() []agents.Agent {
+	sub := func(id, desc, state string, age time.Duration) agents.Subagent {
+		return agents.Subagent{ID: id, Description: desc, State: state, StartedAt: now.Add(-age).UnixNano()}
+	}
+	return []agents.Agent{
+		{Window: "w1", Name: "parser rewrite", State: "working", Cwd: "/work/parser", StateAt: now.Add(-20 * time.Minute).UnixNano(),
+			Subagents: 1, SubagentList: []agents.Subagent{sub("a1", "find every caller of Parse", "running", 4*time.Minute)}},
+		{Window: "w2", Name: "api tests", State: "working", Cwd: "/work/parser", StateAt: now.Add(-2 * time.Minute).UnixNano(),
+			Root: &agents.Ref{Window: "w1"}},
+		{Window: "w3", Name: "docs site", State: "working", Cwd: "/work/docs", StateAt: now.Add(-30 * time.Minute).UnixNano(),
+			Subagents: 3, SubagentList: []agents.Subagent{
+				sub("b0", "old task", "done", time.Hour),
+				sub("b1", "check every link in the install and setup pages", "running", 12*time.Minute),
+				sub("b2", "review the install page", "running", 6*time.Minute),
+				sub("b3", "", "running", 2*time.Minute),
+			}},
+	}
+}
+
+func TestBoardSubagents(t *testing.T) {
+	c := screen.NewSize(800, 480, false)
+	Paint(c, agents.Build(subagentPanes(), now), now)
+	golden(t, c, "board-subagents-800x480.png")
+}
+
+func TestSubagentListReplacesCount(t *testing.T) {
+	as := subagentPanes()
+	want := screen.NewSize(800, 480, false)
+	Paint(want, agents.Build(as, now), now)
+	for i := range as {
+		as[i].Subagents = 0
+	}
+	got := screen.NewSize(800, 480, false)
+	Paint(got, agents.Build(as, now), now)
+	for y := 0; y < 480; y++ {
+		for x := 0; x < 800; x++ {
+			if got.ColorIndexAt(x, y) != want.ColorIndexAt(x, y) {
+				t.Fatalf("a lead with a subagent list draws its count: (%d, %d) differs", x, y)
+			}
+		}
+	}
+}
+
+func TestSubagentLabel(t *testing.T) {
+	l := agents.Agent{Window: "w1", Name: "lead", State: "working", StateAt: now.Add(-time.Hour).UnixNano(), SubagentList: []agents.Subagent{
+		{ID: "a", State: "running", StartedAt: now.Add(-time.Minute).UnixNano()},
+		{ID: "b", State: "running", StartedAt: now.Add(-2 * time.Minute).UnixNano()},
+	}}
+	pane := agents.Agent{Window: "w2", Name: "subagent", State: "working", StateAt: now.Add(-3 * time.Minute).UnixNano()}
+	m := agents.Build([]agents.Agent{l, pane}, now)
+	for _, r := range m.Rows {
+		if got := labelOf(m, r.Agent, titleBase); r.Agent.Window != "w1" && got != "subagent" {
+			t.Errorf("%s: label %q, want %q", r.Agent.Window, got, "subagent")
+		}
+	}
+}

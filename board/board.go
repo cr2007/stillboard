@@ -136,7 +136,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	drawText(c, stateX, y, stateSt, stateText(stateSt, agents.StateWord(r.Agent, now.Location()), stateEnd-stateX))
 
 	n := r.More
-	if !r.Child {
+	if !r.Child && len(r.Agent.SubagentList) == 0 { // with a list, the subagent rows replace the count
 		n = r.Agent.Subagents
 	}
 	nx := x0 + 30
@@ -153,11 +153,14 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 
 // labelOf gives the name to show for a (see agents.Model.Label). When no character of it draws (a script that the
 // fonts do not have, or only spaces), it gives the folder, then the short id.
-// When another row shows the same label, it adds the short id to both.
+// When another row shows the same label, it adds the short id to both. A subagent row shows its name, and takes no part in this.
 func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
+	if a.Sub {
+		return a.Name
+	}
 	l := baseLabel(m, a, st)
 	for _, r := range m.Rows {
-		if r.Agent.Window != a.Window && baseLabel(m, r.Agent, st) == l {
+		if !r.Agent.Sub && r.Agent.Window != a.Window && baseLabel(m, r.Agent, st) == l {
 			return l + " " + a.ShortID()
 		}
 	}

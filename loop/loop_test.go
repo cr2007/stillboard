@@ -492,6 +492,23 @@ func TestRetry(t *testing.T) {
 	})
 }
 
+// A new round of tries after a failed round waits the 30 s gap from the last try; its retries stay 10 s apart.
+func TestFailedTriesKeepGap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const s = time.Second
+		r := newRig(t)
+		r.d.err = errors.New("the link is lost")
+		r.run(t)
+		for i := 1; i <= 8; i++ { // a focus-only trigger every 15 s
+			r.at(time.Duration(i) * 15 * s)
+			r.tu.edit(func(l []agents.Agent) []agents.Agent { l[0].Focused = i%2 == 0; return l })
+			r.fire()
+		}
+		r.at(125 * s)
+		r.wantTimes(t, 0, 10*s, 20*s, 50*s, 60*s, 70*s, 100*s, 110*s, 120*s)
+	})
+}
+
 func TestRetryAfterSlowSend(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)

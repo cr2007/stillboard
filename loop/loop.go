@@ -85,6 +85,7 @@ type loop struct {
 
 	last     *image.Paletted // the last sent frame
 	lastSent time.Time       // when its send ended
+	lastTry  time.Time       // when the last try ended, good or failed
 	shownAt  time.Time       // its paint time
 	shown    agents.Model    // its model
 }
@@ -157,6 +158,10 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 	}
 	p := display.Policy{Gap: time.Duration(c.Display.RefreshGapS) * time.Second, FullShare: c.Display.FullShare}
 	l.sendAt = p.SendAt(l.lastSent, display.Urgent(l.shown, l.m), now)
+	// a new round of tries after a failed try also waits the gap; the retries of a round stay 10 s apart
+	if t := l.lastTry.Add(p.Gap); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
+		l.sendAt = t
+	}
 	if now.Before(l.sendAt) || !l.retry.Ready(now) {
 		return nil
 	}
@@ -171,19 +176,20 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	begin := time.Now()
 	o := display.SendOptions{Mode: l.c.Display.Mode, Full: p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}
 	f, sent, err := l.resend(ctx, draw, t, f, o)
+	l.lastTry = time.Now()
 	if errors.Is(err, display.ErrNotMono) {
 		return err
 	}
 	if err != nil {
 		if ctx.Err() == nil { // else it is a quit, not a failure
-			l.retry.Failed(time.Now()) // the next try is 10 s after the failed send ends, not after the pass starts
+			l.retry.Failed(l.lastTry) // the next try is 10 s after the failed send ends, not after the pass starts
 			l.log.Printf("send failed (try %d of 3): %v", l.retry.Fails, err)
 		}
 		return nil
 	}
 	prev := l.lastSent
 	l.retry.Sent()
-	l.last, l.lastSent, l.shownAt, l.shown = f.Idx, time.Now(), t, l.m
+	l.last, l.lastSent, l.shownAt, l.shown = f.Idx, l.lastTry, t, l.m
 	l.settle()
 	if sent.Refresh == opendisplay.Unchanged {
 		l.log.Print("frame unchanged on the display")

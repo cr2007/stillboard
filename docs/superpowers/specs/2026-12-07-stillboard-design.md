@@ -101,7 +101,8 @@ Only one of `run` and `app` drives the display at a time. Both take one instance
 "N of M agents working": N counts WORKING, M counts every agent that is not idle.
 The row word of a `needs_input` agent comes from `blocked_by`: "approval", "question", or "needs you"
 when it is empty. An `errored` row shows "error". A `limit_reached` row shows "limit until X" from
-`limit_resets`. `blocked_by` does not change the board word of any other state.
+`limit_resets`. When that does not fit, the row drops a trailing "(zone)", then shows "until X", then
+cuts the text. `blocked_by` does not change the board word of any other state.
 
 Urgency order: NEEDS YOU, DONE, WORKING, idle. Inside NEEDS YOU, `needs_input` rows come before
 `errored` and `limit_reached` rows. Inside one group: the longest time in that state first. An agent

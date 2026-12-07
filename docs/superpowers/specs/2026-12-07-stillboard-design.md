@@ -37,7 +37,7 @@ the GitHub contribution graph, GitHub repositories and stock prices.
 
 - Go. One binary. go-opendisplay imported as a library (`github.com/cr2007/go-opendisplay` and its
   `transport/ble`, `screen`, `advert`, `payload` packages), in-process. No `od` CLI at run time.
-  It needs the release with the 4 library helpers below; v0.5.0 has `screen.NewSize`. Bun for the frontend. uv for any Python.
+  It needs v0.6.0: the library helpers below, and `screen.NewSize` (since v0.5.0). Bun for the frontend. uv for any Python.
 - Never read, print or store the device key. Never log or store the MAC address, device name or
   board model. From the device config, read only the display size and the battery fields.
 - Builds and heavy runs go through `~/.local/bin/capped`. One browser-heavy process at a time.
@@ -179,11 +179,16 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
 
 Both modes, chosen by data. Config `display.mode`: `per_update` or `held` (call by Claude).
 - Per update (default): find, connect, send, disconnect for each frame. The lock is held only for that.
-- Held: stillboard keeps one link and the lock. It connects again after a lost link (library helper).
+- Held: stillboard keeps one link and the lock. It connects again after a lost link (see below).
   No `opendisplay serve` is needed.
 - Library helpers that stillboard needs, approved by the person on 2026-12-07 and requested from the
   go-opendisplay agent: find the only display in range, the exact-pixel check, load the staged key
-  after a key rotation, connect again after a lost link. Names come with the release.
+  after a key rotation, connect again after a lost link. Released in v0.6.0 (2026-12-07):
+  `ble.FindOnly(ctx)` (errors `ble.ErrNotFound`, `*ble.SeveralError`), `ble.Open(ctx, target, keyPath)`
+  (target "" is the only display in range, a 5 s scan), `opendisplay.CheckExact(img, target, rotate)`,
+  `opendisplay.OpenKeyFile(t, path, mac)` with `PromoteKey(path)` (tries `FILE.new` after a wrong-key
+  refusal; not yet tested on the display). Lost link: on `opendisplay.ErrDisconnected` or
+  `opendisplay.ErrSessionLost`, call `dev.Close()`, then `ble.Open` again.
 - The 24 h test also watches the process memory, because many connects in one process are not measured.
 - The battery test (below) and the tuios update rate decide the default.
 

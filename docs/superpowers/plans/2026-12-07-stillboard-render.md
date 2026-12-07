@@ -9,18 +9,18 @@ board (and the NEEDS YOU overlay when it applies) as a 1-bit PNG at any size.
 board model (words, counts, tree rows, overlay pick). Package `icons` draws the state icons. Package
 `board` paints the model on a `screen` canvas. `cmd/stillboard` joins them. No device in this phase.
 
-**Tech Stack:** Go 1.27.4, `github.com/cr2007/go-opendisplay` v0.5.0 (package `screen` only), standard library.
+**Tech Stack:** Go 1.27.4, `github.com/cr2007/go-opendisplay` v0.6.0 (package `screen` only), standard library.
 
 **Spec:** `docs/superpowers/specs/2026-12-07-stillboard-design.md` (sections Data flow, State mapping,
 Board layout, Icons, NEEDS YOU overlay, Display size, Tests). Reference frames: `docs/design/board.png`,
 `docs/design/overlay.png`.
 
-**Later plans:** phase 2 (`run`) waits for the go-opendisplay release with the 4 library helpers.
+**Later plans:** phase 2 (`run`) uses the library helpers of go-opendisplay v0.6.0.
 Phases 3 (`app`) and 4 (release builds) come after phase 2. Each gets its own plan.
 
 ## Global Constraints
 
-- Module `github.com/cr2007/stillboard`, `go 1.27.4`. Only dependency: `github.com/cr2007/go-opendisplay v0.5.0`.
+- Module `github.com/cr2007/stillboard`, `go 1.27.4`. Only dependency: `github.com/cr2007/go-opendisplay v0.6.0`.
 - Canvas: `screen.NewSize(w, h, false)`. Ink pixel: `c.SetColorIndex(x, y, 1)`. Paper: `0`.
 - Small text in TRMNL pixel fonts. Inter only at 26 px and larger (`screen.ValueSmall`, `screen.ValueBase`).
 - Never a full path on the board: only the last part of the folder name.
@@ -76,8 +76,8 @@ Phases 3 (`app`) and 4 (release builds) come after phase 2. Each gets its own pl
 
 - [ ] **Step 1: Make the module**
 
-Run: `go mod init github.com/cr2007/stillboard && go get github.com/cr2007/go-opendisplay@v0.5.0`
-Expected: `go.mod` has `go 1.27.4` and requires `github.com/cr2007/go-opendisplay v0.5.0`.
+Run: `go mod init github.com/cr2007/stillboard && go get github.com/cr2007/go-opendisplay@v0.6.0`
+Expected: `go.mod` has `go 1.27.4` and requires `github.com/cr2007/go-opendisplay v0.6.0`.
 
 - [ ] **Step 2: Write the failing tests**
 

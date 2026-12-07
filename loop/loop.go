@@ -149,10 +149,11 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 		return nil
 	}
 	l.waiting, l.tickWait = true, l.tickWait || tick
-	if l.m.Overlay == nil {
-		l.chirp = false
-	} else if l.chirps.Decide(alert.Rule{On: c.Alerts.Chirp, Gap: time.Duration(c.Alerts.GapMin) * time.Minute}, l.m.Overlay, now) {
+	// Decide sees a nil overlay too: it forgets an answered unknown-start wait then
+	if l.chirps.Decide(alert.Rule{On: c.Alerts.Chirp, Gap: time.Duration(c.Alerts.GapMin) * time.Minute}, l.m.Overlay, now) {
 		l.chirp = true
+	} else if l.m.Overlay == nil {
+		l.chirp = false
 	}
 	p := display.Policy{Gap: time.Duration(c.Display.RefreshGapS) * time.Second, FullShare: c.Display.FullShare}
 	l.sendAt = p.SendAt(l.lastSent, display.Urgent(l.shown, l.m), now)

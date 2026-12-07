@@ -289,6 +289,31 @@ func TestAnswerAfterFailedChirp(t *testing.T) {
 	})
 }
 
+// An unknown-start wait is answered; a new real wait of the same pane after the chirp gap chirps once.
+func TestUnknownStartThenNewWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const m, s = time.Minute, time.Second
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * s)
+		r.tu.add(agents.Agent{Window: "x", Name: "x", State: "needs_input"}) // StateAt 0, as after a tuios restore
+		r.fire()
+		r.at(60 * s)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], ag("x", "working", 0)} })
+		r.fire()
+		r.at(6 * m)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], ag("x", "needs_input", 0)} })
+		r.fire()
+		r.at(7 * m)
+		if s := r.sendAt(t, 5*s); !s.o.Chirp {
+			t.Fatalf("overlay of the unknown-start wait %+v, want Chirp", s)
+		}
+		if s := r.sendAt(t, 6*m+20*s); !s.o.Chirp {
+			t.Fatalf("overlay of the new wait %+v, want Chirp", s)
+		}
+	})
+}
+
 func TestFocusedNoOverlay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)

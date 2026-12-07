@@ -14,7 +14,7 @@ func TestStylesHaveFallback(t *testing.T) {
 	}
 	// a hanzi, a Hangul syllable, Vietnamese a with breve and dot below, Arabic yeh initial form (Presentation Forms-B)
 	for name, st := range styles {
-		for _, r := range []rune{'数', '한', 'ặ', 'ﻳ'} {
+		for _, r := range []rune{'\u6570', '\uD55C', '\u1EB7', '\uFEF3'} {
 			if !st.Has(r) {
 				t.Errorf("%s cannot draw U+%04X", name, r)
 			}
@@ -27,13 +27,13 @@ func TestStylesHaveFallback(t *testing.T) {
 func scripts() agents.Model {
 	at := func(m int) int64 { return now.Add(-time.Duration(m) * time.Minute).UnixNano() }
 	return agents.Build([]agents.Agent{
-		{Window: "w1", Name: "数据库审查", State: "needs_input", BlockedBy: "approval",
-			Message: "approve Bash: 删除旧表", Cwd: "/work/数据", StateAt: at(4)},
-		{Window: "w2", Name: "数据迁移 agent", State: "working", Cwd: "/work/迁移", StateAt: at(1)},
-		{Window: "w3", Name: "日本語のテスト", State: "working", Cwd: "/work/テスト", StateAt: at(3)},
-		{Window: "w4", Name: "한국어 검토", State: "done", Cwd: "/work/검토", StateAt: at(6)},
-		{Window: "w5", Name: "Đặng review", State: "idle", Cwd: "/work/Đặng", StateAt: at(9)},
-		{Window: "w6", Name: "نور الهدى", State: "working", Cwd: "/work/نور", StateAt: at(12)},
+		{Window: "w1", Name: "\u6570\u636E\u5E93\u5BA1\u67E5", State: "needs_input", BlockedBy: "approval",
+			Message: "approve Bash: \u5220\u9664\u65E7\u8868", Cwd: "/work/\u6570\u636E", StateAt: at(4)},
+		{Window: "w2", Name: "\u6570\u636E\u8FC1\u79FB agent", State: "working", Cwd: "/work/\u8FC1\u79FB", StateAt: at(1)},
+		{Window: "w3", Name: "\u65E5\u672C\u8A9E\u306E\u30C6\u30B9\u30C8", State: "working", Cwd: "/work/\u30C6\u30B9\u30C8", StateAt: at(3)},
+		{Window: "w4", Name: "\uD55C\uAD6D\uC5B4 \uAC80\uD1A0", State: "done", Cwd: "/work/\uAC80\uD1A0", StateAt: at(6)},
+		{Window: "w5", Name: "\u0110\u1EB7ng review", State: "idle", Cwd: "/work/\u0110\u1EB7ng", StateAt: at(9)},
+		{Window: "w6", Name: "\u0646\u0648\u0631 \u0627\u0644\u0647\u062F\u0649", State: "working", Cwd: "/work/\u0646\u0648\u0631", StateAt: at(12)},
 		{Window: "w7", Name: "\U0001F98A fox review", State: "working", Cwd: "/work/fox", StateAt: at(15)},
 	}, now)
 }

@@ -42,3 +42,13 @@ func TestRenderNoTuios(t *testing.T) {
 		t.Fatal("file was written")
 	}
 }
+
+func TestRenderExtraArg(t *testing.T) {
+	var buf bytes.Buffer
+	if got := render([]string{"-o", "x.png", "junk"}, &buf); got != 2 {
+		t.Fatalf("exit = %d, want 2", got)
+	}
+	if !strings.Contains(buf.String(), "render: unexpected argument junk") {
+		t.Fatalf("stderr = %q", buf.String())
+	}
+}

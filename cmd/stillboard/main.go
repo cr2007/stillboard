@@ -35,6 +35,10 @@ func render(args []string, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "render: unexpected argument", fs.Arg(0))
+		return 2
+	}
 	if *out == "" {
 		fmt.Fprintln(stderr, "-o FILE.png is needed")
 		return 2
@@ -58,12 +62,12 @@ func render(args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if err := png.Encode(f, c.Paletted); err != nil {
-		f.Close()
-		fmt.Fprintln(stderr, err)
-		return 1
+	err = png.Encode(f, c.Paletted)
+	if cerr := f.Close(); err == nil {
+		err = cerr
 	}
-	if err := f.Close(); err != nil {
+	if err != nil {
+		os.Remove(*out)
 		fmt.Fprintln(stderr, err)
 		return 1
 	}

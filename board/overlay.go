@@ -59,7 +59,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, more int, now time.Time) {
 
 	if show(r.Min.Y, r.Min.Y+52) {
 		icons.Draw(c, r.Min.X+18, r.Min.Y+14, 24, agents.NeedsYou)
-		head := r.Min.X + 52 + c.Text(r.Min.X+52, r.Min.Y+17, bold21, "NEEDS YOU") + 20
+		head := r.Min.X + 52 + c.Text(r.Min.X+52, r.Min.Y+17, bold21, Fit(bold21, "NEEDS YOU", r.Max.X-20-(r.Min.X+52))) + 20
 		age := "  " + Coarse(now.Sub(time.Unix(0, a.StateAt)))
 		s := Fit(bold21, a.Name, r.Max.X-20-head-bold21.Width(age)) + age
 		c.Text(r.Max.X-20-bold21.Width(s), r.Min.Y+17, bold21, s)

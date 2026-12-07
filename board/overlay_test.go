@@ -53,3 +53,17 @@ func TestOverlayGolden(t *testing.T) {
 func TestOverlaySmall(t *testing.T) {
 	Frame(screen.NewSize(296, 128, false), fixture(t), now)
 }
+
+func TestOverlayHeadStaysInBox(t *testing.T) {
+	c := screen.NewSize(100, 100, false)
+	m := fixture(t)
+	Overlay(c, *m.Overlay, m.MoreNeedYou, now)
+	// box is 60x60 at (20,20); head line is y 37 to 58
+	for y := 37; y < 58; y++ {
+		for _, x := range []int{18, 19, 80, 81} {
+			if c.ColorIndexAt(x, y) == 1 {
+				t.Errorf("ink outside the box at (%d, %d)", x, y)
+			}
+		}
+	}
+}

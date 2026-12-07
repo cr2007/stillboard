@@ -46,7 +46,7 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	}
 	shown, more := fitRows(m.Rows, slots)
 	for i, r := range shown {
-		row(c, lay, r, top+36*i, now)
+		row(c, lay, m, r, top+36*i, now)
 	}
 	if more > 0 {
 		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, Fit(screen.TitleBase, fmt.Sprintf("+%d more", more), lay.Dx()-34))
@@ -68,7 +68,8 @@ func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int) {
 	}
 }
 
-func row(c *screen.Canvas, lay image.Rectangle, r agents.Row, y int, now time.Time) {
+func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y int, now time.Time) {
+	label := m.Label(r.Agent)
 	x0 := lay.Min.X + 4
 	if r.Child {
 		x0 = lay.Min.X + 34
@@ -89,17 +90,19 @@ func row(c *screen.Canvas, lay image.Rectangle, r agents.Row, y int, now time.Ti
 		nameEnd = stateX - 10
 		stateSt = screen.TitleBase
 	} else {
-		c.Text(folderX, y+2, screen.LabelBase, Fit(screen.LabelBase, Folder(r.Agent.Cwd), stateX-10-folderX))
+		fs := Fit(screen.LabelBase, r.Agent.Folder(), stateX-10-folderX)
+		drawText(c, folderX, y+2, screen.LabelBase, fs)
 	}
 
 	stateEnd := lay.Max.X
 	if r.Agent.State != "limit_reached" { // a limit row shows the reset time in place of the age
-		age := Coarse(now.Sub(time.Unix(0, r.Agent.StateAt)))
-		ageX := lay.Max.X - screen.TitleBase.Width(age)
-		c.Text(ageX, y, screen.TitleBase, age)
-		stateEnd = ageX - 10
+		if age := ageText(r.Agent, now); age != "" {
+			ageX := lay.Max.X - textWidth(screen.TitleBase, age)
+			drawText(c, ageX, y, screen.TitleBase, age)
+			stateEnd = ageX - 10
+		}
 	}
-	c.Text(stateX, y, stateSt, Fit(stateSt, agents.StateWord(r.Agent, now.Location()), stateEnd-stateX))
+	drawText(c, stateX, y, stateSt, stateText(stateSt, agents.StateWord(r.Agent, now.Location()), stateEnd-stateX))
 
 	n := r.More
 	if !r.Child {
@@ -108,13 +111,31 @@ func row(c *screen.Canvas, lay image.Rectangle, r agents.Row, y int, now time.Ti
 	nx := x0 + 30
 	if n > 0 {
 		plus := fmt.Sprintf("+%d", n)
-		nameEnd -= 10 + screen.LabelBase.Width(plus)
-		w := c.Text(nx, y, st, Fit(st, r.Agent.Name, nameEnd-nx))
-		c.Text(nx+w+10, y, screen.LabelBase, plus)
+		nameEnd -= 10 + textWidth(screen.LabelBase, plus)
+		w := drawText(c, nx, y, st, Fit(st, label, nameEnd-nx))
+		drawText(c, nx+w+10, y, screen.LabelBase, plus)
 	} else {
-		c.Text(nx, y, st, Fit(st, r.Agent.Name, nameEnd-nx))
+		drawText(c, nx, y, st, Fit(st, label, nameEnd-nx))
 	}
 	c.Divider(lay.Min.X, y+29, lay.Dx())
+}
+
+// ageText is the time since the last state change, or "" when the time is unknown.
+func ageText(a agents.Agent, now time.Time) string {
+	if a.StateAt == 0 {
+		return ""
+	}
+	return Coarse(now.Sub(time.Unix(0, a.StateAt)))
+}
+
+// stateText fits s in w px. When it does not fit, a trailing " (...)" goes first.
+func stateText(st screen.Style, s string, w int) string {
+	if textWidth(st, s) > w && strings.HasSuffix(s, ")") {
+		if i := strings.LastIndex(s, " ("); i > 0 {
+			s = s[:i]
+		}
+	}
+	return Fit(st, s, w)
 }
 
 // topLine is the line above the tiles.
@@ -139,7 +160,7 @@ func topStyle(s string, w int) screen.Style {
 
 // barText is the instance when it fits in w px, else the update time alone, cut to w.
 func barText(m agents.Model, now time.Time, w int) string {
-	if s := instance(m, now); screen.TitleBarText.Width(s) <= w {
+	if s := instance(m, now); textWidth(screen.TitleBarText, s) <= w {
 		return s
 	}
 	return Fit(screen.TitleBarText, "updated "+now.Format("15:04"), w)
@@ -152,7 +173,7 @@ func instance(m agents.Model, now time.Time) string {
 		return updated
 	}
 	at := time.Unix(0, m.Last.StateAt).In(now.Location()).Format("15:04")
-	return fmt.Sprintf("%s %s %s  |  %s", m.Last.Name, agents.WordOf(*m.Last), at, updated)
+	return fmt.Sprintf("%s %s %s  |  %s", m.Label(*m.Last), agents.WordOf(*m.Last), at, updated)
 }
 
 // fitRows picks the rows for slots. When they do not all fit, the last slot is for "+N more".

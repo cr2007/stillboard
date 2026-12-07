@@ -203,3 +203,46 @@ func TestInstanceLimit(t *testing.T) {
 		t.Errorf("limit: %q, want %q", got, want)
 	}
 }
+
+func TestStateText(t *testing.T) {
+	st := screen.TitleBase
+	s := "limit until 11:10am (Australia/Sydney)"
+	want := Fit(st, "limit until 11:10am", 160)
+	if got := stateText(st, s, 160); got != want || textWidth(st, got) > 160 {
+		t.Errorf("160 px: %q, want %q", got, want)
+	}
+	w := textWidth(st, "limit until 11:10am")
+	if got := stateText(st, s, w); got != "limit until 11:10am" {
+		t.Errorf("%d px: %q, want the text without the zone", w, got)
+	}
+	if got := stateText(st, s, 1000); got != s {
+		t.Errorf("1000 px: %q, want the whole text", got)
+	}
+	if got := stateText(st, s, 60); textWidth(st, got) > 60 {
+		t.Errorf("60 px: %q does not fit", got)
+	}
+}
+
+func TestAgeText(t *testing.T) {
+	if got := ageText(agents.Agent{}, now); got != "" {
+		t.Errorf("StateAt 0: %q, want empty", got)
+	}
+	a := agents.Agent{StateAt: now.Add(-5 * time.Minute).UnixNano()}
+	if got := ageText(a, now); got != "5m" {
+		t.Errorf("5 minutes: %q", got)
+	}
+}
+
+func TestBoardEmoji(t *testing.T) {
+	as := []agents.Agent{
+		{Window: "w1", Name: "\U0001F98A fox review", State: "working", Cwd: "/work/fox", StateAt: now.Add(-3 * time.Minute).UnixNano()},
+		{Window: "w2", Name: "J", State: "idle", Cwd: "/work/j", StateAt: now.Add(-9 * time.Minute).UnixNano()},
+		{Window: "w3", Name: "", State: "idle", Cwd: "/work/untitled", StateAt: now.Add(-20 * time.Minute).UnixNano()},
+		{Window: "6df48c29-1111-4111-8111-111111111111", Name: "claude", State: "working", Cwd: "/work/a", StateAt: now.Add(-2 * time.Minute).UnixNano()},
+		{Window: "dfbecb9b-2222-4222-8222-222222222222", Name: "claude", State: "idle", Cwd: "/work/b", StateAt: now.Add(-4 * time.Minute).UnixNano()},
+		{Window: "w6", Name: "unknown time", State: "working", Cwd: "/work/u"},
+	}
+	c := screen.NewSize(800, 480, false)
+	Paint(c, agents.Build(as, now), now)
+	golden(t, c, "board-emoji-800x480.png")
+}

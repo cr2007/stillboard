@@ -333,3 +333,32 @@ func TestStateTextNarrow(t *testing.T) {
 		t.Errorf("20 px: %q does not fit", got)
 	}
 }
+
+func TestBarGapAfterTitle(t *testing.T) {
+	// 400x300: bar (10,250)-(390,290); "Agents" starts at x 48. Find a label that leaves a gap of 10 to 19 px.
+	end := 10 + 38 + titleBarText.Width("Agents")
+	label, gap := "J", 1000
+	for n := 0; n < 100; n++ {
+		label += "i"
+		l, r := instance(agents.Build([]agents.Agent{{Window: "w1", Name: label, State: "working", Cwd: "/work/j", StateAt: now.Add(-time.Minute).UnixNano()}}, now), now)
+		gap = 380 - 10 - textWidth(titleBarText, l) - textWidth(titleBarText, r) - 38 - titleBarText.Width("Agents")
+		if gap < 20 {
+			break
+		}
+	}
+	if gap < 10 {
+		t.Fatalf("test setup: gap %d, label %q", gap, label)
+	}
+	a := agents.Agent{Window: "w1", Name: label, State: "working", Cwd: "/work/j", StateAt: now.Add(-time.Minute).UnixNano()}
+	c := screen.NewSize(400, 300, false)
+	Paint(c, agents.Build([]agents.Agent{a}, now), now)
+	want := screen.NewSize(400, 300, false)
+	Paint(want, agents.Build(nil, now), now)
+	for y := 250; y < 290; y++ {
+		for x := end; x < end+20; x++ {
+			if c.ColorIndexAt(x, y) != want.ColorIndexAt(x, y) {
+				t.Fatalf("label %q: ink within 20 px of \"Agents\" at (%d, %d)", label, x, y)
+			}
+		}
+	}
+}

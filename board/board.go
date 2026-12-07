@@ -15,8 +15,8 @@ import (
 func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	c.Fill(c.Bounds(), screen.White, 0)
 	st := titleBarText
-	// the instance starts 10 px right of "Agents" (at 38) and ends 10 px before the bar edge
-	label, rest := barText(m, now, c.Bounds().Inset(screen.Gap).Dx()-58-st.Width("Agents"))
+	// the instance starts 20 px right of "Agents" (at 38) and ends 10 px before the bar edge
+	label, rest := barText(m, now, c.Bounds().Inset(screen.Gap).Dx()-68-st.Width("Agents"))
 	// FullView paints the bar only with a title or an instance. Its StrokedText has no emoji icons: draw the instance here.
 	lay := c.FullView("", " ")
 	bar := image.Rect(lay.Min.X, lay.Max.Y+10, lay.Max.X, lay.Max.Y+50)

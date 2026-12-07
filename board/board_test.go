@@ -375,3 +375,19 @@ func TestBarGapAfterTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestLabelCollision(t *testing.T) {
+	thai := "สวัสดี"
+	hebrew := "שלום"
+	as := []agents.Agent{
+		{Window: "11111111-aaaa", Name: thai, State: "working", Cwd: "/work/x", StateAt: now.Add(-time.Minute).UnixNano()},
+		{Window: "22222222-bbbb", Name: hebrew, State: "working", Cwd: "/other/x", StateAt: now.Add(-2 * time.Minute).UnixNano()},
+		{Window: "33333333-cccc", Name: "solo", State: "working", Cwd: "/work/y", StateAt: now.Add(-3 * time.Minute).UnixNano()},
+	}
+	m := agents.Build(as, now)
+	for i, want := range []string{"x 11111111", "x 22222222", "solo"} {
+		if got := labelOf(m, as[i], titleBase); got != want {
+			t.Errorf("agent %d: label %q, want %q", i, got, want)
+		}
+	}
+}

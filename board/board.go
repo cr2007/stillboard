@@ -143,7 +143,18 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 
 // labelOf gives the name to show for a (see agents.Model.Label). When no character of it draws (a script that the
 // fonts do not have, or only spaces), it gives the folder, then the short id.
+// When another row shows the same label, it adds the short id to both.
 func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
+	l := baseLabel(m, a, st)
+	for _, r := range m.Rows {
+		if r.Agent.Window != a.Window && baseLabel(m, r.Agent, st) == l {
+			return l + " " + a.ShortID()
+		}
+	}
+	return l
+}
+
+func baseLabel(m agents.Model, a agents.Agent, st screen.Style) string {
 	for _, s := range []string{m.Label(a), a.Folder()} {
 		if draws(st, s) {
 			return s

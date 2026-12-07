@@ -3,6 +3,7 @@ package board
 import (
 	"fmt"
 	"image"
+	"strings"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
@@ -89,13 +90,21 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		drawText(c, x, r.Min.Y+66, screen.ValueSmall, q1)
 	}
 
-	folder := "in " + Folder(a.Cwd)
+	folder := ""
+	if f := a.Folder(); f != "" {
+		folder = "in " + f
+	}
 	if command == "" {
-		if show(r.Min.Y+98, r.Min.Y+98+screen.ValueSmall.LineHeight) {
-			drawText(c, x, r.Min.Y+98, screen.ValueSmall, q2)
+		folderTop := r.Min.Y + 140
+		if q2 != "" {
+			if show(r.Min.Y+98, r.Min.Y+98+screen.ValueSmall.LineHeight) {
+				drawText(c, x, r.Min.Y+98, screen.ValueSmall, q2)
+			}
+		} else {
+			folderTop = r.Min.Y + 98 // no second question line: close the gap
 		}
-		if show(r.Min.Y+140, r.Min.Y+140+screen.LabelBase.LineHeight) {
-			drawText(c, x, r.Min.Y+140, screen.LabelBase, Fit(screen.LabelBase, folder, cut))
+		if folder != "" && show(folderTop, folderTop+screen.LabelBase.LineHeight) {
+			drawText(c, x, folderTop, screen.LabelBase, Fit(screen.LabelBase, folder, cut))
 		}
 	} else if show(r.Min.Y+110, r.Min.Y+170) {
 		fit := Fit
@@ -104,7 +113,9 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		}
 		c.StrokeRounded(image.Rect(x, r.Min.Y+110, r.Max.X-20, r.Min.Y+170), 8)
 		drawText(c, x+12, r.Min.Y+120, bold21, fit(bold21, command, cut-24))
-		drawText(c, x+12, r.Min.Y+146, screen.LabelBase, Fit(screen.LabelBase, folder, cut-24))
+		if folder != "" {
+			drawText(c, x+12, r.Min.Y+146, screen.LabelBase, Fit(screen.LabelBase, folder, cut-24))
+		}
 	}
 
 	if more > 0 && show(r.Min.Y+180, r.Min.Y+180+screen.LabelBase.LineHeight) {
@@ -136,8 +147,8 @@ func headText(label, age string, room int) (words, name string) {
 // lineText gives "<label> needs you <age>" in room px. When that does not fit, it drops "needs you" (the icon
 // says it) and cuts the label.
 func lineText(label, age string, room int) string {
-	if s := label + " needs you " + age; textWidth(bold21, s) <= room {
-		return Fit(bold21, s, room)
+	if s := strings.TrimSpace(label + " needs you " + age); textWidth(bold21, s) <= room {
+		return s
 	}
 	if age != "" {
 		age = " " + age

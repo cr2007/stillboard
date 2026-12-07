@@ -3,7 +3,9 @@ package board
 import (
 	"fmt"
 	"image"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
 )
@@ -97,5 +99,60 @@ func TestOverlayOneLine(t *testing.T) {
 	}
 	if !shows(c, 72, 55, 272, bold21, "release prep 4m") {
 		t.Error("the one-line box does not show the label and the age")
+	}
+}
+
+func TestOverlayEmptyMessageFolderUp(t *testing.T) {
+	m := fixture(t)
+	a := *m.Overlay
+	a.Message, a.BlockedBy = "", "question"
+	c := screen.NewSize(800, 480, false)
+	Overlay(c, a, m.Label(a), 0, now)
+	// box (90,110)-(710,370): with one question line, the folder line takes the second line place, top 208
+	if !shows(c, 110, 208, 690, screen.LabelBase, "in "+a.Folder()) {
+		t.Error("the folder line is not under the one-line question")
+	}
+}
+
+func TestOverlayNoFolder(t *testing.T) {
+	m := fixture(t)
+	// the folder line top: 208 under a one-line question, 256 in the command box
+	for _, tc := range []struct {
+		msg string
+		top int
+	}{{"", 208}, {"", 250}, {"approve Bash: git push origin main", 256}} {
+		a := *m.Overlay
+		a.Message, a.BlockedBy, a.Cwd = tc.msg, "approval", ""
+		c := screen.NewSize(800, 480, false)
+		Overlay(c, a, m.Label(a), 0, now)
+		if !shows(c, 125, tc.top, 680, screen.LabelBase, "") {
+			t.Errorf("message %q: a folder line shows at top %d with no folder", tc.msg, tc.top)
+		}
+	}
+}
+
+func TestLineText(t *testing.T) {
+	for _, tc := range []struct{ label, age, want string }{
+		{"ab", "4m", "ab needs you 4m"},
+		{"ab", "", "ab needs you"},
+	} {
+		if got := lineText(tc.label, tc.age, 1000); got != tc.want {
+			t.Errorf("lineText(%q, %q) = %q, want %q", tc.label, tc.age, got, tc.want)
+		}
+	}
+	if got := lineText("a-long-agent-name", "4m", 150); strings.Contains(got, "needs you") || !strings.HasSuffix(got, "4m") {
+		t.Errorf("narrow room: %q", got)
+	}
+}
+
+func TestOverlayOneLineNeedsYou(t *testing.T) {
+	m := fixture(t)
+	a := *m.Overlay
+	a.Name, a.StateAt = "ab", now.Add(-4*time.Minute).UnixNano()
+	c := screen.NewSize(400, 120, false)
+	Overlay(c, a, "ab", 0, now)
+	// one-line box (20,34)-(380,86): the text starts at x 72, top 51
+	if !shows(c, 72, 51, 360, bold21, "ab needs you 4m") {
+		t.Error("the one-line box does not show the label, needs you and the age")
 	}
 }

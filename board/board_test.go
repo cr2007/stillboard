@@ -274,7 +274,7 @@ func TestBarEmoji(t *testing.T) {
 
 func TestBarArabicLabel(t *testing.T) {
 	st := titleBarText
-	for _, label := range []string{nur, "سلام"} { // salaam has a lam-alef ligature
+	for _, label := range []string{nur, "\u0633\u0644\u0627\u0645"} { // salaam has a lam-alef ligature
 		a := agents.Agent{Window: "w1", Name: label, State: "working", Cwd: "/work/x", StateAt: now.Add(-time.Minute).UnixNano()}
 		c := screen.NewSize(800, 480, false)
 		Paint(c, agents.Build([]agents.Agent{a}, now), now)
@@ -297,15 +297,15 @@ func TestBarArabicLabel(t *testing.T) {
 }
 
 func TestLabelDrawsNothing(t *testing.T) {
-	thai := "สวัสดี"
+	thai := "\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35"
 	for _, tc := range []struct{ name, cwd, want string }{
 		{thai, "/work/x", "x"},
 		{"   ", "/work/x", "x"},
 		{"   ", "", "w1"},
 		{thai, "/work/" + thai, "w1"},
-		{"שלום", "/work/x", "x"}, // Hebrew
+		{"\u05E9\u05DC\u05D5\u05DD", "/work/x", "x"}, // Hebrew
 		{"\U0001F1E6", "/work/x", "x"},               // a lone regional indicator
-		{"ㅤ", "/work/x", "x"},                   // Hangul filler
+		{"\u3164", "/work/x", "x"},                   // Hangul filler
 		{"\U0001F98A", "/work/x", "\U0001F98A"},
 		{"ok", "/work/x", "ok"},
 	} {

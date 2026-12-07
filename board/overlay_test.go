@@ -158,7 +158,7 @@ func TestOverlayOneLineNeedsYou(t *testing.T) {
 }
 
 // nur is an Arabic name (noon, waw, reh).
-const nur = "نور"
+const nur = "\u0646\u0648\u0631"
 
 func TestOverlayArabicLabelFirst(t *testing.T) {
 	a := *fixture(t).Overlay // waits 4m

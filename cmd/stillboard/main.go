@@ -1,0 +1,71 @@
+// Command stillboard paints the tuios agent board.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"image/png"
+	"io"
+	"os"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/board"
+)
+
+const usage = "usage: stillboard render -o FILE.png [-w W -h H]"
+
+func main() {
+	if len(os.Args) < 2 || os.Args[1] != "render" {
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2)
+	}
+	os.Exit(render(os.Args[2:], os.Stderr))
+}
+
+// render paints the live board to a PNG file and returns the exit code.
+func render(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("render", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	out := fs.String("o", "", "output PNG file")
+	w := fs.Int("w", 800, "width in pixels")
+	h := fs.Int("h", 480, "height in pixels")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *out == "" {
+		fmt.Fprintln(stderr, "-o FILE.png is needed")
+		return 2
+	}
+	if *w < 100 || *w > 4000 || *h < 100 || *h > 4000 {
+		fmt.Fprintln(stderr, "-w and -h must be 100 to 4000")
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	list, err := agents.List(ctx, agents.SocketPath())
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	now := time.Now()
+	c := screen.NewSize(*w, *h, false)
+	board.Frame(c, agents.Build(list, now), now)
+	f, err := os.Create(*out)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if err := png.Encode(f, c.Paletted); err != nil {
+		f.Close()
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if err := f.Close(); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}

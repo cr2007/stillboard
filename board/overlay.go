@@ -86,7 +86,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 
 	msg := a.Message
 	if mask {
-		msg = Mask(msg)
+		msg = agents.Mask(msg)
 	}
 	question, command, path := parseMessage(msg, a.BlockedBy)
 	q1, q2 := Fit(valueSmall, question, cut), ""

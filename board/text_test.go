@@ -248,3 +248,13 @@ func FuzzMask(f *testing.F) {
 		}
 	})
 }
+
+func TestFitTrimsSpaces(t *testing.T) {
+	st := screen.LabelBase
+	if got := Fit(st, "ab    cdefgh", textWidth(st, "ab    ...")); got != "ab..." {
+		t.Errorf("Fit = %q, want %q", got, "ab...")
+	}
+	if got := Fit(st, "    cdefgh", textWidth(st, "    ...")); got != "..." {
+		t.Errorf("Fit spaces first = %q, want %q", got, "...")
+	}
+}

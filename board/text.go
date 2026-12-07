@@ -25,7 +25,7 @@ func Coarse(d time.Duration) string {
 	return fmt.Sprintf("%dm", max(1, int(d/time.Minute)))
 }
 
-// Fit cuts s and adds "..." until it fits in w pixels. It returns "" if no text fits.
+// Fit cuts s and adds "..." until it fits in w pixels, with no space before the "...". It returns "" if no text fits.
 // It cuts between grapheme clusters in logical order, after NFC; textWidth shapes the result.
 func Fit(st screen.Style, s string, w int) string {
 	s = clean(s)
@@ -37,6 +37,10 @@ func Fit(st screen.Style, s string, w int) string {
 	i := sort.Search(len(b)-1, func(i int) bool { return textWidth(st, s[:b[i]]+"...") > w })
 	if i == 0 {
 		return ""
+	}
+	// drop whole space clusters before the "...": a space can join the cluster of a prepended mark before it
+	for i > 1 && strings.TrimSpace(s[b[i-2]:b[i-1]]) == "" {
+		i--
 	}
 	return s[:b[i-1]] + "..."
 }

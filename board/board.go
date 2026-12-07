@@ -15,6 +15,7 @@ var bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
 
 // Paint draws the agent board on c. now.Location() sets the HH:MM zone.
 func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
+	c.Fill(c.Bounds(), screen.White, 0)
 	st := screen.TitleBarText
 	// the instance starts 10 px right of "Agents" (at 38) and ends 10 px before the bar edge
 	inst := barText(m, now, c.Bounds().Inset(screen.Gap).Dx()-58-st.Width("Agents"))
@@ -121,7 +122,11 @@ func topLine(m agents.Model) string {
 	if m.Active == 0 {
 		return "No agents working"
 	}
-	return fmt.Sprintf("%d of %d agents working", m.Working, m.Active)
+	noun := "agents"
+	if m.Active == 1 {
+		noun = "agent"
+	}
+	return fmt.Sprintf("%d of %d %s working", m.Working, m.Active, noun)
 }
 
 // topStyle is ValueBase when s fits in w px, else ValueSmall.
@@ -147,7 +152,7 @@ func instance(m agents.Model, now time.Time) string {
 		return updated
 	}
 	at := time.Unix(0, m.Last.StateAt).In(now.Location()).Format("15:04")
-	return fmt.Sprintf("%s %s %s  |  %s", m.Last.Name, agents.StateWord(*m.Last, now.Location()), at, updated)
+	return fmt.Sprintf("%s %s %s  |  %s", m.Last.Name, agents.WordOf(*m.Last), at, updated)
 }
 
 // fitRows picks the rows for slots. When they do not all fit, the last slot is for "+N more".

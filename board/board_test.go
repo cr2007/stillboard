@@ -163,3 +163,43 @@ func TestTopStyle(t *testing.T) {
 		t.Error("380 px: want ValueSmall")
 	}
 }
+
+func TestTopLineOne(t *testing.T) {
+	if got := topLine(agents.Model{Working: 0, Active: 1}); got != "0 of 1 agent working" {
+		t.Errorf("0 of 1: %q", got)
+	}
+}
+
+func TestBoardLongRow(t *testing.T) {
+	var rows []agents.Agent
+	for _, a := range fixture(t).Rows {
+		if a.Agent.Window == "w12" && !a.Child {
+			rows = append(rows, a.Agent)
+		}
+	}
+	if len(rows) != 1 {
+		t.Fatalf("%d rows for w12, want 1", len(rows))
+	}
+	c := screen.NewSize(800, 480, false)
+	Paint(c, agents.Build(rows, now), now)
+	golden(t, c, "board-long-800x480.png")
+}
+
+func TestPaintClears(t *testing.T) {
+	c := screen.NewSize(800, 480, false)
+	c.Fill(c.Bounds(), screen.Black, 0)
+	Paint(c, fixture(t), now)
+	if c.ColorIndexAt(780, 20) != 0 {
+		t.Error("pixel (780, 20) is ink: Paint did not clear the canvas")
+	}
+}
+
+func TestInstanceLimit(t *testing.T) {
+	m := agents.Model{Last: &agents.Agent{
+		Name: "billing sync", State: "limit_reached", LimitResets: "2026-12-07T15:00:00Z",
+		StateAt: time.Date(2026, 12, 7, 13, 52, 0, 0, time.UTC).UnixNano(),
+	}}
+	if got, want := instance(m, now), "billing sync needs you 13:52  |  updated 14:32"; got != want {
+		t.Errorf("limit: %q, want %q", got, want)
+	}
+}

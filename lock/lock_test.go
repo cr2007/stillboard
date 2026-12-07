@@ -52,3 +52,21 @@ func TestInstancePath(t *testing.T) {
 		t.Fatalf("got %q, %v", got, err)
 	}
 }
+
+func TestReleaseTwice(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.lock")
+	rel, err := Try(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel()
+	rel2, err := Try(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel() // second call must not touch the new lock
+	if _, err := Try(p); !errors.Is(err, ErrBusy) {
+		t.Fatalf("want ErrBusy, got %v", err)
+	}
+	rel2()
+}

@@ -1,6 +1,9 @@
 package lock
 
-import "syscall"
+import (
+	"sync"
+	"syscall"
+)
 
 // errSharingViolation is ERROR_SHARING_VIOLATION; package syscall does not export it.
 const errSharingViolation = syscall.Errno(32)
@@ -19,5 +22,6 @@ func tryLock(path string) (func(), error) {
 		}
 		return nil, err
 	}
-	return func() { syscall.CloseHandle(h) }, nil
+	var once sync.Once
+	return func() { once.Do(func() { syscall.CloseHandle(h) }) }, nil
 }

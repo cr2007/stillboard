@@ -122,7 +122,8 @@ func Build(list []Agent, now time.Time) Model {
 			m.Active++
 			m.Counts[w]++
 		}
-		if a.State == "needs_input" && !a.Focused && (a.StateAt == 0 || now.UnixNano()-a.StateAt >= int64(Hold)) {
+		waits, held := needsInput(*a, now)
+		if waits && !held {
 			eligible++
 			switch {
 			case a.StateAt == 0:
@@ -133,7 +134,7 @@ func Build(list []Agent, now time.Time) Model {
 				m.Overlay = a
 			}
 		}
-		if a.State == "needs_input" && !a.Focused && a.StateAt != 0 && now.UnixNano()-a.StateAt < int64(Hold) {
+		if held {
 			if t := time.Unix(0, a.StateAt).Add(Hold); m.NextHold.IsZero() || t.Before(m.NextHold) {
 				m.NextHold = t
 			}
@@ -188,4 +189,11 @@ func (a Agent) label() string {
 		return a.Folder()
 	}
 	return a.ShortID()
+}
+
+// needsInput says if an agent counts for the overlay (needs_input, not focused) and if it is
+// held (a known time less than Hold old). Both Build rules use it, so they cannot drift.
+func needsInput(a Agent, now time.Time) (waits, held bool) {
+	waits = a.State == "needs_input" && !a.Focused
+	return waits, waits && a.StateAt != 0 && now.UnixNano()-a.StateAt < int64(Hold)
 }

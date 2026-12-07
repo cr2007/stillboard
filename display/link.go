@@ -39,7 +39,8 @@ type Link struct {
 
 	dev      device
 	unlock   func()
-	known    []string // the address and the name of the last connect, in memory only, for scrub
+	known    []string // the address of the last connect, in two forms, in memory only, for scrub
+	name     string   // the device name of the last connect, in memory only, for scrub
 	upload   opendisplay.UploadOptions
 	compress bool
 	rebooted bool
@@ -77,15 +78,15 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 		l.state.Invalidate()
 	}
 	statePath := filepath.Join(l.dir, "frame.state")
-	// an empty file first: after a crash in Update, the file claims no frame
-	if err := saveState(statePath, &imaging.PartialState{}); err != nil {
-		return sent, err
-	}
 	for try := 0; ; try++ {
 		if l.dev == nil {
 			if err := l.connect(ctx, &sent); err != nil {
 				return sent, err
 			}
+		}
+		// an empty file first: after a crash in Update, the file claims no frame
+		if err := saveState(statePath, &imaging.PartialState{}); err != nil {
+			return sent, err
 		}
 		uo := l.upload
 		uo.FullAfter, uo.Rebooted = o.FullAfter, l.rebooted
@@ -133,7 +134,10 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	dev, found, err := l.open(ctx)
 	if found.Address != "" {
 		// the key file name holds the address with no colons
-		l.known = []string{found.Address, strings.ReplaceAll(found.Address, ":", ""), found.Name}
+		l.known = []string{found.Address, strings.ReplaceAll(found.Address, ":", "")}
+	}
+	if found.Name != "" {
+		l.name = found.Name
 	}
 	if err != nil {
 		return err
@@ -159,7 +163,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if cfg.Security != nil {
 		dev.SetSessionTimeout(time.Duration(cfg.Security.SessionTimeoutSeconds) * time.Second)
 	}
-	if cfg.Power != nil {
+	if cfg.Power != nil && sent.MV != 0 {
 		sent.Chemistry = int(cfg.Power.CapacityEstimator)
 	}
 	d := cfg.Displays[0] // Capabilities checked that there is one
@@ -206,6 +210,10 @@ func (l *Link) scrub(err error) error {
 		if k != "" {
 			s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(k)).ReplaceAllLiteralString(s, "<display>")
 		}
+	}
+	// a short name is a common word: scrub a whole word of 4 or more characters only
+	if len(l.name) >= 4 {
+		s = regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(l.name)+`\b`).ReplaceAllLiteralString(s, "<display>")
 	}
 	return errors.New(linkAddress.ReplaceAllLiteralString(s, "<display>"))
 }

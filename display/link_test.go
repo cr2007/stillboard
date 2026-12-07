@@ -368,3 +368,93 @@ func TestStateFile(t *testing.T) {
 		t.Errorf("frame.state does not hold the sent frame")
 	}
 }
+
+// TestChemistryNeedsAdvert: no advert gives no chemistry, as the Sent comment says.
+func TestChemistryNeedsAdvert(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.found.MSD = nil
+	sent, err := l.Send(t.Context(), linkFrame(), linkPer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent.MV != 0 || sent.Chemistry != 0 {
+		t.Errorf("MV %d, Chemistry %d, want 0, 0", sent.MV, sent.Chemistry)
+	}
+}
+
+func TestScrubName(t *testing.T) {
+	l, _, _ := linkNew(t)
+	l.known = []string{"AA:BB:CC:DD:EE:FF", "AABBCCDDEEFF"}
+	l.name = "Board"
+	for in, want := range map[string]string{
+		"write Board failed":           "write <display> failed",
+		"write board failed":           "write <display> failed",
+		"the Dashboard is gone":        "the Dashboard is gone",
+		"key AABBCCDDEEFF.key missing": "key <display>.key missing",
+	} {
+		if got := l.scrub(errors.New(in)).Error(); got != want {
+			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
+		}
+	}
+	l.name = "Tag" // under 4 characters: not scrubbed
+	if got := l.scrub(errors.New("a Tag here")).Error(); got != "a Tag here" {
+		t.Errorf("short name: %q", got)
+	}
+}
+
+// TestKeyFileAddress: the address with no colons is scrubbed after a connect.
+func TestKeyFileAddress(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.found.Address = "AA:BB:CC:DD:EE:FF"
+	d.updateErrs = []error{errors.New("read key aabbccddeeff.key: bad")}
+	_, err := l.Send(t.Context(), linkFrame(), linkPer)
+	if err == nil || strings.Contains(strings.ToLower(err.Error()), "aabbcc") || !strings.Contains(err.Error(), "<display>") {
+		t.Errorf("error = %v, want the key-file address as <display>", err)
+	}
+}
+
+func TestConfigErrorFreesLock(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	d.cfg = []byte{1}
+	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err == nil || err == ErrSize {
+		t.Fatalf("Send = %v, want a config error", err)
+	}
+	linkLockFree(t, lockPath)
+}
+
+func TestSizeChangedHeld(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	d.cfg = linkConfig(t, 400, 300)
+	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != ErrSize {
+		t.Fatalf("Send = %v, want ErrSize", err)
+	}
+	if d.count("close") != 1 {
+		t.Errorf("%d closes, want 1", d.count("close"))
+	}
+	linkLockFree(t, lockPath)
+}
+
+// TestBusyKeepsState: a busy lock must not clear frame.state.
+func TestBusyKeepsState(t *testing.T) {
+	l, _, lockPath := linkNew(t)
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(l.dir, "frame.state")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := lock.Try(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil {
+		t.Fatal("Send = nil, want busy")
+	}
+	after, _ := os.ReadFile(path)
+	if !slices.Equal(before, after) {
+		t.Error("a busy lock changed frame.state")
+	}
+}

@@ -15,7 +15,13 @@ import (
 
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/board"
+	"github.com/cr2007/stillboard/config"
+	"github.com/cr2007/stillboard/views"
 )
+
+func init() {
+	views.Register("contributions", func(config.View, string) views.View { return New(nil) })
+}
 
 // Runner runs a command and gives its output. Tests give a fake one.
 type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)

@@ -11,7 +11,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cr2007/stillboard/config"
+	"github.com/cr2007/stillboard/views"
 )
+
+func init() {
+	views.Register("repos", func(cfg config.View, _ string) views.View {
+		return New(Config{Private: cfg.Private, ActiveDays: cfg.ActiveDays}, ExecRunner)
+	})
+}
 
 // Config holds the options of the view. The config package maps config.json to it.
 type Config struct {

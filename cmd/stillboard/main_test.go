@@ -4,9 +4,20 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cr2007/stillboard/config"
+	"github.com/cr2007/stillboard/views"
 )
+
+// The program has every view: the imports of main register the data views.
+func TestBuiltViews(t *testing.T) {
+	if got := views.Built(); !slices.Equal(got, config.ViewNames) {
+		t.Fatalf("built %v, want %v", got, config.ViewNames)
+	}
+}
 
 func TestRenderNeedsOut(t *testing.T) {
 	var buf bytes.Buffer

@@ -13,14 +13,16 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/cr2007/stillboard/views"
 )
 
 // ErrNoKey means the key file is missing or empty.
 var ErrNoKey = errors.New("stock key missing")
 
-// LoadKey reads dir/stocks.key. It refuses a file that other users can read.
+// LoadKey reads the key file views.KeyFile in dir. It refuses a file that other users can read.
 func LoadKey(dir string) (string, error) {
-	p := filepath.Join(dir, "stocks.key")
+	p := filepath.Join(dir, views.KeyFile)
 	fi, err := os.Stat(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", ErrNoKey

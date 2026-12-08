@@ -7,7 +7,16 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/cr2007/stillboard/config"
+	"github.com/cr2007/stillboard/views"
 )
+
+func init() {
+	views.Register("stocks", func(cfg config.View, dir string) views.View {
+		return New(Config{Tickers: cfg.Tickers, FetchAt: cfg.FetchAt}, dir, nil)
+	})
+}
 
 const defaultBase = "https://www.alphavantage.co/query"
 

@@ -14,6 +14,11 @@ import (
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/app"
 	"github.com/cr2007/stillboard/board"
+
+	// the data views register themselves for app and run
+	_ "github.com/cr2007/stillboard/views/contrib"
+	_ "github.com/cr2007/stillboard/views/repos"
+	_ "github.com/cr2007/stillboard/views/stocks"
 )
 
 const usage = "usage: stillboard render -o FILE.png [-w W -h H] | stillboard run | stillboard [app]"

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/views"
 )
 
 var update = flag.Bool("update", false, "write the golden PNG files")
@@ -232,53 +233,30 @@ func golden(t *testing.T, c *screen.Canvas, name string) {
 	}
 }
 
-// frame stands in for the shared title bar of the framework: it gives the layout box.
-func frame(c *screen.Canvas, title, inst string) image.Rectangle {
-	b := c.Bounds()
-	if b.Dy() < 200 || b.Dx() < 320 {
-		st := screen.TitleBarText
-		in := b.Inset(3)
-		bar := image.Rect(in.Min.X, in.Max.Y-22, in.Max.X, in.Max.Y)
-		c.Fill(bar, screen.Gray70, 8)
-		top := bar.Min.Y + 4
-		c.StrokedText(bar.Min.X+6, top, st, title)
-		if i := strings.Index(inst, "updated"); i >= 0 {
-			inst = inst[i:]
-		}
-		c.StrokedText(bar.Max.X-6-st.Width(inst), top, st, inst)
-		return image.Rect(in.Min.X, in.Min.Y, in.Max.X, bar.Min.Y-3)
-	}
-	return c.FullView(title, inst)
-}
-
 func TestGolden(t *testing.T) {
 	v := fetched(t, Config{})
 	for _, s := range []image.Point{{800, 480}, {480, 800}, {296, 128}} {
 		c := screen.NewSize(s.X, s.Y, false)
-		title, inst := v.Bar(now)
-		v.Paint(c, frame(c, title, inst), now)
+		views.Frame(c, v, now)
 		golden(t, c, fmt.Sprintf("repos-%dx%d.png", s.X, s.Y))
 	}
-	// a mashup quadrant: 365 x 173 after its title bar
-	c := screen.NewSize(800, 480, false)
-	cells := c.Mashup2x2()
-	v.Paint(c, c.Quadrant(cells[2], "Repositories", "14:32"), now)
-	q := screen.NewSize(365, 173, false)
-	box := image.Rect(0, 0, 365, 173)
-	v.Paint(q, box, now)
-	golden(t, q, "repos-365x173.png")
-	golden(t, c, "repos-mashup-800x480.png")
+	// the view in each quadrant of the real mashup: boxes of 323 and 401 px wide, or 202 x 337 on a tall panel
+	for _, s := range []image.Point{{800, 480}, {480, 800}} {
+		c := screen.NewSize(s.X, s.Y, false)
+		views.Frame(c, &views.Mashup{Names: [4]string{"agents", "contributions", "repos", "stocks"}, Parts: [4]views.View{v, v, v, v}}, now)
+		golden(t, c, fmt.Sprintf("repos-mashup-%dx%d.png", s.X, s.Y))
+	}
 }
 
 func TestGoldenNotice(t *testing.T) {
 	v := New(Config{}, fake(nil, exec.ErrNotFound))
 	v.Fetch(context.Background(), now)
 	c := screen.NewSize(296, 128, false)
-	v.Paint(c, frame(c, "Repositories", ""), now)
+	views.Frame(c, v, now)
 	golden(t, c, "repos-nogh-296x128.png")
 	v.st = stNoAuth
 	c = screen.NewSize(800, 480, false)
-	v.Paint(c, frame(c, "Repositories", ""), now)
+	views.Frame(c, v, now)
 	golden(t, c, "repos-noauth-800x480.png")
 }
 

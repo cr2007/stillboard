@@ -136,9 +136,14 @@ func notice(c *screen.Canvas, box image.Rectangle, s string) {
 
 func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 	line, _, prs, _, _ := topLine(rs)
+	parts := strings.Split(line, ", ")
 	if prs > 0 {
-		line += ", " + plural(prs, "open PR", "open PRs")
+		parts = append(parts, plural(prs, "open PR", "open PRs"))
 	}
+	for len(parts) > 1 && screen.TitleBarText.Width(strings.Join(parts, ", ")) > box.Dx()-4 { // the last parts go first
+		parts = parts[:len(parts)-1]
+	}
+	line = strings.Join(parts, ", ")
 	c.Text(box.Min.X+2, box.Min.Y+1, screen.TitleBarText, board.Fit(screen.TitleBarText, line, box.Dx()-4))
 	y := box.Min.Y + 20
 	for _, r := range rs {
@@ -154,7 +159,11 @@ func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 		ax := box.Max.X - st.Width(a)
 		c.Text(ax, y, st, a)
 		end := ax - 6
-		if o := openText(r, true); o != "" {
+		o := openText(r, true)
+		if o != "" && st.Width(r.name) > ax-14-st.Width(o)-6-box.Min.X-19 { // a whole name matters more than the PR count
+			o = ""
+		}
+		if o != "" {
 			ox := ax - 14 - st.Width(o)
 			c.Text(ox, y, st, o)
 			end = ox - 6

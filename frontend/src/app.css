@@ -20,13 +20,16 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* idle is a dashed outline, connecting is 25 %, connected is solid ink, an error is hatched */
 [data-link="idle"] .state { border-style: dashed; }
 .state::before { content: ""; position: absolute; inset: -8px; pointer-events: none; }
-[data-link="connecting"] .state::before { background: var(--dither-25); animation: crawl 640ms steps(2) infinite; }
+/* connecting: one solid ink bar walks along the bottom edge in steps; the icon and the label stay on plain ground */
+[data-link="connecting"] .state::before { inset: auto auto 0 0; width: 40%; height: 6px; background: var(--color-ink); animation: sweep 1200ms steps(8) infinite; }
 [data-link="connected"] .state { background: var(--color-ink); color: var(--color-paper); }
 [data-link="connected"] .state__icon .cut { fill: var(--color-ink); }
 [data-link="not_found"] .state::before, [data-link="failed"] .state::before { background: var(--hatch); opacity: 0.35; }
 /* the label sits on a paper plate, so the dither or the hatch does not cut its contrast */
 [data-link="connecting"] #st-conn, [data-link="not_found"] #st-conn, [data-link="failed"] #st-conn { background: var(--color-paper); box-shadow: 0 0 0 4px var(--color-paper); }
-@keyframes crawl { to { transform: translateX(4px); } }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+/* reduced motion: the bar stands still in the middle */
+@media (prefers-reduced-motion: reduce) { [data-link="connecting"] .state::before { animation: none; transform: translateX(75%); } }
 
 .facts { margin: 0; display: grid; gap: var(--space-sm); }
 .facts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }

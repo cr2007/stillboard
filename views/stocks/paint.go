@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
@@ -51,6 +52,14 @@ func fit(st screen.Style, s string, w int) string {
 		s = s[:len(s)-1]
 	}
 	return s
+}
+
+// symbol cuts the ticker symbol s to w px. The exchange part (".BSE") goes first: the person knows the markets.
+func symbol(st screen.Style, s string, w int) string {
+	if i := strings.IndexByte(s, '.'); i > 0 && st.Width(s) > w {
+		s = s[:i]
+	}
+	return fit(st, s, w)
 }
 
 // tri paints an n px triangle at (x, y): up for a rise, down for a fall.
@@ -124,7 +133,7 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	switch {
 	case !small(box):
 		paintTiles(c, box, ts)
-	case box.Dx() >= 340:
+	case box.Dx() >= 340 || box.Dy() > box.Dx() && box.Dx() >= 180: // a wide or a tall mashup quadrant
 		paintCells(c, box, ts)
 	default:
 		paintStrip(c, box, ts)
@@ -142,7 +151,7 @@ func paintNotice(c *screen.Canvas, box image.Rectangle, s string) {
 // head paints the symbol at the left and the change at the right, with a triangle.
 func head(c *screen.Canvas, in image.Rectangle, st screen.Style, t tick) {
 	if !t.hasData() {
-		c.Text(in.Min.X, in.Min.Y, st, fit(st, t.sym, in.Dx()))
+		c.Text(in.Min.X, in.Min.Y, st, symbol(st, t.sym, in.Dx()))
 		return
 	}
 	chg, _ := t.change()
@@ -151,7 +160,7 @@ func head(c *screen.Canvas, in image.Rectangle, st screen.Style, t tick) {
 	px := in.Max.X - st.Width(p)
 	c.Text(px, in.Min.Y, st, p)
 	tri(c, px-tn-4, in.Min.Y+(st.LineHeight-tn)/2, tn, chg >= 0)
-	c.Text(in.Min.X, in.Min.Y, st, fit(st, t.sym, px-tn-10-in.Min.X))
+	c.Text(in.Min.X, in.Min.Y, st, symbol(st, t.sym, px-tn-10-in.Min.X))
 }
 
 // paintTiles is layout B at full size: 3 x 2 wide, 2 x 3 tall.
@@ -175,50 +184,56 @@ func paintTiles(c *screen.Canvas, box image.Rectangle, ts []tick) {
 			break
 		}
 	}
-	lab := screen.LabelBase
 	for i, t := range ts[:n] {
 		col := colR[i%cols]
 		y := box.Min.Y + i/cols*(th+gap)
-		r := image.Rect(col.Min.X, y, col.Max.X, y+th)
-		c.StrokeRounded(r, 10)
-		in := r.Inset(12)
-		head(c, in, lab, t)
-		py := in.Min.Y + lab.LineHeight + 4
-		if !t.hasData() {
-			c.Text(in.Min.X, py, vs, "no data")
-			continue
-		}
-		c.Text(in.Min.X, py, vs, t.last())
-		if sy := py + vs.LineHeight + 6; sy+12 <= in.Max.Y {
-			spark(c, image.Rect(in.Min.X, sy, in.Max.X-3, in.Max.Y), t.closes, true)
-		}
+		tile(c, image.Rect(col.Min.X, y, col.Max.X, y+th), 12, 10, screen.LabelBase, vs, t)
 	}
 }
 
-// paintCells is the compact layout for a mashup quadrant (365 x 173): text at the left, a tall filled line at
-// the right. Up to 3 tickers use one column, more use two.
-func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
-	cols := 2
-	if len(ts) <= 3 {
-		cols = 1
+// tile paints one ticker in r: the symbol and the change on top, the price under them, the line with grey under it
+// below. pad is the inner padding, radius the corner of the frame.
+func tile(c *screen.Canvas, r image.Rectangle, pad, radius int, lab, vs screen.Style, t tick) {
+	c.StrokeRounded(r, radius)
+	in := r.Inset(pad)
+	head(c, in, lab, t)
+	py := in.Min.Y + lab.LineHeight + 4
+	if !t.hasData() {
+		c.Text(in.Min.X, py, vs, "no data")
+		return
 	}
-	n := min(len(ts), 6)
+	c.Text(in.Min.X, py, vs, t.last())
+	if sy := py + vs.LineHeight + 6; sy+12 <= in.Max.Y {
+		spark(c, image.Rect(in.Min.X, sy, in.Max.X-3, in.Max.Y), t.closes, true)
+	}
+}
+
+// paintCells is the compact layout of a mashup quadrant: a cell per ticker in one column, or in two when the box is
+// wide and one column gives cells under 50 px high. A wide cell has the text at the left and a filled line at the
+// right; a tall cell is a small tile, with the line under the text.
+func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
+	const gap, minH, leftW = 4, 50, 84
+	n := len(ts)
+	cols := 1
+	if (box.Dy()-(n-1)*gap)/n < minH && box.Dx() >= 340 {
+		cols = 2
+	}
+	n = min(n, cols*max(1, (box.Dy()+gap)/(minH+gap)))
 	rows := (n + cols - 1) / cols
-	const gap = 4
 	colR := screen.Columns(box, cols, gap)
 	ch := (box.Dy() - (rows-1)*gap) / rows
-	leftW := 84
-	if cols == 1 {
-		leftW = 140
-	}
 	for i, t := range ts[:n] {
 		col := colR[i%cols]
 		y := box.Min.Y + i/cols*(ch+gap)
 		r := image.Rect(col.Min.X, y, col.Max.X, y+ch)
+		if ch > r.Dx()/2 {
+			tile(c, r, 6, 6, screen.TitleBarText, text16, t)
+			continue
+		}
 		c.StrokeRounded(r, 6)
 		in := r.Inset(5)
 		x := in.Min.X
-		c.Text(x, in.Min.Y, screen.TitleBarText, fit(screen.TitleBarText, t.sym, leftW))
+		c.Text(x, in.Min.Y, screen.TitleBarText, symbol(screen.TitleBarText, t.sym, leftW))
 		if !t.hasData() {
 			c.Text(x, in.Min.Y+17, text16, "no data")
 			continue
@@ -241,7 +256,7 @@ func paintStrip(c *screen.Canvas, box image.Rectangle, ts []tick) {
 		r := image.Rect(colR[i].Min.X, box.Min.Y, colR[i].Max.X, box.Max.Y)
 		c.StrokeRounded(r, 10)
 		in := r.Inset(6)
-		c.Text(in.Min.X, in.Min.Y, screen.TitleBarText, fit(screen.TitleBarText, t.sym, in.Dx()))
+		c.Text(in.Min.X, in.Min.Y, screen.TitleBarText, symbol(screen.TitleBarText, t.sym, in.Dx()))
 		if !t.hasData() {
 			c.Text(in.Min.X, in.Min.Y+17, text16, "no data")
 			continue

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/views"
 )
 
 var utc = time.UTC
@@ -273,25 +274,19 @@ func fixture() *View {
 
 func TestGolden(t *testing.T) {
 	v := fixture()
+	// stocks gets a box of 401 px next to agents or repos, and half the row (362 px) next to contributions
+	mashup := &views.Mashup{Names: [4]string{"agents", "stocks", "contributions", "stocks"}, Parts: [4]views.View{nil, v, v, v}}
 	for _, tc := range []struct {
 		name string
 		w, h int
-	}{{"800x480", 800, 480}, {"480x800", 480, 800}, {"296x128", 296, 128}, {"365x173", 365, 173}} {
+		v    views.View
+	}{
+		{"800x480", 800, 480, v}, {"480x800", 480, 800, v}, {"296x128", 296, 128, v},
+		// the real mashup: boxes of 401 x 177 and 362 x 177, or 202 x 337 on a tall panel
+		{"mashup-800x480", 800, 480, mashup}, {"mashup-480x800", 480, 800, mashup},
+	} {
 		c := screen.NewSize(tc.w, tc.h, false)
-		var box image.Rectangle
-		switch tc.name {
-		case "296x128":
-			box = image.Rect(3, 3, tc.w-3, tc.h-3-22-3)
-			title, inst := v.Bar(fri)
-			c.Fill(image.Rect(3, tc.h-25, tc.w-3, tc.h-3), screen.Gray70, 8)
-			c.StrokedText(9, tc.h-23, screen.TitleBarText, title+" "+inst)
-		case "365x173":
-			box = c.Bounds()
-		default:
-			title, inst := v.Bar(fri)
-			box = c.FullView(title, inst)
-		}
-		v.Paint(c, box, fri)
+		views.Frame(c, tc.v, fri)
 		var buf bytes.Buffer
 		if err := png.Encode(&buf, c.Paletted); err != nil {
 			t.Fatal(err)

@@ -33,11 +33,11 @@ func (s Size) Canvas() (w, h int) {
 	return s.Width, s.Height
 }
 
-// LoadSize reads path. A missing or bad file, or a size that is not valid, gives DefaultSize.
+// LoadSize reads path. A missing or bad file, a size that is not valid, or a scheme that is not monochrome gives DefaultSize.
 func LoadSize(path string) Size {
 	var s Size
 	b, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(b, &s) != nil || !s.valid() {
+	if err != nil || json.Unmarshal(b, &s) != nil || !s.valid() || s.Scheme != 0 {
 		return DefaultSize
 	}
 	return s

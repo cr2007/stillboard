@@ -110,7 +110,10 @@ export const Service = {
   nextView: bind<[], void>("Service.NextView", () => []),
   /** OpenAtLogin reports whether the app starts at login. */
   openAtLogin: bind<[], boolean>("Service.OpenAtLogin", () => []),
-  /** Preview paints the current board now. With overlay true and no agent that waits, it adds a sample overlay. */
+  /**
+   * Preview paints the view that is on the display now: the agent board, a data view or the mashup. With overlay true
+   * and no agent that waits, it adds a sample overlay.
+   */
   preview: bind<[boolean], Frame>("Service.Preview", (overlay: boolean) => [overlay]),
   /** Quit quits the app. Use it when the desktop has no tray icon. */
   quit: bind<[], void>("Service.Quit", () => []),

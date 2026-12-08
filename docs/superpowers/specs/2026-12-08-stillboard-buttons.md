@@ -49,7 +49,7 @@ bit 7 off is a release: no action. A byte of 0 is a restart of the display: no a
 first report after the start of stillboard is a baseline: no action. A press seen by both sources gives
 one action. A count jump of more than 1 (presses lost during a send) gives one action.
 
-Debounce: a press of the same button less than 300 ms after its last press is a bounce: no action.
+Debounce: a press of the same button less than 300 ms after its last accepted press is a bounce: no action.
 
 Per update mode:
 1. Between sends, the scan runs.
@@ -74,36 +74,53 @@ Cost of the scan:
 - Panel: it advertises every 1 s anyway. An active scan adds scan requests; each one can cause a scan
   response from the panel. Small, not measured. A passive scan removes it (see Library).
 
+## Live test T1 (2026-12-08, idle scan)
+
+- The press byte is dynamic byte 0 on this display. Bytes 1 to 3 changed too, but they hold other data.
+  Read only the byte that `binary_inputs[].button_data_byte_index` names (0 when the config has none).
+- Every press showed in the adverts within about 1 s. The display gave no beep.
+- A bounce came 189 ms after a real press. Debounce stays 300 ms, counted from the last accepted press.
+- Seen from the front, left to right: first white button = id 2, second white = id 1, green = id 0.
+
 ## What each button does
+
+Code: package `buttons`. `Tracker` turns reports into actions. `Map` holds the id to action data;
+`DefaultMap` is the mapping below. `GreenTarget` is the green rule, a pure function of the board model.
 
 A press is a command from the person: the frame that it causes skips the 30 s gap, as "Send now" does.
 Presses during a send join: at most one more send after it.
 
-Button 1, next view. Phase 6 adds views. Until then, button 1 sends the board now with a full refresh,
-as the app action "Full refresh". This removes the ghost of partial refreshes and shows the press.
-From phase 6: the next view that is on, in config order. The overlay stays on top of each view.
+Map (the person, 2026-12-08):
+- First white (id 2): previous view.
+- Second white (id 1): next view. Phase 6 adds views. Until then, it sends the board now with a full refresh.
+  The overlay stays on top of each view.
+- Green (id 0): when a pane needs the person, focus the next such pane. When none does, show the next page.
 
-Button 2, go to the pane that needs you.
-- Candidates: the NEEDS YOU rows of the board in board order (`needs_input` first, longest wait first),
-  real panes only (no subagent rows), not `limit_reached` (the person can do nothing until it resets).
-  When the overlay shows, its agent is the first candidate.
-- Target: the candidate after the focused pane, else the first. So each press goes to the next pane
-  that needs the person, and wraps around.
+Tracker rules: the first report is a baseline. A byte of 0 is a restart: new baseline, no action. The press
+count of each button decides: a count jump of 1 to 8 gives one action; the same count gives none; a lower
+count (an old advert, jump above 8) gives none. Both sources share the counts. A bounce is a press under
+300 ms after the last accepted press of the same button.
+
+Green, pane rule.
+- Candidates: the urgent rows of the board in board order, real panes only (no subagent rows), not
+  `limit_reached` (the person can do nothing until it resets).
+- Target: the candidate after the last pane that the button went to, else the first. So each press goes to
+  the next pane, and wraps around. The overlay agent is already first in board order.
+- One candidate that has the focus already counts as none.
 - Call: `focus-window` with the agent's `session` and `window_id` on the tuios socket (a new
   `agents.Focus`, the same request form as `agents.List`). Add `Session` to `agents.Agent`.
-- No candidate: no call. A log line only.
 - Confirmation: the pane comes up on the machine at once. tuios then sends `window-focused`; the focused
   pane gives no overlay, so the next frame closes the overlay or shows the next agent. In per update
   mode that frame takes 20 to 50 s. An instant sign needs the firmware press chirp (question 3).
 
-Button 3, next page.
+Green, page rule (no candidate).
 - A page exists only when `agents.Fit` cuts whole trees at the end ("N more agents"). Page 2 is `Fit`
   again on the trees that page 1 cut, with the same slots, bar and tiles (the counts stay for all
   agents). Page 3 comes from the cut of page 2, and so on. After the last page: page 1.
 - Idle child panes that page 1 folds or drops stay off: their lead is on page 1.
 - Pages 2 and later show "page K of N" in the title bar. The compact board uses the same rule.
 - All rows fit: no action, a log line only.
-- Back to page 1 after 2 minutes with no press of button 3, and at once when an agent goes into NEEDS
+- Back to page 1 after 2 minutes with no press of the green button, and at once when an agent goes into NEEDS
   YOU. Page 1 holds the urgent rows, so the board must not stay on a later page.
 - The overlay stays on top of each page.
 
@@ -152,8 +169,7 @@ No change is needed for the design above: `ble.Scan`, `ble.Connect`, `opendispla
 5. Read three more fields of the device config: `binary_inputs` input type, used pins and button byte.
    The constraints allow only the size, the upload fields and the battery field. Recommendation: allow
    them; they hold no personal data, and a fixed byte breaks on another display.
-6. Which physical button is 1, 2 and 3. Recommendation: the live test maps each button to its id; button 1
-   is the lowest id. If the physical order differs, a fixed map in code, no config.
+6. Answered by T1: the map is in "What each button does". It is data in package `buttons`, no config.
 7. Battery refresh: readings from the scan cost nothing. Recommendation: a new reading every 1 h, not 6 h,
    so the age shows only when the scan fails.
 8. Held mode with no adverts: `ReadMSD` every 2 s gives link traffic all the time; its battery cost is not

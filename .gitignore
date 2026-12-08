@@ -38,3 +38,10 @@ go.work.sum
 
 # Python virtual environments of the uv tool projects
 .venv/
+
+# MyGo: the builds, the development app and the frontend
+/build/
+/.mygo/
+mygo_windows_*.syso
+frontend/node_modules/
+frontend/dist/

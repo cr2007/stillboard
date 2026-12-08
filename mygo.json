@@ -1,0 +1,12 @@
+{
+  "name": "stillboard",
+  "slug": "stillboard",
+  "identifier": "io.github.cr2007.stillboard",
+  "main": "./cmd/stillboard",
+  "devUrl": "http://localhost:5173",
+  "devCommand": "bun run --bun --cwd frontend dev",
+  "buildCommand": "bun run --bun --cwd frontend build",
+  "frontendDist": "frontend/dist",
+  "bindings": "frontend/src/mygo.ts",
+  "out": "build"
+}

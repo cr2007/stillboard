@@ -1,0 +1,17 @@
+{
+  "name": "stillboard-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "mygo-runtime": "1.0.0-beta.6"
+  },
+  "devDependencies": {
+    "typescript": "^7",
+    "vite": "^8"
+  }
+}

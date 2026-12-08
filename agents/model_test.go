@@ -348,11 +348,23 @@ func TestSubagentsNextToChildPanes(t *testing.T) {
 	if got := names(m); !eq(got, []string{"L", "D"}) || m.Rows[1].More != 2 {
 		t.Errorf("two panes, one subagent: %v, more %d", got, m.Rows[1].More)
 	}
-	// a subagent of a child pane sits in the same tree
-	l.SubagentList = nil
+}
+
+// A subagent shows only under the pane that owns it. The subagents of a child pane are a "+N" on its row.
+func TestChildPaneSubagentsStayOnItsRow(t *testing.T) {
+	l := ag("1", "L", "done", time.Hour)
+	c := child(ag("2", "C", "done", 2*time.Minute), "1")
+	c.FinishedUnread = true
+	c.Subagents = 1
 	c.SubagentList = []Subagent{sub("b", "T", "running", 10*time.Minute)}
-	if got := names(Build([]Agent{l, c}, now)); !eq(got, []string{"L", "T", "C"}) {
-		t.Errorf("subagent of a child pane: %v", got)
+	m := Build([]Agent{l, c}, now)
+	if got := names(m); !eq(got, []string{"L", "C"}) || m.Rows[0].More != 0 || m.Rows[1].More != 1 {
+		t.Errorf("subagent of a child pane: %v, rows %+v, want [L C] with C +1", got, m.Rows)
+	}
+	// a running count with no list still shows on the child row
+	c.Subagents, c.SubagentList = 2, nil
+	if m := Build([]Agent{l, c}, now); len(m.Rows) != 2 || m.Rows[1].More != 2 {
+		t.Errorf("child count with no list: rows %+v", m.Rows)
 	}
 }
 
@@ -366,10 +378,10 @@ func TestSubagentsNotListed(t *testing.T) {
 	if got := names(m); !eq(got, []string{"L", "s15"}) || m.Rows[0].More != 0 || m.Rows[1].More != 19 {
 		t.Errorf("20 running, 16 listed: %v, more %d and %d, want [L s15], 0 and 19", got, m.Rows[0].More, m.Rows[1].More)
 	}
-	// the missing ones go on the last child row
+	// the missing ones go on the last subagent row, never on a child pane
 	l.Subagents, l.SubagentList = 3, l.SubagentList[:1]
 	m = Build([]Agent{l, child(ag("2", "C", "working", 30*time.Second), "1")}, now)
-	if got := names(m); !eq(got, []string{"L", "s0", "C"}) || m.Rows[1].More != 0 || m.Rows[2].More != 2 {
+	if got := names(m); !eq(got, []string{"L", "s0", "C"}) || m.Rows[1].More != 2 || m.Rows[2].More != 0 {
 		t.Errorf("3 running, 1 listed, 1 pane: %v, rows %+v", got, m.Rows)
 	}
 	// with no subagent row, the count goes after the lead name

@@ -52,28 +52,37 @@ func less(a, b Agent) bool {
 
 type tree struct {
 	lead     Agent
-	children []Agent
+	children []Row
 	leadMore int // subagents of the lead with no row: "+N" after the lead name
-	unlisted int // running subagents that tuios counts but does not list: "+N" on the last child row
+	unlisted int // running subagents of the lead that tuios counts but does not list: "+N" on its last subagent row
 }
 
-// addSubs adds a child for each running subagent of a, a member of t.
-func (t *tree) addSubs(a Agent) {
-	switch s := subs(a); {
+func newTree(lead Agent) *tree {
+	t := &tree{lead: lead}
+	switch s := subs(lead); {
 	case len(s) > 0:
-		t.children = append(t.children, s...)
-		t.unlisted += max(0, a.Subagents-len(s)) // tuios lists at most 16
-	case a.Window == t.lead.Window:
-		t.leadMore = a.Subagents
+		for _, a := range s {
+			t.children = append(t.children, Row{Agent: a, Word: WordOf(a), Child: true})
+		}
+		t.unlisted = max(0, lead.Subagents-len(s)) // tuios lists at most 16
+	default:
+		t.leadMore = lead.Subagents
 	}
+	return t
+}
+
+// addPane adds a child pane. Its own subagents are not rows of the tree, as they are not the lead's:
+// their count is the "+N" of the pane row.
+func (t *tree) addPane(a Agent) {
+	t.children = append(t.children, Row{Agent: a, Word: WordOf(a), Child: true, More: max(a.Subagents, len(subs(a)))})
 }
 
 // best is the most urgent member of the tree.
 func (t tree) best() Agent {
 	b := t.lead
 	for _, c := range t.children {
-		if less(c, b) {
-			b = c
+		if less(c.Agent, b) {
+			b = c.Agent
 		}
 	}
 	return b
@@ -94,8 +103,7 @@ func Build(list []Agent, now time.Time) Model {
 			kids = append(kids, a)
 			continue
 		}
-		t := &tree{lead: a}
-		t.addSubs(a)
+		t := newTree(a)
 		trees = append(trees, t)
 		byLead[a.Window] = t
 	}
@@ -105,30 +113,32 @@ func Build(list []Agent, now time.Time) Model {
 			t = byLead[rootOf(list, a.Root.Window)]
 		}
 		if t == nil { // root cycle: show as a lead
-			t = &tree{lead: a}
-			t.addSubs(a)
-			trees = append(trees, t)
+			trees = append(trees, newTree(a))
 			continue
 		}
-		t.children = append(t.children, a)
-		t.addSubs(a)
+		t.addPane(a)
 	}
 	for _, t := range trees {
-		sort.SliceStable(t.children, func(i, j int) bool { return less(t.children[i], t.children[j]) })
+		sort.SliceStable(t.children, func(i, j int) bool { return less(t.children[i].Agent, t.children[j].Agent) })
 	}
 	sort.SliceStable(trees, func(i, j int) bool { return less(trees[i].best(), trees[j].best()) })
 	for _, t := range trees {
 		m.Rows = append(m.Rows, Row{Agent: t.lead, Word: WordOf(t.lead), More: t.leadMore})
+		first := len(m.Rows)
 		switch n := len(t.children); {
 		case n >= 3:
 			c := t.children[0]
-			m.Rows = append(m.Rows, Row{Agent: c, Word: WordOf(c), Child: true, More: n - 1})
+			c.More = n - 1
+			m.Rows = append(m.Rows, c)
 		default:
-			for _, c := range t.children {
-				m.Rows = append(m.Rows, Row{Agent: c, Word: WordOf(c), Child: true})
+			m.Rows = append(m.Rows, t.children...)
+		}
+		for i := len(m.Rows) - 1; t.unlisted > 0 && i >= first; i-- {
+			if m.Rows[i].Agent.Sub || i == first { // the folded row stands for all children
+				m.Rows[i].More += t.unlisted
+				break
 			}
 		}
-		m.Rows[len(m.Rows)-1].More += t.unlisted
 	}
 
 	m.dup = map[string]int{}

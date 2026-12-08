@@ -139,14 +139,15 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
 - Tree: child panes (from `parent` and `root`) sit under their lead with a tree line. A lead with
   1 or 2 child panes shows each. With 3 or more, one row: the most urgent child and "+N". Trees sort
   by their most urgent member; the lead stays on top. Hidden child panes still count.
-- In-process subagents (`subagent_list`): each running subagent is a child row of its pane, next to the
-  child panes. The same sort and fold rule applies. A subagent row shows the description with secrets
+- In-process subagents (`subagent_list`): each running subagent of a lead is a child row of that lead,
+  next to its child panes. The same sort and fold rule applies. A subagent shows only under the pane that
+  owns it: the subagents of a child pane are not rows, their count is the "+N" of the child pane row. A subagent row shows the description with secrets
   masked, the state "working" and the time since the subagent started. An empty description, or one
   that draws nothing, shows "subagent". The row shows no folder and no short id. Subagent rows are for
   display only. They do not count in the top line or the tiles. They open no overlay, give no chirp and
   do not change the last event. A pane with the word idle and a `subagents` count above 0 counts as
   working in the top line and the tiles. Its row keeps its own icon and state word. tuios lists at most 16 subagents. When the `subagents` count is larger
-  than the running subagents in the list, the difference adds to the "+N" of the last child row. When a
+  than the running subagents in the list, the difference adds to the "+N" of the last subagent row. When a
   pane has no subagent row, its `subagents` count shows as "+N" after the lead name.
 - Rows that do not fit: the last row says "+N more".
 - Small text uses TRMNL pixel fonts. Inter only at 26 px and larger.

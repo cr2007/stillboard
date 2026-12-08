@@ -130,6 +130,8 @@ func Run(stderr io.Writer) int {
 		})
 		if _, err := mygo.NewTray(mygo.TrayOptions{Icon: trayIcon, IconIsTemplate: true, ToolTip: "stillboard",
 			Menu: mygo.NewMenu([]*mygo.MenuItem{
+				{Label: "stillboard", Disabled: true}, // GNOME shows no tooltip: the menu names the app
+				mygo.Separator(),
 				{Label: "Show window", Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
 				{Label: "Send now", Click: func(*mygo.MenuItem, *mygo.Window) { _ = s.SendNow() }},
 				mygo.Separator(),

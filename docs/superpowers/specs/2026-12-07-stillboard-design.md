@@ -413,9 +413,11 @@ Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, a
 - States: connected, connecting, not found (with "Try again"). A failed action shows what broke.
 - Style: "Same paper". The window uses the material of the panel: one ink, one paper, no colour.
   The state block shows the link with ink coverage and the board icons: idle is a dashed outline,
-  connecting is a 25 % dither that moves in steps, connected is solid ink with a check, not found and
-  failed are hatched with "!". Labels use Silkscreen, text uses Inter. The panel has a hard 1-bit
-  shadow. Hover is a dither. A switch leaves a short ghost of its old thumb.
+  connecting is a solid outline with an ink bar that glides along its bottom edge, connected is solid
+  ink with a check, not found and failed are hatched with "!". Labels use Silkscreen, text uses Inter.
+  The panel has a hard 1-bit shadow. Hover is an inner ink ring. A switch leaves a short ghost of its
+  old thumb that fades. The window is not e-paper: its own motion runs at the normal frame rate (the
+  person, 2026-12-08). Only the preview replays the panel refresh.
   Dark: the page follows the window theme (prefers-color-scheme). The App group sets the theme: Light, Dark or System (default), with System following the desktop. MyGo applies it at start and on save. Ink is the ground
   and paper is the marks, still one colour pair. The preview keeps the real panel colours, a little
   dimmer. All text meets WCAG AA in both schemes. Bundle the font files with their OFL files; no web

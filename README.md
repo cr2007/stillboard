@@ -26,7 +26,16 @@ colour scheme and buttons, and what worked or broke.
 
 ## Install
 
-Get the file for your system from the latest release on GitHub.
+The quick way: the install script gets the right file for your system and checks its SHA-256 hash.
+
+- Linux and macOS: `curl -fsSL https://github.com/cr2007/stillboard/releases/latest/download/install.sh | sh`
+- Windows (PowerShell): `irm https://github.com/cr2007/stillboard/releases/latest/download/install.ps1 | iex`
+
+It installs for your user only, with no sudo and no admin rights. To remove stillboard, run
+`curl -fsSL .../install.sh | sh -s -- --uninstall` on Linux and macOS. On Windows, remove it in Settings, Apps.
+To install a version that is not the latest, set `STILLBOARD_VERSION` (for example `0.1.0`).
+
+Or get the file for your system from the latest release on GitHub. The steps follow.
 The builds are not signed. Each system warns once.
 
 ### macOS
@@ -50,10 +59,17 @@ stillboard needs GTK 4.14 or later and WebKitGTK 6.0.
 - Debian and Ubuntu: `sudo apt install ./stillboard_VERSION_amd64.deb`
 - Fedora: `sudo dnf install ./stillboard-VERSION-1.x86_64.rpm`
 - openSUSE: `sudo zypper install ./stillboard-VERSION-1.x86_64.rpm`
-- Other systems: get `install.sh` and `stillboard-VERSION-linux-amd64.tar.gz`. Then run `sh install.sh stillboard-VERSION-linux-amd64.tar.gz`.
+- Other systems: get `install-linux.sh` and `stillboard-VERSION-linux-amd64.tar.gz`. Then run `sh install-linux.sh stillboard-VERSION-linux-amd64.tar.gz`.
 - AppImage: run `chmod +x stillboard-*.AppImage`, then start it. It uses the GTK and WebKitGTK of your system.
 
 The `arm64` files work the same way.
+
+### Check a download
+
+Each release has `SHA256SUMS`. In the folder with your files, run
+`sha256sum -c SHA256SUMS --ignore-missing` (macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`).
+Each file also has a build provenance attestation. It shows that GitHub Actions built the file from this repository:
+`gh attestation verify FILE --repo cr2007/stillboard`.
 
 ### GNOME
 
@@ -200,5 +216,15 @@ Every release file includes that folder.
 
 ## Release
 
-Push a tag such as `v0.2.0`. The workflow in `.github/workflows/release.yml` builds all files.
-It adds them to a draft release. Publish the draft by hand.
+Push a tag such as `v0.2.0`, or `v0.2.0-rc.1` for a pre-release. The workflow in `.github/workflows/release.yml` does
+these steps in order. A step starts only when the steps before it pass.
+
+1. The CI tests on Linux, Windows and macOS runners, x64 and arm64.
+2. One build of each file, then `SHA256SUMS` and a provenance attestation.
+3. Checks of those exact files on each system: package checks, install, a render from the installed app that must
+   match the golden image, an app start, and uninstall.
+4. The hardware gate. Approve the `hardware` environment when you are at the display. Stop the live app, then run
+   `scripts/hil-runner.sh`. The built app sends a frame to the display.
+5. The release gate. Approve the `release` environment. A draft release gets the same files. Publish it by hand.
+
+A manual run of the workflow (Actions, Release, Run workflow) does steps 1 to 3 only. It makes no release.

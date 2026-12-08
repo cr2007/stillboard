@@ -99,9 +99,15 @@
         <p class="field__help">Each view shows once. Pick a view that shows elsewhere and the two swap.</p>
       </fieldset>
       <div class="field" id="stocks" hidden>
-        <label for="tickers">Stock tickers</label>
-        <div class="unit"><input id="tickers" type="text" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9.,\- ]*" aria-describedby="tickers-help" data-help="tickers-help" data-invalid="Use letters, digits, dots and dashes, with commas between the symbols."></div>
-        <p class="field__help" id="tickers-help">Up to 6 symbols, as the source writes them: AAPL, RELIANCE.BSE</p>
+        <span class="field__label" id="tickers-label">Stock tickers</span>
+        <ol class="views tickers" id="tickers" aria-labelledby="tickers-label"></ol>
+        <label for="ticker-new" class="sr">Add a ticker</label>
+        <div class="adder">
+          <div class="unit"><input id="ticker-new" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="AAPL" aria-describedby="ticker-err tickers-help"></div>
+          <button class="btn btn--small" type="button" id="ticker-add">Add</button>
+        </div>
+        <p class="field__help ticker-err" id="ticker-err" role="alert"></p>
+        <p class="field__help" id="tickers-help">Up to 6 symbols, as the source writes them: AAPL, RELIANCE.BSE. The display shows them in this order.</p>
         <label for="fetch-at">Fetch time each day</label>
         <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
         <label for="stock-key">Stock key</label>

@@ -350,3 +350,18 @@ func TestLimitKinds(t *testing.T) {
 		}
 	}
 }
+
+// A US ticker has no suffix and shows "$". A suffix shows its currency where the exchange is sure, else nothing.
+func TestCurrency(t *testing.T) {
+	for sym, want := range map[string]string{
+		"AAPL": "$", "RELIANCE.BSE": "₹", "TCS.NSE": "₹", "VOD.LON": "GBX ", "SAP.DEX": "€", "XYZ.UNKNOWN": "",
+	} {
+		if got := currency(sym); got != want {
+			t.Errorf("currency(%q) = %q, want %q", sym, got, want)
+		}
+	}
+	tk := tick{sym: "AAPL", closes: []float64{1, 1234.5}}
+	if got := tk.last(); got != "$1,234.50" {
+		t.Errorf("last = %q", got)
+	}
+}

@@ -136,3 +136,18 @@ func golden(t *testing.T, c *screen.Canvas, name string) {
 		}
 	}
 }
+
+// A full view gets an outer margin of screen.Gap + Margin from the panel edge. A compact panel keeps its box.
+func TestFrameMargin(t *testing.T) {
+	for _, tc := range []struct {
+		size image.Point
+		edge int // px from the panel edge to the box
+	}{{image.Pt(800, 480), screen.Gap + Margin}, {image.Pt(480, 800), screen.Gap + Margin}, {image.Pt(296, 128), 3}} {
+		v := &boxView{name: "Stocks"}
+		c := screen.NewSize(tc.size.X, tc.size.Y, false)
+		Frame(c, v, now)
+		if want := tc.edge; v.box.Min.X != want || v.box.Min.Y != want || c.Bounds().Dx()-v.box.Max.X != want {
+			t.Errorf("%v: box %v, want a %d px margin at left, top and right", tc.size, v.box, want)
+		}
+	}
+}

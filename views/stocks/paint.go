@@ -42,7 +42,26 @@ func (t tick) change() (chg, pct float64) {
 
 func (t tick) hasData() bool { return len(t.closes) > 0 }
 
-func (t tick) last() string { return price(t.closes[len(t.closes)-1]) }
+// currency gives the sign before a price: "$" for a ticker with no exchange suffix (US), else the currency of the
+// exchange when it is sure, else "". The board font has the rupee and the euro sign.
+func currency(sym string) string {
+	i := strings.LastIndexByte(sym, '.')
+	if i < 0 {
+		return "$"
+	}
+	switch sym[i+1:] {
+	case "BSE", "NSE":
+		return "₹"
+	case "LON":
+		return "GBX " // London quotes are in pence
+	case "DEX", "FRK", "PAR", "AMS":
+		return "€"
+	}
+	return ""
+}
+
+// last gives the last close with its currency sign.
+func (t tick) last() string { return currency(t.sym) + price(t.closes[len(t.closes)-1]) }
 
 func pctText(t tick) string { _, p := t.change(); return fmt.Sprintf("%+.2f%%", p) }
 

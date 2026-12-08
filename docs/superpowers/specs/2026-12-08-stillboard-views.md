@@ -75,6 +75,11 @@ Built (2026-12-08):
   not of today shows the date (`views.Stamp`). An hourly or 15-minute fetch with the same data paints the same
   frame and sends nothing (tested by a compare of the painted frames).
 
+### Outer margin of the data views
+A full view (panel 320 x 200 px or more) paints in the layout box with a 6 px inset (`views.Margin`). So its content is
+16 px from the panel edge (10 px layout gap and 6 px margin), the same for contributions, repositories and stocks.
+The compact bar of a small panel and the mashup quadrants do not add it.
+
 ### 2x2 mashup
 
 Built in phase 6. The proposal was "not now"; the person changed it on 2026-12-08: "The 2x2 mashups can show
@@ -212,7 +217,7 @@ no checks = idle.
 
 Layout options:
 - A: the agents board style. Top line "No CI failures" or "1 repo failing". Tiles OPEN PRS, ISSUES, STARS.
-  Rows: icon, name, language, "1 PR, 1 issue", stars, age of the last push. Failing rows first and bold.
+  Rows: icon, name, language, PR and issue counts and a star count, each with a pixel icon after the GitHub Octicons, age of the last push. Failing rows first and bold.
   Built instance: "pushed in 30 days  |  updated HH:MM"; a narrow bar keeps "updated HH:MM".
   The strip shows a short top line and 4 rows. Mock: `repos-A-*.png`, failing state
   `repos-A-800x480-failing.png` (invented failure).
@@ -252,6 +257,10 @@ Layout options:
   Mock: `stocks-A-*.png`.
 - B: one tile per ticker (3 x 2 wide, 2 x 3 tall, 3 on the strip): symbol, change, large price, 30-day line
   with `Gray70` under it (no text on the grey). One price size for all tiles. Mock: `stocks-B-*.png`.
+
+Currency sign before the price (`currency` in `views/stocks/paint.go`): "$" for a ticker with no suffix (US); the
+rupee sign for `.BSE` and `.NSE`; "GBX " for `.LON` (pence); the euro sign for `.DEX`, `.FRK`, `.PAR`, `.AMS`; no sign
+for any other suffix. The board font has the rupee and euro glyphs. The change percent has no sign.
 
 Proposed: B. The large price reads from across the desk.
 

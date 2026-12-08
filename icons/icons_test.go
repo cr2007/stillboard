@@ -61,3 +61,28 @@ func TestNeedsYouIsFilled(t *testing.T) {
 		t.Errorf("NeedsYou ink = %d, Working ink = %d; want NeedsYou > Working", needs, working)
 	}
 }
+
+var glyphs = []Glyph{PullRequest, Issue, Star}
+
+// Each count icon has ink, stays in its box and differs from the others, at every size the views use.
+func TestGlyphSizes(t *testing.T) {
+	for _, n := range []int{14, 16, 20} {
+		seen := map[string]Glyph{}
+		for _, g := range glyphs {
+			c := screen.NewSize(64, 64, false)
+			DrawGlyph(c, 8, 8, n, g)
+			box := image.Rect(8, 8, 8+n, 8+n)
+			if got := inkIn(c, box); got < n {
+				t.Errorf("glyph %d, n %d: ink %d, want at least %d", g, n, got, n)
+			}
+			if inkIn(c, c.Bounds()) != inkIn(c, box) {
+				t.Errorf("glyph %d, n %d: ink outside %v", g, n, box)
+			}
+			key := string(c.Paletted.Pix)
+			if o, dup := seen[key]; dup {
+				t.Errorf("n %d: glyph %d looks like glyph %d", n, g, o)
+			}
+			seen[key] = g
+		}
+	}
+}

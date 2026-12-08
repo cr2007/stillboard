@@ -54,19 +54,47 @@ func plural(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-func openText(r repo, short bool) string {
-	var p []string
+// count is one icon with its number.
+type count struct {
+	g icons.Glyph
+	n int
+}
+
+// counts gives the icons of r with their numbers: the open PRs, then the issues (not on a compact row).
+func counts(r repo, short bool) []count {
+	var cs []count
 	if r.prs > 0 {
-		if short {
-			p = append(p, fmt.Sprintf("%d PR", r.prs))
-		} else {
-			p = append(p, plural(r.prs, "PR", "PRs"))
+		cs = append(cs, count{icons.PullRequest, r.prs})
+	}
+	if r.issues > 0 && !short {
+		cs = append(cs, count{icons.Issue, r.issues})
+	}
+	return cs
+}
+
+// countsWidth gives the width of cs with icons of isz px: icon, 4 px, number, 10 px before the next one.
+func countsWidth(st screen.Style, isz int, cs []count) (w int) {
+	for i, k := range cs {
+		if i > 0 {
+			w += 10
 		}
+		w += isz + 4 + st.Width(fmt.Sprint(k.n))
 	}
-	if r.issues > 0 && !short { // a compact row has room for the PRs only
-		p = append(p, plural(r.issues, "issue", "issues"))
+	return w
+}
+
+// drawCounts paints cs from x, with the icons centered on the line of st at y. It gives the end x.
+func drawCounts(c *screen.Canvas, x, y int, st screen.Style, isz int, cs []count) int {
+	for i, k := range cs {
+		if i > 0 {
+			x += 10
+		}
+		icons.DrawGlyph(c, x, y+(st.LineHeight-isz)/2, isz, k.g)
+		n := fmt.Sprint(k.n)
+		c.Text(x+isz+4, y, st, n)
+		x += isz + 4 + st.Width(n)
 	}
-	return strings.Join(p, ", ")
+	return x
 }
 
 // topLine gives the summary: failures first, then runs.
@@ -159,13 +187,14 @@ func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 		ax := box.Max.X - st.Width(a)
 		c.Text(ax, y, st, a)
 		end := ax - 6
-		o := openText(r, true)
-		if o != "" && st.Width(r.name) > ax-14-st.Width(o)-6-box.Min.X-19 { // a whole name matters more than the PR count
-			o = ""
+		cs := counts(r, true)
+		ow := countsWidth(st, 14, cs)
+		if ow > 0 && st.Width(r.name) > ax-ow-12-6-box.Min.X-19 { // a whole name matters more than the PR count
+			cs, ow = nil, 0
 		}
-		if o != "" {
-			ox := ax - 14 - st.Width(o)
-			c.Text(ox, y, st, o)
+		if ow > 0 {
+			ox := ax - 12 - ow
+			drawCounts(c, ox, y, st, 14, cs)
 			end = ox - 6
 		}
 		c.Text(box.Min.X+19, y, st, board.Fit(st, r.name, end-box.Min.X-19))
@@ -186,7 +215,8 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 	for i, t := range []struct {
 		l string
 		n int
-	}{{"OPEN PRS", prs}, {"ISSUES", issues}, {"STARS", stars}} {
+		g icons.Glyph
+	}{{"OPEN PRS", prs, icons.PullRequest}, {"ISSUES", issues, icons.Issue}, {"STARS", stars, icons.Star}} {
 		r := tiles[i]
 		c.StrokeRounded(r, 10)
 		n := fmt.Sprint(t.n)
@@ -195,7 +225,8 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 		if tiles[0].Dx() < 150 && l == "OPEN PRS" {
 			l = "PRS"
 		}
-		c.Text(r.Min.X+12, r.Min.Y+21, screen.LabelBase, l)
+		icons.DrawGlyph(c, r.Min.X+12, r.Min.Y+(r.Dy()-18)/2, 18, t.g)
+		c.Text(r.Min.X+12+18+6, r.Min.Y+21, screen.LabelBase, l)
 	}
 	y += 58 + 16
 	narrow := box.Dx() < 600
@@ -217,19 +248,26 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 		ax := box.Max.X - st.Width(a)
 		c.Text(ax, y, st, a)
 		nameEnd, end := openX-10, ax-10
-		if narrow && openText(r, false) == "" {
+		if narrow && len(counts(r, false)) == 0 {
 			nameEnd = end // nothing open: the name takes that room
 		}
 		if !narrow {
 			nameEnd = langX - 10
 			c.Text(langX, y+2, screen.LabelBase, board.Fit(screen.LabelBase, r.lang, openX-10-langX))
 			if r.stars > 0 {
-				c.Text(starX, y+2, screen.LabelBase, plural(r.stars, "star", "stars"))
+				drawCounts(c, starX, y+2, screen.LabelBase, 16, []count{{icons.Star, r.stars}})
 			}
 			c.Text(ciX, y+2, ls, r.ci.String())
 			end = starX - 10
 		}
-		c.Text(openX, y, st, board.Fit(st, openText(r, false), end-openX))
+		if cs := counts(r, false); countsWidth(st, 18, cs) > end-openX {
+			cs = cs[:1] // the PRs go first
+			if countsWidth(st, 18, cs) <= end-openX {
+				drawCounts(c, openX, y, st, 18, cs)
+			}
+		} else {
+			drawCounts(c, openX, y, st, 18, cs)
+		}
 		c.Text(box.Min.X+34, y, st, board.Fit(st, r.name, nameEnd-box.Min.X-34))
 		c.Divider(box.Min.X, y+29, box.Dx())
 		y += 36

@@ -1,0 +1,117 @@
+package stocks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// ErrNoKey means the key file is missing or empty.
+var ErrNoKey = errors.New("stock key missing")
+
+// LoadKey reads dir/stocks.key. It refuses a file that other users can read.
+func LoadKey(dir string) (string, error) {
+	p := filepath.Join(dir, "stocks.key")
+	fi, err := os.Stat(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", ErrNoKey
+	}
+	if err != nil {
+		return "", err
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
+		return "", fmt.Errorf("stocks.key mode %o is too wide, use 0600", fi.Mode().Perm())
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", err
+	}
+	k := strings.TrimSpace(string(b))
+	if k == "" {
+		return "", ErrNoKey
+	}
+	return k, nil
+}
+
+type outcome int
+
+const (
+	okData outcome = iota
+	errKey
+	errLimit
+	errUnknown
+)
+
+type series struct {
+	dates  []string // oldest first, "2006-01-02"
+	closes []float64
+}
+
+// parse reads one TIME_SERIES_DAILY body and keeps the newest 30 closes.
+func parse(body []byte) (series, outcome, error) {
+	var r struct {
+		Err    string                       `json:"Error Message"`
+		Note   string                       `json:"Note"`
+		Info   string                       `json:"Information"`
+		Series map[string]map[string]string `json:"Time Series (Daily)"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return series{}, errUnknown, errors.New("bad response")
+	}
+	if len(r.Series) == 0 {
+		switch {
+		case r.Note != "" || r.Info != "":
+			return series{}, errLimit, errors.New("rate limit")
+		case strings.Contains(strings.ToLower(r.Err), "apikey"):
+			return series{}, errKey, errors.New("key wrong")
+		}
+		return series{}, errUnknown, errors.New("no series")
+	}
+	var s series
+	for d := range r.Series {
+		s.dates = append(s.dates, d)
+	}
+	sort.Strings(s.dates)
+	if len(s.dates) > 30 {
+		s.dates = s.dates[len(s.dates)-30:]
+	}
+	for _, d := range s.dates {
+		v, err := strconv.ParseFloat(r.Series[d]["4. close"], 64)
+		if err != nil {
+			return series{}, errUnknown, errors.New("bad close")
+		}
+		s.closes = append(s.closes, v)
+	}
+	return s, okData, nil
+}
+
+// get makes one call. Errors never carry the URL, so the key stays out of logs.
+func (v *View) get(ctx context.Context, key, sym string) ([]byte, error) {
+	q := url.Values{"function": {"TIME_SERIES_DAILY"}, "symbol": {sym}, "apikey": {key}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.BaseURL+"?"+q.Encode(), nil)
+	if err != nil {
+		return nil, errors.New("bad request")
+	}
+	resp, err := v.client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("offline")
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return nil, errors.New("offline")
+	}
+	return b, nil
+}

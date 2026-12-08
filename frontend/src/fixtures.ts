@@ -95,6 +95,11 @@ export const scenes: Record<string, Scene> = {
     },
   },
 
+  // rotation 90 or 270: the preview is the painted canvas, taller than wide
+  strip: { label: "Strip 128 x 296", status: {}, frame: [128, 296] },
+  midTall: { label: "300 x 400", status: {}, frame: [300, 400] },
+  bigTall: { label: "1200 x 1600", status: {}, frame: [1200, 1600] },
+
   tall: {
     label: "Tall 480 x 800",
     // an advert with no name: the link keeps Name ""

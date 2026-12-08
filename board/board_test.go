@@ -88,7 +88,7 @@ func golden(t *testing.T, c *screen.Canvas, name string) {
 
 func TestBoardGolden(t *testing.T) {
 	// tall and strip sizes too: a display with rotation 90 or 270 paints a canvas taller than wide
-	for _, s := range []image.Point{{800, 480}, {400, 300}, {480, 800}, {300, 400}, {128, 296}} {
+	for _, s := range []image.Point{{800, 480}, {400, 300}, {480, 800}, {300, 400}, {128, 296}, {296, 128}, {1600, 1200}, {1200, 1600}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		Paint(c, fixture(t), now)
 		golden(t, c, fmt.Sprintf("board-%dx%d.png", s.X, s.Y))

@@ -3,6 +3,8 @@
 // fake.edit((c) => (c.display.full_share = 0.5)) is a hand edit of the file.
 // fake.set({ Link: "not_found" }) or fake.set({ Link: "failed", Error: "write failed" }).
 // ?data=worst (or empty, small, mid, tall) loads a scene from fixtures.ts; the switch at the bottom picks one.
+// ?frame=480x800 sets the frame and preview size of the scene. fake.frame(128, 296) sends a frame of a new size, as
+// a rotation or size change of the display does while the window is open.
 import type { Config, Frame, Status } from "./mygo";
 import { scenes } from "./fixtures";
 import board from "../../docs/design/app-mockup/board2.png?url";
@@ -12,6 +14,9 @@ const q = new URLSearchParams(location.search);
 const key = q.get("data") ?? "demo";
 const scene = scenes[key] ?? scenes.demo!;
 
+// the board goldens (fixed fixture data) give a real board for each size that has one; other sizes scale the mockup
+const goldens = import.meta.glob<string>("../../board/testdata/{board,overlay}-*.png", { query: "?url", import: "default", eager: true });
+const golden = (i: number, w: number, h: number) => goldens[`../../board/testdata/${i ? "overlay" : "board"}-${w}x${h}.png`];
 const img = (url: string) => new Promise<HTMLImageElement>((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = url; });
 const pngs = Promise.all([img(board), img(overlay)]);
 // a 1-bit PNG of the mockup frame i, scaled to w x h, like a frame from the loop
@@ -22,20 +27,22 @@ const png = async (i: number, w: number, h: number) => {
   const x = c.getContext("2d")!;
   x.fillStyle = "#fff";
   x.fillRect(0, 0, w, h);
-  x.drawImage((await pngs)[i]!, 0, 0, w, h);
+  const g = golden(i, w, h);
+  x.drawImage(g ? await img(g) : (await pngs)[i]!, 0, 0, w, h);
   const d = x.getImageData(0, 0, w, h);
   for (let p = 0; p < d.data.length; p += 4) d.data[p] = d.data[p + 1] = d.data[p + 2] = d.data[p]! < 128 ? 0 : 255;
   x.putImageData(d, 0, 0);
   return c.toDataURL("image/png");
 };
-const [fw, fh] = scene.frame ?? [800, 480];
-const [pw, ph] = scene.preview ?? [fw, fh];
+const size = q.get("frame")?.split("x").map(Number) as [number, number] | undefined;
+let [fw, fh] = size ?? scene.frame ?? [800, 480];
+let [pw, ph] = size ?? scene.preview ?? [fw, fh];
 const frame = async (i: number, Refresh = "", Secs = 0): Promise<Frame> =>
   ({ PNG: await png(i, fw, fh), W: fw, H: fh, At: Date.now(), Refresh, Secs });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const listeners = new Set<(s: Status) => void>();
-const first = scene.frame ? await frame(0, "partial", 12.9) : { PNG: "", W: 0, H: 0, At: 0, Refresh: "", Secs: 0 };
+const first = scene.frame || size ? await frame(0, "partial", 12.9) : { PNG: "", W: 0, H: 0, At: 0, Refresh: "", Secs: 0 };
 if (scene.frameAgeH) first.At -= scene.frameAgeH * 3_600_000;
 let st: Status = {
   Link: "connected", Busy: "", Error: "", Name: "OD-desk", Mode: "per_update",
@@ -74,7 +81,15 @@ async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>
 }
 
 // edit changes the config like a hand edit of the file does
-const fake = { set, lost: false, edit: (f: (c: Config) => void) => f(cfg) };
+const fake = {
+  set,
+  lost: false,
+  edit: (f: (c: Config) => void) => f(cfg),
+  frame: async (w: number, h: number, refresh = "full") => {
+    [fw, fh, pw, ph] = [w, h, w, h];
+    set({ Frame: await frame(shown, refresh, 3.4) });
+  },
+};
 (window as unknown as { fake: typeof fake }).fake = fake;
 
 // parse checks the limits config.Parse checks, with its error text.

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"image/png"
@@ -22,7 +23,7 @@ import (
 	_ "github.com/cr2007/stillboard/views/stocks"
 )
 
-const usage = "usage: stillboard render -o FILE.png [-w W -h H] | stillboard run | stillboard [app]"
+const usage = "usage: stillboard render -o FILE.png [-w W -h H] [-agents FILE.json -at TIME] | stillboard run | stillboard [app]"
 
 func main() {
 	if len(os.Args) < 2 { // the packaged apps start it so
@@ -53,6 +54,9 @@ func render(args []string, stderr io.Writer) int {
 	out := fs.String("o", "", "output PNG file")
 	w := fs.Int("w", 800, "width in pixels")
 	h := fs.Int("h", 480, "height in pixels")
+	// A fixed list and time give the same PNG on each machine: the release checks use it.
+	file := fs.String("agents", "", "read the agents from this JSON file, not from tuios")
+	at := fs.String("at", "", "paint at this RFC 3339 time, not now")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -68,14 +72,20 @@ func render(args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "-w and -h must be 100 to 4000")
 		return 2
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	list, err := agents.List(ctx, agents.SocketPath())
+	now := time.Now()
+	if *at != "" {
+		t, err := time.Parse(time.RFC3339, *at)
+		if err != nil {
+			fmt.Fprintln(stderr, "-at:", err)
+			return 2
+		}
+		now = t
+	}
+	list, err := agentList(*file)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	now := time.Now()
 	c := screen.NewSize(*w, *h, false)
 	board.Frame(c, agents.Build(list, now), now, true)
 	f, err := os.Create(*out)
@@ -93,4 +103,22 @@ func render(args []string, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// agentList reads the agents from file, or from tuios when file is empty.
+func agentList(file string) ([]agents.Agent, error) {
+	if file == "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return agents.List(ctx, agents.SocketPath())
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	var r struct{ Agents []agents.Agent }
+	if err := json.Unmarshal(b, &r); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return r.Agents, nil
 }

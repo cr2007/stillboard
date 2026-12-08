@@ -47,8 +47,8 @@ func TestSaveConfig(t *testing.T) {
 	for len(s.cmds) > 0 {
 		got = append(got, <-s.cmds)
 	}
-	want := []loop.Command{{Do: "config"}, {Do: "config"}, {Do: "volume", Volume: 30}}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+	want := []loop.Command{{Do: "config"}, {Do: "volume", Volume: 30}} // one command for the volume
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("commands %+v, want %+v", got, want)
 	}
 	if s.Config().Alerts.Volume != 30 {
@@ -97,5 +97,85 @@ func TestPreview(t *testing.T) {
 	plain, overlay := s.Preview(false), s.Preview(true)
 	if plain.W != 800 || plain.H != 480 || plain.PNG == "" || overlay.PNG == plain.PNG {
 		t.Errorf("Preview: %dx%d, overlay differs: %v", plain.W, plain.H, overlay.PNG != plain.PNG)
+	}
+}
+
+// ApplyVolume needs one free place in the queue before it writes the file.
+func TestApplyVolumeFullQueue(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	s := newService(path, nil, display.DefaultSize)
+	for range cap(s.cmds) - 1 {
+		s.cmds <- loop.Command{Do: "send"}
+	}
+	if err := s.ApplyVolume(30); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ApplyVolume(40); err == nil {
+		t.Fatal("ApplyVolume with a full queue = nil")
+	}
+	if v := s.Config().Alerts.Volume; v != 30 {
+		t.Errorf("volume in the file %d, want 30", v)
+	}
+	var last loop.Command
+	for len(s.cmds) > 0 {
+		last = <-s.cmds
+	}
+	if last != (loop.Command{Do: "volume", Volume: 30}) {
+		t.Errorf("last command %+v", last)
+	}
+}
+
+// The window's reader sees a save with the same size in the same mod time tick.
+func TestSaveConfigStale(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	s := newService(path, nil, display.DefaultSize)
+	same := time.Unix(1e9, 0)
+	c := config.Default()
+	c.Alerts.GapMin = 1
+	if err := s.SaveConfig(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, time.Time{}, same); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Config()
+	c.Alerts.GapMin = 5
+	if err := s.SaveConfig(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, time.Time{}, same); err != nil {
+		t.Fatal(err)
+	}
+	if g := s.Config().Alerts.GapMin; g != 5 {
+		t.Errorf("gap_min %d, want 5", g)
+	}
+}
+
+// A symlinked config.json stays a symlink; the file it points to gets the config.
+func TestSaveConfigSymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "dotfiles", "config.json")
+	link := filepath.Join(dir, "config.json")
+	if err := os.MkdirAll(filepath.Dir(real), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	s := newService(link, nil, display.DefaultSize)
+	c := config.Default()
+	c.Display.Mode = "held"
+	if err := s.SaveConfig(c); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("config.json is no longer a symlink: %v", err)
+	}
+	b, err := os.ReadFile(real)
+	if err != nil || !strings.Contains(string(b), `"held"`) {
+		t.Fatalf("target = %q, %v", b, err)
 	}
 }

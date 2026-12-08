@@ -84,6 +84,20 @@ func (s *Service) Config() config.Config {
 
 // SaveConfig checks c, writes it to the config file and tells the loop to read it.
 func (s *Service) SaveConfig(c config.Config) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.save(c); err != nil {
+		return err
+	}
+	select {
+	case s.cmds <- loop.Command{Do: "config"}:
+	default: // a full queue only delays it: the loop sees the new file at its next pass
+	}
+	return nil
+}
+
+// save checks c and writes it to the config file. The caller holds s.mu.
+func (s *Service) save(c config.Config) error {
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
@@ -94,7 +108,7 @@ func (s *Service) SaveConfig(c config.Config) error {
 	if err := writeFile(s.path, append(b, '\n')); err != nil {
 		return err
 	}
-	_ = s.queue(loop.Command{Do: "config"}) // a full queue only delays it: the loop sees the new file at its next pass
+	s.file.Stale() // a write with the same size in the same mod time tick is not missed
 	return nil
 }
 
@@ -114,10 +128,16 @@ func (s *Service) TestChirp() error { return s.queue(loop.Command{Do: "chirp"}) 
 func (s *Service) ApplyVolume(v int) error {
 	c := s.Config()
 	c.Alerts.Volume = v
-	if err := s.SaveConfig(c); err != nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.cmds) == cap(s.cmds) { // else the file gets the volume and the display does not
+		return errFull
+	}
+	if err := s.save(c); err != nil {
 		return err
 	}
-	return s.queue(loop.Command{Do: "volume", Volume: v})
+	s.cmds <- loop.Command{Do: "volume", Volume: v} // there is room: every send holds s.mu; the loop reads config.json again for it
+	return nil
 }
 
 // Preview paints the current board now. With overlay true and no agent that waits, it adds a sample overlay.
@@ -141,6 +161,7 @@ func (s *Service) Preview(overlay bool) Frame {
 		}
 		board.Frame(cv, m, now, mask)
 	}
+	// shortcut: frames are in panel orientation, so a 90 or 270 display shows a turned preview; upgrade when such a display is in use
 	f, err := display.Prepare(cv.Paletted, size)
 	if err != nil {
 		return Frame{}
@@ -161,13 +182,17 @@ func (s *Service) OpenAtLogin() bool { return mygo.App.OpenAtLogin() }
 // SetOpenAtLogin makes the app start at login, or not.
 func (s *Service) SetOpenAtLogin(on bool) error { return mygo.App.SetOpenAtLogin(on) }
 
+var errFull = errors.New("too many actions wait; try again later")
+
 // queue gives the loop a command, with no wait.
 func (s *Service) queue(c loop.Command) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	select {
 	case s.cmds <- c:
 		return nil
 	default:
-		return errors.New("too many actions wait; try again later")
+		return errFull
 	}
 }
 
@@ -198,6 +223,7 @@ func (s *Service) fail(err error) {
 }
 
 // frameOf encodes p as a PNG data URL. A nil p gives an empty Frame.
+// shortcut: frames are in panel orientation, so a 90 or 270 display shows a turned preview; upgrade when such a display is in use
 func frameOf(p *image.Paletted, at time.Time, refresh string, secs float64) Frame {
 	if p == nil {
 		return Frame{}
@@ -211,7 +237,11 @@ func frameOf(p *image.Paletted, at time.Time, refresh string, secs float64) Fram
 }
 
 // writeFile writes b to a temp file in the folder of path, then renames it to path, so a reader never sees half a file.
+// When path is a symlink, the file it points to gets b, and the symlink stays.
 func writeFile(path string, b []byte) error {
+	if p, err := filepath.EvalSymlinks(path); err == nil {
+		path = p
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}

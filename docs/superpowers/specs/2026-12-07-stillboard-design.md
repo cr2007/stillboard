@@ -351,7 +351,7 @@ Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, a
 - Top bar: Display state, display name, Battery ("47%" and the voltage), Mode. The address is hidden
   by default; an eye button shows it.
 - Preview: the frame on the display, drawn in e-paper colours (warm grey paper, soft black ink,
-  fixed paper grain) on a canvas. Whole-pixel zoom only: 1x and 2x. New frames replay the panel
+  fixed paper grain) on a canvas. The preview fits the window, with whole-pixel steps when it is larger than the panel. New frames replay the panel
   effect: a full refresh flashes (inverse, black, white, frame); a partial refresh leaves a short ghost.
   Reduced motion: no effect. Switch "Needs you overlay" previews the overlay.
 - Meta line: since HH:MM, refresh type and seconds, size and bit depth.

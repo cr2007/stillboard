@@ -164,16 +164,24 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 
 .row { display: grid; gap: var(--space-sm); justify-items: start; }
 .field { display: grid; gap: 4px; border: 0; margin: 0; padding: 0; min-width: 0; }
-.field > label, .field legend { font-size: var(--text-sm); font-weight: 500; padding: 0; margin-bottom: var(--space-2xs); display: flex; justify-content: space-between; }
+.field > label, .field > .field__label, .field legend { font-size: var(--text-sm); font-weight: 500; padding: 0; margin-bottom: var(--space-2xs); display: flex; justify-content: space-between; }
 .field__help { font-size: var(--text-xs); color: var(--color-muted); }
 .unit { display: flex; align-items: stretch; border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); }
 .unit input { width: 100%; min-width: 0; border: 0; background: transparent; color: inherit; padding: 0 var(--space-sm); min-height: var(--control-h-s); font-weight: 500; }
 .unit input:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
 .unit span { display: inline-flex; align-items: center; padding: 0 var(--space-sm); color: var(--color-muted); font-size: var(--text-xs); border-left: var(--rule-hair) solid var(--color-rule); white-space: nowrap; flex-shrink: 0; }
 .unit:has(input:user-invalid) { border-style: dashed; }
+/* a long symbol keeps its line whole; the links go below it when the row is narrow */
+.tickers li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: var(--space-sm); }
+.tickers__sym { font-weight: 600; font-size: var(--text-sm); white-space: nowrap; }
+.tickers:empty::before { content: "No tickers yet"; font-size: var(--text-sm); color: var(--color-muted); }
+.ticker-err { color: var(--color-ink); font-weight: 600; text-decoration: underline wavy; text-underline-offset: 0.25em; }
+.ticker-err:empty { display: none; }
+.adder { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: stretch; margin-top: var(--space-xs); }
+.adder .unit input { text-transform: uppercase; }
 .quads { display: grid; gap: var(--space-xs); }
 .quads label { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: var(--space-xs); font-size: var(--text-sm); font-weight: 500; min-width: 0; }
-#repos > label:not(.switch), #stocks > label, #mashup { margin-top: var(--space-sm); }
+#repos > label:not(.switch), #stocks > label, #stocks > .field__label, #mashup { margin-top: var(--space-sm); }
 .quads select { min-height: var(--control-h-s); border: var(--rule-bar) solid var(--color-ink); border-radius: 0; background: var(--color-paper-3); color: var(--color-ink); padding: 0 var(--space-2xs); font-weight: 500; font-size: var(--text-sm); min-width: 0; }
 .quads select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 .vol { display: grid; gap: var(--space-2xs); }

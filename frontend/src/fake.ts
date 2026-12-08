@@ -115,7 +115,10 @@ const fake = {
 function parse(c: Config) {
   const stocks = c.views.find((v) => v.name === "stocks");
   if ((stocks?.tickers?.length ?? 0) > 6) throw new Error("config: views: stocks can have at most 6 tickers");
-  for (const s of stocks?.tickers ?? []) if (!/^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(s)) throw new Error(`config: views: stocks ticker "${s}" must be capital letters, digits, "." and "-"`);
+  (stocks?.tickers ?? []).forEach((s, i, all) => {
+    if (!/^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(s)) throw new Error(`config: views: stocks ticker "${s}" must be capital letters, digits, "." and "-"`);
+    if (all.indexOf(s) < i) throw new Error(`config: views: stocks ticker "${s}" is in the list twice`);
+  });
   const repos = c.views.find((v) => v.name === "repos");
   if ((repos?.active_days ?? 30) < 1 || (repos?.active_days ?? 30) > 365) throw new Error("config: views: repos active_days must be 1 to 365");
   if (stocks?.fetch_at && !/^([01]\d|2[0-3]):[0-5]\d$/.test(stocks.fetch_at)) throw new Error(`config: views: stocks fetch_at must be HH:MM, got "${stocks.fetch_at}"`);

@@ -437,7 +437,7 @@ function renderViews() {
     s.value = show[q]!;
   });
   if (document.activeElement !== $in("#fetch-at")) $in("#fetch-at").value = stocks?.fetch_at ?? "06:00";
-  if (document.activeElement !== $in("#tickers")) $in("#tickers").value = (stocks?.tickers ?? []).join(", ");
+  renderTickers(stocks?.tickers ?? []);
   $("#key-state").textContent = keySet ? "Key set" : "No key";
   $("#key-clear").hidden = !keySet;
 }
@@ -456,10 +456,87 @@ document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s) =>
     }),
   ),
 );
-on("#tickers", (c, el) => {
-  const v = c.views.find((x) => x.name === "stocks")!;
-  v.tickers = el.value.split(/[\s,]+/).filter(Boolean).map((s) => s.toUpperCase());
-});
+// ---- tickers: the order of the list is the order of the tiles ----
+
+const tickerList = $("#tickers"), tickerIn = $in("#ticker-new"), tickerAdd = $("#ticker-add");
+const TICKER = /^[A-Z0-9][A-Z0-9.-]{0,19}$/; // the same rule as config.Parse
+let focusNext = ""; // the control that takes the focus at the next render
+
+// renderTickers shows one row per symbol. A moved row slides from its old place (transform only).
+function renderTickers(list: string[]) {
+  const key = focusNext || (tickerList.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : "");
+  focusNext = "";
+  const before = new Map([...tickerList.children].map((li) => [(li as HTMLElement).dataset.sym, li.getBoundingClientRect().top]));
+  tickerList.replaceChildren(
+    ...list.map((s, i) => {
+      const li = document.createElement("li");
+      li.dataset.sym = s;
+      li.innerHTML = `<span class="tickers__sym"></span>
+        <span class="views__acts">
+          <button class="link" type="button" data-key="${s}-up">Up</button>
+          <button class="link" type="button" data-key="${s}-down">Down</button>
+          <button class="link" type="button" data-key="${s}-rm">Remove</button>
+        </span>`;
+      li.querySelector(".tickers__sym")!.textContent = s;
+      const [up, down, rm] = li.querySelectorAll("button");
+      up!.setAttribute("aria-label", `Move ${s} up`);
+      down!.setAttribute("aria-label", `Move ${s} down`);
+      rm!.setAttribute("aria-label", `Remove ${s}`);
+      up!.disabled = i === 0;
+      down!.disabled = i === list.length - 1;
+      for (const [b, d] of [[up!, -1], [down!, 1]] as const) b.addEventListener("click", () => tickerEdit(b, (t) => {
+        const j = t.indexOf(s);
+        if (j >= 0 && t[j + d]) [t[j], t[j + d]] = [t[j + d]!, t[j]!];
+      }));
+      rm!.addEventListener("click", () => {
+        focusNext = `${list[i + 1] ?? list[i - 1] ?? ""}-rm`; // the next Remove, else the one before, else the Add field
+        tickerEdit(rm!, (t) => t.splice(Math.max(t.indexOf(s), 0), t.indexOf(s) < 0 ? 0 : 1));
+      });
+      return li;
+    }),
+  );
+  if (key) (tickerList.querySelector<HTMLElement>(`[data-key="${key}"]:not(:disabled)`) ?? tickerList.querySelector<HTMLElement>(`[data-key^="${key.split("-")[0]}-"]:not(:disabled)`) ?? (key.endsWith("-rm") ? tickerIn : null))?.focus();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const li of tickerList.children as HTMLCollectionOf<HTMLElement>) {
+    const dy = (before.get(li.dataset.sym) ?? li.getBoundingClientRect().top) - li.getBoundingClientRect().top;
+    if (!dy) continue;
+    li.style.transform = `translateY(${dy}px)`;
+    void li.offsetWidth;
+    li.style.transition = "transform 160ms var(--ease-out)";
+    li.style.transform = "";
+    setTimeout(() => (li.style.transition = ""), 200);
+  }
+}
+
+// tickerEdit changes the list at once, then saves it. The save reads the file again, so a failure puts the list back.
+function tickerEdit(el: HTMLButtonElement | HTMLInputElement, change: (t: string[]) => void) {
+  const mine = view(cfg, "stocks");
+  mine.tickers = [...(mine.tickers ?? [])];
+  change(mine.tickers);
+  renderTickers(mine.tickers);
+  viewSave(el, (c) => {
+    const v = view(c, "stocks");
+    v.tickers = [...(v.tickers ?? [])];
+    change(v.tickers);
+  });
+}
+
+function addTicker() {
+  const s = tickerIn.value.trim().toUpperCase(), now = view(cfg, "stocks").tickers ?? [];
+  const bad = !s ? "Type a symbol first."
+    : !TICKER.test(s) ? `"${s}" is not a symbol. Use capital letters, digits, "." and "-", up to 20 characters.`
+    : now.includes(s) ? `${s} is in the list already.`
+    : now.length >= 6 ? "The list is full. It holds 6 tickers. Remove one first." : "";
+  tickerIn.setAttribute("aria-invalid", String(!!bad));
+  $("#ticker-err").textContent = bad; // by the field, so it shows where the person looks
+  if (bad) return;
+  tickerIn.value = "";
+  tickerIn.removeAttribute("aria-invalid");
+  tickerEdit(tickerAdd as HTMLButtonElement, (t) => void (t.includes(s) || t.push(s)));
+}
+tickerAdd.addEventListener("click", () => (addTicker(), tickerIn.focus()));
+tickerIn.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), addTicker()));
+tickerIn.addEventListener("input", () => (tickerIn.removeAttribute("aria-invalid"), ($("#ticker-err").textContent = "")));
 
 // The key goes to its own file through Go. The page never shows it, only whether one is set.
 const keyIn = $in("#stock-key");

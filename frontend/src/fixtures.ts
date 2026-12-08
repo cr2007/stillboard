@@ -68,6 +68,25 @@ export const scenes: Record<string, Scene> = {
     keySet: true,
   },
 
+  // six tickers, the most config.Parse takes: the list editor is full
+  tickers: {
+    label: "Six tickers",
+    status: { View: "stocks" },
+    frame: [800, 480],
+    config: {
+      views: [
+        { name: "stocks", on: true, tickers: ["AAPL", "MSFT", "RELIANCE.BSE", "BRK-B", "005930.KS", "NESN.SWX"], fetch_at: "06:00" },
+        { name: "agents", on: true },
+        { name: "repos", on: true },
+        { name: "contributions", on: true },
+        { name: "mashup", on: false, show: ["agents", "contributions", "repos", "stocks"] },
+      ],
+      alerts: { chirp: true, gap_min: 5, volume: 10 },
+      display: { mode: "per_update", refresh_gap_s: 0, full_after: 20, full_share: 0.25 },
+      board: { mask_secrets: true },
+      app: { theme: "system" },
+    },
+  },
   slow: {
     label: "Slow save",
     status: {},

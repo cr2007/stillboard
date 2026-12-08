@@ -56,7 +56,7 @@ func cell(r image.Rectangle) (bar, box image.Rectangle) {
 	const margin = 3
 	b := r.Inset(margin)
 	bar = image.Rect(b.Min.X, b.Max.Y-compactBar.h, b.Max.X, b.Max.Y)
-	return bar, image.Rect(b.Min.X, b.Min.Y, b.Max.X, bar.Min.Y-margin)
+	return bar, image.Rectangle{b.Min, image.Pt(b.Max.X, max(b.Min.Y, bar.Min.Y-margin))} // empty, not turned, when r is tiny
 }
 
 // titleX gives the x of the title in bar r.
@@ -86,7 +86,7 @@ func (s barSize) room(r image.Rectangle, title string, icon agents.Word) int {
 }
 
 // drawBar paints bar r in size s: the icon (none for noIcon), the title, and the instance parts at the right end.
-// When the parts do not fit, it draws the last part alone, cut to fit.
+// When they do not fit, the title is cut first. When the parts still do not fit, it draws the last part alone, cut.
 func drawBar(c *screen.Canvas, r image.Rectangle, s barSize, title string, icon agents.Word, parts ...string) {
 	c.Fill(r, screen.Gray70, s.radius)
 	st := titleBarText
@@ -94,12 +94,18 @@ func drawBar(c *screen.Canvas, r image.Rectangle, s barSize, title string, icon 
 		icons.Draw(c, r.Min.X+s.pad, r.Min.Y+(r.Dy()-s.icon)/2, s.icon, icon)
 	}
 	top := r.Min.Y + (r.Dy()-st.LineHeight)/2 + 1
-	if t := s.title(r, title, icon); t != "" {
-		c.StrokedText(s.titleX(r, icon), top, st, t)
-	}
-	room, w := s.room(r, title, icon), 0
+	w := 0
 	for _, p := range parts {
 		w += textWidth(st, p)
+	}
+	t, x := s.title(r, title, icon), s.titleX(r, icon)
+	room := r.Max.X - s.right - x
+	if t != "" && textWidth(st, t)+s.instGap+w > room { // the instance has the data time or the error: the title is cut first
+		t = Fit(st, t, room-s.instGap-w)
+	}
+	if t != "" {
+		c.StrokedText(x, top, st, t)
+		room -= textWidth(st, t) + s.instGap
 	}
 	if w > room && len(parts) > 0 {
 		parts = []string{Fit(st, parts[len(parts)-1], room)}

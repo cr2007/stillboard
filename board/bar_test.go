@@ -47,22 +47,31 @@ func TestLayout(t *testing.T) {
 	}
 }
 
-// A long instance is cut: it does not draw over the title.
-func TestLayoutLongInstance(t *testing.T) {
-	c := screen.NewSize(296, 128, false)
-	Layout(c, "Stocks", "rate limit, data Mon 7 Dec 2026, close Fri 4 Dec 2026")
-	bar := image.Rect(3, 103, 293, 125)
-	title := 6 + textWidth(titleBarText, "Stocks")
-	// the column after the title and before the instance gap is plain bar tone: no text ink
-	gap := image.Rect(bar.Min.X+title+1, bar.Min.Y+4, bar.Min.X+title+compactBar.instGap-1, bar.Max.Y-4)
-	ref := screen.NewSize(296, 128, false)
-	Layout(ref, "Stocks", "")
-	for y := gap.Min.Y; y < gap.Max.Y; y++ {
-		for x := gap.Min.X; x < gap.Max.X; x++ {
-			if c.ColorIndexAt(x, y) != ref.ColorIndexAt(x, y) {
-				t.Fatalf("the instance draws at (%d, %d), in the gap after the title", x, y)
+// When the title and the instance do not fit, the title is cut first: the instance keeps the data time or the error.
+// An instance that does not fit alone takes the whole bar, cut.
+func TestBarCutsTitleFirst(t *testing.T) {
+	same := func(a, b *screen.Canvas) bool {
+		for i := range a.Pix {
+			if a.Pix[i] != b.Pix[i] {
+				return false
 			}
 		}
+		return true
+	}
+	r := image.Rect(0, 0, 220, 60) // a mashup quadrant on a tall panel
+	inst := "updated 14:05"
+	room := 220 - 6 - compactBar.pad - compactBar.right
+	got, want := screen.NewSize(220, 60, false), screen.NewSize(220, 60, false)
+	Cell(got, r, "Contributions", inst)
+	Cell(want, r, Fit(titleBarText, "Contributions", room-compactBar.instGap-textWidth(titleBarText, inst)), inst)
+	if !same(got, want) || textWidth(titleBarText, "Contributions")+compactBar.instGap+textWidth(titleBarText, inst) <= room {
+		t.Fatal("the title is not cut first")
+	}
+	long := "rate limit, data Mon 7 Dec 2026, close Fri 4 Dec 2026"
+	Cell(got, r, "Stocks", long)
+	Cell(want, r, "", Fit(titleBarText, long, room))
+	if !same(got, want) {
+		t.Fatal("a long instance does not take the whole bar")
 	}
 }
 

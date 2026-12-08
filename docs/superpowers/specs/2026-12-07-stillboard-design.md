@@ -406,7 +406,9 @@ systems, so it replaces the systemd unit, the status file and the app socket.
   of the crash: 3 tries at most, all in 60 s from the crash. It logs the result (sent, or the last error) in one
   line and exits. The app gives the child its log file (`-log PATH`); `run` gives none, so the child logs to stderr. It holds the instance lock while it sends: a start in
   that time shows "already running". The child runs in its own session and ignores SIGHUP and SIGINT. Limit: a kill
-  of the whole cgroup or scope (for example systemd-oomd) kills the child too, so no stop frame goes out.
+  of the whole cgroup or scope (for example systemd-oomd) kills the child too, so no stop frame goes out. In an
+  AppImage (the `APPIMAGE` variable is set), the child runs the AppImage file, not the program in the image mount:
+  that mount can end when the parent dies.
 - No restart after a crash in v1. The watchdog only shows the stop frame.
 
 ### Running logs

@@ -28,7 +28,7 @@ type Guard struct{ in io.WriteCloser }
 
 // Start runs the child. logPath is the log file that the child appends to, or "" for stderr only. It returns nil, and logs, when the child does not start: the parent runs on with no guard.
 func Start(logger *log.Logger, logPath string) *Guard {
-	exe, err := os.Executable()
+	exe, err := childPath(os.Getenv("APPIMAGE"), os.Executable)
 	if err != nil {
 		logger.Printf("watchdog: %v", err)
 		return nil
@@ -46,6 +46,15 @@ func Start(logger *log.Logger, logPath string) *Guard {
 	}
 	go cmd.Wait() // no zombie when the child ends before the parent
 	return &Guard{in}
+}
+
+// childPath gives the program of the child: appImage (the APPIMAGE variable) when set, else exe. In an AppImage, exe
+// is in the mount of the image, which can end when the parent dies.
+func childPath(appImage string, exe func() (string, error)) (string, error) {
+	if appImage != "" {
+		return appImage, nil
+	}
+	return exe()
 }
 
 // Done tells the child that the quit was clean. Call it after the stop frame went out or failed.

@@ -1,6 +1,7 @@
 package board
 
 import (
+	"image"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
@@ -9,13 +10,19 @@ import (
 
 // Notice paints a one-line frame: the board title bar ("Agents", "updated HH:MM") and line in the middle.
 func Notice(c *screen.Canvas, line string, now time.Time) {
-	label, rest := barText(agents.Model{}, now, barRoom(c))
-	lay := titleBar(c, label, rest, agents.Idle)
-	ts := topStyle(line, lay.Dx())
-	if ts.Width(line) > lay.Dx() { // the text must stay whole on a narrow board: drop to the title style
+	bar, lay := fullFrame(c)
+	_, rest := barText(agents.Model{}, now, fullBar.room(bar, "Agents", agents.Idle))
+	drawBar(c, bar, fullBar, "Agents", agents.Idle, "", rest)
+	NoticeIn(c, lay, line)
+}
+
+// NoticeIn paints line in the middle of box, as large as it fits whole: Inter 38, Inter 26, then TRMNL21.
+func NoticeIn(c *screen.Canvas, box image.Rectangle, line string) {
+	ts := topStyle(line, box.Dx())
+	if ts.Width(line) > box.Dx() { // the text must stay whole on a narrow board: drop to the title style
 		ts = screen.TitleBase
 	}
-	line = Fit(ts, line, lay.Dx())
-	x := lay.Min.X + (lay.Dx()-ts.Width(line))/2
-	c.Text(x, lay.Min.Y+(lay.Dy()-ts.LineHeight)/2, ts, line)
+	line = Fit(ts, line, box.Dx())
+	x := box.Min.X + (box.Dx()-ts.Width(line))/2
+	c.Text(x, box.Min.Y+(box.Dy()-ts.LineHeight)/2, ts, line)
 }

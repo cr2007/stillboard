@@ -1,0 +1,89 @@
+package board
+
+import (
+	"fmt"
+	"image"
+	"testing"
+
+	"github.com/cr2007/go-opendisplay/screen"
+)
+
+// inkIn counts the ink pixels of c in r.
+func inkIn(c *screen.Canvas, r image.Rectangle) int {
+	n := 0
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			if c.ColorIndexAt(x, y) == 1 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// The data views get the bar of the agent board: 40 px under a full view, 22 px on a small panel.
+func TestLayout(t *testing.T) {
+	for _, tc := range []struct {
+		w, h     int
+		box, bar image.Rectangle
+	}{
+		{800, 480, image.Rect(10, 10, 790, 420), image.Rect(10, 430, 790, 470)},
+		{480, 800, image.Rect(10, 10, 470, 740), image.Rect(10, 750, 470, 790)},
+		{296, 128, image.Rect(3, 3, 293, 100), image.Rect(3, 103, 293, 125)},
+		{128, 296, image.Rect(3, 3, 125, 268), image.Rect(3, 271, 125, 293)},
+	} {
+		c := screen.NewSize(tc.w, tc.h, false)
+		c.Fill(c.Bounds(), screen.Black, 0) // Layout clears the canvas
+		if box := Layout(c, "Repositories", "offline, data 14:05"); box != tc.box {
+			t.Errorf("%dx%d: box %v, want %v", tc.w, tc.h, box, tc.box)
+		}
+		if n := inkIn(c, tc.box); n != 0 {
+			t.Errorf("%dx%d: %d ink pixels in the box", tc.w, tc.h, n)
+		}
+		if inkIn(c, tc.bar) == 0 {
+			t.Errorf("%dx%d: no bar", tc.w, tc.h)
+		}
+		golden(t, c, fmt.Sprintf("bar-%dx%d.png", tc.w, tc.h))
+	}
+}
+
+// A long instance is cut: it does not draw over the title.
+func TestLayoutLongInstance(t *testing.T) {
+	c := screen.NewSize(296, 128, false)
+	Layout(c, "Stocks", "rate limit, data Mon 7 Dec 2026, close Fri 4 Dec 2026")
+	bar := image.Rect(3, 103, 293, 125)
+	title := 6 + textWidth(titleBarText, "Stocks")
+	// the column after the title and before the instance gap is plain bar tone: no text ink
+	gap := image.Rect(bar.Min.X+title+1, bar.Min.Y+4, bar.Min.X+title+compactBar.instGap-1, bar.Max.Y-4)
+	ref := screen.NewSize(296, 128, false)
+	Layout(ref, "Stocks", "")
+	for y := gap.Min.Y; y < gap.Max.Y; y++ {
+		for x := gap.Min.X; x < gap.Max.X; x++ {
+			if c.ColorIndexAt(x, y) != ref.ColorIndexAt(x, y) {
+				t.Fatalf("the instance draws at (%d, %d), in the gap after the title", x, y)
+			}
+		}
+	}
+}
+
+// Cell paints the compact bar at the bottom of a part of the canvas, as on a small panel.
+func TestCell(t *testing.T) {
+	c := screen.NewSize(800, 480, false)
+	c.Fill(c.Bounds(), screen.Black, 0)
+	r := image.Rect(400, 240, 800, 480)
+	if box := Cell(c, r, "Stocks", "close Mon 7 Dec"); box != image.Rect(403, 243, 797, 452) {
+		t.Fatalf("box %v", box)
+	}
+	if n := inkIn(c, image.Rect(0, 0, 800, 240)); n != 800*240 {
+		t.Fatalf("Cell painted outside r: %d of %d ink pixels left", n, 800*240)
+	}
+	small := screen.NewSize(400, 199, false)
+	Layout(small, "Stocks", "close Mon 7 Dec")
+	for y := 0; y < 22; y++ {
+		for x := 0; x < 394; x++ {
+			if c.ColorIndexAt(403+x, 455+y) != small.ColorIndexAt(3+x, 174+y) {
+				t.Fatalf("the cell bar differs from the small panel bar at (%d, %d)", x, y)
+			}
+		}
+	}
+}

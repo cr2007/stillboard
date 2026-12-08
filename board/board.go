@@ -17,8 +17,9 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 		paintCompact(c, m, now)
 		return
 	}
-	label, rest := barText(m, now, barRoom(c))
-	lay := titleBar(c, label, rest, agents.Working)
+	bar, lay := fullFrame(c)
+	label, rest := barText(m, now, fullBar.room(bar, "Agents", agents.Working))
+	drawBar(c, bar, fullBar, "Agents", agents.Working, label, rest)
 
 	top := lay.Min.Y
 	line := topLine(m, lay.Dx())
@@ -60,48 +61,6 @@ func moreText(st screen.Style, more, w int) string {
 		s = fmt.Sprintf("%d more", more)
 	}
 	return Fit(st, s, w)
-}
-
-// barRoom is the width for the title bar text: the bar less "Agents", the icon and the margins.
-func barRoom(c *screen.Canvas) int {
-	return c.Bounds().Inset(screen.Gap).Dx() - 68 - titleBarText.Width("Agents")
-}
-
-// titleBar clears c, paints the title bar with the icon of w and the text label and rest, and gives the full-view box.
-func titleBar(c *screen.Canvas, label, rest string, w agents.Word) image.Rectangle {
-	c.Fill(c.Bounds(), screen.White, 0)
-	st := titleBarText
-	// FullView paints the bar only with a title or an instance. Its StrokedText has no emoji icons: draw the instance here.
-	lay := c.FullView("", " ")
-	bar := image.Rect(lay.Min.X, lay.Max.Y+10, lay.Max.X, lay.Max.Y+50)
-	barInstance(c, bar, label, rest)
-	icons.Draw(c, bar.Min.X+10, bar.Min.Y+10, 20, w)
-	c.StrokedText(bar.Min.X+38, bar.Min.Y+13, st, Fit(st, "Agents", bar.Dx()-48))
-	return lay
-}
-
-// barInstance draws the parts one after the other at the right end of bar as FullView does. Each part is in visual
-// order (see shape), with each emoji cluster as an icon on a paper square.
-func barInstance(c *screen.Canvas, bar image.Rectangle, parts ...string) {
-	st := titleBarText
-	x := bar.Max.X - screen.Gap
-	for _, p := range parts {
-		x -= textWidth(st, p)
-	}
-	top := bar.Min.Y + (bar.Dy()-st.LineHeight)/2 + 1
-	for _, p := range parts {
-		runs(shape(p), func(part string, emoji bool) {
-			if !emoji {
-				x += c.StrokedText(x, top, st, part)
-				return
-			}
-			n := emojiSize(st)
-			y := top + (st.LineHeight-n)/2
-			c.Fill(image.Rect(x, y-1, x+n+2, y+n+1), screen.White, 0)
-			icons.Emoji(c, x+1, y, n)
-			x += n + 2
-		})
-	}
 }
 
 // tilesFit reports whether a tile w px wide holds its icon and each count.
@@ -314,25 +273,19 @@ func compact(c *screen.Canvas) bool { return c.Bounds().Dy() < 200 || c.Bounds()
 // paintCompact paints the board for a small panel: a short title bar, one short top line and the rows. No tiles.
 func paintCompact(c *screen.Canvas, m agents.Model, now time.Time) {
 	c.Fill(c.Bounds(), screen.White, 0)
-	const margin, barH = 3, 22
-	b := c.Bounds().Inset(margin)
-	bar := image.Rect(b.Min.X, b.Max.Y-barH, b.Max.X, b.Max.Y)
-	c.Fill(bar, screen.Gray70, 8)
-	st := titleBarText
-	top := bar.Min.Y + (barH-st.LineHeight)/2 + 1
-	icons.Draw(c, bar.Min.X+6, bar.Min.Y+4, 14, agents.Working)
-	room := bar.Dx() - 24 - 8
-	if bar.Dx() >= 200 { // a narrow bar keeps the icon and the time: no room for the word
-		c.StrokedText(bar.Min.X+24, top, st, "Agents")
-		room -= textWidth(st, "Agents") + 6
-	}
+	bar, lay := cell(c.Bounds())
+	room := compactBar.room(bar, "Agents", agents.Working)
 	label, rest := barText(m, now, room)
-	if textWidth(st, "updated 00:00") > room {
+	if textWidth(titleBarText, "updated 00:00") > room {
 		rest = now.Format("15:04")
 	}
-	barInstance(c, bar.Inset(-2), label, rest) // barInstance keeps a Gap from the end: move the bar out so the bar text sits 6 px in
-	lay := image.Rect(b.Min.X, b.Min.Y, b.Max.X, bar.Min.Y-margin)
+	drawBar(c, bar, compactBar, "Agents", agents.Working, label, rest)
+	PaintRows(c, lay, m, now)
+}
 
+// PaintRows paints the compact board in lay with no title bar: one short top line and the agent rows. A mashup
+// quadrant uses it.
+func PaintRows(c *screen.Canvas, lay image.Rectangle, m agents.Model, now time.Time) {
 	y := lay.Min.Y
 	line, slots := compactPlan(lay, len(m.Rows))
 	if line {

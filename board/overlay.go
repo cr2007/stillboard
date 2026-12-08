@@ -10,9 +10,15 @@ import (
 	"github.com/cr2007/stillboard/icons"
 )
 
-// Frame paints the board (mask true masks secrets in the overlay text), then the NEEDS YOU overlay over a 40% shadow when m has one.
+// Frame paints the board, then the NEEDS YOU overlay when m has one (see PaintOverlay).
 func Frame(c *screen.Canvas, m agents.Model, now time.Time, mask bool) {
 	Paint(c, m, now)
+	PaintOverlay(c, m, now, mask)
+}
+
+// PaintOverlay paints the NEEDS YOU overlay over a 40% shadow when m has one, over any view. mask true masks secrets
+// in the overlay text.
+func PaintOverlay(c *screen.Canvas, m agents.Model, now time.Time, mask bool) {
 	if m.Overlay != nil {
 		Shade(c, 0.40)
 		Overlay(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now, mask)

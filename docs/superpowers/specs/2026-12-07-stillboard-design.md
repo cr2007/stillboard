@@ -302,6 +302,11 @@ Both modes, chosen by data. Config `display.mode`: `per_update` or `held` (call 
 - Paint with `screen.NewSize(w, h, false)`. Keep the last read size in
   `os.UserCacheDir()/stillboard/display.json`, so a start without the display still renders.
 - `color_scheme` that is not monochrome: refuse with a clear message in v1.
+- The window shows each frame as painted, at the canvas size: the orientation that the person sees on
+  the desk. Only the panel data (`display.Frame.Idx`) is in panel orientation. A display with rotation
+  90 or 270 gives a tall preview; rotation 180 does not show upside down.
+- The board fits narrow canvases (for example 128 x 296): when a count does not fit next to its icon,
+  the tiles go, and a row drops the state column, then the age, so the name keeps its room.
 
 ## Config
 
@@ -351,10 +356,16 @@ Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, a
 - Top bar: Display state, display name, Battery ("47%" and the voltage), Mode. The address is hidden
   by default; an eye button shows it.
 - Preview: the frame on the display, drawn in e-paper colours (warm grey paper, soft black ink,
-  fixed paper grain) on a canvas. The preview fits the window, with whole-pixel steps when it is larger than the panel. New frames replay the panel
+  fixed paper grain) on a canvas, as painted (see Display size). The preview fits the window, with
+  whole-pixel steps when it is larger than the panel. New frames replay the panel
   effect: a full refresh flashes (inverse, black, white, frame); a partial refresh leaves a short ghost.
   Reduced motion: no effect. Switch "Needs you overlay" previews the overlay.
 - Meta line: since HH:MM, refresh type and seconds, size and bit depth.
+- Layout rule: two measured shapes set the layout, the panel shape (from the frame size) and the box
+  that the window gives the preview (a container query). No device list. A tall panel is a tall
+  column with the settings beside it when the box is 40rem or wider; a wide or strip panel stays on
+  top. The settings use 1, 2 or 4 columns from their own width. The page stops at 130rem, so a very
+  large screen keeps a readable width.
 - Actions: Send now (counts seconds while it works), Full refresh.
 - Settings, saved on change with a short "Saved" next to the group heading:
   Views (on or off; views not built are shown off and disabled), Alerts (chirp, gap 1, 5 or 10 min,
@@ -426,6 +437,14 @@ refresh rule.
 - Unit: state mapping, urgency sort, tree collapse, coarse time, secret mask, changed-pixel share and
   the refresh choice, chirp rate limit and focus rule, config defaults and the invalid-file case.
 - Golden PNGs for the board and the overlay at 800 x 480 and at one other size, from fixed tuios JSON.
+  Tall and strip sizes too (480 x 800, 300 x 400, 128 x 296).
+- Go tests: for each rotation, Status.Frame and Preview equal the painted canvas.
+- Window layout (`frontend/test/layout.ts`, on the fake page, in one PinchTab tab): each canvas shape x
+  windows 390x844, 960x640, 1440x900, 1080x1920 (zoom 100 % and 200 %), 3440x1440 and 3840x2160
+  (100 %), light and dark, and 320 px reflow: no horizontal overflow, every control reachable, and
+  axe-core (WCAG 2.2 AA and best practice) with no violation. A rotation of 180 moves nothing; a size
+  change moves the layout once; a resize during the refresh replay moves nothing after the resize.
+  The canvas equals the render PNG, pixel for pixel. A small set of golden screenshots with a diff.
 - Live tests, with the device lock, after phase 2:
   - End to end on this display: agent changes give the expected frames, refresh types and chirps.
     Check what the tuios `message` field holds for a real question and command.

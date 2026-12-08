@@ -494,6 +494,8 @@ The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes m
 - Version from the git tag. The MyGo slug is `stillboard`; it does not change after the first release.
 - `fonts/LICENSES` ships with every artifact. The binary holds the fallback fonts. The SIL OFL 1.1
   (condition 2) requires the copyright notice and the licence with each copy.
+- Later (the person, 2026-12-08): install through package managers. A Homebrew cask for macOS, and
+  Scoop or Chocolatey for Windows. Not started.
 
 ## Buttons (phase 5)
 

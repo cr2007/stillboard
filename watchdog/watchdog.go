@@ -23,14 +23,14 @@ const Wait = 60 * time.Second
 // Guard is the parent side of the pipe. A nil Guard does nothing.
 type Guard struct{ in io.WriteCloser }
 
-// Start runs the child. It returns nil, and logs, when the child does not start: the parent runs on with no guard.
-func Start(logger *log.Logger) *Guard {
+// Start runs the child. logPath is the log file that the child appends to, or "" for stderr only. It returns nil, and logs, when the child does not start: the parent runs on with no guard.
+func Start(logger *log.Logger, logPath string) *Guard {
 	exe, err := os.Executable()
 	if err != nil {
 		logger.Printf("watchdog: %v", err)
 		return nil
 	}
-	cmd := exec.Command(exe, "watchdog")
+	cmd := exec.Command(exe, childArgs(logPath)...)
 	cmd.Stderr = os.Stderr
 	detach(cmd)
 	in, err := cmd.StdinPipe()

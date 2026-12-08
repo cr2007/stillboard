@@ -2,6 +2,7 @@ package watchdog
 
 import (
 	"context"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -16,10 +17,21 @@ import (
 )
 
 // Main is the hidden command "stillboard watchdog". It returns the exit code.
-func Main() int {
+func Main(args []string) int {
 	// A terminal close or Ctrl-C goes to the process group of the terminal: the parent quits alone.
 	signal.Ignore(syscall.SIGHUP, os.Interrupt)
 	logger := log.New(os.Stderr, "", log.LstdFlags)
+	logPath, err := parseArgs(args)
+	if err != nil {
+		logger.Print("watchdog: ", err)
+		return 2
+	}
+	if logPath != "" {
+		if f, err := openLog(logPath); err == nil {
+			defer f.Close()
+			logger.SetOutput(io.MultiWriter(f, os.Stderr))
+		}
+	}
 	path, err := lock.InstancePath()
 	if err != nil {
 		logger.Printf("watchdog: %v", err)

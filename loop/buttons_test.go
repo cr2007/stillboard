@@ -1,0 +1,279 @@
+package loop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/advert"
+	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/buttons"
+)
+
+// The fakeDisplay has no buttons.
+func (d *fakeDisplay) Buttons() <-chan buttons.Report { return nil }
+func (d *fakeDisplay) ButtonIndex() int               { return 0 }
+func (d *fakeDisplay) Poll() error                    { return nil }
+
+// btnDisplay is a fakeDisplay with buttons: the test gives the reports on ch.
+type btnDisplay struct {
+	*fakeDisplay
+	ch      chan buttons.Report
+	polls   atomic.Int32
+	pollErr error // set before run
+}
+
+func (d *btnDisplay) Buttons() <-chan buttons.Report { return d.ch }
+func (d *btnDisplay) Poll() error                    { d.polls.Add(1); return d.pollErr }
+
+// fakeFocus records the focus calls.
+type fakeFocus struct {
+	mu    sync.Mutex
+	panes []agents.Agent
+	err   error
+}
+
+func (f *fakeFocus) Focus(_ context.Context, a agents.Agent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.panes = append(f.panes, a)
+	return f.err
+}
+
+func (f *fakeFocus) windows() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var w []string
+	for _, a := range f.panes {
+		w = append(w, a.Window)
+	}
+	return w
+}
+
+type btnRig struct {
+	*rig
+	b     *btnDisplay
+	fo    *fakeFocus
+	count [8]int // the press count of each button id
+}
+
+func newBtnRig(t *testing.T) *btnRig {
+	r := newRig(t)
+	return &btnRig{rig: r, b: &btnDisplay{fakeDisplay: r.d, ch: make(chan buttons.Report, 16)}, fo: &fakeFocus{}}
+}
+
+// run starts Run with the buttons, gives the baseline report and lets the first pass end.
+func (r *btnRig) run(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, r.cfg, r.tu.List, r.fo.Focus, r.trig, r.b, log.New(r.log, "", 0), r.hook) }()
+	r.stop = sync.OnceValue(func() error { cancel(); return <-done })
+	t.Cleanup(func() { r.stop() })
+	synctest.Wait()
+	r.give(0, 0, 0) // byte 0: the baseline
+}
+
+// give queues a report with byte b at dynamic byte 0, the voltage mv and the loop counter n, and waits until Run blocks.
+func (r *btnRig) give(b byte, mv, n int) {
+	data := make([]byte, 11)
+	data[0] = b
+	r.b.ch <- buttons.Report{Source: buttons.Advert, At: time.Now(),
+		Advert: advert.Advertisement{Format: advert.FormatV1, DynamicData: data, BatteryMV: mv, LoopCounter: n}}
+	synctest.Wait()
+}
+
+// press queues a new press of button id: 2 first white, 1 second white, 0 green.
+func (r *btnRig) press(id int) {
+	r.count[id]++
+	r.give(byte(id)|byte(r.count[id]&15)<<3|0x80, 0, 0)
+}
+
+func (r *btnRig) logs(t *testing.T, s string, n int) {
+	t.Helper()
+	if got := strings.Count(r.log.String(), s); got != n {
+		t.Fatalf("%d lines %q, want %d\nlog:\n%s", got, s, n, r.log)
+	}
+}
+
+// The white buttons switch the view at once with a full refresh: first white back, second white on.
+func TestButtonViews(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.views(t, "agents", "contributions", "repos")
+		r.hooked()
+		r.run(t)
+		r.at(10 * time.Second)
+		r.press(2) // previous: wraps round to repos
+		r.at(20 * time.Second)
+		r.press(1) // next: agents
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0, 10*time.Second, 20*time.Second)
+		if s := r.sends(); !s[1].o.Full || !s[2].o.Full {
+			t.Fatalf("sends %+v, want full refreshes", s)
+		}
+		if !r.sawView("repos") || r.last(t).View != "agents" {
+			t.Fatalf("statuses %+v", r.statuses())
+		}
+		r.logs(t, "button: prev view, now repos", 1)
+	})
+}
+
+// With one view on, a white button sends nothing.
+func TestButtonOneView(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.run(t)
+		r.at(10 * time.Second)
+		r.press(1)
+		r.at(time.Minute)
+		r.wantTimes(t, 0)
+	})
+}
+
+// Presses during a send join: one more send after it. A press that shows again (link and advert) acts once.
+func TestButtonsJoin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.views(t, "agents", "contributions", "repos")
+		r.d.block = 5 * time.Second // the first send
+		r.hooked()
+		r.run(t)
+		r.press(1)
+		r.count[1]--
+		r.press(1) // the same press again
+		r.at(400 * time.Millisecond)
+		r.press(1)
+		r.at(time.Minute)
+		r.wantTimes(t, 0, 5*time.Second)
+		if v := r.last(t).View; v != "repos" {
+			t.Fatalf("view %q, want repos", v)
+		}
+	})
+}
+
+// Green with panes that need you: the tuios focus goes to the next one in board order, round. The frame that
+// the focus causes skips the gap.
+func TestGreenFocus(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		a := ag("a", "needs_input", 2*time.Minute)
+		a.Session = "work"
+		r.tu.list = []agents.Agent{a, ag("w", "working", time.Minute)}
+		r.run(t)
+		r.at(10 * time.Second)
+		r.press(0)
+		r.wantTimes(t, 0) // no frame before tuios moves the focus
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { l[0].Focused = true; return l })
+		r.fire() // window-focused: the overlay closes at once, not after the 30 s gap
+		r.wantTimes(t, 0, 10*time.Second)
+		r.at(40 * time.Second)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent {
+			l[0].Focused = false
+			return append(l, ag("b", "needs_input", time.Minute))
+		})
+		r.fire()
+		r.at(50 * time.Second)
+		r.press(0) // the pane after a
+		r.at(60 * time.Second)
+		r.press(0) // round to a
+		r.at(70 * time.Second)
+		if got := r.fo.windows(); strings.Join(got, " ") != "a b a" || r.fo.panes[0].Session != "work" {
+			t.Fatalf("focus calls %v (%+v)", got, r.fo.panes)
+		}
+		r.wantTimes(t, 0, 10*time.Second, 40*time.Second)
+		r.logs(t, "button: focus the next pane that needs you", 3)
+	})
+}
+
+// A failed focus gives a log line.
+func TestGreenFocusFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.fo.err = errors.New("tuios window_not_found: no window a")
+		r.tu.list = []agents.Agent{ag("a", "needs_input", time.Minute)}
+		r.run(t)
+		r.at(10 * time.Second)
+		r.press(0)
+		r.logs(t, "focus failed: tuios window_not_found", 1)
+	})
+}
+
+// Green with no pane that needs you: the next board page, at once, round. Back to page 1 after 2 min with no green
+// press, and at once on a new NEEDS YOU. All rows on one page: no action.
+func TestGreenPages(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.tu.list = nil
+		for i := range 14 {
+			r.tu.list = append(r.tu.list, ag(fmt.Sprint("w", i), "idle", time.Duration(i+1)*time.Minute))
+		}
+		r.run(t)
+		r.at(10 * time.Second)
+		r.press(0)
+		r.at(20 * time.Second)
+		r.press(0)
+		r.logs(t, "button: page 2 of 2", 1)
+		r.logs(t, "button: page 1 of 2", 1)
+		r.at(30 * time.Second)
+		r.press(0)
+		r.at(3 * time.Minute) // 2 min with no press: page 1
+		r.logs(t, "board: page 1 again", 1)
+		r.press(0)
+		r.at(3*time.Minute + 10*time.Second)
+		r.tu.add(ag("n", "needs_input", 0))
+		r.fire()
+		r.logs(t, "board: page 1 again", 2)
+		r.wantTimes(t, 0, 10*time.Second, 20*time.Second, 30*time.Second, 150*time.Second, 3*time.Minute, 190*time.Second)
+
+		r.tu.edit(func(l []agents.Agent) []agents.Agent {
+			n := l[len(l)-1]
+			n.Focused = true
+			return []agents.Agent{n, l[0]}
+		})
+		r.fire()
+		r.at(5 * time.Minute)
+		r.press(0) // n is the only pane that needs you, and it has the focus: the page rule
+		r.logs(t, "button: no pane to focus, and all rows fit on one page", 1)
+	})
+}
+
+// Every 1 s the loop polls the buttons. The same error gives one log line.
+func TestButtonPoll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.b.pollErr = errors.New("bluetooth is off")
+		r.run(t)
+		r.at(10*time.Second + time.Millisecond)
+		if n := r.b.polls.Load(); n != 10 {
+			t.Fatalf("%d polls in 10 s, want 10", n)
+		}
+		r.logs(t, "buttons: bluetooth is off", 1)
+		r.wantTimes(t, 0)
+	})
+}
+
+// The battery from the adverts: the median of 5 publishes, by the battery rule (1 h old, 2 min after an upload).
+func TestAdvertBattery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)} // no ticks: no uploads after the start
+		r.hooked()
+		r.run(t)
+		r.at(time.Hour)
+		for i, mv := range []int{3600, 3700, 3720, 3710, 3730, 3740} {
+			r.give(0, mv, i+1)
+		}
+		r.logs(t, "battery 3710 mV, median of 5 adverts", 1) // the sixth publish: the reading is new
+		r.logs(t, "battery ", 2)                             // the connect at the start and the median
+		if s := r.last(t); s.Battery.MV != 3710 {
+			t.Fatalf("status battery %+v", s.Battery)
+		}
+	})
+}

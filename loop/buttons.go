@@ -1,0 +1,118 @@
+package loop
+
+import (
+	"context"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/board"
+	"github.com/cr2007/stillboard/buttons"
+	"github.com/cr2007/stillboard/display"
+)
+
+const (
+	pageFor   = 2 * time.Minute  // a board page after page 1 stays this long after the last green press
+	pressWait = 10 * time.Second // a frame this soon after a focus press skips the gap: tuios sends window-focused at once
+)
+
+// presses is the state of the display buttons in the loop.
+type presses struct {
+	track   buttons.Tracker
+	pubs    display.Publishes
+	chem    int       // the battery chemistry of the last connect
+	last    string    // the window of the last focus press
+	focusAt time.Time // the time of the last focus press
+	page    int       // the board page, 0 for page 1
+	pageAt  time.Time // the time of the last page press
+	pollErr string    // the last Poll error in the log
+}
+
+// buttons feeds r and the reports that wait to the tracker and runs their actions. Presses that wait join: it gives
+// the force of one pass for all of them, "" for none.
+func (l *loop) buttons(ctx context.Context, r buttons.Report) string {
+	force := ""
+	for {
+		l.advertBattery(r)
+		l.btn.track.Index = l.d.ButtonIndex()
+		for _, a := range l.btn.track.Feed(r) {
+			if f := l.press(ctx, a); f != "" && force != "full" {
+				force = f
+			}
+		}
+		select {
+		case r = <-l.d.Buttons():
+		default:
+			return force
+		}
+	}
+}
+
+// press runs the action of a press. It gives "send" or "full" for a frame at once, else "".
+func (l *loop) press(ctx context.Context, a buttons.Action) string {
+	if a == buttons.PrevView || a == buttons.NextView {
+		c := Command{Do: "next"}
+		if a == buttons.PrevView {
+			c.Do = "prev"
+		}
+		force := l.command(ctx, c)
+		l.log.Printf("button: %s view, now %s", c.Do, l.view)
+		return force
+	}
+	now := time.Now()
+	if p, ok := buttons.GreenTarget(l.m, l.btn.last); ok {
+		l.btn.last, l.btn.focusAt = p.Window, now
+		l.log.Print("button: focus the next pane that needs you")
+		if err := l.focus(ctx, p); err != nil {
+			l.log.Printf("focus failed: %v", err)
+		}
+		return "" // the window-focused event of tuios gives the frame
+	}
+	if l.view != "agents" {
+		l.log.Print("button: no pane to focus, and the board is not on the display")
+		return ""
+	}
+	w, h := l.d.Size().Canvas()
+	n := board.Paint(screen.NewSize(w, h, false), l.m, now) // the page count at this size
+	if n < 2 {
+		l.log.Print("button: no pane to focus, and all rows fit on one page")
+		return ""
+	}
+	l.btn.page, l.btn.pageAt = (l.btn.page+1)%n, now
+	l.log.Printf("button: page %d of %d", l.btn.page+1, n)
+	l.st.Busy = "send"
+	return "send"
+}
+
+// paged gives m with its board page. Page 1 comes again after 2 min with no green press, at once on a new NEEDS YOU,
+// and on another view.
+func (l *loop) paged(m agents.Model, view string, now time.Time) agents.Model {
+	if l.btn.page > 0 && (view != "agents" || !now.Before(l.btn.pageAt.Add(pageFor)) ||
+		m.Counts[agents.NeedsYou] > l.m.Counts[agents.NeedsYou]) {
+		l.btn.page = 0
+		l.log.Print("board: page 1 again")
+	}
+	m.Page = l.btn.page
+	return m
+}
+
+// advertBattery keeps the voltage of each publish in the adverts and takes their median by the battery rule.
+func (l *loop) advertBattery(r buttons.Report) {
+	if r.Advert.BatteryMV == 0 {
+		return
+	}
+	l.btn.pubs.Add(r.Advert.BatteryMV, r.Advert.LoopCounter, r.At, l.lastSent)
+	if mv, ok := l.btn.pubs.Median(); ok && l.battery.Take(r.At, l.lastSent) {
+		l.battery = display.Battery{MV: mv, At: r.At}
+		l.st.Battery, l.st.BatteryPct = l.battery, l.battery.Percent(l.btn.chem)
+		l.log.Printf("battery %s, median of 5 adverts", l.battery.Text(l.btn.chem))
+	}
+}
+
+// poll reads the buttons over a held link, or keeps the scan on. It logs each new error once.
+func (l *loop) poll() {
+	if err := l.d.Poll(); err != nil && err.Error() != l.btn.pollErr {
+		l.btn.pollErr = err.Error()
+		l.log.Printf("buttons: %v", err)
+	}
+}

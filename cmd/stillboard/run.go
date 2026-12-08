@@ -62,9 +62,10 @@ func run(args []string, stderr io.Writer) int {
 	logger := log.New(stderr, "", log.LstdFlags) // the battery line gets its time from these flags
 	sock := agents.SocketPath()
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
+	focus := func(ctx context.Context, a agents.Agent) error { return agents.Focus(ctx, sock, a) }
 	d := display.NewLink(filepath.Dir(path), lock.DevicePath()) // the instance lock is in the cache folder
 	return serve(ctx, stop, logger, loop.StopWait, os.Exit, func() error {
-		return loop.Run(ctx, &config.File{Path: cfgPath}, list, agents.Triggers(ctx, sock), d, logger, nil)
+		return loop.Run(ctx, &config.File{Path: cfgPath}, list, focus, agents.Triggers(ctx, sock), d, logger, nil)
 	})
 }
 

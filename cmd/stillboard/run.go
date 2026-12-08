@@ -17,6 +17,7 @@ import (
 	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/lock"
 	"github.com/cr2007/stillboard/loop"
+	"github.com/cr2007/stillboard/watchdog"
 )
 
 // quitSignals end run with the stop frame. SIGHUP comes when the terminal or the tuios pane closes.
@@ -63,9 +64,12 @@ func run(args []string, stderr io.Writer) int {
 	sock := agents.SocketPath()
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
 	d := display.NewLink(filepath.Dir(path), lock.DevicePath()) // the instance lock is in the cache folder
-	return serve(ctx, stop, logger, loop.StopWait, os.Exit, func() error {
+	guard := watchdog.Start(logger)
+	code := serve(ctx, stop, logger, loop.StopWait, os.Exit, func() error {
 		return loop.Run(ctx, &config.File{Path: cfgPath}, list, agents.Triggers(ctx, sock), d, logger, nil)
 	})
+	guard.Done() // after the stop frame; an exit(1) of serve on a hung send gives no ok
+	return code
 }
 
 // serve runs body and gives the exit code. When ctx ends, serve calls stop, so that a second Ctrl-C or SIGTERM

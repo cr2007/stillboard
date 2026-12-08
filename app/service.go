@@ -65,6 +65,7 @@ type Service struct {
 	size  display.Size
 	addr  string
 	frame *image.Paletted // the frame of st.Frame
+	views *views.Set      // the data views of the loop; nil before its first status
 }
 
 func newService(path string, list func(context.Context) ([]agents.Agent, error), size display.Size) *Service {
@@ -176,27 +177,35 @@ func (s *Service) ApplyVolume(v int) error {
 	return nil
 }
 
-// Preview paints the current board now. With overlay true and no agent that waits, it adds a sample overlay.
+// Preview paints the view that is on the display now: the agent board, a data view or the mashup. With overlay true
+// and no agent that waits, it adds a sample overlay.
 func (s *Service) Preview(overlay bool) Frame {
-	// shortcut: it paints the agent board also while a data view shows, because the views run in the loop; paint the
-	// current view here when the person wants a preview of each view.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	s.mu.Lock()
-	size := s.size
+	size, set, name := s.size, s.views, s.st.View
 	s.mu.Unlock()
 	mask := s.Config().Board.MaskSecrets
 	now := time.Now()
 	w, h := size.Canvas()
 	cv := screen.NewSize(w, h, false)
-	if list, err := s.list(ctx); err != nil {
+	list, err := s.list(ctx)
+	m := agents.Build(list, now)
+	if overlay && m.Overlay == nil {
+		m.Overlay = &agents.Agent{Window: "sample", Name: "sample", State: "needs_input",
+			StateAt: now.Add(-time.Minute).UnixNano(), Message: "Do you want to run this command?"}
+	}
+	var v views.View
+	if set != nil && name != "agents" {
+		v = set.View(name, views.Agents{M: m, Down: err != nil})
+	}
+	switch {
+	case v != nil:
+		views.Frame(cv, v, now)
+		board.PaintOverlay(cv, m, now, mask)
+	case err != nil:
 		board.Notice(cv, "tuios is not running", now)
-	} else {
-		m := agents.Build(list, now)
-		if overlay && m.Overlay == nil {
-			m.Overlay = &agents.Agent{Window: "sample", Name: "sample", State: "needs_input",
-				StateAt: now.Add(-time.Minute).UnixNano(), Message: "Do you want to run this command?"}
-		}
+	default:
 		board.Frame(cv, m, now, mask)
 	}
 	return frameOf(cv.Paletted, now, "", 0)
@@ -280,7 +289,7 @@ func (s *Service) update(ls loop.Status) {
 		s.frame = ls.Frame
 		st.Frame = frameOf(ls.Frame, ls.FrameAt, ls.Refresh, ls.Secs)
 	}
-	s.st, s.size, s.addr = st, ls.Size, ls.Address
+	s.st, s.size, s.addr, s.views = st, ls.Size, ls.Address, ls.Views
 	s.mu.Unlock()
 	_ = StatusChanged.Broadcast(st)
 }

@@ -5,6 +5,7 @@ import (
 	"log"
 	"reflect"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,11 +18,14 @@ const (
 	minGap    = time.Minute     // at least this between two fetches of one view, also when its Next is in the past
 )
 
-// Set runs the data views that the config needs, one goroutine each. Only the loop goroutine calls its methods.
+// Set runs the data views that the config needs, one goroutine each. The loop changes it; View, Ready and Shows are
+// safe from any goroutine, so the app preview paints the views of the loop.
 type Set struct {
 	dir  string
 	trig chan<- string // the name of a view after each of its fetches
 	log  *log.Logger
+
+	mu   sync.Mutex
 	runs map[string]*run
 	show []string // the quadrants of the mashup while it is on
 }
@@ -41,6 +45,8 @@ func NewSet(dir string, trig chan<- string, log *log.Logger) *Set {
 // Sync starts a runner for each data view that is on, and for each data view that the mashup shows while the mashup
 // is on. It stops the other runners. A view whose config entry changed is made again. The runners end with ctx.
 func (s *Set) Sync(ctx context.Context, vs []config.View) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	need := map[string]config.View{}
 	s.show = nil
 	for _, v := range vs {
@@ -68,6 +74,8 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 
 // Restart makes the running view name again, so it fetches at once: the app calls it after a new stock key.
 func (s *Set) Restart(ctx context.Context, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if r := s.runs[name]; r != nil {
 		r.stop()
 		s.runs[name] = s.start(ctx, r.cfg)
@@ -77,15 +85,23 @@ func (s *Set) Restart(ctx context.Context, name string) {
 // View gives the view to paint for name: a for "agents", the mashup, or a running data view. It gives nil when name
 // has no view.
 func (s *Set) View(name string, a Agents) View {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if name == "mashup" && s.show != nil {
+		m := &Mashup{}
+		for i, n := range s.show {
+			m.Names[i], m.Parts[i] = n, s.view(n, a)
+		}
+		return m
+	}
+	return s.view(name, a)
+}
+
+// view gives the view of name for View, with no mashup. The caller holds s.mu.
+func (s *Set) view(name string, a Agents) View {
 	switch {
 	case name == "agents":
 		return a
-	case name == "mashup" && s.show != nil:
-		m := &Mashup{}
-		for i, n := range s.show {
-			m.Names[i], m.Parts[i] = n, s.View(n, a)
-		}
-		return m
 	case s.runs[name] != nil:
 		return s.runs[name].v
 	}
@@ -95,6 +111,8 @@ func (s *Set) View(name string, a Agents) View {
 // Ready reports whether name can paint: the first fetch of a data view ended. Agents is always ready, and the mashup
 // is ready when its data views are.
 func (s *Set) Ready(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	switch {
 	case name == "agents":
 		return true
@@ -115,6 +133,8 @@ func (s *Set) Ready(name string) bool {
 
 // Shows reports whether the view cur paints the view name: name itself, or a quadrant of the mashup.
 func (s *Set) Shows(cur, name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return cur == name || cur == "mashup" && slices.Contains(s.show, name)
 }
 

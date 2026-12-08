@@ -8,6 +8,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,10 +17,12 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/loop"
+	"github.com/cr2007/stillboard/views"
 	"github.com/egoist/mygo"
 )
 
@@ -100,6 +104,39 @@ func TestPreview(t *testing.T) {
 	plain, overlay := s.Preview(false), s.Preview(true)
 	if plain.W != 800 || plain.H != 480 || plain.PNG == "" || overlay.PNG == plain.PNG {
 		t.Errorf("Preview: %dx%d, overlay differs: %v", plain.W, plain.H, overlay.PNG != plain.PNG)
+	}
+}
+
+// boxView is a data view for the preview test: a black box under its title bar.
+type boxView struct{}
+
+func (boxView) Name() string                           { return "stocks" }
+func (boxView) Fetch(context.Context, time.Time) error { return nil }
+func (boxView) Next(now time.Time) time.Time           { return now.Add(time.Hour) }
+func (boxView) Bar(time.Time) (string, string)         { return "Stocks", "close Mon 7 Dec" }
+func (boxView) Paint(c *screen.Canvas, box image.Rectangle, _ time.Time) {
+	c.Fill(box.Inset(20), screen.Black, 0)
+}
+
+func init() { views.Register("stocks", func(config.View, string) views.View { return boxView{} }) }
+
+// The preview paints the view on the display: here a data view, with the sample overlay over it.
+func TestPreviewDataView(t *testing.T) {
+	list := func(context.Context) ([]agents.Agent, error) { return nil, nil }
+	s := newService(filepath.Join(t.TempDir(), "config.json"), list, display.DefaultSize)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	set := views.NewSet(t.TempDir(), make(chan string, 1), log.New(io.Discard, "", 0))
+	set.Sync(ctx, []config.View{{Name: "stocks", On: true}})
+	s.update(loop.Status{View: "stocks", Views: set, Size: display.DefaultSize})
+	want := screen.NewSize(800, 480, false)
+	views.Frame(want, boxView{}, time.Now())
+	plain := s.Preview(false)
+	if plain.PNG != frameOf(want.Paletted, time.Time{}, "", 0).PNG {
+		t.Error("the preview is not the data view")
+	}
+	if s.Preview(true).PNG == plain.PNG {
+		t.Error("no sample overlay over the data view")
 	}
 }
 

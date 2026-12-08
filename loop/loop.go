@@ -71,6 +71,7 @@ type Status struct {
 	Refresh       string          // "full", "partial", "unchanged"
 	Secs          float64         // its send time
 	View          string          // the view on the display, or the view that waits for its first fetch
+	Views         *views.Set      // the data views of the loop, for the app preview; the same for the whole run
 }
 
 // Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. It returns
@@ -81,8 +82,9 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
 	defer d.Close()
 	fetched := make(chan string, 8) // the name of a data view after each fetch
-	l := &loop{cfg: cfg, list: list, d: d, log: log, start: time.Now(), hook: hook, st: Status{Link: "idle", BatteryPct: -1},
-		views: views.NewSet(filepath.Dir(cfg.Path), fetched, log)}
+	set := views.NewSet(filepath.Dir(cfg.Path), fetched, log)
+	l := &loop{cfg: cfg, list: list, d: d, log: log, start: time.Now(), hook: hook, st: Status{Link: "idle", BatteryPct: -1, Views: set},
+		views: set}
 	var cmds <-chan Command // nil: never ready
 	if hook != nil {
 		cmds = hook.Commands

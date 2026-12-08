@@ -491,3 +491,19 @@ func TestBoardSubagentRows(t *testing.T) {
 		golden(t, c, fmt.Sprintf("board-subrows-%dx%d.png", s.X, s.Y))
 	}
 }
+
+// The last row says "N more agents", then "N more" when that does not fit. It never puts "+N" after a name.
+func TestMoreText(t *testing.T) {
+	for _, tc := range []struct {
+		more, w int
+		want    string
+	}{
+		{7, 700, "7 more agents"},
+		{1, 700, "1 more agent"},
+		{7, screen.TitleBase.Width("7 more agents") - 1, "7 more"},
+	} {
+		if got := moreText(tc.more, tc.w); got != tc.want {
+			t.Errorf("%d in %d px: %q, want %q", tc.more, tc.w, got, tc.want)
+		}
+	}
+}

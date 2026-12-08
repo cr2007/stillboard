@@ -27,7 +27,7 @@ type Agent struct {
 	Subagents      int        `json:"subagents"` // running in-process subagents
 	SubagentList   []Subagent `json:"subagent_list"`
 	Root           *Ref       `json:"root"`
-	Sub            bool       `json:"-"` // a synthetic row (a subagent, "N subagents", "N idle panes"): display only
+	Sub            bool       `json:"-"` // a synthetic row (a subagent, "N subagents", "N more panes"): display only
 }
 
 // Subagent is one in-process subagent of an agent pane. The board never shows its tool fields (now, last).

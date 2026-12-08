@@ -42,12 +42,20 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 		row(c, lay, m, r, top+36*i, now)
 	}
 	if more > 0 {
-		s := fmt.Sprintf("+%d more", more)
-		if screen.TitleBase.Width(s) > lay.Dx()-34 {
-			s = fmt.Sprintf("+%d", more)
-		}
-		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, Fit(screen.TitleBase, s, lay.Dx()-34))
+		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, moreText(more, lay.Dx()-34))
 	}
+}
+
+// moreText is the last row for more panes off the board: "N more agents", else "N more", cut to w px.
+func moreText(more, w int) string {
+	s := fmt.Sprintf("%d more agents", more)
+	if more == 1 {
+		s = "1 more agent"
+	}
+	if screen.TitleBase.Width(s) > w {
+		s = fmt.Sprintf("%d more", more)
+	}
+	return Fit(screen.TitleBase, s, w)
 }
 
 // barRoom is the width for the title bar text: the bar less "Agents", the icon and the margins.
@@ -170,13 +178,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 		nameEnd = stateEnd
 	}
 
-	plus := fmt.Sprintf("+%d", r.More)
-	if end := nameEnd - 10 - textWidth(screen.LabelBase, plus); r.More > 0 && Fit(st, label, end-nx) != "" { // else the name first
-		w := drawText(c, nx, y, st, Fit(st, label, end-nx))
-		drawText(c, nx+w+10, y, screen.LabelBase, plus)
-	} else {
-		drawText(c, nx, y, st, Fit(st, label, nameEnd-nx))
-	}
+	drawText(c, nx, y, st, Fit(st, label, nameEnd-nx))
 	c.Divider(lay.Min.X, y+29, lay.Dx())
 }
 

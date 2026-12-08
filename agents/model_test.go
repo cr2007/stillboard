@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -70,12 +71,13 @@ func TestTreeShowsTwoChildren(t *testing.T) {
 	if got := names(m); !eq(got, []string{"W", "L", "C2", "C1"}) {
 		t.Fatalf("order %v", got)
 	}
-	if m.Rows[0].Child || m.Rows[1].Child || !m.Rows[2].Child || !m.Rows[3].Child || m.Rows[2].More != 0 {
+	if m.Rows[0].Child || m.Rows[1].Child || !m.Rows[2].Child || !m.Rows[3].Child {
 		t.Fatalf("rows %+v", m.Rows)
 	}
 }
 
-func TestTreeCollapsesThreeOrMore(t *testing.T) {
+// Build gives every child pane a row, idle ones last. Fit folds them only when they do not fit.
+func TestTreeShowsEveryChild(t *testing.T) {
 	d := child(ag("3", "D", "done", 2*time.Minute), "1")
 	d.FinishedUnread = true
 	m := Build([]Agent{
@@ -83,15 +85,44 @@ func TestTreeCollapsesThreeOrMore(t *testing.T) {
 		child(ag("2", "A", "working", time.Minute), "1"), d,
 		child(ag("4", "B", "working", 3*time.Minute), "1"), child(ag("5", "I", "idle", 4*time.Minute), "1"),
 	}, now)
-	// the fold counts the child panes that are not idle; an idle child pane is a row of its own for Fit
-	if got := names(m); !eq(got, []string{"L", "D", "I"}) {
+	if got := names(m); !eq(got, []string{"L", "D", "B", "A", "I"}) {
 		t.Fatalf("order %v", got)
 	}
-	if !m.Rows[1].Child || m.Rows[1].More != 2 || m.Rows[2].More != 0 {
-		t.Fatalf("row %+v", m.Rows[1])
+	if got := show(m, 30); !eq(got, []string{"L", "D", "B", "A", "I"}) {
+		t.Errorf("30 slots: %v", got)
 	}
 	if m.Counts != [3]int{0, 1, 3} {
 		t.Fatalf("counts %v", m.Counts)
+	}
+}
+
+// Child panes that do not fit fold into a row of their own, never into "+N" after a name. The fold row has the
+// word of its most urgent pane.
+func TestChildPanesFoldIntoTheirOwnRow(t *testing.T) {
+	n := child(ag("2", "N", "needs_input", 5*time.Minute), "1")
+	d := child(ag("3", "D", "done", 4*time.Minute), "1")
+	d.FinishedUnread = true
+	list := []Agent{ag("1", "L", "working", time.Hour), n, d,
+		child(ag("4", "W1", "working", 3*time.Minute), "1"), child(ag("5", "W2", "working", 2*time.Minute), "1"),
+		child(ag("6", "W3", "working", time.Minute), "1")}
+	m := Build(list, now)
+	for _, tc := range []struct {
+		slots int
+		want  []string
+	}{
+		{6, []string{"L", "N", "D", "W1", "W2", "W3"}},
+		{5, []string{"L", "N", "D", "W1", "2 more panes:working"}},
+		{3, []string{"L", "N", "4 more panes:done"}},
+		{2, []string{"L", "5 panes:needs you"}},
+		{1, []string{"6 more agents"}},
+	} {
+		if got := show(m, tc.slots); !eq(got, tc.want) {
+			t.Errorf("%d slots: %v, want %v", tc.slots, got, tc.want)
+		}
+	}
+	rows, _ := Fit(m.Rows, 3)
+	if r := rows[2]; !r.Child || !r.Agent.Sub || r.Word != Done || r.Agent.StateAt != d.StateAt {
+		t.Errorf("fold row %+v, want the word and age of D", r)
 	}
 }
 
@@ -198,12 +229,24 @@ func FuzzBuild(f *testing.F) {
 		if m.Counts[0]+m.Counts[1]+m.Counts[2] != m.Active {
 			t.Fatalf("counts %v active %d", m.Counts, m.Active)
 		}
-		total := 0
-		for _, r := range m.Rows {
-			total += 1 + r.More
+		if len(m.Rows) != len(list) {
+			t.Fatalf("%d rows for %d agents", len(m.Rows), len(list))
 		}
-		if total != len(list) {
-			t.Fatalf("rows stand for %d of %d agents", total, len(list))
+		for slots := 1; slots <= len(list)+1; slots++ { // with 0 slots there is no room for "N more agents"
+			rows, more := Fit(m.Rows, slots)
+			total := more
+			for _, r := range rows {
+				var k int
+				switch _, err := fmt.Sscanf(r.Agent.Name, "%d", &k); {
+				case !r.Agent.Sub:
+					total++
+				case err == nil && (strings.HasSuffix(r.Agent.Name, " pane") || strings.HasSuffix(r.Agent.Name, " panes")):
+					total += k
+				}
+			}
+			if total != len(list) || len(rows) > slots || more > 0 && len(rows) >= slots {
+				t.Fatalf("%d slots: %d rows and %d more stand for %d of %d agents", slots, len(rows), more, total, len(list))
+			}
 		}
 		for _, a := range list {
 			_ = m.Label(a)
@@ -286,8 +329,8 @@ func TestSubagentDecode(t *testing.T) {
 	}
 }
 
-// show gives the rows that Fit picks for slots, one string each: the name, ":" and the state text when the row
-// has one, and " +N" for More. The last string is "+N more" when rows do not fit.
+// show gives the rows that Fit picks for slots, one string each: the name, and ":" and the state text when the
+// row has one. The last string is "N more agents" when rows do not fit.
 func show(m Model, slots int) []string {
 	rows, more := Fit(m.Rows, slots)
 	var out []string
@@ -296,13 +339,10 @@ func show(m Model, slots int) []string {
 		if r.State != "" {
 			s += ":" + r.State
 		}
-		if r.More > 0 {
-			s += fmt.Sprintf(" +%d", r.More)
-		}
 		out = append(out, s)
 	}
 	if more > 0 {
-		out = append(out, fmt.Sprintf("+%d more", more))
+		out = append(out, fmt.Sprintf("%d more agents", more))
 	}
 	return out
 }
@@ -344,7 +384,7 @@ func TestSubagentShrinkOrder(t *testing.T) {
 			"A", "A0", "Q", "K:1 subagent"}},
 		{"800x480", 8, []string{"N", "R:working", "3 subagents", "D:4 subagents", "A", "A0", "Q", "K:1 subagent"}},
 		// no subagent row fits: no pane goes off the board for them, then "+N more" for the panes
-		{"128x296", 4, []string{"N", "R:3 subagents", "D:4 subagents", "+3 more"}},
+		{"128x296", 4, []string{"N", "R:3 subagents", "D:4 subagents", "3 more agents"}},
 		{"296x128", 0, nil},
 	} {
 		if got := show(m, tc.slots); !eq(got, tc.want) {
@@ -394,13 +434,13 @@ func TestUrgentLeadKeepsWordWithSubagents(t *testing.T) {
 		if got := show(m, 2); !eq(got, []string{"L", "2 subagents"}) {
 			t.Errorf("%s, 2 slots: %v", l.State, got)
 		}
-		if got := show(m, 1); !eq(got, []string{"+3 more"}) {
+		if got := show(m, 1); !eq(got, []string{"L"}) { // the pane stays; its subagent row gives way
 			t.Errorf("%s, 1 slot: %v", l.State, got)
 		}
 	}
 }
 
-// Child panes and subagents count apart: the fold of 3 or more child panes counts panes only.
+// Child panes and subagents count apart.
 func TestChildPaneFoldWithSubagents(t *testing.T) {
 	l := withSubs(ag("1", "L", "working", time.Hour), 5*time.Minute, 2*time.Minute)
 	list := []Agent{l}
@@ -408,10 +448,14 @@ func TestChildPaneFoldWithSubagents(t *testing.T) {
 		list = append(list, child(ag(fmt.Sprint(i+2), name, "working", time.Duration(i+1)*time.Minute), "1"))
 	}
 	m := Build(list, now)
-	if got := show(m, 10); !eq(got, []string{"L", "L0", "L1", "C3 +2"}) {
+	if got := show(m, 10); !eq(got, []string{"L", "L0", "L1", "C3", "C2", "C1"}) {
 		t.Errorf("10 slots: %v", got)
 	}
-	if got := show(m, 2); !eq(got, []string{"L:2 subagents", "C3 +2"}) {
+	// subagent rows give way first, then the child panes fold
+	if got := show(m, 4); !eq(got, []string{"L:2 subagents", "C3", "C2", "C1"}) {
+		t.Errorf("4 slots: %v", got)
+	}
+	if got := show(m, 2); !eq(got, []string{"L:2 subagents", "3 panes:working"}) {
 		t.Errorf("2 slots: %v", got)
 	}
 }
@@ -485,9 +529,9 @@ func TestFitPanes(t *testing.T) {
 	if shown, more := Fit(rows, 4); len(shown) != 3 || more != 7 {
 		t.Errorf("10 rows, 4 slots: %d shown, more %d; want 3, 7", len(shown), more)
 	}
-	rows[9].More = 3
-	if shown, more := Fit(rows, 4); len(shown) != 3 || more != 10 {
-		t.Errorf("hidden row with More 3: %d shown, more %d; want 3, 10", len(shown), more)
+	rows[9].Child = true // a lead with one child pane goes as a whole
+	if shown, more := Fit(rows, 9); len(shown) != 8 || more != 2 {
+		t.Errorf("a lead and its child pane at the end, 9 slots: %d shown, more %d; want 8, 2", len(shown), more)
 	}
 	if shown, more := Fit(rows[:3], 4); len(shown) != 3 || more != 0 {
 		t.Errorf("3 rows, 4 slots: %d shown, more %d; want 3, 0", len(shown), more)
@@ -517,9 +561,9 @@ func TestIdlePanesFoldBeforeSubagents(t *testing.T) {
 		{12, []string{"audit", "brief:2 subagents", "X", "X0", "X1", "X2", "I1", "I2", "ait:working", "ait0", "pg", "pg0"}},
 		{11, []string{"audit", "brief:2 subagents", "X", "X0", "X1", "X2", "2 idle panes:idle", "ait:working", "ait0", "pg", "pg0"}},
 		{8, []string{"audit", "brief:2 subagents", "X", "3 subagents", "2 idle panes:idle", "ait:1 subagent", "pg", "pg0"}},
-		// then the subagent row of an urgent lead goes before a pane does
-		{6, []string{"audit", "brief:2 subagents", "X", "ait:1 subagent", "pg:1 subagent", "+5 more"}},
-		{5, []string{"audit", "brief:2 subagents", "X", "ait:1 subagent", "+6 more"}},
+		// then the subagent row of an urgent lead goes before a pane does; "N more agents" counts panes
+		{6, []string{"audit", "brief:2 subagents", "X", "ait:1 subagent", "pg:1 subagent", "2 more agents"}},
+		{5, []string{"audit", "brief:2 subagents", "X", "ait:1 subagent", "3 more agents"}},
 	} {
 		if got := show(m, tc.slots); !eq(got, tc.want) {
 			t.Errorf("%d slots: %v, want %v", tc.slots, got, tc.want)
@@ -542,7 +586,7 @@ func TestUrgentSubagentRowGivesWayToPanes(t *testing.T) {
 	}{
 		{5, []string{"L", "L0", "L1", "W", "I"}},
 		{4, []string{"L", "2 subagents", "W", "I"}},
-		{3, []string{"L", "W", "+3 more"}},
+		{3, []string{"L", "W", "1 more agents"}},
 	} {
 		if got := show(m, tc.slots); !eq(got, tc.want) {
 			t.Errorf("%d slots: %v, want %v", tc.slots, got, tc.want)

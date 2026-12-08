@@ -136,23 +136,6 @@ func TestInstance(t *testing.T) {
 	}
 }
 
-func TestFitRows(t *testing.T) {
-	rows := make([]agents.Row, 10)
-	if shown, more := fitRows(rows, 4); len(shown) != 3 || more != 7 {
-		t.Errorf("10 rows, 4 slots: %d shown, more %d; want 3, 7", len(shown), more)
-	}
-	rows[9].More = 3
-	if shown, more := fitRows(rows, 4); len(shown) != 3 || more != 10 {
-		t.Errorf("hidden row with More 3: %d shown, more %d; want 3, 10", len(shown), more)
-	}
-	if shown, more := fitRows(rows[:3], 4); len(shown) != 3 || more != 0 {
-		t.Errorf("3 rows, 4 slots: %d shown, more %d; want 3, 0", len(shown), more)
-	}
-	if shown, more := fitRows(rows, 0); len(shown) != 0 || more != 0 {
-		t.Errorf("no slots: %d shown, more %d; want 0, 0", len(shown), more)
-	}
-}
-
 func TestBarText(t *testing.T) {
 	m := fixture(t)
 	l, r := barText(m, now, 1000)
@@ -450,7 +433,8 @@ func TestSubagentLabel(t *testing.T) {
 	}}
 	pane := agents.Agent{Window: "w2", Name: "subagent", State: "working", StateAt: now.Add(-3 * time.Minute).UnixNano()}
 	m := agents.Build([]agents.Agent{l, pane}, now)
-	for _, r := range m.Rows {
+	rows, _ := agents.Fit(m.Rows, 10)
+	for _, r := range rows {
 		if got := labelOf(m, r.Agent, titleBase); r.Agent.Window != "w1" && got != "subagent" {
 			t.Errorf("%s: label %q, want %q", r.Agent.Window, got, "subagent")
 		}
@@ -462,7 +446,44 @@ func TestSubagentLabelDrawsNothing(t *testing.T) {
 		{ID: "a", Description: "สวัสดี", State: "running", StartedAt: now.Add(-time.Minute).UnixNano()},
 	}}
 	m := agents.Build([]agents.Agent{l}, now)
-	if got := labelOf(m, m.Rows[1].Agent, titleBase); got != "subagent" {
+	if rows, _ := agents.Fit(m.Rows, 10); labelOf(m, rows[1].Agent, titleBase) != "subagent" {
+		got := labelOf(m, rows[1].Agent, titleBase)
 		t.Errorf("label %q, want %q", got, "subagent")
+	}
+}
+
+// subrowPanes: quiet and working leads with subagents, a child pane with its own subagent, and a pane that
+// needs the person. The subagent rows shrink to fit the board.
+func subrowPanes() []agents.Agent {
+	pane := func(win, name, state, cwd string, age time.Duration, descs ...string) agents.Agent {
+		a := agents.Agent{Window: win, Name: name, State: state, Cwd: cwd, StateAt: now.Add(-age).UnixNano(), Subagents: len(descs),
+			SubagentList: []agents.Subagent{{ID: win + "x", Description: "an old task", State: "done", StartedAt: now.Add(-2 * time.Hour).UnixNano()}}}
+		for i, d := range descs {
+			a.SubagentList = append(a.SubagentList, agents.Subagent{ID: fmt.Sprint(win, i), Description: d, State: "running",
+				StartedAt: now.Add(-age/2 + time.Duration(i)*time.Minute).UnixNano()})
+		}
+		return a
+	}
+	deploy := pane("w1", "deploy-check", "needs_input", "/work/ops", 25*time.Minute)
+	deploy.BlockedBy, deploy.Focused = "approval", true
+	brief := pane("w6", "board brief", "done", "/work/site", 6*time.Minute, "fix the row layout")
+	brief.Root = &agents.Ref{Window: "w5"}
+	return []agents.Agent{
+		deploy,
+		pane("w2", "release-notes", "done", "/work/shop", time.Hour, "fix the cart audit items", "fix the billing audit items",
+			"fix the stock audit items"),
+		pane("w3", "data-migration", "idle", "/work/warehouse", 30*time.Minute, "move the order tables", "move the user tables",
+			"check the foreign keys", "find old indexes"),
+		pane("w4", "api-tests", "working", "/work/api", 22*time.Minute, "find flaky tests"),
+		pane("w5", "review queue", "done", "/work/site", 40*time.Minute),
+		brief,
+	}
+}
+
+func TestBoardSubagentRows(t *testing.T) {
+	for _, s := range []image.Point{{800, 480}, {480, 800}, {480, 640}, {128, 296}} {
+		c := screen.NewSize(s.X, s.Y, false)
+		Paint(c, agents.Build(subrowPanes(), now), now)
+		golden(t, c, fmt.Sprintf("board-subrows-%dx%d.png", s.X, s.Y))
 	}
 }

@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -13,8 +14,12 @@ const Hold = 20 * time.Second
 type Row struct {
 	Agent Agent
 	Word  Word
-	Child bool // drawn under its lead with a tree line
-	More  int  // the "+N" of the row: the other children of a collapsed row, or subagents with no row
+	State string // the state text when it is not StateWord: "working", or "N subagents"
+	Child bool   // drawn under its lead with a tree line
+	More  int    // the "+N" of the row: the other child panes of a folded row, or subagents with no row
+
+	subs []Agent // a lead row: a row agent for each listed running subagent, oldest first (see Fit)
+	subN int     // a lead row: its running subagents, with the ones tuios does not list
 }
 
 // Model is everything the board painter needs.
@@ -32,7 +37,7 @@ type Model struct {
 }
 
 func less(a, b Agent) bool {
-	wa, wb := WordOf(a), WordOf(b)
+	wa, wb := word(a), word(b)
 	if wa != wb {
 		return wa < wb
 	}
@@ -52,40 +57,70 @@ func less(a, b Agent) bool {
 
 type tree struct {
 	lead     Agent
-	children []Row
-	leadMore int // subagents of the lead with no row: "+N" after the lead name
-	unlisted int // running subagents of the lead that tuios counts but does not list: "+N" on its last subagent row
-}
-
-func newTree(lead Agent) *tree {
-	t := &tree{lead: lead}
-	switch s := subs(lead); {
-	case len(s) > 0:
-		for _, a := range s {
-			t.children = append(t.children, Row{Agent: a, Word: WordOf(a), Child: true})
-		}
-		t.unlisted = max(0, lead.Subagents-len(s)) // tuios lists at most 16
-	default:
-		t.leadMore = lead.Subagents
-	}
-	return t
-}
-
-// addPane adds a child pane. Its own subagents are not rows of the tree, as they are not the lead's:
-// their count is the "+N" of the pane row.
-func (t *tree) addPane(a Agent) {
-	t.children = append(t.children, Row{Agent: a, Word: WordOf(a), Child: true, More: max(a.Subagents, len(subs(a)))})
+	children []Agent // child panes
 }
 
 // best is the most urgent member of the tree.
 func (t tree) best() Agent {
 	b := t.lead
 	for _, c := range t.children {
-		if less(c.Agent, b) {
-			b = c.Agent
+		if less(c, b) {
+			b = c
 		}
 	}
 	return b
+}
+
+// word is the board word of a pane: WordOf, but a quiet pane with running subagents is working.
+func word(a Agent) Word {
+	if w := WordOf(a); w != Idle || running(a) == 0 {
+		return w
+	}
+	return Working
+}
+
+// running is the count of running subagents of a, with the ones tuios does not list (it lists at most 16).
+func running(a Agent) int {
+	n := 0
+	for _, s := range a.SubagentList {
+		if s.State == "running" {
+			n++
+		}
+	}
+	return max(a.Subagents, n)
+}
+
+// rowOf gives the row of a pane. A lead row keeps its subagents for Fit. A child pane row shows their count:
+// as its state word when it is working, else as its "+N". So a subagent shows only under the pane that owns it.
+func rowOf(a Agent, child bool) Row {
+	r := Row{Agent: a, Word: word(a), Child: child}
+	n := running(a)
+	if n == 0 {
+		return r
+	}
+	s := subs(a)
+	if WordOf(a) == Idle {
+		r.State = "working"
+		if len(s) > 0 {
+			r.Agent.StateAt = s[0].StateAt // the row age: the time since its first subagent started
+		}
+	}
+	switch {
+	case !child:
+		r.subs, r.subN = s, n
+	case r.Word == Working:
+		r.State = count(n, "subagent")
+	default:
+		r.More = n
+	}
+	return r
+}
+
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 // Build sorts the agents into rows and counts them.
@@ -103,7 +138,7 @@ func Build(list []Agent, now time.Time) Model {
 			kids = append(kids, a)
 			continue
 		}
-		t := newTree(a)
+		t := &tree{lead: a}
 		trees = append(trees, t)
 		byLead[a.Window] = t
 	}
@@ -113,30 +148,25 @@ func Build(list []Agent, now time.Time) Model {
 			t = byLead[rootOf(list, a.Root.Window)]
 		}
 		if t == nil { // root cycle: show as a lead
-			trees = append(trees, newTree(a))
+			trees = append(trees, &tree{lead: a})
 			continue
 		}
-		t.addPane(a)
+		t.children = append(t.children, a)
 	}
 	for _, t := range trees {
-		sort.SliceStable(t.children, func(i, j int) bool { return less(t.children[i].Agent, t.children[j].Agent) })
+		sort.SliceStable(t.children, func(i, j int) bool { return less(t.children[i], t.children[j]) })
 	}
 	sort.SliceStable(trees, func(i, j int) bool { return less(trees[i].best(), trees[j].best()) })
 	for _, t := range trees {
-		m.Rows = append(m.Rows, Row{Agent: t.lead, Word: WordOf(t.lead), More: t.leadMore})
-		first := len(m.Rows)
+		m.Rows = append(m.Rows, rowOf(t.lead, false))
 		switch n := len(t.children); {
-		case n >= 3:
-			c := t.children[0]
+		case n >= 3: // the "+N" counts the other child panes only
+			c := rowOf(t.children[0], true)
 			c.More = n - 1
 			m.Rows = append(m.Rows, c)
 		default:
-			m.Rows = append(m.Rows, t.children...)
-		}
-		for i := len(m.Rows) - 1; t.unlisted > 0 && i >= first; i-- {
-			if m.Rows[i].Agent.Sub || i == first { // the folded row stands for all children
-				m.Rows[i].More += t.unlisted
-				break
+			for _, c := range t.children {
+				m.Rows = append(m.Rows, rowOf(c, true))
 			}
 		}
 	}
@@ -147,11 +177,7 @@ func Build(list []Agent, now time.Time) Model {
 	for i := range list {
 		a := &list[i]
 		m.dup[a.label()]++
-		w := WordOf(*a)
-		if w == Idle && a.Subagents > 0 { // a pane at rest while its subagents run is working
-			w = Working
-		}
-		if w != Idle {
+		if w := word(*a); w != Idle {
 			m.Active++
 			m.Counts[w]++
 		}
@@ -189,8 +215,8 @@ func Build(list []Agent, now time.Time) Model {
 	return m
 }
 
-// subs gives a child row agent for each running subagent of a. These agents are display only: Build does not
-// count them, and they give no overlay and no Last.
+// subs gives a child row agent for each running subagent of a, oldest first. These agents are display only:
+// Build does not count them, and they give no overlay and no Last.
 func subs(a Agent) []Agent {
 	var out []Agent
 	for _, s := range a.SubagentList {
@@ -203,6 +229,85 @@ func subs(a Agent) []Agent {
 		}
 		out = append(out, Agent{Window: a.Window + "/" + s.ID, Name: name, State: "working", StateAt: s.StartedAt,
 			Root: &Ref{Window: a.Window}, Sub: true})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return less(out[i], out[j]) })
+	return out
+}
+
+// Fit picks the rows to draw in slots. Each listed running subagent of a lead gets a row under it while the
+// rows fit. When they do not fit, the largest group gets smaller first: some rows and a last row "N more
+// subagents", then one row "N subagents", then no row and the count on the lead row. Only then do panes go:
+// the last slot says "+N more".
+func Fit(rows []Row, slots int) (shown []Row, more int) {
+	k := make([]int, len(rows)) // subagent rows of each lead
+	total := len(rows)
+	for i, r := range rows {
+		k[i] = len(r.subs)
+		if r.subN > len(r.subs) {
+			k[i]++ // the "N more subagents" row
+		}
+		total += k[i]
+	}
+	for ; total > slots; total-- {
+		big := -1
+		for i, r := range rows {
+			if k[i] > 0 && (big < 0 || k[i] > k[big] || k[i] == k[big] && r.subN > rows[big].subN) {
+				big = i
+			}
+		}
+		if big < 0 {
+			break
+		}
+		k[big]--
+	}
+	for i, r := range rows {
+		shown = append(shown, r.withSubs(k[i])...)
+	}
+	if len(shown) <= slots {
+		return shown, 0
+	}
+	if slots < 1 {
+		return nil, 0
+	}
+	for _, r := range shown[slots-1:] {
+		more += 1 + r.More
+	}
+	return shown[:slots-1], more
+}
+
+// withSubs gives r and k rows for its subagents: a row each, or some rows and "N more subagents", or with k 1
+// one row "N subagents". With k 0, the count is the state word of a working row, else its "+N".
+func (r Row) withSubs(k int) []Row {
+	if r.subN == 0 {
+		return []Row{r}
+	}
+	if k == 0 {
+		if r.Word == Working {
+			r.State = count(r.subN, "subagent")
+		} else {
+			r.More = r.subN
+		}
+		return []Row{r}
+	}
+	out := []Row{r}
+	d := k - 1 // subagent rows with a description
+	if k == len(r.subs) && k == r.subN {
+		d = k
+	}
+	for _, a := range r.subs[:d] {
+		out = append(out, Row{Agent: a, Word: Working, Child: true})
+	}
+	if d < k {
+		name := count(r.subN-d, "subagent")
+		if d > 0 {
+			name = count(r.subN-d, "more subagent")
+		}
+		var at int64 // the oldest subagent of the row; unknown when tuios does not list one
+		if d < len(r.subs) {
+			at = r.subs[d].StateAt
+		}
+		out = append(out, Row{Agent: Agent{Window: r.Agent.Window + "/more", Name: name, State: "working", StateAt: at,
+			Root: &Ref{Window: r.Agent.Window}, Sub: true}, Word: Working, Child: true})
 	}
 	return out
 }

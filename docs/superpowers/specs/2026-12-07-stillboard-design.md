@@ -103,6 +103,10 @@ Only one of `run` and `app` drives the display at a time. Both take one instance
 | WORKING | `working` | yes |
 | idle | `idle`, `done` and read, `none`, `unknown` | no |
 
+A pane with the word idle and running subagents (the `subagents` count or a running entry in
+`subagent_list`) gets the word WORKING: its icon, its row and the counters agree. Its row says
+"working". Other words do not change.
+
 "N of M agents working": N counts WORKING, M counts every agent that is not idle.
 The row word of a `needs_input` agent comes from `blocked_by`: "approval", "question", or "needs you"
 when it is empty. An `errored` row shows "error". A `limit_reached` row shows "limit until X" from
@@ -137,18 +141,29 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
   state. NEEDS YOU rows in TRMNL21 Bold. Time in coarse steps: 1m to 59m, then 1h, 2h. A row with
   no folder gives the folder space to the name.
 - Tree: child panes (from `parent` and `root`) sit under their lead with a tree line. A lead with
-  1 or 2 child panes shows each. With 3 or more, one row: the most urgent child and "+N". Trees sort
-  by their most urgent member; the lead stays on top. Hidden child panes still count.
-- In-process subagents (`subagent_list`): each running subagent of a lead is a child row of that lead,
-  next to its child panes. The same sort and fold rule applies. A subagent shows only under the pane that
-  owns it: the subagents of a child pane are not rows, their count is the "+N" of the child pane row. A subagent row shows the description with secrets
-  masked, the state "working" and the time since the subagent started. An empty description, or one
-  that draws nothing, shows "subagent". The row shows no folder and no short id. Subagent rows are for
-  display only. They do not count in the top line or the tiles. They open no overlay, give no chirp and
-  do not change the last event. A pane with the word idle and a `subagents` count above 0 counts as
-  working in the top line and the tiles. Its row keeps its own icon and state word. tuios lists at most 16 subagents. When the `subagents` count is larger
-  than the running subagents in the list, the difference adds to the "+N" of the last subagent row. When a
-  pane has no subagent row, its `subagents` count shows as "+N" after the lead name.
+  1 or 2 child panes shows each. With 3 or more, one row: the most urgent child and "+N", where N
+  counts the other child panes only. Trees sort by their most urgent member; the lead stays on top.
+  Hidden child panes still count. The tree has one level.
+- In-process subagents (`subagent_list`): a subagent shows only under the pane that owns it.
+  - The running subagents of a lead are child rows right under the lead, oldest first, before its child
+    panes. A subagent row shows the description with secrets masked, the state "working" and the time
+    since the subagent started. An empty description, or one that draws nothing, shows "subagent". The
+    row shows no folder and no short id.
+  - Most detail that fits: each running subagent gets a row while the rows fit. When they do not fit,
+    the largest group (most rows, then most subagents) gets smaller first, one row at a time: some
+    rows and a last row "N more subagents"; then one row "N subagents"; then no row. With no row, the
+    count is the state word of a working lead ("3 subagents"). A lead with another word (NEEDS YOU,
+    DONE) keeps its word, and the count shows as "+N" after its name. Subagent rows never push a pane
+    off the board.
+  - tuios lists at most 16 subagents. When the `subagents` count is larger than the running subagents
+    in the list, the last subagent row says "N more subagents". With no list, the lead gets one row
+    "N subagents".
+  - A child pane shows the count of its own subagents as its state word ("1 subagent") when it is
+    working, else as "+N" after its name. A folded child row shows only the other child panes as "+N".
+  - The row of a quiet pane with running subagents shows the time since its first listed subagent
+    started.
+  - Subagent rows are for display only. They do not count in the top line or the tiles. They open no
+    overlay, give no chirp and do not change the last event.
 - Rows that do not fit: the last row says "+N more".
 - Small text uses TRMNL pixel fonts. Inter only at 26 px and larger.
 - Data text (names, folders, state words, messages) has two fallback pixel fonts for the characters

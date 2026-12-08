@@ -2,8 +2,8 @@
 @import url("./tokens.css");
 @import url("./base.css");
 
-/* a very wide window keeps the content at a readable width */
-body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; display: grid; grid-template-columns: 312px minmax(0, 1fr); max-width: 130rem; margin-inline: auto; }
+/* a very wide window keeps the content at a readable width; with the rail on top, a short page does not stretch it */
+body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; display: grid; grid-template-columns: 312px minmax(0, 1fr); align-content: start; max-width: 130rem; margin-inline: auto; }
 .mark { font-family: var(--font-display); text-transform: uppercase; }
 
 /* the rail: the state, the facts, the actions */
@@ -170,6 +170,10 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 
 .file { grid-column: 1 / -1; border-top: var(--rule-hair) solid var(--color-rule); padding: var(--space-sm) 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-sm); font-size: var(--text-xs); color: var(--color-muted); }
 .file > span { font: 400 16px/1 var(--font-display); text-transform: uppercase; }
+/* a narrow sheet: the label, the path and Copy path stack, so the path is not cut to a letter a line */
+@container side (max-width: 24rem) {
+  .file { grid-template-columns: minmax(0, 1fr); justify-items: start; row-gap: var(--space-2xs); }
+}
 .file code { font-family: var(--font-body); color: var(--color-ink); font-size: var(--text-sm); word-break: break-all; }
 
 @keyframes show { from { opacity: 0; } }

@@ -99,6 +99,13 @@ jobs:
           for arch in amd64 arm64; do
             (cd build/windows-$arch && zip -qr "stillboard-$VERSION-windows-$arch.zip" stillboard.exe LICENSES)
           done
+      - name: Add the AppArmor profile to the .deb files
+        # Ubuntu 24.04 blocks the WebKitGTK sandbox for a program without a profile.
+        if: runner.os == 'Linux'
+        run: |
+          dv=$(echo "$VERSION" | tr - '~')
+          sh scripts/deb-apparmor.sh "build/linux-amd64/stillboard_${dv}_amd64.deb"
+          sh scripts/deb-apparmor.sh "build/linux-arm64/stillboard_${dv}_arm64.deb"
       - name: Collect the release files
         # MyGo writes ~ for a pre-release in the .deb and .rpm names. GitHub can rename ~ in asset names, so use -.
         # A missing file fails here: MyGo skips the Windows setup with only a warning when NSIS is missing.

@@ -1,0 +1,228 @@
+package repos
+
+import (
+	"fmt"
+	"image"
+	"strings"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/board"
+	"github.com/cr2007/stillboard/icons"
+)
+
+var bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
+var text16 = screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}
+
+func (c ci) word() agents.Word {
+	switch c {
+	case ciFail:
+		return agents.NeedsYou
+	case ciPass:
+		return agents.Done
+	case ciRun:
+		return agents.Working
+	}
+	return agents.Idle
+}
+
+func (c ci) String() string {
+	return [...]string{"no CI", "passing", "running", "failing"}[c]
+}
+
+// age gives whole calendar days: "today", "2d", "3w", "2mo".
+func age(pushed, now time.Time) string {
+	y, m, d := now.Date()
+	py, pm, pd := pushed.In(now.Location()).Date()
+	days := int(time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Sub(time.Date(py, pm, pd, 0, 0, 0, 0, time.UTC)) / (24 * time.Hour))
+	switch {
+	case days <= 0:
+		return "today"
+	case days < 14:
+		return fmt.Sprintf("%dd", days)
+	case days < 63:
+		return fmt.Sprintf("%dw", days/7)
+	}
+	return fmt.Sprintf("%dmo", days/30)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+func openText(r repo, short bool) string {
+	var p []string
+	if r.prs > 0 {
+		if short {
+			p = append(p, fmt.Sprintf("%d PR", r.prs))
+		} else {
+			p = append(p, plural(r.prs, "PR", "PRs"))
+		}
+	}
+	if r.issues > 0 && !short { // a compact row has room for the PRs only
+		p = append(p, plural(r.issues, "issue", "issues"))
+	}
+	return strings.Join(p, ", ")
+}
+
+// topLine gives the summary: failures first, then runs.
+func topLine(rs []repo) (line string, failing, prs, issues, stars int) {
+	running := 0
+	for _, r := range rs {
+		switch r.ci {
+		case ciFail:
+			failing++
+		case ciRun:
+			running++
+		}
+		prs += r.prs
+		issues += r.issues
+		stars += r.stars
+	}
+	switch {
+	case len(rs) == 0:
+		line = "No active repos"
+	case failing > 0:
+		line = plural(failing, "repo failing", "repos failing")
+	default:
+		line = "No CI failures"
+	}
+	if running > 0 && len(rs) > 0 {
+		line += ", " + fmt.Sprintf("%d running", running)
+	}
+	return
+}
+
+// Paint draws the view in box: the full layout, or the compact one under 180 px high or 300 px wide.
+func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
+	v.mu.Lock()
+	rs, have, st := append([]repo(nil), v.repos...), v.have, v.st
+	v.mu.Unlock()
+	switch {
+	case st == stNoGH:
+		notice(c, box, "Install the GitHub CLI (gh)")
+	case st == stNoAuth:
+		notice(c, box, "Run gh auth login on this machine")
+	case have:
+		if box.Dy() < 180 || box.Dx() < 300 {
+			compact(c, box, rs, now)
+		} else {
+			full(c, box, rs, now)
+		}
+	}
+}
+
+// notice paints one centered line, on two lines when it is too wide.
+func notice(c *screen.Canvas, box image.Rectangle, s string) {
+	st := screen.TitleBase
+	lines := []string{s}
+	if st.Width(s) > box.Dx()-4 {
+		w := strings.Fields(s)
+		best := len(w) / 2
+		lines = []string{strings.Join(w[:best], " "), strings.Join(w[best:], " ")}
+		st = screen.TitleBarText
+	}
+	y := box.Min.Y + (box.Dy()-len(lines)*(st.LineHeight+4))/2
+	for _, l := range lines {
+		l = board.Fit(st, l, box.Dx()-4)
+		c.Text(box.Min.X+(box.Dx()-st.Width(l))/2, y, st, l)
+		y += st.LineHeight + 4
+	}
+}
+
+func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
+	line, _, prs, _, _ := topLine(rs)
+	if prs > 0 {
+		line += ", " + plural(prs, "open PR", "open PRs")
+	}
+	c.Text(box.Min.X+2, box.Min.Y+1, screen.TitleBarText, board.Fit(screen.TitleBarText, line, box.Dx()-4))
+	y := box.Min.Y + 20
+	for _, r := range rs {
+		if y+16 > box.Max.Y {
+			break
+		}
+		icons.Draw(c, box.Min.X, y+1, 14, r.ci.word())
+		st := text16
+		if r.ci == ciFail {
+			st = screen.TitleBarText
+		}
+		a := age(r.pushed, now)
+		ax := box.Max.X - st.Width(a)
+		c.Text(ax, y, st, a)
+		end := ax - 6
+		if o := openText(r, true); o != "" {
+			ox := ax - 14 - st.Width(o)
+			c.Text(ox, y, st, o)
+			end = ox - 6
+		}
+		c.Text(box.Min.X+19, y, st, board.Fit(st, r.name, end-box.Min.X-19))
+		y += 20
+	}
+}
+
+func full(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
+	line, _, prs, issues, stars := topLine(rs)
+	y := box.Min.Y
+	vs := screen.ValueBase
+	if vs.Width(line) > box.Dx() {
+		vs = screen.ValueSmall
+	}
+	c.Text(box.Min.X, y, vs, line)
+	y += vs.LineHeight + 10
+	tiles := screen.Columns(image.Rect(box.Min.X, y, box.Max.X, y+58), 3, screen.GapMedium)
+	for i, t := range []struct {
+		l string
+		n int
+	}{{"OPEN PRS", prs}, {"ISSUES", issues}, {"STARS", stars}} {
+		r := tiles[i]
+		c.StrokeRounded(r, 10)
+		n := fmt.Sprint(t.n)
+		c.Text(r.Max.X-12-screen.ValueSmall.Width(n), r.Min.Y+14, screen.ValueSmall, n)
+		l := t.l
+		if tiles[0].Dx() < 150 && l == "OPEN PRS" {
+			l = "PRS"
+		}
+		c.Text(r.Min.X+12, r.Min.Y+21, screen.LabelBase, l)
+	}
+	y += 58 + 16
+	narrow := box.Dx() < 600
+	// wide: name, language, open, stars, CI word, age. Narrow: name, open, age (the icon shows the CI state).
+	langX, openX, starX, ciX := box.Min.X+box.Dx()*37/100, box.Min.X+box.Dx()*50/100, box.Min.X+box.Dx()*69/100, box.Min.X+box.Dx()*80/100
+	if narrow {
+		openX = box.Min.X + box.Dx()*48/100
+	}
+	for _, r := range rs {
+		if y+30 > box.Max.Y {
+			break
+		}
+		icons.Draw(c, box.Min.X+4, y, 20, r.ci.word())
+		st, ls := screen.TitleBase, screen.LabelBase
+		if r.ci == ciFail {
+			st, ls = bold21, screen.TitleBarText
+		}
+		a := age(r.pushed, now)
+		ax := box.Max.X - st.Width(a)
+		c.Text(ax, y, st, a)
+		nameEnd, end := openX-10, ax-10
+		if narrow && openText(r, false) == "" {
+			nameEnd = end // nothing open: the name takes that room
+		}
+		if !narrow {
+			nameEnd = langX - 10
+			c.Text(langX, y+2, screen.LabelBase, board.Fit(screen.LabelBase, r.lang, openX-10-langX))
+			if r.stars > 0 {
+				c.Text(starX, y+2, screen.LabelBase, plural(r.stars, "star", "stars"))
+			}
+			c.Text(ciX, y+2, ls, r.ci.String())
+			end = starX - 10
+		}
+		c.Text(openX, y, st, board.Fit(st, openText(r, false), end-openX))
+		c.Text(box.Min.X+34, y, st, board.Fit(st, r.name, nameEnd-box.Min.X-34))
+		c.Divider(box.Min.X, y+29, box.Dx())
+		y += 36
+	}
+}

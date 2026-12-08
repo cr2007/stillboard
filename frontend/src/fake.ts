@@ -1,5 +1,6 @@
 // Development only: a fake of mygo-runtime for `bun run fake`, so the page runs in a normal browser.
 // vite.config.ts uses it in place of mygo-runtime only in the "fake" mode. Drive it from the console:
+// fake.edit((c) => (c.display.full_share = 0.5)) is a hand edit of the file.
 // fake.set({ Link: "not_found" }) or fake.set({ Link: "failed", Error: "write failed" }).
 // ?data=worst (or empty, small, mid, tall) loads a scene from fixtures.ts; the switch at the bottom picks one.
 import type { Config, Frame, Status } from "./mygo";
@@ -72,7 +73,8 @@ async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>
   set({ Busy: "", Link: "connected", Error: "", ...(await done()) });
 }
 
-const fake = { set, lost: false };
+// edit changes the config like a hand edit of the file does
+const fake = { set, lost: false, edit: (f: (c: Config) => void) => f(cfg) };
 (window as unknown as { fake: typeof fake }).fake = fake;
 
 // parse checks the limits config.Parse checks, with its error text.
@@ -92,13 +94,15 @@ const service: Record<string, (...a: never[]) => unknown> = {
     if (scene.fail?.login) throw new Error(scene.fail.login);
     login = on;
   },
-  "Service.SaveConfig": (c: Config) => {
+  "Service.ConfigError": () => scene.configError ?? "",
+  "Service.SaveConfig": async (c: Config) => {
+    await wait(scene.slowMs ?? 0);
     parse(c);
     if (scene.fail?.save) throw new Error(scene.fail.save);
     cfg = c;
     set({ Mode: c.display.mode });
   },
-  "Service.Quit": () => {},
+  "Service.Quit": () => wait(scene.slowMs ?? 0),
   "Service.SendNow": () => action("send", 2600, async () => ({ Frame: await frame((shown ^= 1), "partial", 2.6) })),
   "Service.FullRefresh": () => action("full", 3400, async () => ({ Frame: await frame(shown, "full", 3.4) })),
   "Service.TestChirp": () => action("chirp", 1200, async () => ({})),

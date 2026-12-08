@@ -12,6 +12,8 @@ export type Scene = {
   path?: string;
   address?: string;
   fail?: { save?: string; login?: string; volume?: string; send?: string };
+  slowMs?: number; // SaveConfig and Quit answer after this time
+  configError?: string; // what ConfigError gives
   hang?: boolean; // the loop never takes Send now, Full refresh or Test chirp
 };
 
@@ -52,6 +54,14 @@ export const scenes: Record<string, Scene> = {
       volume: "too many actions wait; try again later",
     },
     hang: true,
+  },
+
+  slow: {
+    label: "Slow save",
+    status: {},
+    frame: [800, 480],
+    slowMs: 1500,
+    configError: "display.refresh_gap_s must be 0 to 3600",
   },
 
   empty: {

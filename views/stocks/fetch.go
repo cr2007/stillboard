@@ -82,7 +82,7 @@ func parse(body []byte) (series, outcome, error) {
 	if len(r.Series) == 0 {
 		switch {
 		case r.Note != "" || r.Info != "":
-			return series{}, errLimit, errors.New("rate limit")
+			return series{}, errLimit, limitKind(r.Note + " " + r.Info)
 		case strings.Contains(strings.ToLower(r.Err), "apikey"):
 			return series{}, errKey, errors.New("key wrong")
 		}
@@ -126,4 +126,24 @@ func (v *View) get(ctx context.Context, key, sym string) ([]byte, error) {
 		return nil, errors.New("offline")
 	}
 	return b, nil
+}
+
+var (
+	errBurst   = errors.New("rate limit (per second)")
+	errDay     = errors.New("rate limit (per day)")
+	errPremium = errors.New("premium only")
+)
+
+// limitKind names a Note or Information answer. Its raw text can hold the key, so only the kind leaves this function.
+func limitKind(s string) error {
+	l := strings.ToLower(s)
+	switch {
+	case strings.Contains(l, "premium"):
+		return errPremium
+	case strings.Contains(l, "per second"), strings.Contains(l, "spreading out"), strings.Contains(l, "sparingly"):
+		return errBurst
+	case strings.Contains(l, "per day"):
+		return errDay
+	}
+	return errors.New("rate limit")
 }

@@ -52,6 +52,9 @@ func walk(seed uint64, start float64, n int, end time.Time) ([]string, []float64
 
 func newTest(t *testing.T, h http.HandlerFunc, tickers ...string) (*View, string) {
 	t.Helper()
+	gap := callGap
+	callGap = 0
+	t.Cleanup(func() { callGap = gap })
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	dir := t.TempDir()
@@ -317,6 +320,33 @@ func TestGolden(t *testing.T) {
 		want, err := os.ReadFile(p)
 		if err != nil || !bytes.Equal(want, buf.Bytes()) {
 			t.Errorf("%s differs from golden (UPDATE=1 to refresh)", tc.name)
+		}
+	}
+}
+
+// A burst limit (about 1 request a second) retries in 2 minutes; the raw text, which can hold the key, stays out of the error.
+func TestBurstLimitRetriesSoon(t *testing.T) {
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"Information": "Thank you for using Alpha Vantage! Please consider spreading out your free API requests more sparingly (1 request per second). We have detected your API key as SECRETKEY123."}`)
+	}, "AAPL")
+	err := v.Fetch(context.Background(), fri)
+	if err == nil || err.Error() != "rate limit (per second)" {
+		t.Fatalf("error %v, want rate limit (per second)", err)
+	}
+	if n := v.Next(fri); !n.Equal(fri.Add(2 * time.Minute)) {
+		t.Fatal("a burst limit retries in 2 minutes", n)
+	}
+}
+
+func TestLimitKinds(t *testing.T) {
+	for in, want := range map[string]string{
+		"Our standard API rate limit is 25 requests per day.":                          "rate limit (per day)",
+		"Please consider spreading out your free API requests (1 request per second).": "rate limit (per second)",
+		"Thank you for using Alpha Vantage! This is a premium endpoint.":               "premium only",
+		"Something new.": "rate limit",
+	} {
+		if got := limitKind(in).Error(); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
 }

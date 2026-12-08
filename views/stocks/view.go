@@ -4,6 +4,7 @@ package stocks
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -42,6 +43,9 @@ type tick struct {
 }
 
 // View is the stock prices view.
+// callGap is the wait between two ticker requests. Tests set it to 0.
+var callGap = 1200 * time.Millisecond
+
 type View struct {
 	BaseURL string // the API endpoint, changed by tests
 
@@ -54,6 +58,7 @@ type View struct {
 	st     state
 	last   time.Time // time of the last attempt, zero before the first
 	goodAt time.Time // time of the last fetch that gave data
+	burst  bool      // the last limit was the per-second one
 }
 
 // New makes a view. dir holds stocks.key. A nil client gets a client with a 20 s timeout.
@@ -84,6 +89,13 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	st := stOK
 	got := make(map[int]tick)
 	for i, t := range v.snapshot() {
+		if i > 0 && callGap > 0 { // the free key allows about one request a second
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(callGap):
+			}
+		}
 		body, err := v.get(ctx, key, t.sym)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -116,6 +128,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		v.ticks[i] = t
 	}
 	v.last, v.st = now, st
+	v.burst = st == stLimit && errors.Is(failure, errBurst)
 	if len(got) > 0 && st == stOK {
 		v.goodAt = now
 	}
@@ -138,10 +151,13 @@ func (v *View) setState(now time.Time, s state) {
 // A weekend or holiday fetch gives the old close, so the frame does not change.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
-	last, st := v.last, v.st
+	last, st, burst := v.last, v.st, v.burst
 	v.mu.Unlock()
 	if last.IsZero() {
 		return now
+	}
+	if burst { // a per-second limit passes soon; a daily limit waits for fetch_at
+		return last.Add(2 * time.Minute)
 	}
 	if st == stOffline || st == stNoKey {
 		return last.Add(30 * time.Minute)

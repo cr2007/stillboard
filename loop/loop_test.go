@@ -542,11 +542,47 @@ func TestTickWaitClearsOnSend(t *testing.T) {
 func TestTick(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
+		r.hooked()
 		r.run(t)
 		r.at(6 * time.Minute)
 		r.wantTimes(t, 0, 5*time.Minute)
-		if n := strings.Count(r.log.String(), "battery 3730 mV"); n != 1 {
-			t.Fatalf("%d battery lines, want 1 (6 h rule)\nlog:\n%s", n, r.log)
+		// each new connect logs the battery; the shown value keeps the 6 h rule
+		if n := strings.Count(r.log.String(), "battery 3730 mV"); n != 2 {
+			t.Fatalf("%d battery lines, want 2\nlog:\n%s", n, r.log)
+		}
+		if at := r.last(t).Battery.At; !at.Equal(r.d.t0) {
+			t.Fatalf("shown battery reading of %v, want the first one", at.Sub(r.d.t0))
+		}
+	})
+}
+
+// The log tells when the overlay opens and closes, when the chirp plays and when the stop frame goes. It never
+// names the display.
+func TestEventLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("x", "needs_input", 0))
+		r.fire()
+		r.at(time.Minute)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
+		r.fire()
+		r.at(2 * time.Minute)
+		if err := r.stop(); err != nil {
+			t.Fatal(err)
+		}
+		l := r.log.String()
+		for _, want := range []string{"overlay open x\n", "chirp played\n", "overlay closed\n", "stop frame sent\n"} {
+			if n := strings.Count(l, want); n != 1 {
+				t.Errorf("%d lines %q, want 1", n, want)
+			}
+		}
+		if strings.Contains(l, r.d.Name()) || strings.Contains(l, r.d.Address()) {
+			t.Error("the log names the display")
+		}
+		if t.Failed() {
+			t.Logf("log:\n%s", l)
 		}
 	})
 }
@@ -820,6 +856,9 @@ func TestHookChirpVolume(t *testing.T) {
 		r.do(Command{Do: "chirp"})
 		if s := r.last(t); s.Busy != "" || s.Link != "failed" || s.Err != "this display has no buzzer" {
 			t.Fatalf("status %+v", s)
+		}
+		if l := r.log.String(); strings.Count(l, "chirp played") != 1 || !strings.Contains(l, "chirp failed: this display has no buzzer") {
+			t.Fatalf("log:\n%s", l)
 		}
 		r.at(time.Minute) // the volume restarts the display: the board goes again after the gap
 		if n := len(r.sends()); n != 2 {

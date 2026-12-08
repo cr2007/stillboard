@@ -2,6 +2,7 @@
 package loop
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"image"
@@ -158,8 +159,11 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		}
 	}
 	l.st.Busy = ""
-	if err != nil && ctx.Err() == nil {
+	switch {
+	case err != nil && ctx.Err() == nil:
 		l.log.Printf("%s failed: %v", c.Do, err)
+	case err == nil && c.Do == "chirp":
+		l.log.Print("chirp played")
 	}
 	l.result(ctx, err)
 	return ""
@@ -213,6 +217,7 @@ type loop struct {
 	start     time.Time // the tick grid starts here
 	nextTick  time.Time
 	m         agents.Model // the last built model; zero while tuios is down
+	overlay   string       // the window of the overlay of m, for the log; "" for none
 	downSince time.Time
 
 	waiting, chirp bool // a frame waits to be sent, with a chirp
@@ -265,6 +270,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		}
 		l.m = agents.Build(list, now)
 	}
+	l.logOverlay()
 	m := l.m
 	var draw func(*screen.Canvas, time.Time)
 	switch {
@@ -328,6 +334,22 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		return nil
 	}
 	return l.send(ctx, p, draw, now, f, force == "full")
+}
+
+// logOverlay logs when the overlay of the model opens, moves to another pane or closes. The pane name is masked.
+func (l *loop) logOverlay() {
+	o, w := l.m.Overlay, ""
+	if o != nil {
+		w = o.Window
+	}
+	switch {
+	case w == l.overlay:
+	case o == nil:
+		l.log.Print("overlay closed")
+	default:
+		l.log.Printf("overlay open %s", agents.Mask(cmp.Or(o.Name, w)))
+	}
+	l.overlay = w
 }
 
 // ticks reports whether the 5-min tick runs: only while an agent works or waits for the person, not for done,
@@ -409,13 +431,19 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	} else {
 		l.log.Printf("sent %s frame in %.1f s", sent.Refresh, time.Since(begin).Seconds())
 	}
-	if sent.ChirpErr != nil {
+	switch {
+	case sent.ChirpErr != nil:
 		l.log.Printf("chirp failed: %v", sent.ChirpErr)
+	case o.Chirp:
+		l.log.Print("chirp played")
 	}
-	if sent.MV > 0 && l.battery.Take(sent.Seen, prev) {
-		l.battery = display.Battery{MV: sent.MV, At: sent.Seen}
-		l.st.Battery, l.st.BatteryPct = l.battery, l.battery.Percent(sent.Chemistry)
-		l.log.Printf("battery %s", l.battery.Text(sent.Chemistry))
+	if sent.MV > 0 { // a new connect: a battery test needs each reading; the shown value keeps the 6 h rule
+		b := display.Battery{MV: sent.MV, At: sent.Seen}
+		l.log.Printf("battery %s", b.Text(sent.Chemistry))
+		if l.battery.Take(sent.Seen, prev) {
+			l.battery = b
+			l.st.Battery, l.st.BatteryPct = b, b.Percent(sent.Chemistry)
+		}
 	}
 	return nil
 }
@@ -479,5 +507,7 @@ func (l *loop) stop(ctx context.Context) {
 	}
 	if err != nil {
 		l.log.Printf("stop frame failed: %v", err)
+		return
 	}
+	l.log.Print("stop frame sent")
 }

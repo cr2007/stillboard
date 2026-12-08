@@ -118,7 +118,7 @@ func (f *File) Get() (Config, error) {
 		return f.lastGood(), err
 	}
 	f.statErr = false
-	// shortcut: a write with the same size in the same mod time tick is missed; phase 3 tells the loop directly.
+	// shortcut: a hand edit with the same size in the same mod time tick is missed; the app calls Stale after its writes.
 	if f.read && !f.missing && st.Size() == f.size && st.ModTime().Equal(f.mod) {
 		return f.good, nil
 	}
@@ -134,6 +134,9 @@ func (f *File) Get() (Config, error) {
 	f.good, f.have = c, true
 	return c, nil
 }
+
+// Stale makes the next Get read the file again.
+func (f *File) Stale() { f.read = false }
 
 func (f *File) lastGood() Config {
 	if !f.have {

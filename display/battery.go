@@ -28,12 +28,20 @@ func (b Battery) Take(seen, lastUpload time.Time) bool {
 	return b.At.IsZero() || seen.Sub(b.At) >= batteryMaxAge
 }
 
-// Text gives "3730 mV, 47%". Chemistry 0 or an unknown chemistry gives "3730 mV".
-func (b Battery) Text(chemistry int) string {
+// Percent gives the charge in percent. Chemistry 0 or an unknown chemistry gives -1.
+func (b Battery) Percent(chemistry int) int {
 	if chemistry != 0 {
 		if p, ok := advert.VoltageToPercent(b.MV, chemistry); ok {
-			return fmt.Sprintf("%d mV, %d%%", b.MV, p)
+			return p
 		}
+	}
+	return -1
+}
+
+// Text gives "3730 mV, 47%". Chemistry 0 or an unknown chemistry gives "3730 mV".
+func (b Battery) Text(chemistry int) string {
+	if p := b.Percent(chemistry); p >= 0 {
+		return fmt.Sprintf("%d mV, %d%%", b.MV, p)
 	}
 	return fmt.Sprintf("%d mV", b.MV)
 }

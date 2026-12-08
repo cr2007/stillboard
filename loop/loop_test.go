@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
@@ -36,6 +37,26 @@ type fakeDisplay struct {
 	err    error         // every Send fails with err
 	block  time.Duration // the first Send takes this long
 	resize *display.Size // the first Send changes the size to this and returns ErrSize
+	chirps int
+	volume []int
+	actErr error // Chirp and SetVolume fail with actErr
+}
+
+func (d *fakeDisplay) Name() string    { return "Board1A2B" }
+func (d *fakeDisplay) Address() string { return "AA:BB:CC:DD:EE:FF" }
+
+func (d *fakeDisplay) Chirp(context.Context) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.chirps++
+	return d.actErr
+}
+
+func (d *fakeDisplay) SetVolume(_ context.Context, v int) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.volume = append(d.volume, v)
+	return d.actErr
 }
 
 func (d *fakeDisplay) Size() display.Size {
@@ -122,6 +143,11 @@ type rig struct {
 	log  *logBuf
 	cfg  *config.File
 	stop func() error // cancels Run and gives its error
+
+	hook *Hook // nil unless the test calls hooked
+	cmds chan Command
+	mu   sync.Mutex
+	st   []Status // every status the hook got
 }
 
 // newRig gives an 800 x 480 display, one working agent and no config file. Call it at t0.
@@ -139,7 +165,7 @@ func newRig(t *testing.T) *rig {
 func (r *rig) run(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, r.cfg, r.tu.List, r.trig, r.d, log.New(r.log, "", 0)) }()
+	go func() { done <- Run(ctx, r.cfg, r.tu.List, r.trig, r.d, log.New(r.log, "", 0), r.hook) }()
 	r.stop = sync.OnceValue(func() error { cancel(); return <-done })
 	t.Cleanup(func() { r.stop() })
 	synctest.Wait()
@@ -158,6 +184,43 @@ func (r *rig) fire() {
 	default:
 	}
 	synctest.Wait()
+}
+
+// hooked gives Run a hook that records every status. Call it before run.
+func (r *rig) hooked() {
+	r.cmds = make(chan Command, 4)
+	r.hook = &Hook{Commands: r.cmds, Status: func(s Status) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.st = append(r.st, s)
+	}}
+}
+
+// do gives Run a command and waits until Run blocks.
+func (r *rig) do(c Command) {
+	r.cmds <- c
+	synctest.Wait()
+}
+
+func (r *rig) statuses() []Status {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.st)
+}
+
+// last gives the last status.
+func (r *rig) last(t *testing.T) Status {
+	t.Helper()
+	st := r.statuses()
+	if len(st) == 0 {
+		t.Fatal("no status")
+	}
+	return st[len(st)-1]
+}
+
+// sawBusy reports whether a status had Busy b.
+func (r *rig) sawBusy(b string) bool {
+	return slices.ContainsFunc(r.statuses(), func(s Status) bool { return s.Busy == b })
 }
 
 func (r *rig) sends() []fakeSend {
@@ -643,5 +706,118 @@ func TestNotMono(t *testing.T) {
 			t.Fatalf("Run = %v, want ErrNotMono", err)
 		}
 		r.wantTimes(t)
+	})
+}
+
+func TestHookStatus(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.hooked()
+		r.run(t)
+		st := r.statuses()
+		if len(st) < 2 || st[0].Link != "connecting" || st[0].Mode != "per_update" || st[0].Size != display.DefaultSize {
+			t.Fatalf("statuses %+v, want connecting first", st)
+		}
+		s := r.last(t)
+		if s.Link != "connected" || s.Err != "" || s.Busy != "" || s.Frame == nil || s.Frame.Bounds() != image.Rect(0, 0, 800, 480) ||
+			s.Refresh != "full" || s.FrameAt.IsZero() || s.Battery.MV != 3730 || s.BatteryPct != -1 ||
+			s.Name != "Board1A2B" || s.Address != "AA:BB:CC:DD:EE:FF" {
+			t.Fatalf("status %+v", s)
+		}
+		n := len(r.statuses())
+		r.at(10 * time.Second)
+		r.fire() // no change: no send and no status
+		if got := len(r.statuses()); got != n {
+			t.Fatalf("%d statuses after a pass with no change, want %d", got, n)
+		}
+	})
+}
+
+func TestHookSendNow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.hooked()
+		r.run(t)
+		r.at(10 * time.Second) // in the gap and with no change
+		r.do(Command{Do: "send"})
+		r.at(20 * time.Second)
+		r.do(Command{Do: "full"})
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0, 10*time.Second, 20*time.Second)
+		if s := r.sends(); s[1].o.Full || !s[2].o.Full {
+			t.Fatalf("sends %+v, want Full only for the full refresh", s)
+		}
+		if !r.sawBusy("send") || !r.sawBusy("full") || r.last(t).Busy != "" {
+			t.Fatalf("statuses %+v", r.statuses())
+		}
+	})
+}
+
+// Send now is the "Try again" of the window: it sends also after the 3 tries of a round failed.
+func TestHookSendNowAfterTries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.err = ble.ErrNotFound
+		r.hooked()
+		r.run(t)
+		r.at(time.Minute)
+		if s := r.last(t); s.Link != "not_found" || s.Err != "ble: display not found" {
+			t.Fatalf("status %+v", s)
+		}
+		r.d.mu.Lock()
+		r.d.err = errors.New("the link is lost")
+		r.d.mu.Unlock()
+		r.do(Command{Do: "send"})
+		r.wantTimes(t, 0, 10*time.Second, 20*time.Second, time.Minute)
+		if s := r.last(t); s.Link != "failed" || s.Err != "the link is lost" {
+			t.Fatalf("status %+v", s)
+		}
+	})
+}
+
+func TestHookChirpVolume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.hooked()
+		r.run(t)
+		r.at(10 * time.Second)
+		r.do(Command{Do: "chirp"})
+		r.do(Command{Do: "volume", Volume: 20})
+		r.d.mu.Lock()
+		chirps, volume := r.d.chirps, slices.Clone(r.d.volume)
+		r.d.actErr = errors.New("this display has no buzzer")
+		r.d.mu.Unlock()
+		if chirps != 1 || !slices.Equal(volume, []int{20}) || !r.sawBusy("chirp") || !r.sawBusy("volume") {
+			t.Fatalf("%d chirps, volume %v, statuses %+v", chirps, volume, r.statuses())
+		}
+		r.do(Command{Do: "chirp"})
+		if s := r.last(t); s.Busy != "" || s.Link != "failed" || s.Err != "this display has no buzzer" {
+			t.Fatalf("status %+v", s)
+		}
+		r.wantTimes(t, 0)
+	})
+}
+
+// The window saves the config and wakes the loop: a write with the same size and mod time is not missed.
+func TestHookConfig(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		write := func(s string) {
+			t.Helper()
+			if err := os.WriteFile(r.cfg.Path, []byte(s), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(r.cfg.Path, time.Time{}, time.Unix(1e9, 0)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(`{"display":{"mode":"per_update"}}`)
+		r.hooked()
+		r.run(t)
+		write(`{"display":{"mode":"held"}}      `)
+		r.do(Command{Do: "config"})
+		if s := r.last(t); s.Mode != "held" {
+			t.Fatalf("mode %q, want held", s.Mode)
+		}
 	})
 }

@@ -11,6 +11,7 @@ import (
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/alert"
 	"github.com/cr2007/stillboard/board"
@@ -30,7 +31,39 @@ const StopWait = 45 * time.Second
 type Display interface {
 	Size() display.Size
 	Send(ctx context.Context, f display.Frame, o display.SendOptions) (display.Sent, error)
+	Chirp(ctx context.Context) error
+	SetVolume(ctx context.Context, v int) error
+	Name() string
+	Address() string
 	Close() error
+}
+
+// Hook connects the app to the loop. Run with a nil Hook works as for "stillboard run".
+type Hook struct {
+	Status   func(Status)   // called on the loop goroutine when the status changes
+	Commands <-chan Command // each runs on the loop goroutine
+}
+
+// Command is an action from the app.
+type Command struct {
+	Do     string // "send" and "full" send the board now, past the gap; "chirp", "volume"; "config" reads the config again
+	Volume int    // for "volume": the buzzer duty, 1 to 50
+}
+
+// Status is what the loop reports to the hook.
+type Status struct {
+	Link          string // "idle" (no try yet), "connecting", "connected", "not_found", "failed"
+	Busy          string // the command that runs now: "", "send", "full", "chirp", "volume"
+	Err           string // the last failure, scrubbed; "" after a good try
+	Name, Address string // of the last connect: show them only in the app window
+	Mode          string // display.mode in use
+	Size          display.Size
+	Battery       display.Battery
+	BatteryPct    int             // -1 when the chemistry is not known
+	Frame         *image.Paletted // the last sent frame, in panel orientation; nil before the first send
+	FrameAt       time.Time       // its paint time
+	Refresh       string          // "full", "partial", "unchanged"
+	Secs          float64         // its send time
 }
 
 // Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. It returns
@@ -38,15 +71,24 @@ type Display interface {
 // tuios sends no heartbeat after the subscribe ack: with every agent idle there is no pass, so a hung daemon
 // keeps the last board with no notice.
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
-	triggers <-chan struct{}, d Display, log *log.Logger) error {
+	triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
 	defer d.Close()
-	l := &loop{cfg: cfg, list: list, d: d, log: log, start: time.Now()}
+	l := &loop{cfg: cfg, list: list, d: d, log: log, start: time.Now(), hook: hook, st: Status{Link: "idle", BatteryPct: -1}}
+	var cmds <-chan Command // nil: never ready
+	if hook != nil {
+		cmds = hook.Commands
+	}
 	timer := time.NewTimer(time.Hour)
+	force := ""
 	for trig := true; ; {
 		now := time.Now()
-		if err := l.pass(ctx, now, trig); err != nil {
+		if err := l.pass(ctx, now, trig, force); err != nil {
 			return err
 		}
+		if force != "" {
+			l.st.Busy, force = "", ""
+		}
+		l.report()
 		if w := l.wake(now); w.IsZero() {
 			timer.Stop()
 		} else {
@@ -60,7 +102,67 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			trig = true
 		case <-timer.C:
 			trig = false
+		case c := <-cmds:
+			trig = true
+			force = l.command(ctx, c)
 		}
+	}
+}
+
+// command runs c. It gives "send" or "full" for the next pass to send at once, else "".
+func (l *loop) command(ctx context.Context, c Command) string {
+	switch c.Do {
+	case "config":
+		l.cfg.Stale()
+		return ""
+	case "send", "full":
+		l.st.Busy = c.Do
+		return c.Do
+	}
+	l.st.Busy = c.Do
+	l.connecting()
+	var err error
+	switch c.Do {
+	case "chirp":
+		err = l.d.Chirp(ctx)
+	case "volume":
+		err = l.d.SetVolume(ctx, c.Volume)
+	}
+	l.st.Busy = ""
+	l.result(ctx, err)
+	return ""
+}
+
+// connecting reports a try that starts.
+func (l *loop) connecting() {
+	if l.st.Link != "connected" {
+		l.st.Link = "connecting"
+	}
+	l.report()
+}
+
+// result records the link state after a try.
+func (l *loop) result(ctx context.Context, err error) {
+	switch {
+	case err == nil:
+		l.st.Link, l.st.Err = "connected", ""
+	case ctx.Err() != nil: // a quit, not a failure
+	case errors.Is(err, ble.ErrNotFound):
+		l.st.Link, l.st.Err = "not_found", err.Error()
+	default:
+		l.st.Link, l.st.Err = "failed", err.Error()
+	}
+}
+
+// report gives the status to the hook when it changed.
+func (l *loop) report() {
+	if l.hook == nil {
+		return
+	}
+	l.st.Mode, l.st.Size, l.st.Name, l.st.Address = l.c.Display.Mode, l.d.Size(), l.d.Name(), l.d.Address()
+	if l.st != l.reported {
+		l.reported = l.st
+		l.hook.Status(l.st)
 	}
 }
 
@@ -69,6 +171,9 @@ type loop struct {
 	list func(context.Context) ([]agents.Agent, error)
 	d    Display
 	log  *log.Logger
+	hook *Hook
+
+	st, reported Status
 
 	c         config.Config // from the last pass
 	start     time.Time     // the tick grid starts here
@@ -90,8 +195,9 @@ type loop struct {
 	shown    agents.Model    // its model
 }
 
-// pass reads the config and the agents, paints and sends by the policy. Its only error is from display.Prepare.
-func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
+// pass reads the config and the agents, paints and sends by the policy. force "send" or "full" sends at once,
+// past the gap and the change checks. Its only error is from display.Prepare.
+func (l *loop) pass(ctx context.Context, now time.Time, trig bool, force string) error {
 	tick := l.m.Active > 0 && !now.Before(l.nextTick)
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
 	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
@@ -115,7 +221,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 			l.log.Print(err)
 		}
 		l.m = agents.Model{}
-		if now.Before(l.downSince.Add(downAfter)) { // while tuios is down, send no frame but the notice
+		if force == "" && now.Before(l.downSince.Add(downAfter)) { // while tuios is down, send no frame but the notice
 			l.settle()
 			return nil
 		}
@@ -131,7 +237,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 	}
 
 	// a frame that waits for a real change does not go when that change goes back, unless a tick made it wait
-	if !tick && l.last != nil && (!l.waiting || !l.tickWait) {
+	if force == "" && !tick && l.last != nil && (!l.waiting || !l.tickWait) {
 		f, err := l.paint(draw, l.shownAt)
 		if err != nil {
 			return err
@@ -145,7 +251,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 	if err != nil {
 		return err
 	}
-	if display.Changed(l.last, f.Idx) == 0 {
+	if force == "" && display.Changed(l.last, f.Idx) == 0 {
 		l.settle()
 		return nil
 	}
@@ -162,24 +268,26 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 	if t := l.lastTry.Add(p.Gap); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
 		l.sendAt = t
 	}
-	if now.Before(l.sendAt) || !l.retry.Ready(now) {
+	if force == "" && (now.Before(l.sendAt) || !l.retry.Ready(now)) {
 		return nil
 	}
-	return l.send(ctx, p, draw, now, f)
+	return l.send(ctx, p, draw, now, f, force == "full")
 }
 
 // settle records that no frame waits.
 func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
 
-// send sends f, painted at t. Its only error is ErrNotMono from a paint at a new size.
-func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t time.Time, f display.Frame) error {
+// send sends f, painted at t, with a full refresh when full. Its only error is ErrNotMono from a paint at a new size.
+func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t time.Time, f display.Frame, full bool) error {
+	l.connecting()
 	begin := time.Now()
-	o := display.SendOptions{Mode: l.c.Display.Mode, Full: p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}
+	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}
 	f, sent, err := l.resend(ctx, draw, t, f, o)
 	l.lastTry = time.Now()
 	if errors.Is(err, display.ErrNotMono) {
 		return err
 	}
+	l.result(ctx, err)
 	if err != nil {
 		if ctx.Err() == nil { // else it is a quit, not a failure
 			l.retry.Failed(l.lastTry) // the next try is 10 s after the failed send ends, not after the pass starts
@@ -191,6 +299,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	l.retry.Sent()
 	l.last, l.lastSent, l.shownAt, l.shown = f.Idx, l.lastTry, t, l.m
 	l.settle()
+	l.st.Frame, l.st.FrameAt, l.st.Refresh, l.st.Secs = f.Idx, t, sent.Refresh.String(), time.Since(begin).Seconds()
 	if sent.Refresh == opendisplay.Unchanged {
 		l.log.Print("frame unchanged on the display")
 	} else {
@@ -201,6 +310,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	}
 	if sent.MV > 0 && l.battery.Take(sent.Seen, prev) {
 		l.battery = display.Battery{MV: sent.MV, At: sent.Seen}
+		l.st.Battery, l.st.BatteryPct = l.battery, l.battery.Percent(sent.Chemistry)
 		l.log.Printf("battery %s", l.battery.Text(sent.Chemistry))
 	}
 	return nil

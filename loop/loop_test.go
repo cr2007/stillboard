@@ -672,3 +672,20 @@ func TestNotMono(t *testing.T) {
 		r.wantTimes(t)
 	})
 }
+
+// Done, errored and limit rows do not keep the 5-min tick running; a wait does.
+func TestTickOnlyForWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.list = []agents.Agent{ag("a", "done", time.Minute), ag("b", "errored", time.Minute), ag("c", "limit_reached", time.Minute)}
+		r.run(t)
+		r.at(11 * time.Minute)
+		r.wantTimes(t, 0)
+		w := ag("d", "needs_input", time.Minute)
+		w.Focused = true // no overlay: only the tick sends
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return append(l, w) })
+		r.fire()
+		r.at(16 * time.Minute)
+		r.wantTimes(t, 0, 11*time.Minute, 15*time.Minute)
+	})
+}

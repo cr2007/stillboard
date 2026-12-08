@@ -20,6 +20,7 @@ type Row struct {
 // Model is everything the board painter needs.
 type Model struct {
 	Working, Active int       // "N of M agents working": Working = WORKING, Active = all not idle
+	Waiting         int       // needs_input agents, focused or not
 	Counts          [3]int    // index NeedsYou, Done, Working
 	Rows            []Row     // in draw order
 	Overlay         *Agent    // the needs_input agent to show, nil for none
@@ -143,6 +144,9 @@ func Build(list []Agent, now time.Time) Model {
 		if w != Idle {
 			m.Active++
 			m.Counts[w]++
+		}
+		if a.State == "needs_input" {
+			m.Waiting++
 		}
 		waits, held := needsInput(*a, now)
 		if waits && !held {

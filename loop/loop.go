@@ -92,7 +92,7 @@ type loop struct {
 
 // pass reads the config and the agents, paints and sends by the policy. Its only error is from display.Prepare.
 func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
-	tick := l.m.Active > 0 && !now.Before(l.nextTick)
+	tick := l.ticks() && !now.Before(l.nextTick)
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
 	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
 	if trig || tick || hold {
@@ -174,6 +174,10 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 	return l.send(ctx, p, draw, now, f)
 }
 
+// ticks reports whether the 5-min tick runs: only while an agent works or waits for the person, not for done,
+// errored or limit rows, so a quiet night sends no frames.
+func (l *loop) ticks() bool { return l.m.Working+l.m.Waiting > 0 }
+
 // settle records that no frame waits.
 func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
 
@@ -245,7 +249,7 @@ func (l *loop) wake(now time.Time) time.Time {
 			w = t
 		}
 	}
-	if l.m.Active > 0 {
+	if l.ticks() {
 		add(l.nextTick)
 	}
 	add(l.m.NextHold)

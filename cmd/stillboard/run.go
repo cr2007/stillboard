@@ -64,7 +64,7 @@ func run(args []string, stderr io.Writer) int {
 	sock := agents.SocketPath()
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
 	d := display.NewLink(filepath.Dir(path), lock.DevicePath()) // the instance lock is in the cache folder
-	guard := watchdog.Start(logger)
+	guard := watchdog.Start(logger, "") // run keeps stderr
 	code := serve(ctx, stop, logger, loop.StopWait, os.Exit, func() error {
 		return loop.Run(ctx, &config.File{Path: cfgPath}, list, agents.Triggers(ctx, sock), d, logger, nil)
 	})

@@ -34,7 +34,7 @@ func main() {
 	case "run":
 		os.Exit(run(os.Args[2:], os.Stderr))
 	case "watchdog": // hidden: the app and run start it
-		os.Exit(watchdog.Main())
+		os.Exit(watchdog.Main(os.Args[2:]))
 	case "app":
 		if len(os.Args) > 2 {
 			fmt.Fprintln(os.Stderr, "app: unexpected argument", os.Args[2])

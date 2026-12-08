@@ -22,7 +22,8 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 [data-link="connected"] .state { background: var(--color-ink); color: var(--color-paper); }
 [data-link="connected"] .state__icon .cut { fill: var(--color-ink); }
 [data-link="not_found"] .state::before, [data-link="failed"] .state::before { background: var(--hatch); opacity: 0.35; }
-[data-link="not_found"] #st-conn, [data-link="failed"] #st-conn { background: var(--color-paper); box-shadow: 0 0 0 4px var(--color-paper); }
+/* the label sits on a paper plate, so the dither or the hatch does not cut its contrast */
+[data-link="connecting"] #st-conn, [data-link="not_found"] #st-conn, [data-link="failed"] #st-conn { background: var(--color-paper); box-shadow: 0 0 0 4px var(--color-paper); }
 @keyframes crawl { to { transform: translateX(4px); } }
 
 .facts { margin: 0; display: grid; gap: var(--space-sm); }
@@ -181,4 +182,9 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
   .actions { grid-column: auto; }
   .settings { grid-template-columns: minmax(0, 1fr); }
   .group + .group { border-left: 0; padding-left: 0; border-top: var(--rule-hair) solid var(--color-rule); }
+}
+
+/* the preview keeps the real panel colours in both schemes, a little dimmer on a dark ground */
+@media (prefers-color-scheme: dark) {
+  .panel__glass canvas, .panel__empty { filter: brightness(0.88); }
 }

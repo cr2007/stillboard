@@ -1,0 +1,310 @@
+package stocks
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"image"
+	"image/png"
+	"math"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+)
+
+var utc = time.UTC
+
+// body builds a TIME_SERIES_DAILY answer (the shape of the Alpha Vantage docs) with closes on the given days.
+func body(sym string, days []string, closes []float64) string {
+	var rows []string
+	for i, d := range days {
+		rows = append(rows, fmt.Sprintf(`%q: {"1. open": "1.0", "2. high": "2.0", "3. low": "0.5", "4. close": "%.4f", "5. volume": "100"}`, d, closes[i]))
+	}
+	return fmt.Sprintf(`{"Meta Data": {"2. Symbol": %q}, "Time Series (Daily)": {%s}}`, sym, strings.Join(rows, ","))
+}
+
+// walk gives n weekday dates ending at end, with invented closes from a seeded walk.
+func walk(seed uint64, start float64, n int, end time.Time) ([]string, []float64) {
+	rng := rand.New(rand.NewPCG(seed, 8))
+	var days []string
+	for d := end; len(days) < n; d = d.AddDate(0, 0, -1) {
+		if d.Weekday() != time.Saturday && d.Weekday() != time.Sunday {
+			days = append([]string{d.Format("2006-01-02")}, days...)
+		}
+	}
+	cl := make([]float64, n)
+	p := start
+	for i := range cl {
+		p *= 1 + rng.NormFloat64()*0.016
+		cl[i] = p
+	}
+	return days, cl
+}
+
+func newTest(t *testing.T, h http.HandlerFunc, tickers ...string) (*View, string) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "stocks.key"), []byte("secretkey\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v := New(Config{Tickers: tickers, FetchAt: "06:00"}, dir, srv.Client())
+	v.BaseURL = srv.URL
+	return v, dir
+}
+
+var fri = time.Date(2026, 12, 4, 12, 0, 0, 0, utc)
+
+func okHandler(w http.ResponseWriter, r *http.Request) {
+	days, cl := walk(1, 100, 40, fri)
+	fmt.Fprint(w, body(r.URL.Query().Get("symbol"), days, cl))
+}
+
+func TestChangeAndPercent(t *testing.T) {
+	s, o, err := parse([]byte(body("X", []string{"2026-12-03", "2026-12-04"}, []float64{200, 190})))
+	if err != nil || o != okData {
+		t.Fatal(err, o)
+	}
+	chg, pct := tick{series: s}.change()
+	if math.Abs(chg+10) > 1e-9 || math.Abs(pct+5) > 1e-9 {
+		t.Fatalf("chg %v pct %v", chg, pct)
+	}
+	if got := pctText(tick{series: s}); got != "-5.00%" {
+		t.Fatal(got)
+	}
+	if got := price(1342.4449); got != "1,342.44" {
+		t.Fatal(got)
+	}
+}
+
+func TestParseKeepsNewest30Sorted(t *testing.T) {
+	days, cl := walk(2, 50, 40, fri)
+	s, _, _ := parse([]byte(body("X", days, cl)))
+	if len(s.closes) != 30 || s.dates[29] != "2026-12-04" || s.closes[29] != math.Round(cl[39]*1e4)/1e4 {
+		t.Fatal(len(s.closes), s.dates[29])
+	}
+}
+
+func TestLineScale(t *testing.T) {
+	r := image.Rect(10, 20, 110, 60)
+	v := []float64{5, 9, 7, 1, 3}
+	if y := lineY(r, v, 10+25); y != r.Min.Y+2 { // the high is at index 1
+		t.Fatalf("high at y %d", y)
+	}
+	if y := lineY(r, v, 10+75); y != r.Max.Y-2 { // the low is at index 3
+		t.Fatalf("low at y %d", y)
+	}
+	flat := []float64{4, 4, 4}
+	if y := lineY(r, flat, 50); y < r.Min.Y || y >= r.Max.Y {
+		t.Fatal("flat line outside box", y)
+	}
+}
+
+func TestFetchAndBar(t *testing.T) {
+	v, _ := newTest(t, okHandler, "AAPL", "MSFT")
+	if err := v.Fetch(context.Background(), fri); err != nil {
+		t.Fatal(err)
+	}
+	if _, in := v.Bar(fri); in != "close Fri 4 Dec" {
+		t.Fatal(in)
+	}
+	if len(v.ticks[0].closes) != 30 {
+		t.Fatal("closes")
+	}
+}
+
+func TestSchedule(t *testing.T) {
+	v, _ := newTest(t, okHandler, "AAPL")
+	if n := v.Next(fri); !n.Equal(fri) {
+		t.Fatal("start must fetch at once", n)
+	}
+	// fetch on Friday 12:00 -> next is Saturday 06:00 (no weekend skip: the frame stays equal)
+	v.Fetch(context.Background(), fri)
+	want := time.Date(2026, 12, 5, 6, 0, 0, 0, utc)
+	if n := v.Next(fri); !n.Equal(want) {
+		t.Fatal(n)
+	}
+	// fetch Saturday 06:00 gives the Friday close again: same bar text, same data
+	before := v.ticks[0].closes[29]
+	sat := want
+	v.Fetch(context.Background(), sat)
+	if _, in := v.Bar(sat); in != "close Fri 4 Dec" || v.ticks[0].closes[29] != before {
+		t.Fatal("weekend must keep the Friday close", in)
+	}
+	// a fetch before 06:00 waits for 06:00 the same day
+	early := time.Date(2026, 12, 7, 5, 0, 0, 0, utc)
+	v.Fetch(context.Background(), early)
+	if n := v.Next(early); !n.Equal(time.Date(2026, 12, 7, 6, 0, 0, 0, utc)) {
+		t.Fatal(n)
+	}
+}
+
+func TestKeyMissingAndWrong(t *testing.T) {
+	v, dir := newTest(t, okHandler, "AAPL")
+	os.Remove(filepath.Join(dir, "stocks.key"))
+	if err := v.Fetch(context.Background(), fri); err != ErrNoKey {
+		t.Fatal(err)
+	}
+	if _, in := v.Bar(fri); in != "no key" {
+		t.Fatal(in)
+	}
+	if n := v.Next(fri); !n.Equal(fri.Add(30 * time.Minute)) {
+		t.Fatal("retry", n)
+	}
+	c := screen.NewSize(365, 173, false)
+	v.Paint(c, c.Bounds(), fri) // notice, no panic
+	// the source says the key is wrong
+	v2, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"Error Message": "the parameter apikey is invalid or missing. Please claim your free API key"}`)
+	}, "AAPL")
+	if err := v2.Fetch(context.Background(), fri); err == nil || v2.notice() == "" {
+		t.Fatal("wrong key must show the notice", err)
+	}
+}
+
+func TestRateLimitKeepsData(t *testing.T) {
+	limited := false
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if limited {
+			fmt.Fprint(w, `{"Information": "Thank you for using Alpha Vantage! Our standard API rate limit is 25 requests per day."}`)
+			return
+		}
+		okHandler(w, r)
+	}, "AAPL")
+	v.Fetch(context.Background(), fri)
+	limited = true
+	next := fri.AddDate(0, 0, 3)
+	if err := v.Fetch(context.Background(), next); err == nil {
+		t.Fatal("want an error")
+	}
+	if len(v.ticks[0].closes) != 30 {
+		t.Fatal("data lost")
+	}
+	if _, in := v.Bar(next); in != "limit, data 4 Dec" {
+		t.Fatal(in)
+	}
+	if n := v.Next(next); n.Day() != next.AddDate(0, 0, 1).Day() {
+		t.Fatal("limit waits for the next day", n)
+	}
+}
+
+func TestUnknownTicker(t *testing.T) {
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("symbol") == "NOPE" {
+			fmt.Fprint(w, `{"Error Message": "Invalid API call. Please retry or visit the documentation (https://www.alphavantage.co/documentation/) for TIME_SERIES_DAILY."}`)
+			return
+		}
+		okHandler(w, r)
+	}, "AAPL", "NOPE")
+	if err := v.Fetch(context.Background(), fri); err != nil {
+		t.Fatal(err)
+	}
+	if !v.ticks[0].hasData() || v.ticks[1].hasData() || !v.ticks[1].missing {
+		t.Fatal("rows")
+	}
+}
+
+func TestOfflineKeepsDataAndHidesKey(t *testing.T) {
+	v, _ := newTest(t, okHandler, "AAPL")
+	v.Fetch(context.Background(), fri)
+	v.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, fmt.Errorf("dial tcp") })
+	now := fri.Add(3 * time.Hour)
+	err := v.Fetch(context.Background(), now)
+	if err == nil || strings.Contains(err.Error(), "secretkey") || strings.Contains(err.Error(), "http") {
+		t.Fatal(err)
+	}
+	if _, in := v.Bar(now); in != "offline, data 12:00" {
+		t.Fatal(in)
+	}
+	if _, in := v.Bar(now.AddDate(0, 0, 2)); in != "offline, data 4 Dec" {
+		t.Fatal(in)
+	}
+	if len(v.ticks[0].closes) != 30 {
+		t.Fatal("data lost")
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestLoadKeyModes(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := LoadKey(dir); err != ErrNoKey {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "stocks.key")
+	for _, tc := range []struct {
+		mode os.FileMode
+		ok   bool
+	}{{0o600, true}, {0o400, true}, {0o640, false}, {0o604, false}, {0o644, false}, {0o666, false}} {
+		os.Remove(p)
+		os.WriteFile(p, []byte(" abc \n"), tc.mode)
+		os.Chmod(p, tc.mode)
+		k, err := LoadKey(dir)
+		if tc.ok != (err == nil) || (tc.ok && k != "abc") {
+			t.Fatalf("mode %o: %q %v", tc.mode, k, err)
+		}
+	}
+	os.Chmod(p, 0o600)
+	os.WriteFile(p, []byte("  \n"), 0o600)
+	if _, err := LoadKey(dir); err != ErrNoKey {
+		t.Fatal("empty key", err)
+	}
+}
+
+// fixture gives a view with 6 invented tickers, one with 2 closes only, set without any call.
+func fixture() *View {
+	v := New(Config{Tickers: []string{"AAPL", "MSFT", "NVDA", "GOOGL", "TSLA", "RELIANCE.BSE"}}, "", nil)
+	for i, s := range []float64{231, 448, 138, 176, 342, 1412} {
+		days, cl := walk(uint64(7+i), s, 30, fri)
+		v.ticks[i] = tick{sym: v.cfg.Tickers[i], series: series{dates: days, closes: cl}}
+	}
+	return v
+}
+
+func TestGolden(t *testing.T) {
+	v := fixture()
+	for _, tc := range []struct {
+		name string
+		w, h int
+	}{{"800x480", 800, 480}, {"480x800", 480, 800}, {"296x128", 296, 128}, {"365x173", 365, 173}} {
+		c := screen.NewSize(tc.w, tc.h, false)
+		var box image.Rectangle
+		switch tc.name {
+		case "296x128":
+			box = image.Rect(3, 3, tc.w-3, tc.h-3-22-3)
+			title, inst := v.Bar(fri)
+			c.Fill(image.Rect(3, tc.h-25, tc.w-3, tc.h-3), screen.Gray70, 8)
+			c.StrokedText(9, tc.h-23, screen.TitleBarText, title+" "+inst)
+		case "365x173":
+			box = c.Bounds()
+		default:
+			title, inst := v.Bar(fri)
+			box = c.FullView(title, inst)
+		}
+		v.Paint(c, box, fri)
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, c.Paletted); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join("testdata", "stocks-"+tc.name+".png")
+		if os.Getenv("UPDATE") != "" {
+			os.MkdirAll("testdata", 0o755)
+			os.WriteFile(p, buf.Bytes(), 0o644)
+			continue
+		}
+		want, err := os.ReadFile(p)
+		if err != nil || !bytes.Equal(want, buf.Bytes()) {
+			t.Errorf("%s differs from golden (UPDATE=1 to refresh)", tc.name)
+		}
+	}
+}

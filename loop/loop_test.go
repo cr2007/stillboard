@@ -821,7 +821,10 @@ func TestHookChirpVolume(t *testing.T) {
 		if s := r.last(t); s.Busy != "" || s.Link != "failed" || s.Err != "this display has no buzzer" {
 			t.Fatalf("status %+v", s)
 		}
-		r.wantTimes(t, 0)
+		r.at(time.Minute) // the volume restarts the display: the board goes again after the gap
+		if n := len(r.sends()); n != 2 {
+			t.Fatalf("sends %v, want a second send after the volume", r.sends())
+		}
 	})
 }
 

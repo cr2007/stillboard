@@ -131,8 +131,14 @@ func (l *loop) command(ctx context.Context, c Command) string {
 	case "volume":
 		l.cfg.Stale() // the app wrote alerts.volume before this command
 		err = l.d.SetVolume(ctx, c.Volume)
+		if err == nil {
+			l.last = nil // the display restarted and shows its boot screen: the next pass sends the board in full
+		}
 	}
 	l.st.Busy = ""
+	if err != nil && ctx.Err() == nil {
+		l.log.Printf("%s failed: %v", c.Do, err)
+	}
 	l.result(ctx, err)
 	return ""
 }

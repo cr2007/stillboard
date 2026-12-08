@@ -1,0 +1,288 @@
+package contrib
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+)
+
+var update = flag.Bool("update", false, "write the golden PNG files")
+
+var now = time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+
+// calendar makes invented data: 53 weeks ending on the Saturday after now, a repeating count pattern.
+func calendar() []byte {
+	type d struct {
+		Date              string `json:"date"`
+		ContributionCount int    `json:"contributionCount"`
+	}
+	var weeks []map[string][]d
+	start := now.AddDate(0, 0, -int(now.Weekday())-52*7)
+	pat := []int{0, 3, 1, 7, 0, 12, 2, 0, 5, 20, 1, 0, 9, 4}
+	for w := 0; w < 53; w++ {
+		var days []d
+		for i := 0; i < 7; i++ {
+			t := start.AddDate(0, 0, w*7+i)
+			if t.After(now) {
+				continue // the future is not in the data
+			}
+			days = append(days, d{t.Format("2006-01-02"), pat[(w*7+i*3)%len(pat)]})
+		}
+		weeks = append(weeks, map[string][]d{"contributionDays": days})
+	}
+	out := map[string]any{"data": map[string]any{
+		"viewer":    map[string]any{"contributionsCollection": map[string]any{"contributionCalendar": map[string]any{"weeks": weeks}}},
+		"rateLimit": map[string]any{"remaining": 4999, "resetAt": "2026-12-08T11:00:00Z"},
+	}}
+	b, _ := json.Marshal(out)
+	return b
+}
+
+func ok200(context.Context, string, ...string) ([]byte, error) { return calendar(), nil }
+
+func fail(err error) Runner {
+	return func(context.Context, string, ...string) ([]byte, error) { return nil, err }
+}
+
+func TestThresholdsAndLevels(t *testing.T) {
+	var days []day
+	for i, n := range []int{0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 100} {
+		days = append(days, day{fmt.Sprint(i), n})
+	}
+	th := thresholds(days) // nine active days: 1..8 and 100
+	if th != [3]int{3, 5, 7} {
+		t.Fatalf("thresholds %v", th)
+	}
+	for n, want := range map[int]int{-1: 0, 0: 0, 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 100: 4} {
+		if got := level(n, th); got != want {
+			t.Errorf("level(%d) = %d, want %d", n, got, want)
+		}
+	}
+	if thresholds(nil) != [3]int{1, 1, 1} {
+		t.Error("no active day: want 1,1,1")
+	}
+}
+
+func TestMonthLayout(t *testing.T) {
+	ms := lastMonths(now, 4)
+	if ms[0].Month() != time.September || ms[3].Month() != time.December || ms[3].Day() != 1 {
+		t.Fatalf("months %v", ms)
+	}
+	if got := lastMonths(now, 12)[0]; got.Month() != time.January || got.Year() != 2026 {
+		t.Fatalf("first of 12 months %v", got)
+	}
+	// 1 Dec 2026 is a Tuesday: the tile starts at column 2.
+	if ms[3].Weekday() != time.Tuesday {
+		t.Fatal("weekday")
+	}
+	cols, p := layout(image.Rect(0, 0, 365, 151), 4, 15, 4)
+	if cols != 4 || p < 11 {
+		t.Errorf("quadrant layout %d cols, cell %d", cols, p)
+	}
+	if cols, _ := layout(image.Rect(0, 0, 480, 600), 12, 22, 8); cols > 3 {
+		t.Errorf("tall layout has %d cols", cols)
+	}
+	idx := index([]day{{"2026-12-06", 2}, {"2026-12-07", 1}, {"2026-12-08", 0}})
+	if n := streak(idx, now); n != 2 { // today is empty: count from yesterday
+		t.Errorf("streak %d", n)
+	}
+	if n := monthTotal(idx, ms[3]); n != 3 {
+		t.Errorf("month total %d", n)
+	}
+	if !small(image.Rect(0, 0, 365, 173)) || !small(image.Rect(0, 0, 500, 100)) || small(image.Rect(0, 0, 400, 300)) {
+		t.Error("compact rule")
+	}
+}
+
+func TestFailureStates(t *testing.T) {
+	ctx := context.Background()
+	v := New(ok200)
+	if err := v.Fetch(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, inst := v.Bar(now); inst != "updated 10:00" {
+		t.Errorf("instance %q", inst)
+	}
+	if n := v.Next(now); n != now.Add(time.Hour) {
+		t.Errorf("next %v", n)
+	}
+	later := now.Add(2 * time.Hour)
+	for _, c := range []struct {
+		name string
+		err  error
+		want failure
+		inst string
+	}{
+		{"offline", errors.New("dial tcp: no route"), offline, "offline, data 10:00"},
+		{"rate limit", errors.New("API rate limit exceeded"), rateLimit, "rate limit, data 10:00"},
+		{"no gh", &exec.Error{Name: "gh", Err: exec.ErrNotFound}, noGH, "updated 10:00"},
+		{"no login", fakeExit(t, 4), noLogin, "updated 10:00"},
+	} {
+		v.run = fail(c.err)
+		if err := v.Fetch(ctx, later); err == nil {
+			t.Errorf("%s: want an error", c.name)
+		}
+		if v.fail != c.want {
+			t.Errorf("%s: state %d, want %d", c.name, v.fail, c.want)
+		}
+		if _, inst := v.Bar(later); inst != c.inst {
+			t.Errorf("%s: instance %q, want %q", c.name, inst, c.inst)
+		}
+		if len(v.days) == 0 {
+			t.Errorf("%s: last good data lost", c.name)
+		}
+	}
+	// a day later the offline sign shows the date
+	v.run = fail(errors.New("offline"))
+	_ = v.Fetch(ctx, now.Add(30*time.Hour))
+	if _, inst := v.Bar(now.Add(30 * time.Hour)); inst != "offline, data 8 Dec" {
+		t.Errorf("old data instance %q", inst)
+	}
+	// a spent rate limit sets the next try after resetAt
+	v2 := New(func(context.Context, string, ...string) ([]byte, error) {
+		return []byte(strings.Replace(string(calendar()), `"remaining":4999`, `"remaining":0`, 1)), nil
+	})
+	_ = v2.Fetch(ctx, now)
+	if want := time.Date(2026, 12, 8, 11, 0, 0, 0, time.UTC); v2.next != want {
+		t.Errorf("next after limit %v", v2.next)
+	}
+	// bad JSON is an offline-style error, not a crash
+	if err := New(func(context.Context, string, ...string) ([]byte, error) { return []byte("{"), nil }).Fetch(ctx, now); err == nil {
+		t.Error("bad JSON: want an error")
+	}
+}
+
+// fakeExit makes a real *exec.ExitError with the given code.
+func fakeExit(t *testing.T, code int) error {
+	t.Helper()
+	err := exec.Command("sh", "-c", fmt.Sprintf("exit %d", code)).Run()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		t.Fatal("no exit error")
+	}
+	return err
+}
+
+func TestNoGraphBeforeFirstFetch(t *testing.T) {
+	c := screen.NewSize(365, 173, false)
+	New(ok200).Paint(c, c.Bounds(), now)
+	if inked(c) != 0 {
+		t.Error("ink before the first fetch")
+	}
+}
+
+func inked(c *screen.Canvas) (n int) {
+	for y := c.Rect.Min.Y; y < c.Rect.Max.Y; y++ {
+		for x := c.Rect.Min.X; x < c.Rect.Max.X; x++ {
+			if c.ColorIndexAt(x, y) == 1 {
+				n++
+			}
+		}
+	}
+	return
+}
+
+// frame is a stand-in for the shared title bar: the full bar, or a 22 px bar on a small canvas.
+func frame(c *screen.Canvas, title, inst string) image.Rectangle {
+	b := c.Bounds()
+	if b.Dy() >= 200 && b.Dx() >= 320 {
+		return c.FullView(title, inst)
+	}
+	st := screen.TitleBarText
+	in := b.Inset(3)
+	bar := image.Rect(in.Min.X, in.Max.Y-22, in.Max.X, in.Max.Y)
+	c.Fill(bar, screen.Gray70, 8)
+	c.StrokedText(bar.Min.X+6, bar.Min.Y+(22-st.LineHeight)/2+1, st, title)
+	c.StrokedText(bar.Max.X-6-st.Width(inst), bar.Min.Y+(22-st.LineHeight)/2+1, st, inst)
+	return image.Rect(in.Min.X, in.Min.Y, in.Max.X, bar.Min.Y-3)
+}
+
+func TestGolden(t *testing.T) {
+	v := New(ok200)
+	if err := v.Fetch(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []image.Point{{800, 480}, {480, 800}, {296, 128}} {
+		c := screen.NewSize(s.X, s.Y, false)
+		title, inst := v.Bar(now)
+		v.Paint(c, frame(c, title, inst), now)
+		golden(t, c, fmt.Sprintf("contrib-%dx%d.png", s.X, s.Y))
+	}
+	// a mashup quadrant: 365 x 173 under its own title bar
+	c := screen.NewSize(800, 480, false)
+	cells := c.Mashup2x2()
+	v.Paint(c, c.Quadrant(cells[1], "Contributions", "10:00"), now)
+	q := screen.NewSize(365, 173, false)
+	v.Paint(q, q.Bounds(), now)
+	golden(t, q, "contrib-365x173.png")
+	golden(t, c, "contrib-mashup-800x480.png")
+
+	n := New(fail(&exec.Error{Name: "gh", Err: exec.ErrNotFound}))
+	_ = n.Fetch(context.Background(), now)
+	c = screen.NewSize(800, 480, false)
+	title, inst := n.Bar(now)
+	n.Paint(c, frame(c, title, inst), now)
+	golden(t, c, "contrib-nogh-800x480.png")
+}
+
+func writePNG(t *testing.T, path string, c *screen.Canvas) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, c.Paletted); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// golden writes testdata/name with -update. Else it compares c with testdata/name, ink or paper per pixel.
+func golden(t *testing.T, c *screen.Canvas, name string) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
+	if *update {
+		writePNG(t, path, c)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	want, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want.Bounds() != c.Bounds() {
+		t.Fatalf("%s: size %v, want %v", name, c.Bounds(), want.Bounds())
+	}
+	diff := 0
+	for y := c.Rect.Min.Y; y < c.Rect.Max.Y; y++ {
+		for x := c.Rect.Min.X; x < c.Rect.Max.X; x++ {
+			ink := color.GrayModel.Convert(want.At(x, y)).(color.Gray).Y < 128
+			if ink != (c.ColorIndexAt(x, y) == 1) {
+				diff++
+			}
+		}
+	}
+	if diff > 0 {
+		t.Errorf("%s: %d pixels differ", name, diff)
+	}
+}

@@ -1,0 +1,51 @@
+package watchdog
+
+import (
+	"context"
+	"log"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/cr2007/stillboard/config"
+	"github.com/cr2007/stillboard/display"
+	"github.com/cr2007/stillboard/lock"
+	"github.com/cr2007/stillboard/loop"
+)
+
+// Main is the hidden command "stillboard watchdog". It returns the exit code.
+func Main() int {
+	// A terminal close or Ctrl-C goes to the process group of the terminal: the parent quits alone.
+	signal.Ignore(syscall.SIGHUP, os.Interrupt)
+	logger := log.New(os.Stderr, "", log.LstdFlags)
+	path, err := lock.InstancePath()
+	if err != nil {
+		logger.Printf("watchdog: %v", err)
+		return 1
+	}
+	cfgPath, err := config.Path()
+	if err != nil {
+		logger.Printf("watchdog: %v", err)
+		return 1
+	}
+	cfg := &config.File{Path: cfgPath}
+	d := Deps{
+		Lock: func() (func(), error) { return lock.Try(path) },
+		Send: func(at time.Time) {
+			c, err := cfg.Get() // a bad file gives the last good config and an error
+			if err != nil {
+				logger.Printf("watchdog: config: %v", err)
+			}
+			link := display.NewLink(filepath.Dir(path), lock.DevicePath()) // takes the device lock in Send
+			defer link.Close()
+			loop.SendStop(context.Background(), link, c, at, logger)
+		},
+		Log: logger, Now: time.Now,
+		// the library send ignores its context: this timer ends a send that hangs
+		OnCrash: func() { time.AfterFunc(Wait+5*time.Second, func() { logger.Print("watchdog: gave up"); os.Exit(1) }) },
+		Poll:    500 * time.Millisecond, Wait: Wait,
+	}
+	return Watch(os.Stdin, d)
+}

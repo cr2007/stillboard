@@ -402,8 +402,9 @@ systems, so it replaces the systemd unit, the status file and the app socket.
 - On quit: draw one "stillboard stopped at HH:MM" frame. Give up after 45 s.
 - Crash watchdog: `app` and `run` start a hidden child, `stillboard watchdog`, with a pipe on its stdin. On a clean
   quit the parent writes "ok" after the stop frame and the child exits with no send. When the pipe closes with no
-  "ok" (a crash or a kill), the child waits for the instance lock (60 s at most), then sends the same stop frame
-  with the time of the crash, logs one line and exits. The app gives the child its log file (`-log PATH`); `run` gives none, so the child logs to stderr. It holds the instance lock while it sends: a start in
+  "ok" (a crash or a kill), the child waits for the instance lock, then sends the same stop frame with the time
+  of the crash: 3 tries at most, all in 60 s from the crash. It logs the result (sent, or the last error) in one
+  line and exits. The app gives the child its log file (`-log PATH`); `run` gives none, so the child logs to stderr. It holds the instance lock while it sends: a start in
   that time shows "already running". The child runs in its own session and ignores SIGHUP and SIGINT. Limit: a kill
   of the whole cgroup or scope (for example systemd-oomd) kills the child too, so no stop frame goes out.
 - No restart after a crash in v1. The watchdog only shows the stop frame.

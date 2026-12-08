@@ -20,6 +20,9 @@ import (
 // Wait is how long the child waits for the instance lock and for the send. After it the child gives up.
 const Wait = 60 * time.Second
 
+// sendTries is the most tries of the stop frame, all within Wait.
+const sendTries = 3
+
 // Guard is the parent side of the pipe. A nil Guard does nothing.
 type Guard struct{ in io.WriteCloser }
 
@@ -56,7 +59,7 @@ func (g *Guard) Done() {
 // Deps are the parts that tests replace.
 type Deps struct {
 	Lock    func() (release func(), err error) // the instance lock, with no wait
-	Send    func(at time.Time)                 // the stop frame with the time at
+	Send    func(at time.Time) error           // the stop frame with the time at
 	Log     *log.Logger
 	Now     func() time.Time
 	OnCrash func()        // called once when in ends with no ok
@@ -74,7 +77,7 @@ func Watch(in io.Reader, d Deps) int {
 	if d.OnCrash != nil {
 		d.OnCrash()
 	}
-	timeout := time.After(d.Wait)
+	end := time.Now().Add(d.Wait)
 	for {
 		release, err := d.Lock()
 		if err == nil {
@@ -85,14 +88,22 @@ func Watch(in io.Reader, d Deps) int {
 			d.Log.Printf("watchdog: %v", err)
 			return 1
 		}
-		select {
-		case <-timeout:
+		if time.Now().After(end) {
 			d.Log.Print("watchdog: the instance lock stayed busy; no stop frame")
 			return 1
-		case <-time.After(d.Poll):
+		}
+		time.Sleep(d.Poll)
+	}
+	var err error
+	for try := 1; try <= sendTries; try++ {
+		if err = d.Send(at); err == nil {
+			d.Log.Printf("stillboard crashed; the watchdog sent the stop frame for %s", at.Format("15:04"))
+			return 0
+		}
+		if time.Now().After(end) {
+			break
 		}
 	}
-	d.Send(at)
-	d.Log.Printf("stillboard crashed; the watchdog sent the stop frame for %s", at.Format("15:04"))
-	return 0
+	d.Log.Printf("stillboard crashed; the watchdog could not send the stop frame for %s: %v", at.Format("15:04"), err)
+	return 1
 }

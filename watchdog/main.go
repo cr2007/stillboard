@@ -45,14 +45,14 @@ func Main(args []string) int {
 	cfg := &config.File{Path: cfgPath}
 	d := Deps{
 		Lock: func() (func(), error) { return lock.Try(path) },
-		Send: func(at time.Time) {
+		Send: func(at time.Time) error {
 			c, err := cfg.Get() // a bad file gives the last good config and an error
 			if err != nil {
 				logger.Printf("watchdog: config: %v", err)
 			}
 			link := display.NewLink(filepath.Dir(path), lock.DevicePath()) // takes the device lock in Send
 			defer link.Close()
-			loop.SendStop(context.Background(), link, c, at, logger)
+			return loop.SendStop(context.Background(), link, c, at, logger)
 		},
 		Log: logger, Now: time.Now,
 		// the library send ignores its context: this timer ends a send that hangs

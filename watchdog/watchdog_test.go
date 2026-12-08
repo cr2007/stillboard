@@ -2,11 +2,13 @@ package watchdog
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"log"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cr2007/stillboard/lock"
@@ -21,6 +23,8 @@ type rig struct {
 	log          bytes.Buffer
 	crashes      atomic.Int32
 	lockErr      error
+	fails        int           // how many sends fail first
+	sendTime     time.Duration // each send takes this long
 }
 
 func (r *rig) deps(at time.Time) Deps {
@@ -34,7 +38,14 @@ func (r *rig) deps(at time.Time) Deps {
 			}
 			return func() { r.released.Store(true) }, nil
 		},
-		Send:    func(t time.Time) { r.sends.Add(1); r.sentAt = t },
+		Send: func(t time.Time) error {
+			time.Sleep(r.sendTime)
+			if int(r.sends.Add(1)) <= r.fails {
+				return errors.New("not found")
+			}
+			r.sentAt = t
+			return nil
+		},
 		Log:     log.New(&r.log, "", 0),
 		Now:     func() time.Time { return at },
 		OnCrash: func() { r.crashes.Add(1) },
@@ -101,4 +112,32 @@ func TestCrashStopsOnLockError(t *testing.T) {
 	if code := Watch(strings.NewReader(""), r.deps(time.Now())); code != 1 || r.sends.Load() != 0 {
 		t.Fatalf("code %d, sends %d", code, r.sends.Load())
 	}
+}
+
+// A failed send gets 3 tries, and the log gives the real result.
+func TestCrashTriesTheSendThreeTimes(t *testing.T) {
+	r := rig{fails: 2}
+	if code := Watch(strings.NewReader(""), r.deps(time.Now())); code != 0 || r.sends.Load() != 3 {
+		t.Fatalf("code %d, sends %d", code, r.sends.Load())
+	}
+	if !strings.Contains(r.log.String(), "sent the stop frame") {
+		t.Fatalf("log %q", r.log.String())
+	}
+	r = rig{fails: 1 << 30}
+	if code := Watch(strings.NewReader(""), r.deps(time.Now())); code != 1 || r.sends.Load() != 3 {
+		t.Fatalf("code %d, sends %d", code, r.sends.Load())
+	}
+	if l := r.log.String(); strings.Contains(l, "sent the stop frame") || !strings.Contains(l, "not found") {
+		t.Fatalf("log %q", l)
+	}
+}
+
+// The tries stop at Wait.
+func TestCrashSendStopsAtWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := rig{fails: 1 << 30, sendTime: 150 * time.Millisecond}
+		if code := Watch(strings.NewReader(""), r.deps(time.Now())); code != 1 || r.sends.Load() != 2 {
+			t.Fatalf("code %d, sends %d; want 1 and 2", code, r.sends.Load())
+		}
+	})
 }

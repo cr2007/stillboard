@@ -536,10 +536,10 @@ func (l *loop) wake(now time.Time) time.Time {
 }
 
 // stop sends the stop frame once (again at a new size after ErrSize). It gives up after 45 s.
-func (l *loop) stop(ctx context.Context) { l.stopAt(ctx, time.Now()) }
+func (l *loop) stop(ctx context.Context) { _ = l.stopAt(ctx, time.Now()) }
 
-// stopAt is stop with the time t on the frame.
-func (l *loop) stopAt(ctx context.Context, now time.Time) {
+// stopAt is stop with the time now on the frame. It gives the error of the send.
+func (l *loop) stopAt(ctx context.Context, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), StopWait)
 	defer cancel()
 	line := func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "stillboard stopped at "+t.Format("15:04"), t) }
@@ -549,7 +549,8 @@ func (l *loop) stopAt(ctx context.Context, now time.Time) {
 	}
 	if err != nil {
 		l.log.Printf("stop frame failed: %v", err)
-		return
+		return err
 	}
 	l.log.Print("stop frame sent")
+	return nil
 }

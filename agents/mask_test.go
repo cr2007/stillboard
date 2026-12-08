@@ -28,6 +28,7 @@ func TestMask(t *testing.T) {
 
 func TestMaskHome(t *testing.T) {
 	t.Setenv("HOME", "/home/someone")
+	t.Setenv("USERPROFILE", "/home/someone") // os.UserHomeDir reads this on Windows
 	if got, want := Mask("cat /home/someone/notes/a.txt"), "cat ~/notes/a.txt"; got != want {
 		t.Errorf("home: %q, want %q", got, want)
 	}

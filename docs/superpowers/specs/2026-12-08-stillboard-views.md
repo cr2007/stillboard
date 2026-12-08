@@ -125,7 +125,9 @@ A view never shows old data without a sign: the instance gives the data time whe
   client or personal work, so they need `"private": true`.
 - Stocks: symbols, prices and changes only. No share counts, no position values.
 - The stock API key: own file `stillboard/stocks.key` next to `config.json`, mode 0600, set in the app.
-  Never in `config.json` (the app has "Copy path"), never in logs.
+  Never in `config.json` (the app has "Copy path"), never in logs. The view refuses a key file that other
+  users can read. Windows has no Unix modes (`os.Stat` gives 0666 or 0444), so there the view does not check
+  the mode.
 - Data stays in memory, as the board frame does. No cache file in phase 6.
 
 ### Config

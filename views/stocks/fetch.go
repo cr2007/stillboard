@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ import (
 // ErrNoKey means the key file is missing or empty.
 var ErrNoKey = errors.New("stock key missing")
 
-// LoadKey reads the key file views.KeyFile in dir. It refuses a file that other users can read.
+// LoadKey reads the key file views.KeyFile in dir. It refuses a file that other users can read (not on Windows).
 func LoadKey(dir string) (string, error) {
 	p := filepath.Join(dir, views.KeyFile)
 	fi, err := os.Stat(p)
@@ -30,8 +31,8 @@ func LoadKey(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if fi.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("stocks.key mode %o is too wide, use 0600", fi.Mode().Perm())
+	if err := wideMode(runtime.GOOS, fi.Mode()); err != nil {
+		return "", err
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -42,6 +43,15 @@ func LoadKey(dir string) (string, error) {
 		return "", ErrNoKey
 	}
 	return k, nil
+}
+
+// wideMode refuses a key file mode m that other users can read. Windows has no Unix modes (os.Stat gives 0666 or
+// 0444), so goos "windows" passes every mode.
+func wideMode(goos string, m os.FileMode) error {
+	if goos == "windows" || m.Perm()&0o077 == 0 {
+		return nil
+	}
+	return fmt.Errorf("stocks.key mode %o is too wide, use 0600", m.Perm())
 }
 
 type outcome int

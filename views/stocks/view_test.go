@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -237,7 +238,23 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+// Windows has no Unix modes: os.Stat gives 0666 or 0444 for every file, so the mode check is off there.
+func TestWideMode(t *testing.T) {
+	for _, tc := range []struct {
+		goos string
+		mode os.FileMode
+		ok   bool
+	}{{"linux", 0o600, true}, {"darwin", 0o644, false}, {"linux", 0o666, false}, {"windows", 0o666, true}, {"windows", 0o444, true}} {
+		if err := wideMode(tc.goos, tc.mode); tc.ok != (err == nil) {
+			t.Errorf("%s mode %o: %v", tc.goos, tc.mode, err)
+		}
+	}
+}
+
 func TestLoadKeyModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Unix modes on Windows")
+	}
 	dir := t.TempDir()
 	if _, err := LoadKey(dir); err != ErrNoKey {
 		t.Fatal(err)

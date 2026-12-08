@@ -116,6 +116,15 @@ function parse(c: Config) {
   const stocks = c.views.find((v) => v.name === "stocks");
   if ((stocks?.tickers?.length ?? 0) > 6) throw new Error("config: views: stocks can have at most 6 tickers");
   for (const s of stocks?.tickers ?? []) if (!/^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(s)) throw new Error(`config: views: stocks ticker "${s}" must be capital letters, digits, "." and "-"`);
+  const repos = c.views.find((v) => v.name === "repos");
+  if ((repos?.active_days ?? 30) < 1 || (repos?.active_days ?? 30) > 365) throw new Error("config: views: repos active_days must be 1 to 365");
+  if (stocks?.fetch_at && !/^([01]\d|2[0-3]):[0-5]\d$/.test(stocks.fetch_at)) throw new Error(`config: views: stocks fetch_at must be HH:MM, got "${stocks.fetch_at}"`);
+  const show = c.views.find((v) => v.name === "mashup")?.show ?? [];
+  if (show.length !== 4) throw new Error("config: views: mashup show must name 4 views");
+  show.forEach((n, i) => {
+    if (!VIEWS.slice(0, 4).includes(n)) throw new Error(`config: views: mashup cannot show "${n}"`);
+    if (show.indexOf(n) !== i) throw new Error(`config: views: mashup shows "${n}" twice`);
+  });
   if (c.display.refresh_gap_s < 0 || c.display.refresh_gap_s > 3600) throw new Error("config: display.refresh_gap_s must be 0 to 3600");
   if (c.display.full_after < 0 || c.display.full_after > 100) throw new Error("config: display.full_after must be 0 to 100");
   if (![1, 5, 10].includes(c.alerts.gap_min)) throw new Error("config: alerts.gap_min must be 1, 5 or 10");

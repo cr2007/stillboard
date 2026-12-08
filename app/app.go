@@ -8,7 +8,9 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/cr2007/stillboard/agents"
@@ -79,7 +81,13 @@ func Run(stderr io.Writer) int {
 		})
 	})
 
+	quitOnHangup(mygo.App.Quit)
 	mygo.App.WhenReady(func() {
+		if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
+			if f, err := openLog(filepath.Join(dir, "stillboard.log")); err == nil {
+				logger.SetOutput(io.MultiWriter(f, stderr)) // the file first: a GUI app on Windows has no stderr
+			}
+		}
 		var err error
 		release, err = lock.Try(path) // here, not before Run: mygo generate runs main up to Run
 		if errors.Is(err, lock.ErrBusy) {
@@ -87,12 +95,11 @@ func Run(stderr io.Writer) int {
 		}
 		if err != nil {
 			logger.Print(err)
-			mygo.App.Exit(1)
-		}
-		if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
-			if f, err := openLog(filepath.Join(dir, "stillboard.log")); err == nil {
-				logger.SetOutput(io.MultiWriter(f, stderr)) // the file first: a GUI app on Windows has no stderr
-			}
+			go func() { // the dialog waits for the main thread
+				_, _ = mygo.Dialog.Message(mygo.MessageOptions{Type: mygo.MessageError, Message: err.Error()})
+				mygo.App.Exit(1)
+			}()
+			return
 		}
 
 		var ctx context.Context
@@ -140,6 +147,18 @@ func Run(stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// quitOnHangup calls quit at the first SIGHUP, then ignores SIGHUP: a terminal close sends it twice.
+// MyGo catches only SIGINT and SIGTERM.
+func quitOnHangup(quit func()) {
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, syscall.SIGHUP)
+	go func() {
+		<-c
+		signal.Ignore(syscall.SIGHUP)
+		quit()
+	}()
 }
 
 // openLog opens the log file to append. A file over 1 MB starts again, as the MyGo crash log does.

@@ -111,6 +111,9 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 
 // command runs c. It gives "send" or "full" for the next pass to send at once, else "".
 func (l *loop) command(ctx context.Context, c Command) string {
+	if ctx.Err() != nil { // a quit: the stop frame comes next
+		return ""
+	}
 	switch c.Do {
 	case "config":
 		l.cfg.Stale()
@@ -126,6 +129,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 	case "chirp":
 		err = l.d.Chirp(ctx)
 	case "volume":
+		l.cfg.Stale() // the app wrote alerts.volume before this command
 		err = l.d.SetVolume(ctx, c.Volume)
 	}
 	l.st.Busy = ""

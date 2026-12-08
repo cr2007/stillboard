@@ -821,3 +821,47 @@ func TestHookConfig(t *testing.T) {
 		}
 	})
 }
+
+// A command that waits at a quit does not run with the canceled context.
+func TestHookNoCommandAfterQuit(t *testing.T) {
+	for range 20 { // Run takes the ready cases in a random order
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.hooked()
+			r.run(t)
+			r.cmds <- Command{Do: "chirp"}
+			if err := r.stop(); err != nil {
+				t.Fatal(err)
+			}
+			r.d.mu.Lock()
+			defer r.d.mu.Unlock()
+			if r.d.chirps != 0 {
+				t.Fatalf("%d chirps after the quit", r.d.chirps)
+			}
+		})
+	}
+}
+
+// The volume command also reads the config again: the app wrote alerts.volume before it.
+func TestHookVolumeReadsConfig(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		write := func(s string) {
+			t.Helper()
+			if err := os.WriteFile(r.cfg.Path, []byte(s), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(r.cfg.Path, time.Time{}, time.Unix(1e9, 0)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(`{"display":{"mode":"per_update"}}`)
+		r.hooked()
+		r.run(t)
+		write(`{"display":{"mode":"held"}}      `)
+		r.do(Command{Do: "volume", Volume: 20})
+		if s := r.last(t); s.Mode != "held" {
+			t.Fatalf("mode %q, want held", s.Mode)
+		}
+	})
+}

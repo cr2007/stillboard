@@ -88,6 +88,8 @@ type Status struct {
 // keeps the last board with no notice.
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
 	focus func(context.Context, agents.Agent) error, triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
+	ctx, cancel := context.WithCancel(ctx) // the view runners end when Run returns, also with ErrNotMono
+	defer cancel()
 	defer d.Close()
 	fetched := make(chan string, 8) // the name of a data view after each fetch
 	set := views.NewSet(filepath.Dir(cfg.Path), fetched, log)

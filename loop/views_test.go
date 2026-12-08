@@ -15,6 +15,7 @@ import (
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/config"
+	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/views"
 )
 
@@ -366,6 +367,23 @@ func TestRemadeViewDoesNotHoldFrames(t *testing.T) {
 		r.wantTimes(t, 0, time.Minute+20*time.Second)
 		if s := r.sendAt(t, time.Minute+20*time.Second); !s.o.Chirp {
 			t.Fatalf("overlay send %+v, want Chirp", s)
+		}
+	})
+}
+
+// When Run returns ErrNotMono, its view runners end: no more gh or stock calls.
+func TestNotMonoStopsTheViews(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.size.Scheme = 3
+		r.views(t, "repos")
+		r.run(t)
+		r.at(3 * time.Hour)
+		if n := testView("repos").count(); n != 1 {
+			t.Fatalf("%d fetches, want 1", n)
+		}
+		if err := r.stop(); !errors.Is(err, display.ErrNotMono) {
+			t.Fatalf("Run = %v, want ErrNotMono", err)
 		}
 	})
 }

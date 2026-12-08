@@ -258,6 +258,10 @@ Layout options:
 - B: one tile per ticker (3 x 2 wide, 2 x 3 tall, 3 on the strip): symbol, change, large price, 30-day line
   with `Gray70` under it (no text on the grey). One price size for all tiles. Mock: `stocks-B-*.png`.
 
+Currency sign before the price (`currency` in `views/stocks/paint.go`): "$" for a ticker with no suffix (US); the
+rupee sign for `.BSE` and `.NSE`; "GBX " for `.LON` (pence); the euro sign for `.DEX`, `.FRK`, `.PAR`, `.AMS`; no sign
+for any other suffix. The board font has the rupee and euro glyphs. The change percent has no sign.
+
 Proposed: B. The large price reads from across the desk.
 
 The instance shows the date of the newest close ("close Mon 7 Dec"). A ticker with an older close shows its

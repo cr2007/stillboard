@@ -81,8 +81,10 @@ test("the theme setting changes the page color scheme", async () => {
 test("keyboard focus is visible on controls", async () => {
   const { ctx, page } = await open(browser, site.url);
   const ids = new Set<string>();
+  // WebKit on macOS moves Tab only between text fields; Option+Tab reaches every control, as in Safari.
+  const tab = process.platform === "darwin" && process.env.E2E_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
   for (let i = 0; i < 8; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tab);
     const ring = await page.evaluate(() => {
       const el = document.activeElement!;
       // a switch or radio draws its ring on a parent or a sibling

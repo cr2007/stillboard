@@ -44,7 +44,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y nsis
       - name: Build
         env:
-          CGO_ENABLED: 1 # CoreBluetooth needs cgo on macOS
+          # CoreBluetooth needs cgo on macOS; the Linux runner cross-builds, so cgo stays off there
+          CGO_ENABLED: ${{ runner.os == 'macOS' && '1' || '0' }}
         # The version comes from the tag. MyGo drops the leading v.
         run: go tool mygo build -platform "${{ matrix.platform }}" -version "$GITHUB_REF_NAME"
       - name: Make the AppImage files

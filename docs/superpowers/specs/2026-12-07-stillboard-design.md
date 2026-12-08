@@ -350,7 +350,8 @@ defaults below. An invalid file keeps the last good config and logs the error.
   "views": [{ "name": "agents", "on": true }],
   "alerts": { "chirp": true, "gap_min": 5, "volume": 10 },
   "display": { "mode": "per_update", "refresh_gap_s": 30, "full_after": 5, "full_share": 0.2 },
-  "board": { "mask_secrets": true }
+  "board": { "mask_secrets": true },
+  "app": { "theme": "system" }
 }
 ```
 
@@ -400,14 +401,14 @@ Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, a
 - Settings, saved on change with a short "Saved" next to the group heading:
   Views (on or off; views not built are shown off and disabled), Alerts (chirp, gap 1, 5 or 10 min,
   volume with "Apply and restart", Test chirp), Display (connection mode, refresh gap, full frame after),
-  Board (hide secrets), App (start at login). The settings file path with "Copy path".
+  Board (hide secrets), App (start at login, theme). The settings file path with "Copy path".
 - States: connected, connecting, not found (with "Try again"). A failed action shows what broke.
 - Style: "Same paper". The window uses the material of the panel: one ink, one paper, no colour.
   The state block shows the link with ink coverage and the board icons: idle is a dashed outline,
   connecting is a 25 % dither that moves in steps, connected is solid ink with a check, not found and
   failed are hatched with "!". Labels use Silkscreen, text uses Inter. The panel has a hard 1-bit
   shadow. Hover is a dither. A switch leaves a short ghost of its old thumb.
-  Dark: the page follows the system setting (prefers-color-scheme), with no toggle. Ink is the ground
+  Dark: the page follows the window theme (prefers-color-scheme). The App group sets the theme: Light, Dark or System (default), with System following the desktop. MyGo applies it at start and on save. Ink is the ground
   and paper is the marks, still one colour pair. The preview keeps the real panel colours, a little
   dimmer. All text meets WCAG AA in both schemes. Bundle the font files with their OFL files; no web
   font requests.

@@ -50,7 +50,9 @@ func Run(stderr io.Writer) int {
 	var (
 		win     *mygo.Window
 		running bool               // the loop runs: a quit waits for its stop frame
+		ctx     context.Context    // the loop context
 		stop    context.CancelFunc // ends the loop
+		again   bool               // a second start came while the loop stopped: the app starts again after it
 		release func()             // the instance lock; held until Run returns
 		logger  = log.New(stderr, "", log.LstdFlags)
 	)
@@ -60,7 +62,12 @@ func Run(stderr io.Writer) int {
 			win.Focus()
 		}
 	}
-	mygo.App.OnSecondInstance(func([]string, string) { show() })
+	mygo.App.OnSecondInstance(func([]string, string) {
+		show()
+		if ctx != nil && ctx.Err() != nil {
+			again = true
+		}
+	})
 	mygo.App.OnActivate(func(visible bool) {
 		if !visible {
 			show()
@@ -81,7 +88,9 @@ func Run(stderr io.Writer) int {
 		})
 	})
 
-	quitOnHangup(mygo.App.Quit)
+	if !signal.Ignored(syscall.SIGHUP) { // nohup: the person wants the app to live on
+		quitOnHangup(mygo.App.Quit)
+	}
 	mygo.App.WhenReady(func() {
 		if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
 			if f, err := openLog(filepath.Join(dir, "stillboard.log")); err == nil {
@@ -102,7 +111,6 @@ func Run(stderr io.Writer) int {
 			return
 		}
 
-		var ctx context.Context
 		ctx, stop = context.WithCancel(context.Background())
 		running = true
 		hook := &loop.Hook{Status: s.update, Commands: s.cmds}
@@ -115,13 +123,18 @@ func Run(stderr io.Writer) int {
 			mygo.RunOnMain(func() {
 				running = false
 				if ctx.Err() != nil { // a quit waits for this
-					mygo.App.Quit()
+					if again {
+						mygo.App.Relaunch()
+					} else {
+						mygo.App.Quit()
+					}
 				}
 			})
 		}()
 
 		win = mygo.NewWindow(mygo.WindowOptions{Title: "stillboard", URL: "/", Width: 1440, Height: 900,
-			Hidden: mygo.App.WasOpenedAtLogin()})
+			Hidden:          mygo.App.WasOpenedAtLogin(),
+			BackgroundColor: "light-dark(#ebe9e4, #181b1e)"}) // the page ground: no white flash on a dark desktop
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if running { // a close keeps the app in the tray
 				e.PreventDefault()

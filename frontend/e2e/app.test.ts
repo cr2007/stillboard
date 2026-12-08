@@ -21,6 +21,15 @@ test("the page loads with no console error and no failed request", async () => {
   await ctx.close();
 });
 
+// The real app answers its first calls later than the fake: nothing may read the status before it comes.
+test("a slow first status gives no console error", async () => {
+  const { ctx, page, problems } = await open(browser, site.url, "nobar&startms=800");
+  await page.getByRole("heading", { name: "On the display" }).waitFor();
+  await page.waitForTimeout(1200);
+  expect(problems).toEqual([]);
+  await ctx.close();
+});
+
 test("the board preview draws a frame", async () => {
   const { ctx, page } = await open(browser, site.url);
   await page.getByRole("img", { name: "The frame on the display" }).waitFor();

@@ -5,6 +5,7 @@
 // ?data=worst (or empty, small, mid, tall) loads a scene from fixtures.ts; the switch at the bottom picks one.
 // ?frame=480x800 sets the frame and preview size of the scene. fake.frame(128, 296) sends a frame of a new size, as
 // a rotation or size change of the display does while the window is open.
+// ?startms=800 delays the first status, as the slower calls of the real app do at start.
 import type { Config, Frame, Status } from "./mygo";
 import { scenes } from "./fixtures";
 import board from "../../board/testdata/board-800x480.png?url";
@@ -40,6 +41,7 @@ let [pw, ph] = size ?? scene.preview ?? [fw, fh];
 const frame = async (i: number, Refresh = "", Secs = 0): Promise<Frame> =>
   ({ PNG: await png(i, fw, fh), W: fw, H: fh, At: Date.now(), Refresh, Secs });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let startMs = Number(q.get("startms")) || 0;
 
 const listeners = new Set<(s: Status) => void>();
 const first = scene.frame || size ? await frame(0, "partial", 12.9) : { PNG: "", W: 0, H: 0, At: 0, Refresh: "", Secs: 0 };
@@ -135,7 +137,7 @@ function parse(c: Config) {
 }
 
 const service: Record<string, (...a: never[]) => unknown> = {
-  "Service.Status": () => st,
+  "Service.Status": async () => (startMs && (await wait(startMs), (startMs = 0)), st),
   "Service.Config": () => structuredClone(cfg),
   "Service.ConfigPath": () => scene.path ?? "/home/you/.config/stillboard/config.json",
   "Service.Address": () => scene.address ?? "C4:4F:33:1A:2B:3C",

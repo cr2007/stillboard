@@ -297,3 +297,17 @@ func TestNoDataPaintsNothing(t *testing.T) {
 		}
 	}
 }
+
+// A failed first fetch has no data: the instance still shows the sign, with no data time.
+func TestFirstFetchFails(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		inst string
+	}{{errors.New("dial tcp: no route"), "offline"}, {errors.New("API rate limit exceeded"), "rate limit"}, {exec.ErrNotFound, ""}} {
+		v := New(Config{}, fake(nil, c.err))
+		v.Fetch(context.Background(), now)
+		if _, in := v.Bar(now); in != c.inst {
+			t.Errorf("%v: instance %q, want %q", c.err, in, c.inst)
+		}
+	}
+}

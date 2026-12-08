@@ -299,3 +299,17 @@ func golden(t *testing.T, c *screen.Canvas, name string) {
 		t.Errorf("%s: %d pixels differ", name, diff)
 	}
 }
+
+// A failed first fetch has no data: the instance still shows the sign, with no data time.
+func TestFirstFetchFails(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		inst string
+	}{{errors.New("dial tcp: no route"), "offline"}, {errors.New("API rate limit exceeded"), "rate limit"}, {&exec.Error{Name: "gh", Err: exec.ErrNotFound}, ""}} {
+		v := New(fail(c.err))
+		v.Fetch(context.Background(), now)
+		if _, inst := v.Bar(now); inst != c.inst {
+			t.Errorf("%v: instance %q, want %q", c.err, inst, c.inst)
+		}
+	}
+}

@@ -117,7 +117,9 @@ the elements laid out better, especially the stock graph".
 | Stock rate limit | `Note` or `Information` field, no data | Last good data, instance "limit, data DATE". Next try the next day. |
 | Unknown ticker | no series | The row shows the symbol and "no data". |
 
-A view never shows old data without a sign: the instance gives the data time when a fetch failed.
+A view never shows old data without a sign: the instance gives the data time when a fetch failed. A failed
+first fetch has no data: the box stays empty and the instance gives the sign alone ("offline", "rate limit",
+for stocks "limit").
 
 ### Privacy (desk display, colleagues can see it)
 

@@ -226,8 +226,11 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	title = "Repositories"
-	if v.st == stNoGH || v.st == stNoAuth || !v.have {
+	if v.st == stNoGH || v.st == stNoAuth {
 		return title, ""
+	}
+	if !v.have { // a failed first fetch shows its sign with no data time
+		return title, map[state]string{stOffline: "offline", stRate: "rate limit"}[v.st]
 	}
 	when := views.Stamp(v.dataAt, now)
 	switch v.st {

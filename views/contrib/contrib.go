@@ -185,8 +185,8 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	title = "Contributions"
-	if v.got.IsZero() {
-		return
+	if v.got.IsZero() { // a failed first fetch shows its sign with no data time
+		return title, map[failure]string{offline: "offline", rateLimit: "rate limit"}[v.fail]
 	}
 	stamp := views.Stamp(v.got, now)
 	switch v.fail {

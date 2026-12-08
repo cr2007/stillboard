@@ -3,6 +3,7 @@
 stillboard shows the state of your tuios AI agents on a 1-bit e-paper display.
 It is for a person who runs several AI agents in tuios and wants a glance at a desk display.
 The display shows how many agents work, which agent needs you, and which agent is done.
+It can also show your GitHub contributions, your repositories and stock prices.
 
 ## Needs
 
@@ -10,6 +11,8 @@ The display shows how many agents work, which agent needs you, and which agent i
 - An OpenDisplay e-paper panel.
 - Bluetooth on your computer.
 - Linux only: GTK 4.14 or later and WebKitGTK 6.0.
+- For the GitHub views only: the GitHub CLI (`gh`), logged in with `gh auth login`.
+- For the stock view only: a free Alpha Vantage key.
 
 ## Install
 
@@ -49,13 +52,73 @@ Without it, use the Quit button in the window.
 
 ## Use
 
-- `stillboard` or `stillboard app`: the normal way. It opens a window with a preview and the settings. It adds a tray icon. Closing the window keeps stillboard in the tray. Tray menu: Show window, Send now, Quit.
+- `stillboard` or `stillboard app`: the normal way. It opens a window with a preview and the settings. It adds a tray icon. Closing the window keeps stillboard in the tray. Tray menu: Show window, Send now, Previous view, Next view, Quit.
 - `stillboard run`: no window. It logs to stderr. Linux and macOS only.
 - `stillboard render -o FILE.png [-w W -h H]`: read tuios once and write the board to a PNG file. It needs no display. The default size is 800 x 480. W and H are 100 to 4000. Linux and macOS only.
 
-After a crash or a kill, the display shows the stop frame, as it does after a normal quit.
+After a crash or a kill, the display shows "stillboard stopped at HH:MM", as it does after a normal quit.
+A kill of the whole session or scope (for example by systemd-oomd) also stops the part that draws this line. Then the display keeps its last frame.
 Only one stillboard drives the display at a time.
 Another program cannot use the display while stillboard holds a link to it.
+
+## Views
+
+The display shows one view at a time. A view switch is a full refresh.
+
+| View | Shows |
+|---|---|
+| `agents` | The board (see "The board"). |
+| `contributions` | Your GitHub contribution calendar. |
+| `repos` | Your repositories with the state of their CI. |
+| `stocks` | Stock prices at the end of the day, with the change and a 30-day line. |
+| `mashup` | Four views at once, in a 2x2 grid. |
+
+In the app, open the Views group.
+Each view has a switch to turn it on.
+Use Up and Down to set the order. Use Show to put a view on the display at once.
+At least one view stays on. The overlay shows over every view.
+To switch views, use Previous view and Next view in the tray menu, or the buttons on the display.
+Repositories: set "Show private repositories" and the days since the last push.
+Stocks: set the tickers, the fetch time and the key.
+Mashup: pick the view for each of the four quadrants. Each view shows once.
+
+The GitHub views need `gh` on your computer, logged in with `gh auth login`.
+They show a notice when `gh` is missing or not logged in.
+
+### The stock key
+
+1. Get a free key from Alpha Vantage (alphavantage.co). The free key allows 25 requests a day.
+2. In the app, open Views, then Stocks. Type the key in the Stocks key field. Click Save key.
+
+stillboard saves the key in `stocks.key`, in the folder of `config.json`, with mode 0600.
+It never writes the key to `config.json` or to a log.
+The app shows only "Key set" or "No key". Remove key deletes the file.
+
+To use a terminal, read the key without an echo.
+In fish:
+
+```fish
+read -s -P 'Key: ' K; printf '%s' $K > ~/.config/stillboard/stocks.key; chmod 600 ~/.config/stillboard/stocks.key; set -e K
+```
+
+In bash:
+
+```bash
+read -rs -p 'Key: ' K; printf '%s' "$K" > ~/.config/stillboard/stocks.key; chmod 600 ~/.config/stillboard/stocks.key; unset K
+```
+
+The path is for Linux. For other systems, use the folder in the table under "Settings".
+
+## The buttons
+
+The display has three buttons. Seen from the front, from left to right:
+
+- First white button: previous view.
+- Second white button: next view.
+- Green button: go to the pane that needs you. Each press goes to the next pane that needs you. When no agent needs you, it shows the next page of the board (when the agents do not fit on one page).
+
+The buttons work when stillboard can see the display adverts.
+With one view on, the white buttons do nothing.
 
 ## The board
 
@@ -78,7 +141,8 @@ The app saves the settings on change.
 You can also edit `config.json` by hand. stillboard reads it again when it changes.
 A missing field takes its default.
 An invalid file is not used: stillboard keeps the last good settings and logs the error.
-An unknown field is an error.
+An unknown field is an error. A field on the wrong view is an error (`tickers` on `repos`).
+The stock key is not in `config.json`. It is in `stocks.key` (see "The stock key").
 
 | System | Path |
 |---|---|
@@ -88,7 +152,14 @@ An unknown field is an error.
 
 | Field | Default | Limits | Meaning |
 |---|---|---|---|
-| `views` | `[{"name": "agents", "on": true}]` | none checked | The views on the display. Only `agents` exists. |
+| `views` | all 5 views, `agents` on, the others off | see below | The views, in display order. Each name once. A missing view goes to the end, off. At least one is on, else `agents` is on. |
+| `views[].name` | none | `agents`, `contributions`, `repos`, `stocks` or `mashup` | The view. |
+| `views[].on` | see `views` | `true` or `false` | Show the view. |
+| `views[].private` | `false` | `true` or `false` | `repos` only. Show private repositories. |
+| `views[].active_days` | `30` | 1 to 365 | `repos` only. Show repositories pushed in the last N days. |
+| `views[].tickers` | none | 0 to 6 symbols, each once, capital letters, digits, `.` and `-`, up to 20 characters (for example `AAPL`, `RELIANCE.BSE`, `BRK-B`) | `stocks` only. The symbols as the source writes them. |
+| `views[].fetch_at` | `"06:00"` | `HH:MM`, local time | `stocks` only. The time of the daily fetch. |
+| `views[].show` | `["agents", "contributions", "repos", "stocks"]` | 4 names, each of those 4 once | `mashup` only. The views of the quadrants, row by row. |
 | `alerts.chirp` | `true` | `true` or `false` | Chirp when the overlay opens. |
 | `alerts.gap_min` | `5` | `1`, `5` or `10` | Minimum minutes between two chirps. |
 | `alerts.volume` | `10` | 1 to 50 | Chirp volume. |
@@ -107,6 +178,10 @@ An unknown field is an error.
 - "Hide secrets in commands" (`board.mask_secrets`) replaces secrets on the board with `***`.
   It hides `KEY=`, `TOKEN=`, `SECRET=` and `PASSWORD=` values, `Authorization:` header values, and long random strings.
 - The board shows the last part of a folder name, never a full path.
+- The GitHub views run the local `gh`. stillboard never reads its token.
+- The repositories view shows public repositories only. Set "Show private repositories" to add private ones. Forks and archived repositories never show.
+- The stock view shows symbols and prices only. It shows no share counts and no values.
+- The stock key stays in `stocks.key` (mode 0600). It is never in `config.json` or a log.
 
 ## Fonts
 

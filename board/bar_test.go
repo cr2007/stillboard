@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"image"
 	"testing"
+	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/agents"
 )
 
 // inkIn counts the ink pixels of c in r.
@@ -94,5 +96,15 @@ func TestCell(t *testing.T) {
 				t.Fatalf("the cell bar differs from the small panel bar at (%d, %d)", x, y)
 			}
 		}
+	}
+}
+
+// A compact row in a box of 320 to 599 px (a mashup quadrant) draws its state in the 16 px row font.
+func TestRowsStateFont(t *testing.T) {
+	c := screen.NewSize(400, 170, false)
+	m := agents.Build([]agents.Agent{{Window: "w1", Name: "api tests", State: "working", StateAt: now.Add(-time.Minute).UnixNano()}}, now)
+	PaintRows(c, c.Bounds(), m, now)
+	if !shows(c, 240, 20, 240+textWidth(text16, "working"), text16, "working") {
+		t.Fatal("the state is not in the row font")
 	}
 }

@@ -110,7 +110,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	if lay.Dx() < 600 {
 		stateX = lay.Min.X + lay.Dx()*60/100
 		nameEnd = stateX - 10
-		stateSt = titleBase
+		stateSt = g.text // regular: TRMNL21 for every row; a compact row keeps its 16 px font
 	} else if f := r.Agent.Folder(); f == "" {
 		nameEnd = stateX - 10 // no folder: the name takes its space
 	} else {

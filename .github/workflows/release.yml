@@ -62,13 +62,13 @@ jobs:
             cp -r "$dir/stillboard" "$dir/LICENSES" "$app/usr/bin/"
             cp "$dir/stillboard.desktop" "$dir/stillboard.png" "$app/"
             ln -s usr/bin/stillboard "$app/AppRun"
-            ARCH=${arch##*:} ./appimagetool --appimage-extract-and-run "$app" "$dir/stillboard-$GITHUB_REF_NAME-${arch##*:}.AppImage"
+            ARCH=${arch##*:} ./appimagetool --appimage-extract-and-run "$app" "$dir/stillboard-${GITHUB_REF_NAME#v}-${arch##*:}.AppImage"
           done
       - name: Zip the Windows files
         if: runner.os == 'Linux'
         run: |
           for arch in amd64 arm64; do
-            (cd build/windows-$arch && zip -r "stillboard-$GITHUB_REF_NAME-windows-$arch.zip" stillboard.exe LICENSES)
+            (cd build/windows-$arch && zip -r "stillboard-${GITHUB_REF_NAME#v}-windows-$arch.zip" stillboard.exe LICENSES)
           done
       - name: Upload to the draft release
         env:

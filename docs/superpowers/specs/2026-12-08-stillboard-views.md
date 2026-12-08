@@ -217,7 +217,7 @@ no checks = idle.
 
 Layout options:
 - A: the agents board style. Top line "No CI failures" or "1 repo failing". Tiles OPEN PRS, ISSUES, STARS.
-  Rows: icon, name, language, "1 PR, 1 issue", stars, age of the last push. Failing rows first and bold.
+  Rows: icon, name, language, PR and issue counts and a star count, each with a pixel icon after the GitHub Octicons, age of the last push. Failing rows first and bold.
   Built instance: "pushed in 30 days  |  updated HH:MM"; a narrow bar keeps "updated HH:MM".
   The strip shows a short top line and 4 rows. Mock: `repos-A-*.png`, failing state
   `repos-A-800x480-failing.png` (invented failure).

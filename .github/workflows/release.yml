@@ -1,0 +1,77 @@
+# On a v* tag: build every target and add the files to a draft release.
+# The person publishes the draft. No signing and no auto-update in v1.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # the draft release and the uploads to it
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+
+  build:
+    needs: draft
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest, platform: "darwin/universal", files: "build/*/*.dmg" }
+          # MyGo needs no cgo for Windows and Linux, so one Linux runner builds both.
+          - { name: Linux and Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64,linux/amd64,linux/arm64", files: "build/*/*-setup-*.exe build/*/*.zip build/*/*.AppImage build/*/*.tar.gz build/*/*.deb build/*/*.rpm build/linux-amd64/install.sh" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --cwd frontend --frozen-lockfile
+      - name: Install NSIS for the Windows setup
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build
+        env:
+          # CoreBluetooth needs cgo on macOS; the Linux runner cross-builds, so cgo stays off there
+          CGO_ENABLED: ${{ runner.os == 'macOS' && '1' || '0' }}
+        # The version comes from the tag. MyGo drops the leading v.
+        run: go tool mygo build -platform "${{ matrix.platform }}" -version "$GITHUB_REF_NAME"
+      - name: Make the AppImage files
+        if: runner.os == 'Linux'
+        run: |
+          # ARCH picks the runtime: appimagetool downloads runtime-$ARCH, so the arm64 file gets the aarch64 runtime
+          curl -fsSL -o appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          for arch in amd64:x86_64 arm64:aarch64; do
+            dir=build/linux-${arch%%:*}
+            app="$dir/AppDir"
+            mkdir -p "$app/usr/bin"
+            cp -r "$dir/stillboard" "$dir/LICENSES" "$app/usr/bin/"
+            cp "$dir/stillboard.desktop" "$dir/stillboard.png" "$app/"
+            ln -s usr/bin/stillboard "$app/AppRun"
+            ARCH=${arch##*:} ./appimagetool --appimage-extract-and-run "$app" "$dir/stillboard-${GITHUB_REF_NAME#v}-${arch##*:}.AppImage"
+          done
+      - name: Zip the Windows files
+        if: runner.os == 'Linux'
+        run: |
+          for arch in amd64 arm64; do
+            (cd build/windows-$arch && zip -r "stillboard-${GITHUB_REF_NAME#v}-windows-$arch.zip" stillboard.exe LICENSES)
+          done
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber ${{ matrix.files }}

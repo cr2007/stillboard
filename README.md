@@ -14,6 +14,16 @@ It can also show your GitHub contributions, your repositories and stock prices.
 - For the GitHub views only: the GitHub CLI (`gh`), logged in with `gh auth login`.
 - For the stock view only: a free Alpha Vantage key.
 
+### Tested displays
+
+The live tests ran on one display: an OpenDisplay 1-bit e-paper panel of 800 x 480 pixels with three
+buttons, on battery (chemistry code 5, the "Seeed Li-ion" table of go-opendisplay). The board, the views
+and the app also have render tests for other sizes and rotations (296 x 128 to 1600 x 1200), but no
+other panel was tried on real hardware.
+
+Help with more displays is welcome. If you run stillboard on another panel, open an issue with its size,
+colour scheme and buttons, and what worked or broke.
+
 ## Install
 
 Get the file for your system from the latest release on GitHub.

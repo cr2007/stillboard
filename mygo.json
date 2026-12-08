@@ -9,7 +9,7 @@
   "frontendDist": "frontend/dist",
   "bindings": "frontend/src/mygo.ts",
   "out": "build",
-  "resources": ["fonts/LICENSES"],
+  "resources": ["fonts/LICENSES", "frontend/public/fonts/OFL-Inter.txt", "frontend/public/fonts/OFL-Silkscreen.txt"],
   "resourcesExclude": ["icon.png"],
   "macos": {
     "infoPlist": {
@@ -17,6 +17,7 @@
     }
   },
   "linux": {
-    "comment": "Shows your tuios AI agents on an e-paper display."
+    "comment": "Shows your tuios AI agents on an e-paper display.",
+    "command": "stillboard"
   }
 }

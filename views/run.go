@@ -43,8 +43,9 @@ func NewSet(dir string, trig chan<- string, log *log.Logger) *Set {
 }
 
 // Sync starts a runner for each data view that is on, and for each data view that the mashup shows while the mashup
-// is on. It stops the other runners. A view whose config entry changed is made again; it is ready at once and paints
-// with no data until its first fetch, so it holds no frame (the NEEDS YOU overlay). The runners end with ctx.
+// is on. It stops the other runners. A view whose config entry changed (not only "on") is made again; it is ready at
+// once and paints with no data until its first fetch, so it holds no frame (the NEEDS YOU overlay). The runners end
+// with ctx.
 func (s *Set) Sync(ctx context.Context, vs []config.View) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -61,11 +62,14 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 		}
 	}
 	for name, r := range s.runs {
-		switch v, ok := need[name]; {
+		v, ok := need[name]
+		old := r.cfg
+		old.On = v.On // a toggle of a view that the mashup shows is not a new entry
+		switch {
 		case !ok:
 			r.stop()
 			delete(s.runs, name)
-		case !reflect.DeepEqual(v, r.cfg):
+		case !reflect.DeepEqual(v, old):
 			r.stop()
 			s.runs[name] = s.start(ctx, v, true)
 		}

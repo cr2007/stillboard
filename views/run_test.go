@@ -248,6 +248,25 @@ func TestSyncMashup(t *testing.T) {
 	})
 }
 
+// A toggle of a view that the mashup shows keeps its view: no new fetch (stocks has 25 calls a day).
+func TestSyncToggleKeepsView(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		r := newRig(t)
+		r.set.Sync(ctx, views("mashup", "stocks"))
+		synctest.Wait()
+		stocks := r.view("stocks")
+		r.set.Sync(ctx, views("mashup"))
+		synctest.Wait()
+		r.set.Sync(ctx, views("mashup", "stocks"))
+		synctest.Wait()
+		if v := r.view("stocks"); v != stocks || v.count() != 1 {
+			t.Fatalf("a toggle made the view again: %d fetches", v.count())
+		}
+	})
+}
+
 // A view whose Next stays in the past after a fetch does not fetch in a tight loop.
 func TestRunNoSpin(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

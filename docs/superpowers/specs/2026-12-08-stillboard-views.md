@@ -57,7 +57,9 @@ Built (2026-12-08):
   gets `tickers`, `fetch_at` and the config folder; each runs the real `gh` or HTTP client.
 - Runner: one goroutine for each data view that is on, and for each view that the mashup shows while it is on.
   Each fetch has a limit of 2 minutes. Two fetches of one view are at least 1 minute apart, also when `Next` is in
-  the past. A view whose config entry changes is made again. A fetch error goes to the log with the secret mask.
+  the past. A view whose config entry changes is made again; a change of "on" alone does not count, so a toggle
+  of a view that the mashup shows keeps its data and fetches nothing. A fetch error goes to the log with the
+  secret mask.
   The wait for `Next` compares the wall clock at least once a minute, because a Go timer stops while the
   machine sleeps: a fetch that came due in a sleep starts within 1 minute after the wake.
 - First frame: the loop sends no frame of a view until its first fetch ends, good or not. A view made again (a

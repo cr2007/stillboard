@@ -358,7 +358,13 @@ defaults below. An invalid file keeps the last good config and logs the error.
 
 ```json
 {
-  "views": [{ "name": "agents", "on": true }],
+  "views": [
+    { "name": "agents", "on": true },
+    { "name": "contributions", "on": false },
+    { "name": "repos", "on": false, "active_days": 30 },
+    { "name": "stocks", "on": false, "fetch_at": "06:00" },
+    { "name": "mashup", "on": false, "show": ["agents", "contributions", "repos", "stocks"] }
+  ],
   "alerts": { "chirp": true, "gap_min": 5, "volume": 10 },
   "display": { "mode": "per_update", "refresh_gap_s": 30, "full_after": 5, "full_share": 0.2 },
   "board": { "mask_secrets": true },
@@ -367,13 +373,18 @@ defaults below. An invalid file keeps the last good config and logs the error.
 ```
 
 
+The `views` list sets which views are on and their order. Parse adds a missing view at the end, off, with its
+defaults, and keeps agents on when no view is on. The fields of each view and their rules are in
+`2026-12-08-stillboard-views.md`, section "Config". The stock API key is not in this file: it is in `stocks.key`
+in the same folder, mode 0600.
+
 ## Running
 
 Changed on 2026-12-07 for the release builds (call by Claude): the app is the runtime on all three
 systems, so it replaces the systemd unit, the status file and the app socket.
 
 - `stillboard app` is the normal way to run. Closing the window keeps it in the tray. Tray menu:
-  Show window, Send now, Quit.
+  Show window, Send now, Next view (until the display buttons), Quit.
 - Setting "Start at login" (off by default, MyGo `App.SetOpenAtLogin`): a login item on macOS, an XDG
   autostart entry on Linux, a Run entry on Windows. A start at login opens no window
   (`App.WasOpenedAtLogin`). A second start shows the open window (MyGo single instance).
@@ -410,8 +421,10 @@ Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, a
   large screen keeps a readable width.
 - Actions: Send now (counts seconds while it works), Full refresh.
 - Settings, saved on change with a short "Saved" next to the group heading:
-  Views (on or off; views not built are shown off and disabled), Alerts (chirp, gap 1, 5 or 10 min,
-  volume with "Apply and restart", Test chirp), Display (connection mode, refresh gap, full frame after),
+  Views (each view in the config order with on or off, Show and Up and Down; a view that this build does not
+  have is off and disabled; "On the display" marks the current view; stocks has a tickers field and a key field,
+  and the key goes through Go to `stocks.key`, so the page shows only "Key set" or "No key"), Alerts (chirp,
+  gap 1, 5 or 10 min, volume with "Apply and restart", Test chirp), Display (connection mode, refresh gap, full frame after),
   Board (hide secrets), App (start at login, theme). The settings file path with "Copy path".
 - States: connected, connecting, not found (with "Try again"). A failed action shows what broke.
 - Style: "Same paper". The window uses the material of the panel: one ink, one paper, no colour.
@@ -461,10 +474,19 @@ The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes m
 
 ## Views (phase 6)
 
-Order: contribution graph (month tiles, grey levels allowed with no text on them), repositories (both
-from the local `gh`), stock prices (needs an outside service and maybe a key). Each gets a short design
-first. A view paints one frame from data with `screen` (full view or 2x2 mashup) and has its own
-refresh rule.
+Design: `2026-12-08-stillboard-views.md`. The person chose the layouts on 2026-12-08.
+
+- Package `views` has the `View` interface, the registry, the runners and the 2x2 mashup. Each data view is its
+  own package (`views/contrib`, `views/repos`, `views/stocks`) and registers itself in an `init` function. The
+  loop and the app need no change for a new view.
+- The loop keeps the current view. "agents" draws the board as before. A data view and the mashup draw the shared
+  title bar, then their `Paint` in the box, then the NEEDS YOU overlay. A view switch sends at once with a full
+  refresh.
+- The title bar of the board and of the data views is one function in package `board` (`Layout`, `Cell`): 40 px
+  under a full view, 22 px on a small panel and in a mashup quadrant. It stays in `board` because it uses the
+  board text code (shaping, emoji, fallback fonts); a move to `views` makes an import cycle.
+- The 2x2 mashup is built (the person, 2026-12-08: "The 2x2 mashups can show the elements laid out better,
+  especially the stock graph").
 
 ## Phases
 
@@ -475,7 +497,8 @@ refresh rule.
 3. `stillboard app`: tray, window, start at login. Done on 2026-12-08.
 4. Release builds. Done on 2026-12-08; no tag yet, so CI has not run.
 5. Buttons.
-6. Views.
+6. Views. The framework, the 2x2 mashup, the config and the app settings are built (2026-12-08); the three data
+   views come from their own branches.
 
 ## Tests
 

@@ -1,7 +1,8 @@
 # stillboard: data views (phase 6)
 
-Date: 2026-12-08. Status: design for review. Nothing is built. Parent: `2026-12-07-stillboard-design.md`,
-section "Views (phase 6)".
+Date: 2026-12-08. Status: the person chose on 2026-12-08 (see "Answers"). The shared parts and the 2x2 mashup
+are built; each data view is built in its own package. Parent: `2026-12-07-stillboard-design.md`, section
+"Views (phase 6)".
 
 Mockups: the throwaway program `cmd/viewmock/` (not committed) paints each option with the real `screen`
 package at 800 x 480, 480 x 800 and 296 x 128, plus one 2x2 mashup. The PNGs are in the session scratchpad
@@ -34,24 +35,51 @@ type View interface {
 - The send policy does not change. An agent change that does not change the shown frame sends nothing,
   because the frame compare finds no change. A change in time values only (ages, "updated HH:MM") waits
   for a tick, as on the board.
-- The title bar code (full 40 px bar, compact 22 px bar) moves from `board` to a shared function that takes
-  the title, the instance and an icon.
+- The title bar code (full 40 px bar, compact 22 px bar) is one function for the board and the data views:
+  `board.Layout(c, title, instance)` for the canvas, `board.Cell(c, r, title, instance)` for a part of it. It
+  stays in `board`, because it uses the board text code (shaping, emoji, fallback fonts): a move to `views`
+  makes an import cycle. A data view has no icon. When the title and the instance do not fit, the title is cut
+  first, because the instance has the data time or the error.
 - `Paint` takes a box, not the canvas. The compact layout is for a box under 180 px high or under 300 px
   wide: a strip panel and a mashup quadrant get the same layout.
-- A view switch changes more than 20% of the pixels, so it is a full refresh (4.8 s).
+- A view switch is a full refresh (4.8 s). "Next view" and "Show" send at once, past the gap.
 - Pages: none in phase 6. Button 3 (phase 5) can add pages later.
+
+Built (2026-12-08):
+
+- Registry: a view package calls `views.Register(name, maker)` from its `init` function, with
+  `type Maker func(cfg config.View, dir string) views.View`. `cfg` is the entry of the view in `views`. `dir` is
+  the folder of `config.json`; the stock key is the file `views.KeyFile` ("stocks.key") in it. `views.Built()`
+  gives the views of the program. A `main` package imports each view package for its `init`.
+- Runner: one goroutine for each data view that is on, and for each view that the mashup shows while it is on.
+  Each fetch has a limit of 2 minutes. Two fetches of one view are at least 1 minute apart, also when `Next` is in
+  the past. A view whose config entry changes is made again. A fetch error goes to the log with the secret mask.
+- First frame: the loop sends no frame of a view until its first fetch ends, good or not.
+- A fetch of the shown view is a tick: its time values (the today ring at 00:00, "2d") do not wait for the agent
+  tick. A fetch of a view that does not show causes no frame.
+- tuios down: a data view still shows and sends. The agents and the mashup wait 5 minutes, then show
+  "tuios is not running" (the mashup in its agent quadrant).
+- `Bar` and `Paint` must change only with the data or at day steps: the agent tick (every 5 minutes while an
+  agent works) paints the shown view again, and a change of a paint time would send a frame.
 
 ### 2x2 mashup
 
-Mock: `mashup-800x480.png`. Each quadrant is 365 x 173 px after its 32 px title bar. Each view paints its
-compact layout there: 7 agent rows, 4 months, 7 repositories, 6 tickers. It works with no extra layout code.
+Built in phase 6. The proposal was "not now"; the person changed it on 2026-12-08: "The 2x2 mashups can show
+the elements laid out better, especially the stock graph".
 
-Do not build it in phase 6 (call by Claude):
+- The view "mashup" paints the 4 views of `show`, row by row. Each quadrant has a dotted frame (TRMNL), the
+  compact 22 px title bar of its view at the bottom, and the box of the view above the bar. The agent quadrant
+  shows the compact board rows and "updated HH:MM".
+- Gap 8 px around and between the quadrants, 13 px from the frame to the bar and the box. On an 800 x 480 panel
+  each box is 177 px high, so every view paints its compact layout.
+- On a wide panel each row splits by view: stocks and contributions get 11/20 of the row, agents and
+  repositories 9/20. So the stock lines and the month tiles get width (box 401 px), and the agent rows keep
+  their state column (box 323 px). Two views of the same kind split the row in half. On a tall panel the rows
+  split in half.
 - The agents quadrant changes often, so the mashup sends at the rate of the agents board.
-- Each quadrant shows only the strip layout. A full view shows more.
-- It needs its own config (which 4 views) and its own app preview.
-
-Because `Paint` takes a box, a later "mashup" view costs about 20 lines.
+- A view that the program does not have shows its name and "not built".
+- The app preview shows the agent board, not the mashup (a shortcut in `Service.Preview`).
+- Test frames: `views/testdata/mashup-800x480.png` and `mashup-480x800.png` (fake views that show their box).
 
 ### Failure states (all views)
 
@@ -89,22 +117,30 @@ Extend the existing `views` list. The order of the list is the order of the view
   { "name": "agents", "on": true },
   { "name": "contributions", "on": true },
   { "name": "repos", "on": true, "private": false, "active_days": 30 },
-  { "name": "stocks", "on": false, "tickers": ["AAPL", "MSFT"], "fetch_at": "06:00" }
+  { "name": "stocks", "on": false, "tickers": ["AAPL", "MSFT"], "fetch_at": "06:00" },
+  { "name": "mashup", "on": false, "show": ["agents", "contributions", "repos", "stocks"] }
 ]
 ```
 
 | Field | View | Default | Rule |
 |---|---|---|---|
-| `name` | all | | One of `agents`, `contributions`, `repos`, `stocks`. Each name at most once. |
+| `name` | all | | One of `agents`, `contributions`, `repos`, `stocks`, `mashup`. Each name at most once. |
 | `on` | all | `agents` on, others off | At least one view is on, else `agents` stays on. |
 | `private` | repos | false | Show private repositories. |
 | `active_days` | repos | 30 | Show repositories pushed in the last N days (1 to 365). |
-| `tickers` | stocks | empty | 1 to 6 symbols in the form of the source (`RELIANCE.BSE`). |
-| `fetch_at` | stocks | `06:00` | Local time of the daily fetch. |
+| `tickers` | stocks | empty | 0 to 6 symbols in the form of the source (`RELIANCE.BSE`): capital letters, digits, "." and "-", each once. |
+| `fetch_at` | stocks | `06:00` | Local time of the daily fetch, `HH:MM`. |
+| `show` | mashup | the 4 data and agent views | The 4 views of the quadrants, row by row: each of `agents`, `contributions`, `repos`, `stocks` once. |
+
+A field on another view is an error (`tickers` on `repos`). Parse adds a missing view at the end, off, with its
+defaults. The app saves the full list.
 
 No layout field: each view has one layout (see the questions). No host field: `gh` uses `github.com`.
 
-The app: the Views group enables the built views. Stocks gets a tickers field and a key field.
+The app: the Views group lists the views in the config order, with on or off, "Show" (sends at once) and Up and
+Down. A view that the program does not have is off and disabled. "On the display" marks the current view.
+Stocks gets a tickers field and a key field. The key goes through a bound Go method to `stocks.key`; the page
+shows only "Key set" or "No key". A new key makes the stocks view fetch at once. The tray menu has "Next view".
 
 ## Contribution graph
 
@@ -233,3 +269,16 @@ its frames on every view.
 9. Phase 6 before the buttons (phase 5): how to switch views? Recommendation: a tray item "Next view" and a
    "Show" action per view in the app. Button 1 calls the same function later.
 10. Repository ages in days, not hours? Recommendation: yes. It saves up to 24 frames a day.
+
+## Answers (the person, 2026-12-08)
+
+1. Contributions: layout A.
+2. Repositories: layout A, with the CI state.
+3. Public repositories only by default.
+4. Stocks: end of day prices from Alpha Vantage (free key).
+5. Tickers: no answer yet. The tickers field in the app sets them.
+6. Stocks: layout B (tiles).
+7. The stock key in its own 0600 file, set in the app.
+8. Build the 2x2 mashup now (changed from the proposal).
+9. A tray item "Next view" until the buttons exist.
+10. Repository ages in days.

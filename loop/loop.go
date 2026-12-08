@@ -6,6 +6,8 @@ import (
 	"errors"
 	"image"
 	"log"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/cr2007/stillboard/board"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
+	"github.com/cr2007/stillboard/views"
 )
 
 const (
@@ -46,8 +49,11 @@ type Hook struct {
 
 // Command is an action from the app.
 type Command struct {
-	Do     string // "send" and "full" send the board now, past the gap; "chirp", "volume"; "config" reads the config again
+	// Do is the action. "send" and "full" send the frame now, past the gap; "chirp", "volume"; "config" reads the config
+	// again; "next" and "show" switch the view and send it at once; "fetch" makes the view View again, so it fetches at once.
+	Do     string
 	Volume int    // for "volume": the buzzer duty, 1 to 50
+	View   string // for "show" and "fetch": the view name
 }
 
 // Status is what the loop reports to the hook.
@@ -64,6 +70,7 @@ type Status struct {
 	FrameAt       time.Time       // its paint time
 	Refresh       string          // "full", "partial", "unchanged"
 	Secs          float64         // its send time
+	View          string          // the view on the display, or the view that waits for its first fetch
 }
 
 // Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. It returns
@@ -73,16 +80,18 @@ type Status struct {
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
 	triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
 	defer d.Close()
-	l := &loop{cfg: cfg, list: list, d: d, log: log, start: time.Now(), hook: hook, st: Status{Link: "idle", BatteryPct: -1}}
+	fetched := make(chan string, 8) // the name of a data view after each fetch
+	l := &loop{cfg: cfg, list: list, d: d, log: log, start: time.Now(), hook: hook, st: Status{Link: "idle", BatteryPct: -1},
+		views: views.NewSet(filepath.Dir(cfg.Path), fetched, log)}
 	var cmds <-chan Command // nil: never ready
 	if hook != nil {
 		cmds = hook.Commands
 	}
 	timer := time.NewTimer(time.Hour)
 	force := ""
-	for trig := true; ; {
+	for trig, shown := true, false; ; {
 		now := time.Now()
-		if err := l.pass(ctx, now, trig, force); err != nil {
+		if err := l.pass(ctx, now, trig, shown, force); err != nil {
 			return err
 		}
 		if force != "" {
@@ -99,11 +108,13 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			l.stop(ctx)
 			return nil
 		case <-triggers:
-			trig = true
+			trig, shown = true, false
+		case name := <-fetched:
+			trig, shown = true, l.views.Shows(l.view, name)
 		case <-timer.C:
-			trig = false
+			trig, shown = false, false
 		case c := <-cmds:
-			trig = true
+			trig, shown = true, false
 			force = l.command(ctx, c)
 		}
 	}
@@ -121,6 +132,15 @@ func (l *loop) command(ctx context.Context, c Command) string {
 	case "send", "full":
 		l.st.Busy = c.Do
 		return c.Do
+	case "next", "show":
+		if !l.switchView(c) {
+			return ""
+		}
+		l.st.Busy = "full"
+		return "full"
+	case "fetch":
+		l.views.Restart(ctx, c.View)
+		return ""
 	}
 	l.st.Busy = c.Do
 	l.connecting()
@@ -186,7 +206,9 @@ type loop struct {
 	st, reported Status
 
 	c         config.Config // from the last pass
-	start     time.Time     // the tick grid starts here
+	views     *views.Set
+	view      string    // the name of the current view
+	start     time.Time // the tick grid starts here
 	nextTick  time.Time
 	m         agents.Model // the last built model; zero while tuios is down
 	downSince time.Time
@@ -207,8 +229,9 @@ type loop struct {
 
 // pass reads the config and the agents, paints and sends by the policy. force "send" or "full" sends at once,
 // past the gap and the change checks. Its only error is from display.Prepare.
-func (l *loop) pass(ctx context.Context, now time.Time, trig bool, force string) error {
-	tick := l.ticks() && !now.Before(l.nextTick)
+func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force string) error {
+	// a fetch of the shown view is a tick: its new data or time values do not wait for the agent tick
+	tick := l.ticks() && !now.Before(l.nextTick) || shown
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
 	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
 	if trig || tick || hold {
@@ -219,31 +242,46 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool, force string)
 		l.log.Printf("config: %s; the last good config stays", strings.TrimPrefix(err.Error(), "config: "))
 	}
 	l.c = c
+	l.views.Sync(ctx, c.Views)
+	view := l.current()
 
 	list, err := l.list(ctx)
 	if ctx.Err() != nil {
 		return nil
 	}
-	var draw func(*screen.Canvas, time.Time)
-	if err != nil {
+	down := err != nil
+	if down {
 		if l.downSince.IsZero() {
 			l.downSince = now
 			l.log.Print(err)
 		}
 		l.m = agents.Model{}
-		if force == "" && now.Before(l.downSince.Add(downAfter)) { // while tuios is down, send no frame but the notice
-			l.settle()
-			return nil
-		}
-		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
 	} else {
 		if !l.downSince.IsZero() {
 			l.downSince = time.Time{}
 			l.log.Print("tuios is back")
 		}
-		m := agents.Build(list, now)
-		l.m = m
+		l.m = agents.Build(list, now)
+	}
+	m := l.m
+	var draw func(*screen.Canvas, time.Time)
+	switch {
+	case view == "agents" && !down:
 		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets) }
+	case down && l.views.Shows(view, "agents") && force == "" && now.Before(l.downSince.Add(downAfter)):
+		l.settle() // while tuios is down, the agents send no frame but the notice
+		return nil
+	case view == "agents":
+		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
+	case !l.views.Ready(view):
+		l.settle() // no frame until the first fetch of the view ends
+		return nil
+	default:
+		v := l.views.View(view, views.Agents{M: m, Down: down})
+		draw = func(cv *screen.Canvas, t time.Time) {
+			views.Frame(cv, v, t)
+			board.PaintOverlay(cv, m, t, c.Board.MaskSecrets)
+		}
 	}
 
 	// a frame that waits for a real change does not go when that change goes back, unless a tick made it wait
@@ -293,6 +331,50 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool, force string)
 // ticks reports whether the 5-min tick runs: only while an agent works or waits for the person, not for done,
 // errored or limit rows, so a quiet night sends no frames.
 func (l *loop) ticks() bool { return l.m.Working+l.m.Waiting > 0 }
+
+// onViews gives the names of the views that are on and that this program has, in the config order; agents when none.
+func (l *loop) onViews() []string {
+	var on []string
+	for _, v := range l.c.Views {
+		if v.On && slices.Contains(views.Built(), v.Name) {
+			on = append(on, v.Name)
+		}
+	}
+	if len(on) == 0 {
+		return []string{"agents"}
+	}
+	return on
+}
+
+// current gives the current view. When it is no longer on, the first view that is on shows, as a view switch.
+func (l *loop) current() string {
+	if on := l.onViews(); !slices.Contains(on, l.view) {
+		l.setView(on[0])
+	}
+	return l.view
+}
+
+// switchView moves to the next view that is on ("next") or to c.View ("show"). It reports whether the view changed.
+func (l *loop) switchView(c Command) bool {
+	on := l.onViews()
+	v := c.View
+	if c.Do == "next" {
+		v = on[(slices.Index(on, l.view)+1)%len(on)]
+	}
+	if v == l.view || !slices.Contains(on, v) {
+		return false
+	}
+	l.setView(v)
+	return true
+}
+
+// setView makes v the current view. A view switch is a full refresh: the next frame has no previous frame.
+func (l *loop) setView(v string) {
+	if l.view != "" {
+		l.last = nil
+	}
+	l.view, l.st.View = v, v
+}
 
 // settle records that no frame waits.
 func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }

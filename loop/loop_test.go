@@ -137,12 +137,13 @@ func ag(win, state string, age time.Duration) agents.Agent {
 }
 
 type rig struct {
-	d    *fakeDisplay
-	tu   *fakeTuios
-	trig chan struct{}
-	log  *logBuf
-	cfg  *config.File
-	stop func() error // cancels Run and gives its error
+	d      *fakeDisplay
+	tu     *fakeTuios
+	trig   chan struct{}
+	log    *logBuf
+	cfg    *config.File
+	stop   func() error // cancels Run and gives its error
+	cancel func()       // cancels Run only
 
 	hook *Hook // nil unless the test calls hooked
 	cmds chan Command
@@ -167,6 +168,7 @@ func (r *rig) run(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, r.cfg, r.tu.List, nil, r.trig, r.d, log.New(r.log, "", 0), r.hook) }()
 	r.stop = sync.OnceValue(func() error { cancel(); return <-done })
+	r.cancel = cancel
 	t.Cleanup(func() { r.stop() })
 	synctest.Wait()
 }
@@ -898,6 +900,7 @@ func TestHookNoCommandAfterQuit(t *testing.T) {
 			r := newRig(t)
 			r.hooked()
 			r.run(t)
+			r.cancel() // the quit comes first: a command sent before it is a normal command
 			r.cmds <- Command{Do: "chirp"}
 			if err := r.stop(); err != nil {
 				t.Fatal(err)

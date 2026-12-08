@@ -74,5 +74,13 @@ func Frame(c *screen.Canvas, v View, now time.Time) {
 		v.Paint(c, c.Bounds(), now)
 		return
 	}
-	v.Paint(c, board.Layout(c, title, instance), now)
+	box := board.Layout(c, title, instance)
+	if c.Bounds().Dx() >= 320 && c.Bounds().Dy() >= 200 { // a full layout, not the compact one
+		box = box.Inset(Margin)
+	}
+	v.Paint(c, box, now)
 }
+
+// Margin is the extra space, in px, between the full layout box and the title bar edge. The data views share it, so
+// they keep off the panel edge by the same amount (screen.Gap + Margin).
+const Margin = 6

@@ -75,6 +75,11 @@ Built (2026-12-08):
   not of today shows the date (`views.Stamp`). An hourly or 15-minute fetch with the same data paints the same
   frame and sends nothing (tested by a compare of the painted frames).
 
+### Outer margin of the data views
+A full view (panel 320 x 200 px or more) paints in the layout box with a 6 px inset (`views.Margin`). So its content is
+16 px from the panel edge (10 px layout gap and 6 px margin), the same for contributions, repositories and stocks.
+The compact bar of a small panel and the mashup quadrants do not add it.
+
 ### 2x2 mashup
 
 Built in phase 6. The proposal was "not now"; the person changed it on 2026-12-08: "The 2x2 mashups can show

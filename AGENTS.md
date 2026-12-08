@@ -26,3 +26,13 @@
 
 ## tuios focus
 - `tuios focus-window SESSION WINDOW` works from a pane with no grant.
+
+## Config and secrets
+- Stop the app before you edit `config.json` by hand. A running older build reads it strictly and refuses new fields.
+- Never log the raw text of an API error. The Alpha Vantage limit messages contain the key. Log only the kind of error.
+
+## Git
+- tuios keeps checkpoint commits under `refs/tuios/`. They hold conversation text. Push only `main`. Never use `git push --all` or `--mirror`.
+
+## Goldens
+- The stocks goldens update with `UPDATE=1 go test ./views/stocks`. The other packages use the `-update` flag.

@@ -35,8 +35,7 @@ type device interface {
 	SetSessionTimeout(t time.Duration)
 	Update(p *image.Paletted, f opendisplay.Frame, state *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error)
 	Buzzer(instance byte, cfg payload.BuzzerActivateConfig) error
-	WriteConfig(data []byte) error
-	Reboot() error
+	SetBuzzerVolume(c *config.Config, percent int) error
 	Close() error
 }
 
@@ -208,8 +207,8 @@ func (l *Link) Chirp(ctx context.Context) error {
 	})
 }
 
-// SetVolume writes the buzzer duty v (1 to 50) into the device config and restarts the display, as the
-// opendisplay CLI "volume -set" does. The raw config holds the device key: it stays in memory. Its error is scrubbed.
+// SetVolume writes the buzzer duty v (1 to 50) into the device config and restarts the display, with the
+// library helper that the opendisplay CLI "volume -set" also uses. The raw config holds the device key: it stays in memory. Its error is scrubbed.
 func (l *Link) SetVolume(ctx context.Context, v int) error {
 	return l.fresh(ctx, func() error {
 		raw, err := l.dev.ReadConfig()
@@ -223,17 +222,8 @@ func (l *Link) SetVolume(ctx context.Context, v int) error {
 		if len(c.Buzzers) == 0 {
 			return errors.New("this display has no buzzer")
 		}
-		for i := range c.Buzzers {
-			c.Buzzers[i].DutyPercent = uint8(v)
-		}
-		if raw, err = config.Serialize(c); err != nil {
-			return err
-		}
-		if err := l.dev.WriteConfig(raw); err != nil {
-			return err
-		}
-		l.state.Invalidate() // the restart clears the panel memory: the next frame goes full
-		return l.dev.Reboot()
+		l.state.Invalidate()               // the restart clears the panel memory: the next frame goes full
+		return l.dev.SetBuzzerVolume(c, v) // writes the config and restarts the display
 	})
 }
 

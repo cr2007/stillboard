@@ -34,7 +34,7 @@ type linkFake struct {
 	opts    []opendisplay.UploadOptions
 	sawLast []bool // state.Last() != nil at each Update
 	buzz    []byte // the instance of each Buzzer call
-	written []byte // the last WriteConfig
+	written []byte // the config of the last SetBuzzerVolume
 
 	msd     []byte         // the ReadMSD answer
 	msdErr  error          // the ReadMSD error
@@ -67,10 +67,17 @@ func (d *linkFake) scan(ctx context.Context, fn func(ble.Found)) error {
 func (d *linkFake) ReadConfig() ([]byte, error)     { return d.cfg, nil }
 func (d *linkFake) SetSessionTimeout(time.Duration) {}
 func (d *linkFake) Close() error                    { d.calls = append(d.calls, "close"); return nil }
-func (d *linkFake) Reboot() error                   { d.calls = append(d.calls, "reboot"); return nil }
 
-func (d *linkFake) WriteConfig(b []byte) error {
-	d.calls = append(d.calls, "write")
+// SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
+func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
+	for i := range c.Buzzers {
+		c.Buzzers[i].DutyPercent = uint8(percent)
+	}
+	b, err := config.Serialize(c)
+	if err != nil {
+		return err
+	}
+	d.calls = append(d.calls, "write", "reboot")
 	d.written = b
 	return nil
 }

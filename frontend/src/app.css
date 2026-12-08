@@ -159,7 +159,12 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 /* hover only with a mouse: a touch screen keeps hover after a tap. Hover is a dither. */
 @media (hover: hover) and (pointer: fine) {
   .eye:hover { color: var(--color-ink); border-color: var(--color-rule); }
-  .btn:not(.btn--primary):not(:disabled):hover, .cells label:hover input:not(:checked) + span { background: var(--dither-25), var(--color-paper-3); }
+  /* the dither is a 4 px ring inside the border; the label stays on a solid plate, so it keeps its contrast */
+  .btn:not(.btn--primary):not(:disabled):not([data-state]):not([aria-disabled="true"]):hover,
+  .cells label:hover input:not(:checked) + span {
+    background: linear-gradient(var(--color-paper-3), var(--color-paper-3)) center / calc(100% - 8px) calc(100% - 8px) no-repeat,
+      var(--dither-25), var(--color-paper-3);
+  }
   .switch:hover input:not(:checked) + .switch__track { background: var(--color-paper-2); }
 }
 

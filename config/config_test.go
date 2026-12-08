@@ -153,9 +153,7 @@ func TestFileGetReadErrorRetried(t *testing.T) {
 
 func TestFileGetStatErrorOnce(t *testing.T) {
 	d := t.TempDir()
-	blocker := filepath.Join(d, "f")
-	os.WriteFile(blocker, nil, 0o644)
-	f := &File{Path: filepath.Join(blocker, "config.json")} // ENOTDIR, not "not exist"
+	f := &File{Path: filepath.Join(d, "a\x00b")} // EINVAL on every OS, not "not exist"
 	if _, err := f.Get(); err == nil {
 		t.Fatal("first: want stat error")
 	}

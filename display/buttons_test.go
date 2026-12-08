@@ -1,0 +1,216 @@
+package display
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/config"
+	"github.com/cr2007/go-opendisplay/transport/ble"
+	"github.com/cr2007/stillboard/buttons"
+)
+
+const linkAddr = "AA:BB:CC:DD:EE:FF"
+
+// pressAdvert is a v1 advert with byte b at dynamic byte 0.
+func pressAdvert(b byte) []byte {
+	p := linkAdvert(0x01)
+	p[0] = b
+	return p
+}
+
+// next gives the next report of l, or fails the test after 2 s.
+func next(t *testing.T, l *Link) buttons.Report {
+	t.Helper()
+	select {
+	case r := <-l.Buttons():
+		return r
+	case <-time.After(2 * time.Second):
+		t.Fatal("no report")
+	}
+	return buttons.Report{}
+}
+
+// none fails the test when l has a report.
+func none(t *testing.T, l *Link) {
+	t.Helper()
+	select {
+	case r := <-l.Buttons():
+		t.Fatalf("report %+v, want none", r)
+	default:
+	}
+}
+
+// linkKnown gives a Link that sent one frame per update, so it knows the display and scans.
+func linkKnown(t *testing.T) (*Link, *linkFake, string) {
+	t.Helper()
+	l, d, lockPath := linkNew(t)
+	d.found.Address = linkAddr
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	none(t, l) // the read before the close failed: the fake has no data
+	return l, d, lockPath
+}
+
+// scans waits up to 2 s until d started n scans, and fails the test when it started another count.
+func scans(t *testing.T, d *linkFake, n int32) {
+	t.Helper()
+	for end := time.Now().Add(2 * time.Second); d.scans.Load() < n && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
+	if got := d.scans.Load(); got != n {
+		t.Fatalf("%d scans, want %d", got, n)
+	}
+}
+
+// No scan runs before the first connect: the display is not known yet.
+func TestNoScanBeforeConnect(t *testing.T) {
+	l, d, _ := linkNew(t)
+	if err := l.Poll(); err != nil || d.scans.Load() != 0 {
+		t.Fatalf("Poll = %v with %d scans, want nil and 0", err, d.scans.Load())
+	}
+}
+
+// The scan gives each new advert data of the display once. Other displays and RSSI changes give nothing.
+func TestScanReports(t *testing.T) {
+	l, d, _ := linkKnown(t)
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -60}
+	if r := next(t, l); r.Source != buttons.Advert || r.Advert.DynamicData[0] != 0x09 || r.At.IsZero() {
+		t.Fatalf("report %+v", r)
+	}
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -70} // the same data
+	d.adverts <- ble.Found{Address: "11:22:33:44:55:66", MSD: pressAdvert(0x0a)} // another display
+	d.adverts <- ble.Found{Address: linkAddr, MSD: []byte{1, 2}}                 // not readable
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x89)}
+	if r := next(t, l); r.Advert.DynamicData[0] != 0x89 {
+		t.Fatalf("report %+v, want byte 0x89", r)
+	}
+	if err := l.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	scans(t, d, 1) // the scan runs: Poll starts no other
+}
+
+// A send stops the scan and connects from its last report, with no second scan. After the close the scan runs again.
+func TestConnectFromScan(t *testing.T) {
+	l, d, lockPath := linkKnown(t)
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09)}
+	next(t, l)
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if d.opens != 1 || d.dials != 1 {
+		t.Fatalf("%d opens, %d dials, want 1, 1", d.opens, d.dials)
+	}
+	scans(t, d, 2)
+	linkLockFree(t, lockPath)
+	// a report 60 s old or older: ble.Open scans again
+	l.stopScan()
+	l.foundAt = l.foundAt.Add(-time.Minute)
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if d.opens != 2 || d.dials != 1 {
+		t.Fatalf("%d opens, %d dials, want 2, 1", d.opens, d.dials)
+	}
+}
+
+// Per update: one read over the link before each close catches the presses during the send.
+func TestPerUpdateReadsBeforeClose(t *testing.T) {
+	l, d, _ := linkKnown(t)
+	d.calls, d.msd = nil, pressAdvert(0x11)
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"update", "msd", "close"}; !slices.Equal(d.calls, want) {
+		t.Fatalf("calls %v, want %v", d.calls, want)
+	}
+	if r := next(t, l); r.Source != buttons.Link || r.Advert.DynamicData[0] != 0x11 {
+		t.Fatalf("report %+v", r)
+	}
+	// a failed send reads nothing
+	d.calls, d.updateErrs = nil, []error{errors.New("busy")}
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil || slices.Contains(d.calls, "msd") {
+		t.Fatalf("Send = %v, calls %v: want an error and no read", err, d.calls)
+	}
+}
+
+// Held: Poll reads over the link and runs no scan. A failed read closes the link and starts the scan.
+func TestHeldPoll(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	d.found.Address, d.msd = linkAddr, pressAdvert(0x0a)
+	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	if r := next(t, l); r.Source != buttons.Link || r.Advert.DynamicData[0] != 0x0a || d.scans.Load() != 0 {
+		t.Fatalf("report %+v with %d scans", r, d.scans.Load())
+	}
+	d.msdErr = errors.New("no answer from " + linkAddr)
+	err := l.Poll()
+	if err == nil || strings.Contains(err.Error(), "AA:BB") {
+		t.Fatalf("Poll = %v, want a scrubbed error", err)
+	}
+	if d.count("close") != 1 {
+		t.Fatalf("%d closes, want 1", d.count("close"))
+	}
+	scans(t, d, 1)
+	linkLockFree(t, lockPath)
+}
+
+// A scan that ends by itself gives its error to the next Poll, which starts it again.
+func TestScanEnds(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.found.Address, d.scanErr = linkAddr, errors.New("bluetooth is off")
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	<-l.scanDone
+	if err := l.Poll(); err == nil || !strings.Contains(err.Error(), "bluetooth is off") {
+		t.Fatalf("Poll = %v, want the scan error", err)
+	}
+	scans(t, d, 2)
+}
+
+// Close stops the scan.
+func TestCloseStopsScan(t *testing.T) {
+	l, _, _ := linkKnown(t)
+	done := l.scanDone
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	default:
+		t.Fatal("the scan runs after Close")
+	}
+}
+
+// The button byte comes from the device config: binary_inputs[0].button_data_byte_index, 0 when none.
+func TestButtonIndex(t *testing.T) {
+	l, d, _ := linkNew(t)
+	b, err := config.Serialize(&config.Config{
+		System: &config.SystemConfig{}, Manufacturer: &config.ManufacturerData{}, Power: &config.PowerOption{},
+		Displays:     []config.DisplayConfig{{PixelWidth: 800, PixelHeight: 480}},
+		BinaryInputs: []config.BinaryInputs{{ButtonDataByteIndex: 3}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.cfg = b
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if l.ButtonIndex() != 3 {
+		t.Fatalf("ButtonIndex() = %d, want 3", l.ButtonIndex())
+	}
+	d.cfg = linkConfig(t, 800, 480)
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.ButtonIndex() != 0 {
+		t.Fatalf("Send = %v, ButtonIndex() = %d, want 0 with no binary inputs", err, l.ButtonIndex())
+	}
+}

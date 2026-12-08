@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,6 +35,33 @@ type linkFake struct {
 	sawLast []bool // state.Last() != nil at each Update
 	buzz    []byte // the instance of each Buzzer call
 	written []byte // the last WriteConfig
+
+	msd     []byte         // the ReadMSD answer
+	msdErr  error          // the ReadMSD error
+	dials   int            // connects from a scan report
+	adverts chan ble.Found // the scan reports; the fake scan gives them until its ctx ends
+	scanErr error          // set: the fake scan ends at once with it
+	scans   atomic.Int32   // scans started
+}
+
+func (d *linkFake) ReadMSD() ([]byte, error) {
+	d.calls = append(d.calls, "msd")
+	return d.msd, d.msdErr
+}
+
+func (d *linkFake) scan(ctx context.Context, fn func(ble.Found)) error {
+	d.scans.Add(1)
+	if d.scanErr != nil {
+		return d.scanErr
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case f := <-d.adverts:
+			fn(f)
+		}
+	}
 }
 
 func (d *linkFake) ReadConfig() ([]byte, error)     { return d.cfg, nil }
@@ -105,7 +133,7 @@ func linkNew(t *testing.T) (*Link, *linkFake, string) {
 	t.Helper()
 	dir := t.TempDir()
 	lockPath := filepath.Join(dir, "run", "opendisplay-device.lock")
-	d := &linkFake{cfg: linkConfig(t, 800, 480), found: ble.Found{MSD: linkAdvert(0x01)}}
+	d := &linkFake{cfg: linkConfig(t, 800, 480), found: ble.Found{MSD: linkAdvert(0x01)}, adverts: make(chan ble.Found, 8)}
 	l := NewLink(dir, lockPath)
 	l.open = func(context.Context) (device, ble.Found, error) {
 		d.opens++
@@ -114,6 +142,9 @@ func linkNew(t *testing.T) (*Link, *linkFake, string) {
 		}
 		return d, d.found, nil
 	}
+	l.dial = func(ble.Found) (device, error) { d.dials++; return d, nil }
+	l.scan = d.scan
+	t.Cleanup(func() { l.Close() })
 	return l, d, lockPath
 }
 
@@ -219,7 +250,7 @@ func TestLostLink(t *testing.T) {
 		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 			t.Fatalf("%v: Send = %v, want nil", lost, err)
 		}
-		if want := []string{"update", "close", "update", "close"}; d.opens != 2 || !slices.Equal(d.calls, want) {
+		if want := []string{"update", "close", "update", "msd", "close"}; d.opens != 2 || !slices.Equal(d.calls, want) {
 			t.Errorf("%v: %d opens, calls %v, want 2, %v", lost, d.opens, d.calls, want)
 		}
 		linkLockFree(t, lockPath)
@@ -335,7 +366,7 @@ func TestChirp(t *testing.T) {
 	if err != nil || sent.ChirpErr != nil {
 		t.Fatalf("Send = %v, ChirpErr %v", err, sent.ChirpErr)
 	}
-	if want := []string{"update", "buzzer", "close"}; !slices.Equal(d.calls, want) || !slices.Equal(d.buzz, []byte{0}) {
+	if want := []string{"update", "buzzer", "msd", "close"}; !slices.Equal(d.calls, want) || !slices.Equal(d.buzz, []byte{0}) {
 		t.Errorf("calls %v, buzzer instances %v, want %v, [0]", d.calls, d.buzz, want)
 	}
 

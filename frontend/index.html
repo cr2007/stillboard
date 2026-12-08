@@ -77,12 +77,19 @@
   <aside class="side" aria-label="Settings"><div class="settings">
     <section class="group" aria-labelledby="g-views">
       <div class="group__head"><h2 id="g-views">Views</h2><span class="saved" aria-live="polite"></span></div>
-      <ul class="views">
-        <li><label class="check"><input type="checkbox" id="view-agents"><span>Agents</span></label><span class="views__note">Button 1 shows the next view</span></li>
-        <li><label class="check"><input type="checkbox" disabled><span>Contributions</span></label><span class="views__note">Not built yet</span></li>
-        <li><label class="check"><input type="checkbox" disabled><span>Repositories</span></label><span class="views__note">Not built yet</span></li>
-        <li><label class="check"><input type="checkbox" disabled><span>Stocks</span></label><span class="views__note">Not built yet</span></li>
-      </ul>
+      <ol class="views" id="views"></ol>
+      <p class="field__help">The tray item "Next view" shows the next view that is on.</p>
+      <div class="field" id="stocks" hidden>
+        <label for="tickers">Stock tickers</label>
+        <div class="unit"><input id="tickers" type="text" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9.,\- ]*" aria-describedby="tickers-help" data-help="tickers-help" data-invalid="Use letters, digits, dots and dashes, with commas between the symbols."></div>
+        <p class="field__help" id="tickers-help">Up to 6 symbols, as the source writes them: AAPL, RELIANCE.BSE</p>
+        <label for="stock-key">Stock key</label>
+        <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state"><span id="key-state">No key</span></div>
+        <div class="apply">
+          <button class="btn btn--small" type="button" id="key-save">Save key</button>
+          <button class="link" type="button" id="key-clear">Remove key</button>
+        </div>
+      </div>
     </section>
 
     <section class="group" aria-labelledby="g-alerts">

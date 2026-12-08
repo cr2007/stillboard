@@ -46,16 +46,31 @@ const first = scene.frame || size ? await frame(0, "partial", 12.9) : { PNG: "",
 if (scene.frameAgeH) first.At -= scene.frameAgeH * 3_600_000;
 let st: Status = {
   Link: "connected", Busy: "", Error: "", Name: "OD-desk", Mode: "per_update",
-  BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, ...scene.status,
+  BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, View: "agents", ...scene.status,
   ...(q.get("link") ? { Link: q.get("link")! } : {}), // ?link=not_found starts in that state
 };
-let cfg: Config = scene.config ?? {
+// VIEWS are the view names in the default order of config.Default.
+const VIEWS = ["agents", "contributions", "repos", "stocks", "mashup"];
+// complete does what config.Parse does to the views: it adds the missing ones at the end, off, with their defaults,
+// and turns agents on when no view is on.
+const complete = (c: Config) => {
+  for (const name of VIEWS) if (!c.views.some((v) => v.name === name)) c.views.push({ name, on: false });
+  for (const v of c.views) {
+    if (v.name === "repos") v.active_days ||= 30;
+    if (v.name === "stocks") v.fetch_at ||= "06:00";
+    if (v.name === "mashup" && !v.show?.length) v.show = VIEWS.slice(0, 4);
+  }
+  if (!c.views.some((v) => v.on)) c.views.find((v) => v.name === "agents")!.on = true;
+  return c;
+};
+let keySet = scene.keySet ?? false;
+let cfg: Config = complete(scene.config ?? {
   views: [{ name: "agents", on: true }],
   alerts: { chirp: true, gap_min: 5, volume: 10 },
   display: { mode: "per_update", refresh_gap_s: 30, full_after: 5, full_share: 0.2 },
   board: { mask_secrets: true },
   app: { theme: "system" },
-};
+});
 let login = false;
 // scheme shows the theme choice: the real app sets the window theme.
 const scheme = () => (document.documentElement.style.colorScheme = cfg.app.theme === "system" ? "light dark" : cfg.app.theme);
@@ -98,6 +113,9 @@ const fake = {
 
 // parse checks the limits config.Parse checks, with its error text.
 function parse(c: Config) {
+  const stocks = c.views.find((v) => v.name === "stocks");
+  if ((stocks?.tickers?.length ?? 0) > 6) throw new Error("config: views: stocks can have at most 6 tickers");
+  for (const s of stocks?.tickers ?? []) if (!/^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(s)) throw new Error(`config: views: stocks ticker "${s}" must be capital letters, digits, "." and "-"`);
   if (c.display.refresh_gap_s < 0 || c.display.refresh_gap_s > 3600) throw new Error("config: display.refresh_gap_s must be 0 to 3600");
   if (c.display.full_after < 0 || c.display.full_after > 100) throw new Error("config: display.full_after must be 0 to 100");
   if (![1, 5, 10].includes(c.alerts.gap_min)) throw new Error("config: alerts.gap_min must be 1, 5 or 10");
@@ -119,7 +137,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
     await wait(scene.slowMs ?? 0);
     parse(c);
     if (scene.fail?.save) throw new Error(scene.fail.save);
-    cfg = c;
+    cfg = complete(c);
     scheme();
     set({ Mode: c.display.mode });
   },
@@ -131,6 +149,20 @@ const service: Record<string, (...a: never[]) => unknown> = {
     if (scene.fail?.volume) throw new Error(scene.fail.volume);
     cfg.alerts.volume = v;
     void action("volume", 2000, async () => ({}));
+  },
+  "Service.BuiltViews": () => scene.built ?? VIEWS,
+  "Service.NextView": () => {
+    const on = cfg.views.filter((v) => v.on && (scene.built ?? VIEWS).includes(v.name)).map((v) => v.name);
+    const next = on[(on.indexOf(st.View) + 1) % on.length]!;
+    if (next !== st.View) action("full", 3400, async () => ({ View: next, Frame: await frame((shown ^= 1), "full", 4.8) }));
+  },
+  "Service.ShowView": (name: string) => {
+    if (name !== st.View) action("full", 3400, async () => ({ View: name, Frame: await frame((shown ^= 1), "full", 4.8) }));
+  },
+  "Service.StockKeySet": () => keySet,
+  "Service.SetStockKey": (key: string) => {
+    if (/\s/.test(key.trim())) throw new Error("the key has a space or a character that is not in a key");
+    keySet = !!key.trim();
   },
   "Service.Preview": async (ov: boolean) => ({ PNG: await png(ov ? 1 : shown, pw, ph), W: pw, H: ph, At: Date.now(), Refresh: "", Secs: 0 }),
 };

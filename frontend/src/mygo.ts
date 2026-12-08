@@ -68,11 +68,24 @@ export interface Status {
   BatteryAt: number;
   /** the last sent frame; empty before the first send */
   Frame: Frame;
+  /** the view on the display: agents, contributions, repos, stocks or mashup */
+  View: string;
 }
 
 export interface View {
+  /** agents, contributions, repos, stocks or mashup */
   name: string;
   on: boolean;
+  /** repos: show private repositories */
+  private?: boolean;
+  /** repos: pushed in the last N days, 1 to 365 */
+  active_days?: number;
+  /** stocks: 0 to 6 symbols, as the source writes them */
+  tickers?: string[];
+  /** stocks: local time of the daily fetch, HH:MM */
+  fetch_at?: string;
+  /** mashup: the 4 views of the quadrants, row by row */
+  show?: string[];
 }
 
 // ---- Services ----
@@ -83,6 +96,8 @@ export const Service = {
   address: bind<[], string>("Service.Address", () => []),
   /** ApplyVolume saves alerts.volume and writes it to the display, which restarts. The result comes in a status event. */
   applyVolume: bind<[number], void>("Service.ApplyVolume", (v: number) => [v]),
+  /** BuiltViews gives the names of the views that this program can show, in the default order. */
+  builtViews: bind<[], string[]>("Service.BuiltViews", () => []),
   /** Config gives the config file, or the last good config when the file is not valid. */
   config: bind<[], Config>("Service.Config", () => []),
   /** ConfigError gives the error of the config file, or "" when the file is valid or missing. */
@@ -91,6 +106,8 @@ export const Service = {
   configPath: bind<[], string>("Service.ConfigPath", () => []),
   /** FullRefresh sends the board now with a full refresh. The result comes in a status event. */
   fullRefresh: bind<[], void>("Service.FullRefresh", () => []),
+  /** NextView shows the next view that is on, with a full refresh. The result comes in a status event. */
+  nextView: bind<[], void>("Service.NextView", () => []),
   /** OpenAtLogin reports whether the app starts at login. */
   openAtLogin: bind<[], boolean>("Service.OpenAtLogin", () => []),
   /** Preview paints the current board now. With overlay true and no agent that waits, it adds a sample overlay. */
@@ -103,8 +120,17 @@ export const Service = {
   sendNow: bind<[], void>("Service.SendNow", () => []),
   /** SetOpenAtLogin makes the app start at login, or not. */
   setOpenAtLogin: bind<[boolean], void>("Service.SetOpenAtLogin", (on: boolean) => [on]),
+  /**
+   * SetStockKey writes the stock API key to its own file next to config.json, mode 0600, and makes the stocks view
+   * fetch again. An empty key removes the file. The key never goes in config.json, in the status or in a log.
+   */
+  setStockKey: bind<[string], void>("Service.SetStockKey", (key: string) => [key]),
+  /** ShowView shows the view name when it is on, with a full refresh. The result comes in a status event. */
+  showView: bind<[string], void>("Service.ShowView", (name: string) => [name]),
   /** Status gives the current status. */
   status: bind<[], Status>("Service.Status", () => []),
+  /** StockKeySet reports whether the stock key file has a key. The window shows only this, never the key. */
+  stockKeySet: bind<[], boolean>("Service.StockKeySet", () => []),
   /** TestChirp plays the chirp on the display. The result comes in a status event. */
   testChirp: bind<[], void>("Service.TestChirp", () => []),
 } as const;

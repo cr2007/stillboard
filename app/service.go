@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/loop"
+	"github.com/cr2007/stillboard/views"
 	"github.com/egoist/mygo"
 )
 
@@ -36,6 +38,7 @@ type Status struct {
 	BatteryPct int    // -1 when the chemistry is not known
 	BatteryAt  int64  // unix ms of the reading
 	Frame      Frame  // the last sent frame; empty before the first send
+	View       string // the view on the display: agents, contributions, repos, stocks or mashup
 }
 
 // Frame is one board frame for the preview.
@@ -175,6 +178,8 @@ func (s *Service) ApplyVolume(v int) error {
 
 // Preview paints the current board now. With overlay true and no agent that waits, it adds a sample overlay.
 func (s *Service) Preview(overlay bool) Frame {
+	// shortcut: it paints the agent board also while a data view shows, because the views run in the loop; paint the
+	// current view here when the person wants a preview of each view.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	s.mu.Lock()
@@ -195,6 +200,42 @@ func (s *Service) Preview(overlay bool) Frame {
 		board.Frame(cv, m, now, mask)
 	}
 	return frameOf(cv.Paletted, now, "", 0)
+}
+
+// NextView shows the next view that is on, with a full refresh. The result comes in a status event.
+func (s *Service) NextView() error { return s.queue(loop.Command{Do: "next"}) }
+
+// ShowView shows the view name when it is on, with a full refresh. The result comes in a status event.
+func (s *Service) ShowView(name string) error { return s.queue(loop.Command{Do: "show", View: name}) }
+
+// BuiltViews gives the names of the views that this program can show, in the default order.
+func (s *Service) BuiltViews() []string { return views.Built() }
+
+// stockKey is the form of a stock API key: printable ASCII, no space.
+var stockKey = regexp.MustCompile(`^[!-~]{1,128}$`)
+
+// SetStockKey writes the stock API key to its own file next to config.json, mode 0600, and makes the stocks view
+// fetch again. An empty key removes the file. The key never goes in config.json, in the status or in a log.
+func (s *Service) SetStockKey(key string) error {
+	key = strings.TrimSpace(key)
+	path := filepath.Join(filepath.Dir(s.path), views.KeyFile)
+	if key == "" {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	} else if !stockKey.MatchString(key) {
+		return errors.New("the key has a space or a character that is not in a key")
+	} else if err := writeFile(path, []byte(key)); err != nil { // writeFile makes the file 0600
+		return err
+	}
+	_ = s.queue(loop.Command{Do: "fetch", View: "stocks"}) // a full queue only delays it: the view fetches at its next time
+	return nil
+}
+
+// StockKeySet reports whether the stock key file has a key. The window shows only this, never the key.
+func (s *Service) StockKeySet() bool {
+	st, err := os.Stat(filepath.Join(filepath.Dir(s.path), views.KeyFile))
+	return err == nil && st.Size() > 0
 }
 
 // Address gives the display address of the last connect, for the eye button only.
@@ -231,7 +272,7 @@ func (s *Service) queue(c loop.Command) error {
 func (s *Service) update(ls loop.Status) {
 	s.mu.Lock()
 	st := Status{Link: ls.Link, Busy: ls.Busy, Error: ls.Err, Name: ls.Name, Mode: ls.Mode,
-		BatteryMV: ls.Battery.MV, BatteryPct: ls.BatteryPct, Frame: s.st.Frame}
+		BatteryMV: ls.Battery.MV, BatteryPct: ls.BatteryPct, Frame: s.st.Frame, View: ls.View}
 	if !ls.Battery.At.IsZero() {
 		st.BatteryAt = ls.Battery.At.UnixMilli()
 	}

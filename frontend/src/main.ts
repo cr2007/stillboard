@@ -282,6 +282,7 @@ $("#chirp").addEventListener("click", () => act("chirp"));
 
 function onStatus(s: Status) {
   if (st && st.Name !== s.Name) hideAddr(); // another display
+  const moved = st?.View !== s.View;
   st = s;
   callErr = "";
   if (s.Busy) {
@@ -291,6 +292,7 @@ function onStatus(s: Status) {
   bar();
   alertBox();
   buttons();
+  if (moved && cfg) renderViews(); // the view on the display moved
   if (s.Frame.At !== sent) {
     sent = s.Frame.At;
     draw(s.Frame.Refresh);
@@ -316,7 +318,7 @@ function mark(el: Element, text: string, error = false) {
 }
 
 function fill() {
-  $in("#view-agents").checked = cfg.views.some((v) => v.name === "agents" && v.on);
+  renderViews();
   $in("#chirp-on").checked = cfg.alerts.chirp;
   document.querySelectorAll<HTMLInputElement>('input[name="gap"]').forEach((r) => (r.checked = Number(r.value) === cfg.alerts.gap_min));
   volume(cfg.alerts.volume);
@@ -330,14 +332,17 @@ function fill() {
 // save writes the config with one change. Saves run one after another, and each reads the file again,
 // so a hand edit and an earlier save are kept. A failure puts the controls back and says what broke.
 let chain: Promise<void> = Promise.resolve();
-function save(el: HTMLInputElement, change: (c: Config) => void) {
+function save(el: HTMLInputElement | HTMLButtonElement, change: (c: Config) => void) {
+  const help = el.dataset.help; // the help text of the field, when it has one
   if (!el.checkValidity()) {
+    const i = el as HTMLInputElement;
     el.setAttribute("aria-invalid", "true");
     el.setAttribute("aria-describedby", savedOf(el).id);
-    return mark(el, `Use a whole number from ${el.min} to ${el.max}.`, true);
+    return mark(el, i.dataset.invalid ?? `Use a whole number from ${i.min} to ${i.max}.`, true);
   }
   el.removeAttribute("aria-invalid");
-  el.removeAttribute("aria-describedby");
+  if (help) el.setAttribute("aria-describedby", help);
+  else el.removeAttribute("aria-describedby");
   chain = chain.then(async () => {
     try {
       const next = await Service.config();
@@ -356,11 +361,102 @@ function save(el: HTMLInputElement, change: (c: Config) => void) {
 const on = (sel: string, change: (c: Config, el: HTMLInputElement) => void) =>
   document.querySelectorAll<HTMLInputElement>(sel).forEach((el) => el.addEventListener("change", () => save(el, (c) => change(c, el))));
 
-on("#view-agents", (c, el) => {
-  const v = c.views.find((v) => v.name === "agents");
-  if (v) v.on = el.checked;
-  else c.views.push({ name: "agents", on: el.checked });
+// ---- views ----
+
+const NAMES: Record<string, string> = {
+  agents: "Agents",
+  contributions: "Contributions",
+  repos: "Repositories",
+  stocks: "Stocks",
+  mashup: "Mashup 2 x 2",
+};
+let built: string[] = []; // the views that this program can show
+let keySet = false;
+const viewList = $("#views");
+
+// viewSave saves a change of the views, then reads the config again: Parse can turn agents on.
+function viewSave(el: HTMLInputElement | HTMLButtonElement, change: (c: Config) => void) {
+  save(el, change);
+  chain = chain.then(async () => {
+    cfg = await Service.config().catch(() => cfg);
+    renderViews();
+  });
+}
+
+// renderViews shows the views in their config order: on or off, Show, and Up and Down to set the order.
+function renderViews() {
+  const key = (document.activeElement as HTMLElement | null)?.dataset.key; // the focus stays on its control
+  viewList.replaceChildren(
+    ...cfg.views.map((v, i) => {
+      const li = document.createElement("li");
+      const name = NAMES[v.name] ?? v.name, has = built.includes(v.name), shown = st?.View === v.name;
+      li.innerHTML = `<label class="check"><input type="checkbox" data-key="${v.name}-on"><span></span></label>
+        <span class="views__acts">
+          <button class="link" type="button" data-key="${v.name}-show">Show</button>
+          <button class="link" type="button" data-key="${v.name}-up">Up</button>
+          <button class="link" type="button" data-key="${v.name}-down">Down</button>
+        </span>
+        <span class="views__note"></span>`;
+      const box = li.querySelector("input")!, [show, up, down] = li.querySelectorAll("button");
+      li.querySelector(".check span")!.textContent = name;
+      li.querySelector(".views__note")!.textContent = !has ? "Not built yet" : shown ? "On the display" : "";
+      box.checked = v.on && has;
+      box.disabled = !has;
+      box.addEventListener("change", () => viewSave(box, (c) => (c.views.find((x) => x.name === v.name)!.on = box.checked)));
+      show!.hidden = !v.on || !has || shown;
+      show!.setAttribute("aria-label", `Show ${name} now`);
+      show!.addEventListener("click", () => Service.showView(v.name).catch((e) => mark(show!, msg(e), true)));
+      for (const [b, d] of [[up!, -1], [down!, 1]] as const) {
+        b.setAttribute("aria-label", `Move ${name} ${d < 0 ? "up" : "down"}`);
+        b.disabled = !cfg.views[i + d];
+        b.addEventListener("click", () =>
+          viewSave(b, (c) => {
+            const j = c.views.findIndex((x) => x.name === v.name);
+            if (c.views[j + d]) [c.views[j], c.views[j + d]] = [c.views[j + d]!, c.views[j]!];
+          }),
+        );
+      }
+      return li;
+    }),
+  );
+  if (key) {
+    const el = viewList.querySelector<HTMLElement>(`[data-key="${key}"]`);
+    (el && !(el as HTMLButtonElement).disabled ? el : viewList.querySelector<HTMLElement>(`[data-key^="${key.split("-")[0]}-"]:not(:disabled)`))?.focus();
+  }
+  const stocks = cfg.views.find((v) => v.name === "stocks");
+  $("#stocks").hidden = !built.includes("stocks");
+  if (document.activeElement !== $in("#tickers")) $in("#tickers").value = (stocks?.tickers ?? []).join(", ");
+  $("#key-state").textContent = keySet ? "Key set" : "No key";
+  $("#key-clear").hidden = !keySet;
+}
+
+on("#tickers", (c, el) => {
+  const v = c.views.find((x) => x.name === "stocks")!;
+  v.tickers = el.value.split(/[\s,]+/).filter(Boolean).map((s) => s.toUpperCase());
 });
+
+// The key goes to its own file through Go. The page never shows it, only whether one is set.
+const keyIn = $in("#stock-key");
+async function setKey(b: HTMLButtonElement, key: string) {
+  b.disabled = true;
+  try {
+    await Service.setStockKey(key);
+    keyIn.value = "";
+    keySet = !!key.trim();
+    renderViews();
+    mark(keyIn, key ? "Saved" : "Removed");
+  } catch (e) {
+    mark(keyIn, msg(e), true);
+  } finally {
+    b.disabled = false;
+  }
+}
+$("#key-save").addEventListener("click", (e) => {
+  if (!keyIn.value.trim()) return mark(keyIn, "Type the key first.", true);
+  void setKey(e.currentTarget as HTMLButtonElement, keyIn.value);
+});
+$("#key-clear").addEventListener("click", (e) => void setKey(e.currentTarget as HTMLButtonElement, ""));
+
 on("#chirp-on", (c, el) => (c.alerts.chirp = el.checked));
 on('input[name="gap"]', (c, el) => (c.alerts.gap_min = Number(el.value)));
 on('input[name="mode"]', (c, el) => (c.display.mode = el.value));
@@ -450,12 +546,14 @@ let early: Status | undefined;
 const off = events.status.on((s) => (early = s));
 let first: Status, cfgErr: string;
 try {
-  [first, cfg, $("#path").textContent, login.checked, cfgErr] = await Promise.all([
+  [first, cfg, $("#path").textContent, login.checked, cfgErr, built, keySet] = await Promise.all([
     Service.status(),
     Service.config(),
     Service.configPath(),
     Service.openAtLogin(),
     Service.configError(),
+    Service.builtViews(),
+    Service.stockKeySet(),
   ]);
   off();
   events.status.on(onStatus);
@@ -463,7 +561,7 @@ try {
   fit();
   watchScale();
   onStatus(early ?? first);
-  if (cfgErr) mark($in("#view-agents"), `The settings file has an error: ${cfgErr}. The last good settings show.`, true);
+  if (cfgErr) mark($("#views"), `The settings file has an error: ${cfgErr}. The last good settings show.`, true);
   // the clamp of the alert is measured again once the fonts have loaded
   void document.fonts.ready.then(alertBox);
   // the time texts ("2 h ago", "Since") age with no event

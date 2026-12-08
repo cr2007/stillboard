@@ -15,6 +15,8 @@ export type Scene = {
   slowMs?: number; // SaveConfig and Quit answer after this time
   configError?: string; // what ConfigError gives
   hang?: boolean; // the loop never takes Send now, Full refresh or Test chirp
+  built?: string[]; // what BuiltViews gives; all views when not set
+  keySet?: boolean; // a stock key is set
 };
 
 const H = 3_600_000;
@@ -37,12 +39,20 @@ export const scenes: Record<string, Scene> = {
       BatteryMV: 3310,
       BatteryPct: 4,
       BatteryAt: Date.now() - 7 * H,
+      View: "mashup",
     },
     frame: [1600, 1200],
     frameAgeH: 26,
     preview: [1600, 1200],
     config: {
-      views: [{ name: "agents", on: false }],
+      // every view on, in a new order, with the longest values that config.Parse takes; agents off
+      views: [
+        { name: "stocks", on: true, tickers: ["RELIANCE.BSE", "TATAMOTORS.BSE", "005930.KS", "BRK-B", "SHOP.TRT", "NESN.SWX"], fetch_at: "23:59" },
+        { name: "mashup", on: true, show: ["stocks", "repos", "contributions", "agents"] },
+        { name: "repos", on: true, private: true, active_days: 365 },
+        { name: "contributions", on: true },
+        { name: "agents", on: false },
+      ],
       alerts: { chirp: true, gap_min: 10, volume: 50 },
       display: { mode: "held", refresh_gap_s: 3600, full_after: 100, full_share: 1 },
       board: { mask_secrets: false },
@@ -55,6 +65,7 @@ export const scenes: Record<string, Scene> = {
       volume: "too many actions wait; try again later",
     },
     hang: true,
+    keySet: true,
   },
 
   slow: {
@@ -84,6 +95,7 @@ export const scenes: Record<string, Scene> = {
       app: { theme: "light" },
     },
     fail: { send: "too many actions wait; try again later" },
+    built: ["agents", "mashup"], // the data views are not in this build
   },
 
   mid: {

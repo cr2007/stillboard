@@ -272,3 +272,62 @@ func TestThemeSource(t *testing.T) {
 		}
 	}
 }
+
+// The stock key goes to its own 0600 file next to config.json, never into config.json. An empty key removes it.
+func TestStockKey(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "stillboard", "config.json")
+	s := newService(path, nil, display.DefaultSize)
+	if s.StockKeySet() {
+		t.Fatal("a key is set at start")
+	}
+	for _, bad := range []string{"two words", "line\nbreak", strings.Repeat("k", 129)} {
+		if err := s.SetStockKey(bad); err == nil {
+			t.Errorf("SetStockKey(%q) = nil", bad)
+		}
+	}
+	if err := s.SetStockKey("  DEMO1234KEY5678 "); err != nil {
+		t.Fatal(err)
+	}
+	keyPath := filepath.Join(dir, "stillboard", "stocks.key")
+	st, err := os.Stat(keyPath)
+	if err != nil || st.Mode().Perm() != 0o600 || !s.StockKeySet() {
+		t.Fatalf("key file %v %v", st, err)
+	}
+	if b, _ := os.ReadFile(keyPath); string(b) != "DEMO1234KEY5678" {
+		t.Fatalf("key file holds %q", b)
+	}
+	if b, _ := os.ReadFile(path); strings.Contains(string(b), "DEMO") {
+		t.Fatal("the key is in config.json")
+	}
+	if c := <-s.cmds; c != (loop.Command{Do: "fetch", View: "stocks"}) {
+		t.Fatalf("command %+v, want the stocks view to fetch again", c)
+	}
+	if err := s.SetStockKey(""); err != nil || s.StockKeySet() {
+		t.Fatalf("clear: %v, set %v", err, s.StockKeySet())
+	}
+	if err := s.SetStockKey(""); err != nil {
+		t.Fatalf("clear again: %v", err)
+	}
+}
+
+// Next view and Show view go to the loop; Status gives the view on the display.
+func TestViews(t *testing.T) {
+	s := newService("", nil, display.DefaultSize)
+	if err := s.NextView(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ShowView("repos"); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := <-s.cmds, <-s.cmds; a != (loop.Command{Do: "next"}) || b != (loop.Command{Do: "show", View: "repos"}) {
+		t.Fatalf("commands %+v %+v", a, b)
+	}
+	s.update(loop.Status{Link: "connected", View: "repos", BatteryPct: -1})
+	if v := s.Status().View; v != "repos" {
+		t.Fatalf("view %q", v)
+	}
+	if b := s.BuiltViews(); len(b) < 2 || b[0] != "agents" || b[len(b)-1] != "mashup" {
+		t.Fatalf("built views %v", b)
+	}
+}

@@ -53,6 +53,7 @@ Without it, use the Quit button in the window.
 - `stillboard run`: no window. It logs to stderr. Linux and macOS only.
 - `stillboard render -o FILE.png [-w W -h H]`: read tuios once and write the board to a PNG file. It needs no display. The default size is 800 x 480. W and H are 100 to 4000. Linux and macOS only.
 
+After a crash or a kill, the display shows the stop frame, as it does after a normal quit.
 Only one stillboard drives the display at a time.
 Another program cannot use the display while stillboard holds a link to it.
 

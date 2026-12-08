@@ -1,0 +1,5 @@
+# Keep LF on every system: the tests compare fixtures and goldens byte by byte.
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+*.otf binary

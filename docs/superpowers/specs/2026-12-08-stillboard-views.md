@@ -39,7 +39,9 @@ type View interface {
   `board.Layout(c, title, instance)` for the canvas, `board.Cell(c, r, title, instance)` for a part of it. It
   stays in `board`, because it uses the board text code (shaping, emoji, fallback fonts): a move to `views`
   makes an import cycle. A data view has no icon. When the title and the instance do not fit, the title is cut
-  first, because the instance has the data time or the error.
+  first, because the instance has the data time or the error. Before that cut, an instance in parts (split by
+  "  |  ") keeps only its last part, and "updated HH:MM" drops the word "updated", as the compact agent board
+  does: a tall quadrant shows "Repositories 14:32", not "Reposit... updated 14:32".
 - `Paint` takes a box, not the canvas. The compact layout is for a box under 180 px high or under 300 px
   wide: a strip panel and a mashup quadrant get the same layout.
 - A view switch is a full refresh (4.8 s). "Next view" and "Show" send at once, past the gap.
@@ -50,7 +52,9 @@ Built (2026-12-08):
 - Registry: a view package calls `views.Register(name, maker)` from its `init` function, with
   `type Maker func(cfg config.View, dir string) views.View`. `cfg` is the entry of the view in `views`. `dir` is
   the folder of `config.json`; the stock key is the file `views.KeyFile` ("stocks.key") in it. `views.Built()`
-  gives the views of the program. A `main` package imports each view package for its `init`.
+  gives the views of the program. `cmd/stillboard/main.go` imports each view package for its `init`, so `app`
+  and `run` both have every view. The makers map the config entry: repos gets `private` and `active_days`, stocks
+  gets `tickers`, `fetch_at` and the config folder; each runs the real `gh` or HTTP client.
 - Runner: one goroutine for each data view that is on, and for each view that the mashup shows while it is on.
   Each fetch has a limit of 2 minutes. Two fetches of one view are at least 1 minute apart, also when `Next` is in
   the past. A view whose config entry changes is made again. A fetch error goes to the log with the secret mask.
@@ -60,7 +64,10 @@ Built (2026-12-08):
 - tuios down: a data view still shows and sends. The agents and the mashup wait 5 minutes, then show
   "tuios is not running" (the mashup in its agent quadrant).
 - `Bar` and `Paint` must change only with the data or at day steps: the agent tick (every 5 minutes while an
-  agent works) paints the shown view again, and a change of a paint time would send a frame.
+  agent works) paints the shown view again, and a change of a paint time would send a frame. So "updated HH:MM"
+  of contributions and repositories is the time of the last fetch that changed the data, and a data time that is
+  not of today shows the date (`views.Stamp`). An hourly or 15-minute fetch with the same data paints the same
+  frame and sends nothing (tested by a compare of the painted frames).
 
 ### 2x2 mashup
 
@@ -74,12 +81,24 @@ the elements laid out better, especially the stock graph".
   each box is 177 px high, so every view paints its compact layout.
 - On a wide panel each row splits by view: stocks and contributions get 11/20 of the row, agents and
   repositories 9/20. So the stock lines and the month tiles get width (box 401 px), and the agent rows keep
-  their state column (box 323 px). Two views of the same kind split the row in half. On a tall panel the rows
-  split in half.
+  their state column (box 323 px). Two views of the same kind split the row in half (box 362 px). On a tall panel
+  the rows split in half (box 202 x 337 on 480 x 800).
+- Compact layouts in the quadrants (checked on the real boxes, 2026-12-08):
+  - Contributions: the last 4 months in one row (2 x 2 in a tall box), as large as they fit. A tall box shows
+    the year total and the streak on two lines.
+  - Repositories: the top line drops its last parts ("4 open PRs", then "1 running") when it does not fit. A row
+    drops its PR count before it cuts the name.
+  - Stocks: a cell per ticker, so all tickers show: in two columns in a wide box, in one column in a tall box.
+    A wide cell has the symbol, the price and the change at the left and the filled 30-day line at the right. A
+    tall cell (few tickers) is a small tile with the line under the text. A long symbol drops its exchange part
+    (".BSE") before a cut. The 296 x 128 strip keeps 3 tiles.
 - The agents quadrant changes often, so the mashup sends at the rate of the agents board.
 - A view that the program does not have shows its name and "not built".
-- The app preview shows the agent board, not the mashup (a shortcut in `Service.Preview`).
+- The app preview paints the view that is on the display: the loop gives its view set in its status
+  (`Status.Views`), and `Service.Preview` paints the current view from it, with the sample overlay.
 - Test frames: `views/testdata/mashup-800x480.png` and `mashup-480x800.png` (fake views that show their box).
+  Each view package has `<view>-mashup-800x480.png` and `<view>-mashup-480x800.png`: the view in the real
+  mashup boxes, with the shared title bar.
 
 ### Failure states (all views)
 
@@ -182,6 +201,7 @@ no checks = idle.
 Layout options:
 - A: the agents board style. Top line "No CI failures" or "1 repo failing". Tiles OPEN PRS, ISSUES, STARS.
   Rows: icon, name, language, "1 PR, 1 issue", stars, age of the last push. Failing rows first and bold.
+  Built instance: "pushed in 30 days  |  updated HH:MM"; a narrow bar keeps "updated HH:MM".
   The strip shows a short top line and 4 rows. Mock: `repos-A-*.png`, failing state
   `repos-A-800x480-failing.png` (invented failure).
 - B: one card per repository (6 wide, 5 tall, 2 on the strip): name, CI icon, language, push age, counts.

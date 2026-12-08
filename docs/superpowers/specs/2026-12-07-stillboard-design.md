@@ -329,8 +329,9 @@ Both modes, chosen by data. Config `display.mode`: `per_update` or `held` (call 
 
 ## Battery
 
-- Voltage: the advert seen at each connect (`advert` package). Read at start and every
-  6 hours, never within 2 minutes after an upload.
+- Voltage: the advert seen at each connect (`advert` package). The shown value is read at start and every
+  6 hours, never within 2 minutes after an upload. The log gets the voltage of each new connect, for a
+  battery test (changed 2026-12-08).
 - Percent: `advert.VoltageToPercent(mv, chemistry)`. The chemistry is the device config field
   `power.capacity_estimator`. The app reads it in-process at each connect and keeps it in memory
   (5 on this display). For 0 or an unknown value, show only the voltage.
@@ -398,6 +399,24 @@ systems, so it replaces the systemd unit, the status file and the app socket.
   The notice line uses the smaller TitleBase when the larger line does not fit.
 - On quit: draw one "stillboard stopped at HH:MM" frame. Give up after 45 s.
 - No restart after a crash in v1.
+
+### Running logs
+
+One line for each event. The log never has the display name, the display address, the device key or the stock
+key; the display errors are scrubbed, and a pane name or a view error goes through the secret mask.
+
+| Event | Line |
+|---|---|
+| Frame sent | `sent full frame in 4.8 s`, `sent partial frame in 2.1 s`, `frame unchanged on the display` |
+| Send failed | `send failed (try N of 3): <error>` |
+| Overlay | `overlay open <pane>` when it opens or moves to another pane, `overlay closed` |
+| Chirp | `chirp played`, or `chirp failed: <error>` (with a frame or from the app) |
+| Battery | `battery 4160 mV, 92%` at each new connect |
+| Quit | `stopping: ...` (run only), then `stop frame sent` or `stop frame failed: <error>`; `gave up the stop frame after 45 s` |
+| tuios | its error once when it goes down, `tuios is back` |
+| Config | `config: <error>; the last good config stays` |
+| Data view | `<view>: <fetch error>` (masked) |
+| App action | `volume failed: <error>` |
 
 ## App
 
@@ -477,8 +496,9 @@ The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes m
 Design: `2026-12-08-stillboard-views.md`. The person chose the layouts on 2026-12-08.
 
 - Package `views` has the `View` interface, the registry, the runners and the 2x2 mashup. Each data view is its
-  own package (`views/contrib`, `views/repos`, `views/stocks`) and registers itself in an `init` function. The
-  loop and the app need no change for a new view.
+  own package (`views/contrib`, `views/repos`, `views/stocks`) and registers itself in an `init` function.
+  `cmd/stillboard` imports the three packages, so `app` and `run` both have every view. The loop and the app
+  need no other change for a new view.
 - The loop keeps the current view. "agents" draws the board as before. A data view and the mashup draw the shared
   title bar, then their `Paint` in the box, then the NEEDS YOU overlay. A view switch sends at once with a full
   refresh.
@@ -486,7 +506,10 @@ Design: `2026-12-08-stillboard-views.md`. The person chose the layouts on 2026-1
   under a full view, 22 px on a small panel and in a mashup quadrant. It stays in `board` because it uses the
   board text code (shaping, emoji, fallback fonts); a move to `views` makes an import cycle.
 - The 2x2 mashup is built (the person, 2026-12-08: "The 2x2 mashups can show the elements laid out better,
-  especially the stock graph").
+  especially the stock graph"). Each view has a compact layout for the real quadrant boxes.
+- A fetch with the same data paints the same frame, so it sends nothing: "updated HH:MM" is the time of the last
+  fetch that changed the data.
+- The app preview paints the view that is on the display, with the sample overlay over it.
 
 ## Phases
 
@@ -497,8 +520,8 @@ Design: `2026-12-08-stillboard-views.md`. The person chose the layouts on 2026-1
 3. `stillboard app`: tray, window, start at login. Done on 2026-12-08.
 4. Release builds. Done on 2026-12-08; no tag yet, so CI has not run.
 5. Buttons.
-6. Views. The framework, the 2x2 mashup, the config and the app settings are built (2026-12-08); the three data
-   views come from their own branches.
+6. Views. The framework, the 2x2 mashup, the config, the app settings and the three data views are built and
+   wired (2026-12-08). Not yet run against the display or the real `gh` and stock services.
 
 ## Tests
 

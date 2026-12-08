@@ -16,6 +16,7 @@ type Row struct {
 	Word  Word
 	State string // the state text when it is not StateWord: "working", or "N subagents"
 	Child bool   // drawn under its lead with a tree line
+	Note  string // a lead row: its subagent count, when Fit cut the "N subagents" row of an urgent lead
 
 	subs []Agent // a lead row: a row agent for each listed running subagent, oldest first (see Fit)
 	subN int     // a lead row: its running subagents, with the ones tuios does not list
@@ -256,6 +257,8 @@ func (t *fitTree) rows() int {
 //     largest group of child panes folds, one row at a time: some rows and "N more panes", then "N panes";
 //     else the tree at the end goes.
 //
+// A lead whose subagent row went keeps its count in Row.Note.
+//
 // more counts the panes off the board; the painter says "N more agents" in the last slot.
 func Fit(rows []Row, slots int) (shown []Row, more int) {
 	if slots < 1 {
@@ -384,6 +387,8 @@ func (r Row) withSubs(k int) []Row {
 	if k == 0 {
 		if r.Word == Working {
 			r.State = count(r.subN, "subagent")
+		} else {
+			r.Note = count(r.subN, "subagent")
 		}
 		return []Row{r}
 	}

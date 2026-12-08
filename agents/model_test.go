@@ -593,3 +593,15 @@ func TestUrgentSubagentRowGivesWayToPanes(t *testing.T) {
 		}
 	}
 }
+
+// When Fit cuts the "N subagents" row of an urgent lead, the lead row keeps the count as a note.
+func TestCutSubagentRowLeavesNote(t *testing.T) {
+	l := withSubs(ag("1", "L", "needs_input", time.Hour), 5*time.Minute, 2*time.Minute)
+	m := Build([]Agent{l, ag("2", "W", "working", time.Minute), ag("3", "I", "idle", time.Hour)}, now)
+	if rows, _ := Fit(m.Rows, 3); rows[0].Note != "2 subagents" {
+		t.Errorf("note %q, want %q", rows[0].Note, "2 subagents")
+	}
+	if rows, _ := Fit(m.Rows, 5); rows[0].Note != "" {
+		t.Errorf("note %q with the rows shown, want none", rows[0].Note)
+	}
+}

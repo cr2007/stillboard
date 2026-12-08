@@ -8,6 +8,7 @@ import (
 	"image"
 	"log"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -252,6 +253,7 @@ type loop struct {
 	lastSent time.Time       // when its send ended
 	lastTry  time.Time       // when the last try ended, good or failed
 	shownAt  time.Time       // its paint time
+	agentsAt time.Time       // the paint time of its agent rows in the mashup
 	shown    agents.Model    // its model
 }
 
@@ -259,7 +261,8 @@ type loop struct {
 // past the gap and the change checks. Its only error is from display.Prepare.
 func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force string) error {
 	// a fetch of the shown view is a tick: its new data or time values do not wait for the agent tick
-	tick := l.ticks() && !now.Before(l.nextTick) || shown
+	agentTick := l.ticks() && !now.Before(l.nextTick)
+	tick := agentTick || shown
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
 	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
 	if trig || tick || hold {
@@ -293,6 +296,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	}
 	l.logOverlay()
 	m := l.m
+	at := now // the paint time of the agent rows in the mashup
 	var draw func(*screen.Canvas, time.Time)
 	switch {
 	case view == "agents" && !down:
@@ -306,7 +310,12 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.settle() // no frame until the first fetch of the view ends
 		return nil
 	default:
-		v := l.views.View(view, views.Agents{M: m, Down: down})
+		// the agent rows keep the paint time of the last frame until an agent tick or change: a fetch of another
+		// quadrant with the same data then gives the same frame
+		if !agentTick && !l.tickWait && force == "" && l.last != nil && reflect.DeepEqual(m, l.shown) {
+			at = l.agentsAt
+		}
+		v := l.views.View(view, views.Agents{M: m, Down: down, At: at})
 		draw = func(cv *screen.Canvas, t time.Time) {
 			views.Frame(cv, v, t)
 			board.PaintOverlay(cv, m, t, c.Board.MaskSecrets)
@@ -354,7 +363,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	if force == "" && (now.Before(l.sendAt) || !l.retry.Ready(now)) {
 		return nil
 	}
-	return l.send(ctx, p, draw, now, f, force == "full")
+	return l.send(ctx, p, draw, now, at, f, force == "full")
 }
 
 // logOverlay logs when the overlay of the model opens, moves to another pane or closes. The pane name is masked.
@@ -428,8 +437,10 @@ func (l *loop) setView(v string) {
 // settle records that no frame waits.
 func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
 
-// send sends f, painted at t, with a full refresh when full. Its only error is ErrNotMono from a paint at a new size.
-func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t time.Time, f display.Frame, full bool) error {
+// send sends f, painted at t with the agent rows of the mashup at at, with a full refresh when full. Its only error
+// is ErrNotMono from a paint at a new size.
+func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t, at time.Time,
+	f display.Frame, full bool) error {
 	l.connecting()
 	begin := time.Now()
 	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}
@@ -448,7 +459,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	}
 	prev := l.lastSent
 	l.retry.Sent()
-	l.last, l.lastSent, l.shownAt, l.shown = f.Idx, l.lastTry, t, l.m
+	l.last, l.lastSent, l.shownAt, l.agentsAt, l.shown = f.Idx, l.lastTry, t, at, l.m
 	l.settle()
 	l.st.Frame, l.st.FrameAt, l.st.Refresh, l.st.Secs = f.Canvas, t, sent.Refresh.String(), time.Since(begin).Seconds()
 	if sent.Refresh == opendisplay.Unchanged {

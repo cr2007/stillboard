@@ -330,3 +330,21 @@ func TestFetchCommand(t *testing.T) {
 		r.wantTimes(t, 0)
 	})
 }
+
+// A quiet night on the mashup: a fetch with the same data sends nothing, because the agent rows keep the paint time
+// of the last agent tick or change. An agent change still sends.
+func TestMashupQuietNight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.list = []agents.Agent{ag("a", "done", time.Minute)} // no agent tick
+		r.views(t, "mashup")
+		testView("repos").every = 15 * time.Minute
+		r.run(t)
+		r.at(2 * time.Hour)
+		r.wantTimes(t, 0)
+		r.tu.add(ag("b", "done", 0))
+		r.fire()
+		r.at(2*time.Hour + time.Minute)
+		r.wantTimes(t, 0, 2*time.Hour)
+	})
+}

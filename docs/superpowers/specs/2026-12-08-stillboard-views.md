@@ -76,7 +76,9 @@ the elements laid out better, especially the stock graph".
 
 - The view "mashup" paints the 4 views of `show`, row by row. Each quadrant has a dotted frame (TRMNL), the
   compact 22 px title bar of its view at the bottom, and the box of the view above the bar. The agent quadrant
-  shows the compact board rows and "updated HH:MM".
+  shows the compact board rows and "updated HH:MM". Its rows and "updated" keep the paint time of the last
+  frame until an agent tick, an agent change, a forced send or a full refresh. So a fetch of another quadrant
+  with the same data paints the same frame: a quiet night on the mashup sends no frames.
 - Gap 8 px around and between the quadrants, 13 px from the frame to the bar and the box. On an 800 x 480 panel
   each box is 177 px high, so every view paints its compact layout.
 - On a wide panel each row splits by view: stocks and contributions get 11/20 of the row, agents and

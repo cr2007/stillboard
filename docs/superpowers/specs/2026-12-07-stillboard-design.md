@@ -359,8 +359,15 @@ Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, a
   volume with "Apply and restart", Test chirp), Display (connection mode, refresh gap, full frame after),
   Board (hide secrets), App (start at login). The settings file path with "Copy path".
 - States: connected, connecting, not found (with "Try again"). A failed action shows what broke.
-- Style: Hallmark theme Wayfind (Chivo Mono, square 2px borders, cobalt only for live state and the
-  main action). Bundle the font file (OFL); no web font requests.
+- Style: "Same paper". The window uses the material of the panel: one ink, one paper, no colour.
+  The state block shows the link with ink coverage and the board icons: idle is a dashed outline,
+  connecting is a 25 % dither that moves in steps, connected is solid ink with a check, not found and
+  failed are hatched with "!". Labels use Silkscreen, text uses Inter. The panel has a hard 1-bit
+  shadow. Hover is a dither. A switch leaves a short ghost of its old thumb.
+  Dark: the page follows the system setting (prefers-color-scheme), with no toggle. Ink is the ground
+  and paper is the marks, still one colour pair. The preview keeps the real panel colours, a little
+  dimmer. All text meets WCAG AA in both schemes. Bundle the font files with their OFL files; no web
+  font requests.
 
 ## Release (phase 4)
 

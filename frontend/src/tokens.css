@@ -29,3 +29,16 @@
   --dither-25: radial-gradient(var(--color-ink) 0.9px, transparent 1px) 0 0 / 4px 4px;
   --hatch: repeating-linear-gradient(45deg, var(--color-ink) 0 2px, transparent 0 6px);
 }
+
+/* Dark: the same pair the other way round. Ink is the ground, paper is the marks. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-paper: oklch(22% 0.008 260);
+    --color-paper-2: oklch(30% 0.01 260);
+    --color-paper-3: oklch(26% 0.008 260);
+    --color-ink: oklch(90% 0.01 95);
+    --color-muted: oklch(74% 0.008 95);
+    --color-rule: oklch(48% 0.01 260);
+  }
+}

@@ -1,0 +1,96 @@
+// Development only: worst-case data for `bun run fake`, picked with ?data= (see fake.ts).
+// Every value is real for stillboard: a Go limit, a BLE limit or a real error shape. Names and addresses are invented.
+import type { Config, Status } from "./mygo";
+
+export type Scene = {
+  label: string;
+  status: Partial<Status>;
+  frame: [number, number] | null; // the sent frame size; null is an empty Frame (before the first send)
+  frameAgeH?: number; // the age of the sent frame
+  preview?: [number, number]; // the size Preview paints at
+  config?: Config;
+  path?: string;
+  address?: string;
+  fail?: { save?: string; login?: string; volume?: string; send?: string };
+  hang?: boolean; // the loop never takes Send now, Full refresh or Test chirp
+};
+
+const H = 3_600_000;
+const INT64_MAX = 9223372036854775807; // Go int on 64-bit; JS keeps it as 2^63
+const longPath =
+  "/home/aleksandra.wisniewska-kowalczyk/Dokumenty robocze/Projekty klienta 2026/Синхронизация настроек/設定ファイル/stillboard/config.json";
+
+export const scenes: Record<string, Scene> = {
+  demo: { label: "Demo", status: {}, frame: [800, 480] },
+
+  // One dataset, many failures.
+  worst: {
+    label: "Worst case",
+    status: {
+      Link: "failed",
+      // a real reply dump from go-opendisplay upload.go:102, after scrub
+      Error:
+        "waiting for refresh: unexpected reply 00 72 ff 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      Name: "OD-Kitchen-Hallway-Display-02", // 29 bytes: the longest name in a legacy BLE advert
+      Mode: "held",
+      BatteryMV: 3310,
+      BatteryPct: 4,
+      BatteryAt: Date.now() - 7 * H,
+    },
+    frame: [1600, 1200],
+    frameAgeH: 26,
+    preview: [1600, 1200],
+    config: {
+      views: [{ name: "agents", on: false }],
+      alerts: { chirp: true, gap_min: 0, volume: 50 },
+      display: { mode: "held", refresh_gap_s: INT64_MAX, full_after: INT64_MAX, full_share: 1 },
+      board: { mask_secrets: false },
+    },
+    path: longPath,
+    address: "F2:3A:9C:41:7E:D8",
+    fail: {
+      login: "open /home/aleksandra.wisniewska-kowalczyk/.config/autostart/stillboard.desktop: permission denied",
+      volume: "too many actions wait; try again later",
+    },
+    hang: true,
+  },
+
+  empty: {
+    label: "Empty",
+    status: { Link: "idle", Name: "", Error: "", BatteryMV: 0, BatteryPct: -1, BatteryAt: 0, Mode: "per_update" },
+    frame: null,
+  },
+
+  small: {
+    label: "296 x 128",
+    status: { Link: "connecting", Busy: "full", Name: "東京オフィス表示板", BatteryMV: 2950, BatteryPct: -1, BatteryAt: Date.now() - 2 * H },
+    frame: [296, 128],
+    preview: [296, 128],
+    config: {
+      views: [{ name: "agents", on: true }],
+      alerts: { chirp: false, gap_min: 1, volume: 1 },
+      display: { mode: "per_update", refresh_gap_s: 0, full_after: 0, full_share: 0 },
+      board: { mask_secrets: true },
+    },
+    fail: { send: "too many actions wait; try again later" },
+  },
+
+  mid: {
+    label: "400 x 300",
+    status: { Link: "not_found", Busy: "chirp", Name: "Jo", Error: "display not found", BatteryMV: 3010, BatteryPct: 1, BatteryAt: Date.now() - 30 * 60_000 },
+    frame: [400, 300],
+    preview: [400, 300],
+    path: longPath,
+    fail: {
+      save: `open ${longPath.replace("config.json", "config-2718281828.tmp")}: read-only file system`,
+    },
+  },
+
+  tall: {
+    label: "Tall 480 x 800",
+    // an advert with no name: the link keeps Name ""
+    status: { Link: "connected", Busy: "volume", Name: "", BatteryMV: 4180, BatteryPct: 100, BatteryAt: Date.now() - 5 * 60_000 },
+    frame: [480, 800],
+    preview: [480, 800],
+  },
+};

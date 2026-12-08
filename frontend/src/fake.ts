@@ -1,29 +1,45 @@
 // Development only: a fake of mygo-runtime for `bun run fake`, so the page runs in a normal browser.
 // vite.config.ts uses it in place of mygo-runtime only in the "fake" mode. Drive it from the console:
 // fake.set({ Link: "not_found" }) or fake.set({ Link: "failed", Error: "write failed" }).
+// ?data=worst (or empty, small, mid, tall) loads a scene from fixtures.ts; the switch at the bottom picks one.
 import type { Config, Frame, Status } from "./mygo";
+import { scenes } from "./fixtures";
 import board from "../../docs/design/app-mockup/board2.png?url";
 import overlay from "../../docs/design/app-mockup/overlay4-shadow.png?url";
 
-const png = async (url: string) => {
-  const b = await (await fetch(url)).blob();
-  return new Promise<string>((ok) => {
-    const r = new FileReader();
-    r.onload = () => ok(r.result as string);
-    r.readAsDataURL(b);
-  });
+const key = new URLSearchParams(location.search).get("data") ?? "demo";
+const scene = scenes[key] ?? scenes.demo!;
+
+const img = (url: string) => new Promise<HTMLImageElement>((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = url; });
+const pngs = Promise.all([img(board), img(overlay)]);
+// a 1-bit PNG of the mockup frame i, scaled to w x h, like a frame from the loop
+const png = async (i: number, w: number, h: number) => {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#fff";
+  x.fillRect(0, 0, w, h);
+  x.drawImage((await pngs)[i]!, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h);
+  for (let p = 0; p < d.data.length; p += 4) d.data[p] = d.data[p + 1] = d.data[p + 2] = d.data[p]! < 128 ? 0 : 255;
+  x.putImageData(d, 0, 0);
+  return c.toDataURL("image/png");
 };
-const pngs = Promise.all([png(board), png(overlay)]);
+const [fw, fh] = scene.frame ?? [800, 480];
+const [pw, ph] = scene.preview ?? [fw, fh];
 const frame = async (i: number, Refresh = "", Secs = 0): Promise<Frame> =>
-  ({ PNG: (await pngs)[i]!, W: 800, H: 480, At: Date.now(), Refresh, Secs });
+  ({ PNG: await png(i, fw, fh), W: fw, H: fh, At: Date.now(), Refresh, Secs });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const listeners = new Set<(s: Status) => void>();
+const first = scene.frame ? await frame(0, "partial", 12.9) : { PNG: "", W: 0, H: 0, At: 0, Refresh: "", Secs: 0 };
+if (scene.frameAgeH) first.At -= scene.frameAgeH * 3_600_000;
 let st: Status = {
   Link: "connected", Busy: "", Error: "", Name: "OD-desk", Mode: "per_update",
-  BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: await frame(0, "partial", 12.9),
+  BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, ...scene.status,
 };
-let cfg: Config = {
+let cfg: Config = scene.config ?? {
   views: [{ name: "agents", on: true }],
   alerts: { chirp: true, gap_min: 5, volume: 10 },
   display: { mode: "per_update", refresh_gap_s: 30, full_after: 5, full_share: 0.2 },
@@ -37,8 +53,13 @@ function set(p: Partial<Status>) {
   listeners.forEach((l) => l(st));
 }
 
-// action runs one queued action the way the loop does: Busy, a try, then the result.
-async function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>) {
+// action queues one action. The call itself answers at once, like the Go queue: a full queue rejects, a stopped loop never answers.
+function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>) {
+  if (scene.fail?.send) throw new Error(scene.fail.send);
+  if (!scene.hang) void run(Busy, ms, done);
+}
+// run does one queued action the way the loop does: Busy, a try, then the result.
+async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>>) {
   await wait(150);
   set({ Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
   await wait(ms);
@@ -52,27 +73,54 @@ async function action(Busy: string, ms: number, done: () => Promise<Partial<Stat
 const fake = { set, lost: false };
 (window as unknown as { fake: typeof fake }).fake = fake;
 
+// shortcut: the Go side decodes the call arguments into int; a JS number of 2^63 or more cannot fit. The real error text is not checked.
+function goInt(c: Config) {
+  for (const [k, v] of Object.entries({ "alerts.gap_min": c.alerts.gap_min, "display.refresh_gap_s": c.display.refresh_gap_s, "display.full_after": c.display.full_after }))
+    if (v >= 2 ** 63) throw new Error(`json: cannot unmarshal number ${v} into Go value of type int at ${k}`);
+}
+
 const service: Record<string, (...a: never[]) => unknown> = {
   "Service.Status": () => st,
   "Service.Config": () => structuredClone(cfg),
-  "Service.ConfigPath": () => "/home/you/.config/stillboard/config.json",
-  "Service.Address": () => "C4:4F:33:1A:2B:3C",
+  "Service.ConfigPath": () => scene.path ?? "/home/you/.config/stillboard/config.json",
+  "Service.Address": () => scene.address ?? "C4:4F:33:1A:2B:3C",
   "Service.OpenAtLogin": () => login,
-  "Service.SetOpenAtLogin": (on: boolean) => void (login = on),
+  "Service.SetOpenAtLogin": (on: boolean) => {
+    if (scene.fail?.login) throw new Error(scene.fail.login);
+    login = on;
+  },
   "Service.SaveConfig": (c: Config) => {
+    goInt(c);
+    if (scene.fail?.save) throw new Error(scene.fail.save);
     if (c.display.refresh_gap_s < 0) throw new Error("config: display.refresh_gap_s must be 0 or more");
     cfg = c;
     set({ Mode: c.display.mode });
   },
-  "Service.SendNow": () => void action("send", 2600, async () => ({ Frame: await frame((shown ^= 1), "partial", 2.6) })),
-  "Service.FullRefresh": () => void action("full", 3400, async () => ({ Frame: await frame(shown, "full", 3.4) })),
-  "Service.TestChirp": () => void action("chirp", 1200, async () => ({})),
+  "Service.SendNow": () => action("send", 2600, async () => ({ Frame: await frame((shown ^= 1), "partial", 2.6) })),
+  "Service.FullRefresh": () => action("full", 3400, async () => ({ Frame: await frame(shown, "full", 3.4) })),
+  "Service.TestChirp": () => action("chirp", 1200, async () => ({})),
   "Service.ApplyVolume": (v: number) => {
+    if (scene.fail?.volume) throw new Error(scene.fail.volume);
     cfg.alerts.volume = v;
     void action("volume", 2000, async () => ({}));
   },
-  "Service.Preview": (ov: boolean) => frame(ov ? 1 : shown),
+  "Service.Preview": async (ov: boolean) => ({ PNG: await png(ov ? 1 : shown, pw, ph), W: pw, H: ph, At: Date.now(), Refresh: "", Secs: 0 }),
 };
+
+// The data switch: plain chrome, not part of the page under test. A pick reloads with ?data=, so a reload keeps it.
+const bar = document.createElement("nav");
+bar.setAttribute("aria-label", "Fake data");
+bar.style.cssText =
+  "position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:9999;display:flex;gap:2px;padding:3px;background:#e5e5e5;border-radius:999px;font:12px system-ui,sans-serif;box-shadow:0 1px 4px #0003;max-width:calc(100vw - 16px);overflow-x:auto";
+for (const [k, s] of Object.entries(scenes)) {
+  const a = document.createElement("a");
+  a.href = `?data=${k}`;
+  a.textContent = s.label;
+  if (k === key) a.setAttribute("aria-current", "true");
+  a.style.cssText = `padding:4px 10px;border-radius:999px;color:#222;text-decoration:none;white-space:nowrap;${k === key ? "background:#fff;box-shadow:0 1px 2px #0002" : ""}`;
+  bar.append(a);
+}
+document.body.append(bar);
 
 export function bind<A extends unknown[], R>(method: string, args: (...a: A) => unknown[]) {
   const f = async (...a: A) => (service[method]! as (...x: unknown[]) => R)(...args(...a));

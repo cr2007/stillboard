@@ -32,6 +32,7 @@ type Model struct {
 	MoreNeedYou     int       // other agents that pass the overlay rule
 	Last            *Agent    // the agent with the newest known StateAt, nil when there is none
 	NextHold        time.Time // the earliest time a held agent passes Hold; zero when no agent waits for it
+	Page            int       // the board page to show, 0 for page 1; the painter wraps it round (see Page)
 
 	dup map[string]int // how many agents use each label
 }
@@ -261,8 +262,35 @@ func (t *fitTree) rows() int {
 //
 // more counts the panes off the board; the painter says "N more agents" in the last slot.
 func Fit(rows []Row, slots int) (shown []Row, more int) {
+	shown, more, _ = fit(rows, slots)
+	return shown, more
+}
+
+// Page gives the rows and the "N more agents" count of board page k (0 is page 1, k wraps round) and the page
+// count. A page exists only when Fit cuts whole trees at the end: page k+1 is Fit on the trees that page k cut,
+// with the same slots. Idle child panes that a page folds or drops stay off: their lead is on that page.
+func Page(rows []Row, slots, k int) (shown []Row, more, pages int) {
+	type page struct {
+		shown []Row
+		more  int
+	}
+	var all []page
+	for {
+		s, m, cut := fit(rows, slots)
+		all = append(all, page{s, m})
+		if len(cut) == 0 || len(cut) == len(rows) { // all fit, or no room for one tree: no next page
+			break
+		}
+		rows = cut
+	}
+	p := all[k%len(all)]
+	return p.shown, p.more, len(all)
+}
+
+// fit is Fit. It also gives the rows of the trees that it cut at the end.
+func fit(rows []Row, slots int) (shown []Row, more int, cut []Row) {
 	if slots < 1 {
-		return nil, 0
+		return nil, 0, nil
 	}
 	var ts []*fitTree
 	for _, r := range rows {
@@ -348,6 +376,7 @@ func Fit(rows []Row, slots int) (shown []Row, more int) {
 	}
 	for _, t := range ts {
 		if t.cut {
+			cut = append(append(append(cut, t.lead), t.busy...), t.idle...)
 			continue
 		}
 		shown = append(shown, t.lead.withSubs(t.k)...)
@@ -368,7 +397,7 @@ func Fit(rows []Row, slots int) (shown []Row, more int) {
 			shown = append(shown, foldRow(t.idle, count(len(t.idle), "idle pane")))
 		}
 	}
-	return shown, more
+	return shown, more, cut
 }
 
 // foldRow is one row for child panes: the name, and the word and age of the first, the most urgent.

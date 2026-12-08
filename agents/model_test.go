@@ -605,3 +605,55 @@ func TestCutSubagentRowLeavesNote(t *testing.T) {
 		t.Errorf("note %q with the rows shown, want none", rows[0].Note)
 	}
 }
+
+// Page k+1 is Fit on the trees that page k cut. After the last page comes page 1.
+func TestPage(t *testing.T) {
+	var list []Agent
+	for i := range 7 {
+		list = append(list, ag(fmt.Sprint(i), fmt.Sprint("W", i), "working", time.Duration(10-i)*time.Minute))
+	}
+	rows := Build(list, now).Rows
+	for _, tc := range []struct {
+		k, pages int
+		want     []string
+	}{
+		{0, 3, []string{"W0", "W1", "5 more agents"}},
+		{1, 3, []string{"W2", "W3", "3 more agents"}},
+		{2, 3, []string{"W4", "W5", "W6"}},
+		{3, 3, []string{"W0", "W1", "5 more agents"}},
+	} {
+		if got, pages := page(rows, 3, tc.k); !eq(got, tc.want) || pages != tc.pages {
+			t.Errorf("page %d: %v of %d, want %v of %d", tc.k, got, pages, tc.want, tc.pages)
+		}
+	}
+	if got, pages := page(rows, 9, 1); len(got) != 7 || pages != 1 {
+		t.Errorf("all rows fit: %v of %d pages, want 7 rows of 1", got, pages)
+	}
+	if got, pages := page(rows, 1, 1); !eq(got, []string{"7 more agents"}) || pages != 1 {
+		t.Errorf("no room for a tree: %v of %d pages, want only the count of 1", got, pages)
+	}
+}
+
+// Idle child panes that page 1 folds or drops stay off: their lead is on page 1.
+func TestPageIdleChildStaysOff(t *testing.T) {
+	rows := Build([]Agent{ag("1", "L", "working", time.Hour), child(ag("2", "I", "idle", time.Hour), "1"),
+		ag("3", "W1", "working", time.Minute), ag("4", "W2", "working", time.Minute), ag("5", "W3", "working", time.Minute)}, now).Rows
+	if got, pages := page(rows, 3, 0); !eq(got, []string{"L", "W1", "3 more agents"}) || pages != 2 {
+		t.Errorf("page 1: %v of %d", got, pages)
+	}
+	if got, _ := page(rows, 3, 1); !eq(got, []string{"W2", "W3"}) {
+		t.Errorf("page 2: %v", got)
+	}
+}
+
+func page(rows []Row, slots, k int) ([]string, int) {
+	shown, more, pages := Page(rows, slots, k)
+	var out []string
+	for _, r := range shown {
+		out = append(out, r.Agent.Name)
+	}
+	if more > 0 {
+		out = append(out, fmt.Sprintf("%d more agents", more))
+	}
+	return out, pages
+}

@@ -590,3 +590,43 @@ func TestStateWithNote(t *testing.T) {
 		t.Errorf("no note: %q", got)
 	}
 }
+
+// Pages 2 and later show "page K of N" in the title bar; after the last page comes page 1. The compact board too.
+func TestBoardPages(t *testing.T) {
+	var list []agents.Agent
+	for i := range 14 {
+		list = append(list, agents.Agent{Window: fmt.Sprint(i), Name: fmt.Sprint("agent ", i), State: "working",
+			StateAt: now.Add(-time.Duration(20-i) * time.Minute).UnixNano()})
+	}
+	for _, s := range []image.Point{{800, 480}, {296, 128}} {
+		m := agents.Build(list, now)
+		first := screen.NewSize(s.X, s.Y, false)
+		pages := Paint(first, m, now)
+		if pages < 2 {
+			t.Fatalf("%v: %d pages, want 2 or more", s, pages)
+		}
+		m.Page = 1
+		second := screen.NewSize(s.X, s.Y, false)
+		Paint(second, m, now)
+		if s.X == 800 {
+			golden(t, second, "board-page2-800x480.png")
+		}
+		m.Page = pages
+		wrap := screen.NewSize(s.X, s.Y, false)
+		Paint(wrap, m, now)
+		if bytes.Equal(first.Pix, second.Pix) || !bytes.Equal(first.Pix, wrap.Pix) {
+			t.Errorf("%v: page 2 equals page 1, or page %d is not page 1", s, pages+1)
+		}
+	}
+	if n := Paint(screen.NewSize(800, 480, false), agents.Build(list[:3], now), now); n != 1 {
+		t.Errorf("3 agents fit: %d pages, want 1", n)
+	}
+	for _, tc := range []struct {
+		page, pages int
+		want        string
+	}{{0, 1, "Agents"}, {0, 3, "Agents"}, {1, 3, "Agents, page 2 of 3"}, {5, 3, "Agents, page 3 of 3"}} {
+		if got := pageTitle(tc.page, tc.pages); got != tc.want {
+			t.Errorf("pageTitle(%d, %d) = %q, want %q", tc.page, tc.pages, got, tc.want)
+		}
+	}
+}

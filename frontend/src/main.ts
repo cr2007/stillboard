@@ -105,36 +105,28 @@ new ResizeObserver(alertBox).observe($("#alert-text"));
 
 // ---- preview ----
 
-const canvas = $<HTMLCanvasElement>("#frame"), panelEl = $("#panel"), ov = $in("#ov");
+const canvas = $<HTMLCanvasElement>("#frame"), ov = $in("#ov");
 const panel = new Panel(canvas);
-let zoom = "1"; // "1", "2" or "fit"
 let sent = -1; // At of the last sent frame on the canvas
 
-// fit gives each panel pixel a whole number of device pixels. "fit" scales a large panel down into the window.
+// fit scales the panel into the stage: its width and the window height. At 1 or more the scale is a whole
+// number, so 1-bit pixels stay sharp. Below 1 it scales down smooth, and meta says "Scaled".
 function fit() {
-  const k = Math.max(1, Math.round(devicePixelRatio));
-  const one = (canvas.width * k) / devicePixelRatio;
-  // CSS max-width keeps it inside the stage; the height stays under 70 % of the window
-  canvas.style.width = `${zoom === "fit" ? Math.min(one, (innerHeight * 0.7 * canvas.width) / canvas.height) : one * Number(zoom)}px`;
-  scaled();
+  // the panel hugs the canvas, so the room is measured on the stage, less the stage and glass padding and border
+  const stage = canvas.closest<HTMLElement>(".stage")!, st = getComputedStyle(stage), g = getComputedStyle(canvas.parentElement!);
+  const sum = (...v: string[]) => v.reduce((a, x) => a + parseFloat(x), 0);
+  const w = stage.clientWidth - sum(st.paddingLeft, st.paddingRight, g.paddingLeft, g.paddingRight, g.borderLeftWidth, g.borderRightWidth) - 8; // 8: the shadow
+  const k = Math.min(w / canvas.width, (innerHeight * 0.7) / canvas.height);
+  const s = k >= 1 ? Math.floor(k) : k;
+  canvas.style.width = `${canvas.width * Math.max(s, 0.05)}px`;
+  canvas.classList.toggle("is-scaled", s < 1);
+  $("#meta-scale").textContent = s < 1 && !canvas.hidden ? "Scaled" : "";
 }
-function scaled() {
-  const one = (canvas.width * Math.max(1, Math.round(devicePixelRatio))) / devicePixelRatio;
-  $("#meta-scale").textContent = zoom === "fit" && !canvas.hidden && canvas.getBoundingClientRect().width < one - 0.5 ? "Scaled" : "";
-}
-new ResizeObserver(scaled).observe(canvas);
+new ResizeObserver(fit).observe(canvas.closest(".stage")!);
 function watchScale() {
   matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (fit(), watchScale()), { once: true });
 }
-canvas.addEventListener("resize", fit);
-addEventListener("resize", fit); // a page zoom
-document.querySelectorAll<HTMLInputElement>('input[name="zoom"]').forEach((r) =>
-  r.addEventListener("change", () => {
-    zoom = r.value;
-    panelEl.dataset.zoom = r.value;
-    fit();
-  }),
-);
+addEventListener("resize", fit);
 
 let shown: [Frame, boolean] | undefined; // what meta shows, so the time texts can age
 function meta(f: Frame, preview: boolean) {

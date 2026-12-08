@@ -18,8 +18,13 @@ const pages = browser.contexts().flatMap((c) => c.pages());
 if (!pages.length) fail("the browser has no page");
 const errors: string[] = [];
 for (const p of pages) {
-  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  p.on("pageerror", (e) => errors.push(e.message));
+  // the location and the stack say where an error comes from
+  p.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const at = m.location();
+    errors.push(`${m.text()} (at ${at.url.split("/").pop()}:${at.lineNumber}:${at.columnNumber})`);
+  });
+  p.on("pageerror", (e) => errors.push(`${e.message} ${e.stack?.split("\n")[1]?.trim() ?? ""}`));
 }
 let app: Page | undefined;
 for (const p of pages) if (await p.locator("main.stage").count().catch(() => 0)) app = p;

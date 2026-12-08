@@ -150,8 +150,14 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool) error {
 		return nil
 	}
 	l.waiting, l.tickWait = true, l.tickWait || tick
-	// Decide sees a nil overlay too: it forgets an answered unknown-start wait then
-	if l.chirps.Decide(alert.Rule{On: c.Alerts.Chirp, Gap: time.Duration(c.Alerts.GapMin) * time.Minute}, l.m.Overlay, now) {
+	// A focused pane gives no overlay but its wait is open: Decide must keep an unknown-start entry then.
+	open := map[string]bool{}
+	for _, a := range list {
+		if a.State == "needs_input" {
+			open[a.Window] = true
+		}
+	}
+	if l.chirps.Decide(alert.Rule{On: c.Alerts.Chirp, Gap: time.Duration(c.Alerts.GapMin) * time.Minute}, l.m.Overlay, open, now) {
 		l.chirp = true
 	} else if l.m.Overlay == nil {
 		l.chirp = false

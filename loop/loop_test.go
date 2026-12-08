@@ -314,6 +314,33 @@ func TestUnknownStartThenNewWait(t *testing.T) {
 	})
 }
 
+// An unknown-start wait is chirped, then its pane is focused and left with the wait still open: no second chirp.
+func TestUnknownStartFocusedThenLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const m, s = time.Minute, time.Second
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * s)
+		x := agents.Agent{Window: "x", Name: "x", State: "needs_input"} // StateAt 0, as after a tuios restore
+		r.tu.add(x)
+		r.fire()
+		r.at(60 * s)
+		x.Focused = true
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], x} })
+		r.fire()
+		r.at(6 * m)
+		x.Focused = false
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], x} })
+		r.fire()
+		r.at(7 * m)
+		if s := r.sendAt(t, 5*s); !s.o.Chirp {
+			t.Fatalf("overlay of the unknown-start wait %+v, want Chirp", s)
+		}
+		r.sendAt(t, 6*m) // the overlay comes back
+		noChirp(t, r, 5*s)
+	})
+}
+
 func TestFocusedNoOverlay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)

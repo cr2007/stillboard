@@ -13,8 +13,13 @@ func ag(w string, at int64) *agents.Agent { return &agents.Agent{Window: w, Stat
 
 func check(t *testing.T, c *Chirps, r Rule, a *agents.Agent, now time.Time, want bool) {
 	t.Helper()
-	if got := c.Decide(r, a, now); got != want {
-		t.Fatalf("Decide(%v, %v) = %v, want %v", a, now, got, want)
+	checkOpen(t, c, r, a, nil, now, want)
+}
+
+func checkOpen(t *testing.T, c *Chirps, r Rule, a *agents.Agent, open map[string]bool, now time.Time, want bool) {
+	t.Helper()
+	if got := c.Decide(r, a, open, now); got != want {
+		t.Fatalf("Decide(%v, %v, %v) = %v, want %v", a, open, now, got, want)
 	}
 }
 
@@ -84,4 +89,16 @@ func TestChirpKnownAnsweredNewWait(t *testing.T) {
 	check(t, &c, on, ag("X", 5), t0, true)
 	check(t, &c, on, nil, t0.Add(time.Minute), false)
 	check(t, &c, on, ag("X", 9), t0.Add(6*time.Minute), true)
+}
+
+// A focused pane gives no overlay, but its wait is still open: the same wait does not chirp again.
+func TestChirpUnknownFocusedThenLeft(t *testing.T) {
+	var c Chirps
+	open := map[string]bool{"X": true}
+	checkOpen(t, &c, on, ag("X", 0), open, t0, true)
+	checkOpen(t, &c, on, nil, open, t0.Add(time.Minute), false)
+	checkOpen(t, &c, on, ag("X", 0), open, t0.Add(6*time.Minute), false)
+	// the wait is answered, so a new wait chirps
+	checkOpen(t, &c, on, nil, nil, t0.Add(7*time.Minute), false)
+	checkOpen(t, &c, on, ag("X", 0), open, t0.Add(13*time.Minute), true)
 }

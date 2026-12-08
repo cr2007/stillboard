@@ -142,7 +142,9 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
   wide only the icon and the time). No tiles. One top line in TRMNL16 Bold: "3 need you, 6 of 11 working",
   shorter to "3 need you" or "6 of 11". Rows are 20 px apart with a 14 px icon and the 16 px TRMNL16 font
   (TRMNL16 Bold for NEEDS YOU rows), so 296x128 shows at least 3 rows and 128x296 names get about 7
-  characters. The row order is the urgency order, so a strip shows who needs you first. The last row
+  characters. A child row has an 8 px indent and a short tick (an "L" 1 px from the edge) in place of the tree line.
+  When the top line would leave room for fewer than 3 agent rows (250x122), the line goes and one more row fits;
+  the bar keeps the time. The row order is the urgency order, so a strip shows who needs you first. The last row
   says "N more agents". A limit row on a very narrow board drops its reset time when it is long.
 - Tiles also go when they would leave fewer than 3 rows and the "N more agents" row (for example 400x300).
 - Rows: state icon, pane name, last part of the folder name (never a full path), state word, time in
@@ -168,7 +170,8 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
     5. Then, one row at a time:
        - an idle tree at the end of the board goes;
        - else the "N subagents" row of an urgent lead goes, the lowest first. Its lead keeps its word,
-         and the count does not show;
+         and the count shows after its state word ("approval, 2 subagents") when the state column has room.
+         On a board with no state column, the count does not show;
        - else the largest group of child panes that are not idle folds: some rows and a last row
          "N more panes", then one row "N panes";
        - else the tree at the end of the board goes.

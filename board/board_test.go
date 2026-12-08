@@ -543,3 +543,50 @@ func TestCompactRows(t *testing.T) {
 		t.Errorf("compactLine 100 = %q", got)
 	}
 }
+
+// A board with room for fewer than 3 agent rows drops the top line, so one more row fits.
+func TestCompactDropsTopLine(t *testing.T) {
+	lay := func(w, h int) image.Rectangle { return image.Rect(3, 3, w-3, h-3-22-3) }
+	if line, slots := compactPlan(lay(250, 122), 11); line || slots < 4 {
+		t.Errorf("250x122: line %v, slots %d, want no line and 4 slots", line, slots)
+	}
+	if line, slots := compactPlan(lay(296, 128), 11); !line || slots != 4 {
+		t.Errorf("296x128: line %v, slots %d, want the line and 4 slots", line, slots)
+	}
+	if line, _ := compactPlan(lay(250, 122), 3); !line {
+		t.Error("3 rows fit with the line: it stays")
+	}
+}
+
+// A child row on a narrow board takes a short tick, not the full tree indent.
+func TestCompactChildIndent(t *testing.T) {
+	if tiny.indent > 8 {
+		t.Errorf("tiny indent %d, want 8 or less", tiny.indent)
+	}
+	c := screen.NewSize(128, 296, false)
+	r := agents.Row{Agent: agents.Agent{Name: "child", State: "working", StateAt: now.UnixNano()}, Word: agents.Working, Child: true}
+	row(c, image.Rect(3, 3, 125, 100), agents.Model{}, r, 20, now, tiny)
+	ink := false
+	for x := 3; x < 3+tiny.indent; x++ {
+		for y := 10; y < 30; y++ {
+			ink = ink || c.ColorIndexAt(x, y) == 1
+		}
+	}
+	if !ink {
+		t.Error("no tick before the child icon")
+	}
+}
+
+// An urgent lead with its subagent row cut shows the count after its state word when the column has room.
+func TestStateWithNote(t *testing.T) {
+	st := screen.TitleBase
+	if got := stateWithNote(st, "approval", "2 subagents", 400); got != "approval, 2 subagents" {
+		t.Errorf("room: %q", got)
+	}
+	if got := stateWithNote(st, "approval", "2 subagents", textWidth(st, "approval")+5); got != "approval" {
+		t.Errorf("no room: %q", got)
+	}
+	if got := stateWithNote(st, "approval", "", 400); got != "approval" {
+		t.Errorf("no note: %q", got)
+	}
+}

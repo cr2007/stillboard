@@ -131,8 +131,12 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	x0 := lay.Min.X + 4
 	if r.Child {
 		x0 = lay.Min.X + g.indent
-		c.Fill(image.Rect(lay.Min.X+g.indent*12/34, y-g.pitch/3, lay.Min.X+g.indent*12/34+2, y+g.pitch*2/7), screen.Black, 0)
-		c.Fill(image.Rect(lay.Min.X+g.indent*12/34, y+g.pitch*2/7-2, x0-6, y+g.pitch*2/7), screen.Black, 0)
+		vx, end := lay.Min.X+g.indent*12/34, x0-6
+		if g.indent <= 8 { // a short tick: the names get the room
+			vx, end = lay.Min.X+1, x0-2
+		}
+		c.Fill(image.Rect(vx, y-g.pitch/3, vx+2, y+g.pitch*2/7), screen.Black, 0)
+		c.Fill(image.Rect(vx, y+g.pitch*2/7-2, end, y+g.pitch*2/7), screen.Black, 0)
 	}
 	icons.Draw(c, x0, y+g.iconDy, g.icon, r.Word)
 	st := g.text
@@ -172,7 +176,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	}
 	switch {
 	case !narrow:
-		drawText(c, stateX, y, stateSt, stateText(stateSt, state, stateEnd-stateX))
+		drawText(c, stateX, y, stateSt, stateWithNote(stateSt, stateText(stateSt, state, stateEnd-stateX), r.Note, stateEnd-stateX))
 	case r.Agent.State == "limit_reached" && g.gap < 10 && textWidth(g.text, state) > lay.Dx()/3:
 		nameEnd = stateEnd // a tiny board: the name comes before a long reset time
 	case r.Agent.State == "limit_reached":
@@ -237,6 +241,14 @@ func stateText(st screen.Style, s string, w int) string {
 	return Fit(st, s, w)
 }
 
+// stateWithNote is s and ", note" when both fit in w px, else s. The note is a subagent count that has no row.
+func stateWithNote(st screen.Style, s, note string, w int) string {
+	if n := s + ", " + note; note != "" && textWidth(st, n) <= w {
+		return n
+	}
+	return s
+}
+
 // topLine is the line above the tiles. When it does not fit in w px, it is shorter: "6 of 11 working", then "6 of 11".
 func topLine(m agents.Model, w int) string {
 	lines := []string{"No agents working", "No agents"}
@@ -291,7 +303,7 @@ type rowGeom struct {
 
 var (
 	regular = rowGeom{20, 0, 36, 34, 70, 10, titleBase, bold21}
-	tiny    = rowGeom{14, 1, 20, 16, 40, 5, text16, titleBarText}
+	tiny    = rowGeom{14, 1, 20, 8, 40, 5, text16, titleBarText}
 	// text16 is the regular TRMNL16 at its design size: the compact row font.
 	text16 = withFallback(screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}, 12, 16)
 )
@@ -322,13 +334,10 @@ func paintCompact(c *screen.Canvas, m agents.Model, now time.Time) {
 	lay := image.Rect(b.Min.X, b.Min.Y, b.Max.X, bar.Min.Y-margin)
 
 	y := lay.Min.Y
-	if line := compactLine(m, lay.Dx()); y+text16.LineHeight <= lay.Max.Y {
-		drawText(c, lay.Min.X+2, y+1, titleBarText, line)
+	line, slots := compactPlan(lay, len(m.Rows))
+	if line {
+		drawText(c, lay.Min.X+2, y+1, titleBarText, compactLine(m, lay.Dx()))
 		y += 20
-	}
-	slots := 0
-	for yy := y; yy+16 <= lay.Max.Y; yy += tiny.pitch {
-		slots++
 	}
 	shown, more := agents.Fit(m.Rows, slots)
 	for i, r := range shown {
@@ -337,6 +346,28 @@ func paintCompact(c *screen.Canvas, m agents.Model, now time.Time) {
 	if more > 0 {
 		c.Text(lay.Min.X+20, y+tiny.pitch*len(shown), titleBarText, moreText(titleBarText, more, lay.Dx()-20))
 	}
+}
+
+// compactPlan says whether the top line fits, and how many row slots follow. When the line would leave room for
+// fewer than 3 agent rows (with "N more agents" in the last slot), the line goes: the rows are the urgent news.
+func compactPlan(lay image.Rectangle, rows int) (line bool, slots int) {
+	count := func(y int) (n int) {
+		for ; y+16 <= lay.Max.Y; y += tiny.pitch {
+			n++
+		}
+		return n
+	}
+	line = lay.Min.Y+text16.LineHeight <= lay.Max.Y
+	if line {
+		slots = count(lay.Min.Y + 20)
+		if slots < 3 || slots == 3 && rows > 3 {
+			line = false
+		}
+	}
+	if !line {
+		slots = count(lay.Min.Y)
+	}
+	return line, slots
 }
 
 // compactLine is the one top line of a small board: who needs you first, then the working count, cut to fit w px.

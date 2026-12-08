@@ -32,7 +32,7 @@ func TestShade(t *testing.T) {
 }
 
 func TestOverlayGolden(t *testing.T) {
-	for _, s := range []image.Point{{800, 480}, {400, 300}, {296, 128}} {
+	for _, s := range []image.Point{{800, 480}, {400, 300}, {296, 128}, {480, 800}, {300, 400}, {128, 296}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		Frame(c, fixture(t), now, true)
 		golden(t, c, fmt.Sprintf("overlay-%dx%d.png", s.X, s.Y))
@@ -55,12 +55,12 @@ func TestOverlayGolden(t *testing.T) {
 
 func TestOverlayHeadStaysInBox(t *testing.T) {
 	m := fixture(t)
-	// 100x300: box (20,20)-(80,280), head line y 37 to 58; 100x100: one-line box (20,24)-(80,76), line y 41 to 62
+	// 100x300: box (8,20)-(92,280), head line y 37 to 58; 100x100: one-line box (8,24)-(92,76), line y 41 to 62
 	for _, tc := range []struct{ h, top int }{{300, 37}, {100, 41}} {
 		c := screen.NewSize(100, tc.h, false)
 		Overlay(c, *m.Overlay, m.Label(*m.Overlay), m.MoreNeedYou, now, true)
 		for y := tc.top; y < tc.top+21; y++ {
-			for _, x := range []int{18, 19, 80, 81} {
+			for _, x := range []int{6, 7, 92, 93} {
 				if c.ColorIndexAt(x, y) == 1 {
 					t.Errorf("100x%d: ink outside the box at (%d, %d)", tc.h, x, y)
 				}

@@ -87,7 +87,8 @@ func golden(t *testing.T, c *screen.Canvas, name string) {
 }
 
 func TestBoardGolden(t *testing.T) {
-	for _, s := range []image.Point{{800, 480}, {400, 300}} {
+	// tall and strip sizes too: a display with rotation 90 or 270 paints a canvas taller than wide
+	for _, s := range []image.Point{{800, 480}, {400, 300}, {480, 800}, {300, 400}, {128, 296}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		Paint(c, fixture(t), now)
 		golden(t, c, fmt.Sprintf("board-%dx%d.png", s.X, s.Y))
@@ -112,11 +113,17 @@ func TestBoardEmpty(t *testing.T) {
 }
 
 func TestTopLine(t *testing.T) {
-	if got := topLine(agents.Model{}); got != "No agents working" {
+	if got := topLine(agents.Model{}, 800); got != "No agents working" {
 		t.Errorf("empty: %q", got)
 	}
-	if got := topLine(agents.Model{Working: 5, Active: 11}); got != "5 of 11 agents working" {
+	if got := topLine(agents.Model{Working: 5, Active: 11}, 800); got != "5 of 11 agents working" {
 		t.Errorf("5 of 11: %q", got)
+	}
+	if got := topLine(agents.Model{Working: 5, Active: 11}, 108); got != "5 of 11" {
+		t.Errorf("5 of 11 in 108 px: %q", got)
+	}
+	if got := topLine(agents.Model{}, 108); got != "No agents" {
+		t.Errorf("empty in 108 px: %q", got)
 	}
 }
 
@@ -168,7 +175,7 @@ func TestTopStyle(t *testing.T) {
 }
 
 func TestTopLineOne(t *testing.T) {
-	if got := topLine(agents.Model{Working: 0, Active: 1}); got != "0 of 1 agent working" {
+	if got := topLine(agents.Model{Working: 0, Active: 1}, 800); got != "0 of 1 agent working" {
 		t.Errorf("0 of 1: %q", got)
 	}
 }

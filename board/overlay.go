@@ -37,39 +37,44 @@ func Shade(c *screen.Canvas, share float64) {
 // of other agents that need you. When the box would be under 150 px high, it paints a one-line box.
 func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.Time, mask bool) {
 	b := c.Bounds()
-	w, h := min(620, b.Dx()-40), min(260, b.Dy()-40)
+	w, h := min(620, b.Dx()-min(40, b.Dx()/6)), min(260, b.Dy()-40)
 	small := h < 150
 	if small {
 		h = 52
 	}
+	p := 20 // the inner padding: less in a narrow box, so the text keeps its room
+	if w < 240 {
+		p = 10
+	}
 	r := image.Rect(0, 0, w, h).Add(b.Min.Add(image.Pt((b.Dx()-w)/2, (b.Dy()-h)/2)))
-	x := r.Min.X + 20
-	cut := r.Dx() - 40
+	x := r.Min.X + p
+	cut := r.Dx() - 2*p
+	hx := r.Min.X + p + 32 // the head text, right of the icon
 
 	c.Fill(r, screen.White, 12)
 	for i := range 3 {
 		c.StrokeRounded(r.Inset(i), 12-i)
 	}
-	icons.Draw(c, r.Min.X+18, r.Min.Y+14, 24, agents.NeedsYou)
+	icons.Draw(c, r.Min.X+p-2, r.Min.Y+14, 24, agents.NeedsYou)
 	age := ""
 	if a.StateAt != 0 {
 		age = Coarse(now.Sub(time.Unix(0, a.StateAt)))
 	}
-	room := r.Max.X - 20 - (r.Min.X + 52)
+	room := r.Max.X - p - hx
 	// The label and the text after it draw apart: a right-to-left label must not reorder the age and the words.
 	if small {
 		name, rest := lineText(label, age, room)
-		x := r.Min.X + 52 + drawText(c, r.Min.X+52, r.Min.Y+17, bold21, name)
+		x := hx + drawText(c, hx, r.Min.Y+17, bold21, name)
 		drawText(c, x, r.Min.Y+17, bold21, rest)
 		return
 	}
 
 	words, name, rest := headText(label, age, room)
-	nx := r.Max.X - 20 - textWidth(bold21, name) - textWidth(bold21, rest)
+	nx := r.Max.X - p - textWidth(bold21, name) - textWidth(bold21, rest)
 	if words == "" {
-		nx = r.Min.X + 52
+		nx = hx
 	}
-	c.Text(r.Min.X+52, r.Min.Y+17, bold21, words)
+	c.Text(hx, r.Min.Y+17, bold21, words)
 	nx += drawText(c, nx, r.Min.Y+17, bold21, name)
 	drawText(c, nx, r.Min.Y+17, bold21, rest)
 	c.Fill(image.Rect(r.Min.X+3, r.Min.Y+50, r.Max.X-3, r.Min.Y+52), screen.Black, 0)
@@ -118,10 +123,10 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		if path { // the file name is at the end
 			fit = FitMiddle
 		}
-		c.StrokeRounded(image.Rect(x, r.Min.Y+110, r.Max.X-20, r.Min.Y+170), 8)
-		drawText(c, x+12, r.Min.Y+120, bold21, fit(bold21, command, cut-24))
+		c.StrokeRounded(image.Rect(x, r.Min.Y+110, r.Max.X-p, r.Min.Y+170), 8)
+		drawText(c, x+p*6/10, r.Min.Y+120, bold21, fit(bold21, command, cut-p*12/10))
 		if folder != "" {
-			drawText(c, x+12, r.Min.Y+146, labelBase, Fit(labelBase, folder, cut-24))
+			drawText(c, x+p*6/10, r.Min.Y+146, labelBase, Fit(labelBase, folder, cut-p*12/10))
 		}
 	}
 
@@ -164,8 +169,11 @@ func lineText(label, age string, room int) (name, rest string) {
 	return cutName(label, age, room)
 }
 
-// cutName gives the label and then rest in room px. It cuts the label first, then rest.
+// cutName gives the label and then rest in room px. It cuts the label first, then rest. When no part of the label
+// fits next to rest, rest goes: the name tells who needs you.
 func cutName(label, rest string, room int) (string, string) {
-	label = Fit(bold21, label, room-textWidth(bold21, rest))
-	return label, Fit(bold21, rest, room-textWidth(bold21, label))
+	if l := Fit(bold21, label, room-textWidth(bold21, rest)); l != "" || label == "" {
+		return l, Fit(bold21, rest, room-textWidth(bold21, l))
+	}
+	return Fit(bold21, label, room), ""
 }

@@ -17,16 +17,20 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	lay := titleBar(c, label, rest, agents.Working)
 
 	top := lay.Min.Y
-	line := topLine(m)
+	line := topLine(m, lay.Dx())
 	if ts := topStyle(line, lay.Dx()); lay.Min.Y+ts.LineHeight <= lay.Max.Y {
 		c.Text(lay.Min.X, lay.Min.Y, ts, Fit(ts, line, lay.Dx()))
 		top = lay.Min.Y + ts.LineHeight + 16
 	}
 	if tiles := image.Rect(lay.Min.X, lay.Min.Y+52, lay.Max.X, lay.Min.Y+110); tiles.Max.Y <= lay.Max.Y {
-		for i, r := range screen.Columns(tiles, 3, screen.GapMedium) {
-			tile(c, r, agents.Word(i), m.Counts[i])
+		cols := screen.Columns(tiles, 3, screen.GapMedium)
+		if tilesFit(cols[0].Dx(), m.Counts) { // else the rows alone: their icons give the states
+			labels := cols[0].Dx() >= 44+screen.LabelBase.Width("NEEDS YOU")+10+12+screen.ValueSmall.Width(fmt.Sprint(maxCount(m.Counts)))
+			for i, r := range cols {
+				tile(c, r, agents.Word(i), m.Counts[i], labels)
+			}
+			top = tiles.Max.Y + 16
 		}
-		top = tiles.Max.Y + 16
 	}
 
 	slots := 0
@@ -38,7 +42,11 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 		row(c, lay, m, r, top+36*i, now)
 	}
 	if more > 0 {
-		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, Fit(screen.TitleBase, fmt.Sprintf("+%d more", more), lay.Dx()-34))
+		s := fmt.Sprintf("+%d more", more)
+		if screen.TitleBase.Width(s) > lay.Dx()-34 {
+			s = fmt.Sprintf("+%d", more)
+		}
+		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, Fit(screen.TitleBase, s, lay.Dx()-34))
 	}
 }
 
@@ -84,7 +92,15 @@ func barInstance(c *screen.Canvas, bar image.Rectangle, parts ...string) {
 	}
 }
 
-func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int) {
+// tilesFit reports whether a tile w px wide holds its icon and each count.
+func tilesFit(w int, counts [3]int) bool {
+	return 12+24+6+screen.ValueSmall.Width(fmt.Sprint(maxCount(counts)))+12 <= w
+}
+
+func maxCount(counts [3]int) int { return max(counts[0], counts[1], counts[2]) }
+
+// tile paints one count tile. With labels false no tile shows its word, so the three tiles stay alike.
+func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int, labels bool) {
 	c.StrokeRounded(r, 10)
 	if w == agents.NeedsYou {
 		c.StrokeRounded(r.Inset(1), 9)
@@ -94,7 +110,7 @@ func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int) {
 	n := fmt.Sprint(count)
 	nx := r.Max.X - 12 - screen.ValueSmall.Width(n)
 	c.Text(nx, r.Min.Y+14, screen.ValueSmall, n)
-	if label := strings.ToUpper(w.String()); r.Min.X+44+screen.LabelBase.Width(label) <= nx-10 {
+	if label := strings.ToUpper(w.String()); labels && r.Min.X+44+screen.LabelBase.Width(label) <= nx-10 {
 		c.Text(r.Min.X+44, r.Min.Y+21, screen.LabelBase, label)
 	}
 }
@@ -126,21 +142,34 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 		drawText(c, folderX, y+2, labelBase, Fit(labelBase, f, stateX-10-folderX))
 	}
 
+	nx := x0 + 30
+	narrow := lay.Dx() < 320 // no room for a state column: the icon gives the state
 	stateEnd := lay.Max.X
 	if r.Agent.State != "limit_reached" { // a limit row shows the reset time in place of the age
 		if age := ageText(r.Agent, now); age != "" {
 			ageX := lay.Max.X - textWidth(screen.TitleBase, age)
-			drawText(c, ageX, y, screen.TitleBase, age)
-			stateEnd = ageX - 10
+			if !narrow || ageX-10-nx >= 70 { // on a very narrow board the name comes first
+				drawText(c, ageX, y, screen.TitleBase, age)
+				stateEnd = ageX - 10
+			}
 		}
 	}
-	drawText(c, stateX, y, stateSt, stateText(stateSt, agents.StateWord(r.Agent, now.Location()), stateEnd-stateX))
+	state := agents.StateWord(r.Agent, now.Location())
+	switch {
+	case !narrow:
+		drawText(c, stateX, y, stateSt, stateText(stateSt, state, stateEnd-stateX))
+	case r.Agent.State == "limit_reached":
+		s := stateText(titleBase, state, lay.Dx()/2)
+		stateEnd = lay.Max.X - textWidth(titleBase, s)
+		drawText(c, stateEnd, y, titleBase, s)
+		nameEnd = stateEnd - 10
+	default:
+		nameEnd = stateEnd
+	}
 
-	nx := x0 + 30
-	if r.More > 0 {
-		plus := fmt.Sprintf("+%d", r.More)
-		nameEnd -= 10 + textWidth(screen.LabelBase, plus)
-		w := drawText(c, nx, y, st, Fit(st, label, nameEnd-nx))
+	plus := fmt.Sprintf("+%d", r.More)
+	if end := nameEnd - 10 - textWidth(screen.LabelBase, plus); r.More > 0 && Fit(st, label, end-nx) != "" { // else the name first
+		w := drawText(c, nx, y, st, Fit(st, label, end-nx))
 		drawText(c, nx+w+10, y, screen.LabelBase, plus)
 	} else {
 		drawText(c, nx, y, st, Fit(st, label, nameEnd-nx))
@@ -197,16 +226,23 @@ func stateText(st screen.Style, s string, w int) string {
 	return Fit(st, s, w)
 }
 
-// topLine is the line above the tiles.
-func topLine(m agents.Model) string {
-	if m.Active == 0 {
-		return "No agents working"
+// topLine is the line above the tiles. When it does not fit in w px, it is shorter: "6 of 11 working", then "6 of 11".
+func topLine(m agents.Model, w int) string {
+	lines := []string{"No agents working", "No agents"}
+	if m.Active > 0 {
+		noun := "agents"
+		if m.Active == 1 {
+			noun = "agent"
+		}
+		n := fmt.Sprintf("%d of %d", m.Working, m.Active)
+		lines = []string{n + " " + noun + " working", n + " working", n}
 	}
-	noun := "agents"
-	if m.Active == 1 {
-		noun = "agent"
+	for _, s := range lines[:len(lines)-1] {
+		if screen.ValueSmall.Width(s) <= w {
+			return s
+		}
 	}
-	return fmt.Sprintf("%d of %d %s working", m.Working, m.Active, noun)
+	return lines[len(lines)-1]
 }
 
 // topStyle is ValueBase when s fits in w px, else ValueSmall.

@@ -77,7 +77,8 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .panel__glass canvas { display: block; max-width: none; height: auto; image-rendering: pixelated; background: var(--epaper-paper); margin-inline: auto; }
 .panel__glass canvas.is-scaled { image-rendering: auto; }
 .panel__empty { display: grid; place-items: center; width: min(400px, 100%); aspect-ratio: 5 / 3; background: var(--epaper-paper); color: var(--epaper-ink); font-size: var(--text-sm); }
-.panel__meta { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); padding-top: var(--space-md); font-size: var(--text-sm); color: var(--color-muted); min-height: calc(var(--text-sm) * 1.55 + var(--space-md)); }
+/* the meta line takes the width of the panel and gives it none, so a new refresh text does not move the panel edge */
+.panel__meta { contain: inline-size; display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); padding-top: var(--space-md); font-size: var(--text-sm); color: var(--color-muted); min-height: calc(var(--text-sm) * 1.55 + var(--space-md)); }
 .panel__meta span:empty { display: none; }
 .panel__meta span + span { padding-left: var(--space-lg); border-left: var(--rule-hair) solid var(--color-rule); }
 /* the refresh text changes length with each frame ("Partial refresh, 12.9 s", "Full refresh, 3.4 s"): its width is kept, so the size next to it does not move */

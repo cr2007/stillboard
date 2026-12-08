@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"time"
 )
 
@@ -20,9 +22,17 @@ type Config struct {
 }
 
 type View struct {
-	Name string `json:"name"`
-	On   bool   `json:"on"`
+	Name       string   `json:"name"` // agents, contributions, repos, stocks or mashup
+	On         bool     `json:"on"`
+	Private    bool     `json:"private,omitempty"`     // repos: show private repositories
+	ActiveDays int      `json:"active_days,omitempty"` // repos: pushed in the last N days, 1 to 365
+	Tickers    []string `json:"tickers,omitempty"`     // stocks: 0 to 6 symbols, as the source writes them
+	FetchAt    string   `json:"fetch_at,omitempty"`    // stocks: local time of the daily fetch, HH:MM
+	Show       []string `json:"show,omitempty"`        // mashup: the 4 views of the quadrants, row by row
 }
+
+// ViewNames are the known view names in their default order.
+var ViewNames = []string{"agents", "contributions", "repos", "stocks", "mashup"}
 
 type Alerts struct {
 	Chirp  bool `json:"chirp"`
@@ -48,12 +58,126 @@ type Board struct {
 // Default returns the built-in config.
 func Default() Config {
 	return Config{
-		Views:   []View{{Name: "agents", On: true}},
+		Views:   defaultViews(),
 		Alerts:  Alerts{Chirp: true, GapMin: 5, Volume: 10},
 		Display: Display{Mode: "per_update", RefreshGapS: 30, FullAfter: 5, FullShare: 0.2},
 		Board:   Board{MaskSecrets: true},
 		App:     App{Theme: "system"},
 	}
+}
+
+// defaultViews gives every known view with its defaults: agents on, the others off.
+func defaultViews() []View {
+	vs := make([]View, len(ViewNames))
+	for i, n := range ViewNames {
+		vs[i] = withDefaults(View{Name: n, On: n == "agents"})
+	}
+	return vs
+}
+
+// withDefaults fills the empty fields of v that have a default.
+func withDefaults(v View) View {
+	switch v.Name {
+	case "repos":
+		if v.ActiveDays == 0 {
+			v.ActiveDays = 30
+		}
+	case "stocks":
+		if v.FetchAt == "" {
+			v.FetchAt = "06:00"
+		}
+	case "mashup":
+		if len(v.Show) == 0 {
+			v.Show = slices.Clone(ViewNames[:4])
+		}
+	}
+	return v
+}
+
+// ticker is a symbol in the form of the source: "AAPL", "RELIANCE.BSE", "BRK-B".
+var ticker = regexp.MustCompile(`^[A-Z0-9][A-Z0-9.-]{0,19}$`)
+
+// checkViews gives vs with the defaults filled and the missing views added at the end, off. When no view is on,
+// agents is on. A field that is not for its view is an error.
+func checkViews(vs []View) ([]View, error) {
+	var out []View
+	seen := map[string]bool{}
+	for _, v := range vs {
+		if !slices.Contains(ViewNames, v.Name) {
+			return nil, fmt.Errorf("views: unknown view %q", v.Name)
+		}
+		if seen[v.Name] {
+			return nil, fmt.Errorf("views: %q is in the list twice", v.Name)
+		}
+		seen[v.Name] = true
+		for _, f := range []struct {
+			field, only string
+			set         bool
+		}{
+			{"private", "repos", v.Private}, {"active_days", "repos", v.ActiveDays != 0}, {"tickers", "stocks", v.Tickers != nil},
+			{"fetch_at", "stocks", v.FetchAt != ""}, {"show", "mashup", v.Show != nil},
+		} {
+			if f.set && v.Name != f.only {
+				return nil, fmt.Errorf("views: %s is only for %s", f.field, f.only)
+			}
+		}
+		if v.ActiveDays < 0 || v.ActiveDays > 365 { // 0 takes the default
+			return nil, fmt.Errorf("views: repos active_days must be 1 to 365")
+		}
+		if err := checkStocks(v); err != nil {
+			return nil, err
+		}
+		if err := checkShow(v.Show); err != nil {
+			return nil, err
+		}
+		out = append(out, withDefaults(v))
+	}
+	for _, d := range defaultViews() {
+		if !seen[d.Name] {
+			d.On = false
+			out = append(out, d)
+		}
+	}
+	if !slices.ContainsFunc(out, func(v View) bool { return v.On }) {
+		out[slices.IndexFunc(out, func(v View) bool { return v.Name == "agents" })].On = true
+	}
+	return out, nil
+}
+
+func checkStocks(v View) error {
+	if len(v.Tickers) > 6 {
+		return fmt.Errorf("views: stocks can have at most 6 tickers")
+	}
+	for i, s := range v.Tickers {
+		if !ticker.MatchString(s) {
+			return fmt.Errorf("views: stocks ticker %q must be capital letters, digits, \".\" and \"-\"", s)
+		}
+		if slices.Contains(v.Tickers[:i], s) {
+			return fmt.Errorf("views: stocks ticker %q is in the list twice", s)
+		}
+	}
+	if t, err := time.Parse("15:04", v.FetchAt); v.FetchAt != "" && (err != nil || t.Format("15:04") != v.FetchAt) {
+		return fmt.Errorf("views: stocks fetch_at must be HH:MM, got %q", v.FetchAt)
+	}
+	return nil
+}
+
+func checkShow(show []string) error {
+	if show == nil {
+		return nil
+	}
+	if len(show) != 4 {
+		return fmt.Errorf("views: mashup show must name 4 views")
+	}
+	for i, n := range show {
+		if !slices.Contains(ViewNames[:4], n) {
+			return fmt.Errorf("views: mashup cannot show %q", n)
+		}
+		if slices.Contains(show[:i], n) {
+			return fmt.Errorf("views: mashup shows %q twice", n)
+		}
+	}
+	return nil
 }
 
 // Path returns the config file path.
@@ -68,6 +192,7 @@ func Path() (string, error) {
 // Parse decodes b over Default(). Unknown fields and bad values are errors.
 func Parse(b []byte) (Config, error) {
 	c := Default()
+	c.Views = nil // json decodes into the old elements of a slice: the defaults of one view would stay on another
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
@@ -92,6 +217,11 @@ func Parse(b []byte) (Config, error) {
 	case c.Alerts.Volume < 1 || c.Alerts.Volume > 50:
 		return Config{}, fmt.Errorf("config: alerts.volume must be 1 to 50")
 	}
+	vs, err := checkViews(c.Views)
+	if err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	c.Views = vs
 	return c, nil
 }
 

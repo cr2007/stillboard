@@ -117,7 +117,7 @@ func TestFileGetBadKeepsGood(t *testing.T) {
 	}
 	os.WriteFile(p, []byte(`{"views":null,"display":{"mode":"held"}}`), 0o644)
 	want, err := f.Get()
-	if err != nil || want.Display.Mode != "held" || want.Views != nil {
+	if err != nil || want.Display.Mode != "held" || !reflect.DeepEqual(want.Views, Default().Views) {
 		t.Fatalf("good: %+v %v", want, err)
 	}
 	os.WriteFile(p, []byte(`{"display":{"mode":"he`), 0o644)
@@ -189,5 +189,91 @@ func TestParseTheme(t *testing.T) {
 	}
 	if c, _ := Parse([]byte(`{}`)); c.App.Theme != "system" {
 		t.Fatalf("no app group: got %q", c.App.Theme)
+	}
+}
+
+func TestParseViews(t *testing.T) {
+	c, err := Parse([]byte(`{"views":[
+		{"name":"stocks","on":true,"tickers":["AAPL","RELIANCE.BSE"],"fetch_at":"07:30"},
+		{"name":"repos","on":true,"private":true,"active_days":7},
+		{"name":"mashup","on":false,"show":["stocks","agents","repos","contributions"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []View{
+		{Name: "stocks", On: true, Tickers: []string{"AAPL", "RELIANCE.BSE"}, FetchAt: "07:30"},
+		{Name: "repos", On: true, Private: true, ActiveDays: 7},
+		{Name: "mashup", Show: []string{"stocks", "agents", "repos", "contributions"}},
+		{Name: "agents"}, // missing views come last, off
+		{Name: "contributions"},
+	}
+	if !reflect.DeepEqual(c.Views, want) {
+		t.Fatalf("views %+v\nwant %+v", c.Views, want)
+	}
+}
+
+func TestParseViewDefaults(t *testing.T) {
+	c, err := Parse([]byte(`{"views":[{"name":"repos","on":false},{"name":"stocks"},{"name":"mashup"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []View{
+		{Name: "repos", ActiveDays: 30},
+		{Name: "stocks", FetchAt: "06:00"},
+		{Name: "mashup", Show: []string{"agents", "contributions", "repos", "stocks"}},
+		{Name: "agents", On: true}, // no view is on: agents stays on
+		{Name: "contributions"},
+	}
+	if !reflect.DeepEqual(c.Views, want) {
+		t.Fatalf("views %+v\nwant %+v", c.Views, want)
+	}
+}
+
+func TestDefaultViews(t *testing.T) {
+	want := []View{
+		{Name: "agents", On: true},
+		{Name: "contributions"},
+		{Name: "repos", ActiveDays: 30},
+		{Name: "stocks", FetchAt: "06:00"},
+		{Name: "mashup", Show: []string{"agents", "contributions", "repos", "stocks"}},
+	}
+	if got := Default().Views; !reflect.DeepEqual(got, want) {
+		t.Fatalf("default views %+v\nwant %+v", got, want)
+	}
+	for _, in := range []string{`{"views":null}`, `{"views":[]}`, `{"views":[{"name":"agents"}]}`} {
+		if c, err := Parse([]byte(in)); err != nil || !reflect.DeepEqual(c.Views, want) {
+			t.Errorf("%s: %+v %v", in, c.Views, err)
+		}
+	}
+}
+
+func TestParseViewsInvalid(t *testing.T) {
+	for in, sub := range map[string]string{
+		`{"views":[{"name":"weather","on":true}]}`:                                  `views: unknown view "weather"`,
+		`{"views":[{"name":"agents"},{"name":"agents"}]}`:                           `views: "agents" is in the list twice`,
+		`{"views":[{"name":"agents","colour":1}]}`:                                  "colour",
+		`{"views":[{"name":"agents","private":true}]}`:                              "views: private is only for repos",
+		`{"views":[{"name":"stocks","active_days":5}]}`:                             "views: active_days is only for repos",
+		`{"views":[{"name":"repos","tickers":["A"]}]}`:                              "views: tickers is only for stocks",
+		`{"views":[{"name":"repos","fetch_at":"06:00"}]}`:                           "views: fetch_at is only for stocks",
+		`{"views":[{"name":"stocks","show":["agents"]}]}`:                           "views: show is only for mashup",
+		`{"views":[{"name":"repos","active_days":366}]}`:                            "views: repos active_days must be 1 to 365",
+		`{"views":[{"name":"repos","active_days":-1}]}`:                             "views: repos active_days must be 1 to 365",
+		`{"views":[{"name":"stocks","tickers":["A","B","C","D","E","F","G"]}]}`:     "views: stocks can have at most 6 tickers",
+		`{"views":[{"name":"stocks","tickers":["aapl"]}]}`:                          `views: stocks ticker "aapl"`,
+		`{"views":[{"name":"stocks","tickers":["A&B"]}]}`:                           `views: stocks ticker "A&B"`,
+		`{"views":[{"name":"stocks","tickers":[""]}]}`:                              `views: stocks ticker ""`,
+		`{"views":[{"name":"stocks","tickers":["AAPL","AAPL"]}]}`:                   `views: stocks ticker "AAPL" is in the list twice`,
+		`{"views":[{"name":"stocks","fetch_at":"6:00"}]}`:                           "views: stocks fetch_at must be HH:MM",
+		`{"views":[{"name":"stocks","fetch_at":"24:00"}]}`:                          "views: stocks fetch_at must be HH:MM",
+		`{"views":[{"name":"mashup","show":["agents","repos","stocks"]}]}`:          "views: mashup show must name 4 views",
+		`{"views":[{"name":"mashup","show":["agents","repos","stocks","mashup"]}]}`: `views: mashup cannot show "mashup"`,
+		`{"views":[{"name":"mashup","show":["agents","repos","stocks","repos"]}]}`:  `views: mashup shows "repos" twice`,
+		`{"views":[{"name":"mashup","show":["agents","repos","stocks","clock"]}]}`:  `views: mashup cannot show "clock"`,
+	} {
+		_, err := Parse([]byte(in))
+		if err == nil || !strings.Contains(err.Error(), sub) {
+			t.Errorf("%s: err %v, want %q", in, err, sub)
+		}
 	}
 }

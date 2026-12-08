@@ -173,7 +173,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .unit:has(input:user-invalid) { border-style: dashed; }
 /* a long symbol keeps its line whole; the links go below it when the row is narrow */
 .tickers li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: var(--space-sm); }
-.tickers__sym { font-weight: 600; font-size: var(--text-sm); white-space: nowrap; }
+.tickers__sym { font-weight: 600; font-size: var(--text-sm); white-space: nowrap; flex: 0 0 auto; overflow-wrap: normal; word-break: normal; }
 .tickers:empty::before { content: "No tickers yet"; font-size: var(--text-sm); color: var(--color-muted); }
 .ticker-err { color: var(--color-ink); font-weight: 600; text-decoration: underline wavy; text-underline-offset: 0.25em; }
 .ticker-err:empty { display: none; }

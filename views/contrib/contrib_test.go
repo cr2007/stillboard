@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/views"
 )
 
 var update = flag.Bool("update", false, "write the golden PNG files")
@@ -88,11 +89,11 @@ func TestMonthLayout(t *testing.T) {
 	if ms[3].Weekday() != time.Tuesday {
 		t.Fatal("weekday")
 	}
-	cols, p := layout(image.Rect(0, 0, 365, 151), 4, 15, 4)
-	if cols != 4 || p < 11 {
+	cols, p := layout(image.Rect(0, 0, 323, 155), 4, 15, 8, 4) // the narrow mashup box: one row, not 3 and 1
+	if cols != 4 || p < 10 {
 		t.Errorf("quadrant layout %d cols, cell %d", cols, p)
 	}
-	if cols, _ := layout(image.Rect(0, 0, 480, 600), 12, 22, 8); cols > 3 {
+	if cols, _ := layout(image.Rect(0, 0, 480, 600), 12, 22, 16, 8); cols > 3 {
 		t.Errorf("tall layout has %d cols", cols)
 	}
 	idx := index([]day{{"2026-12-06", 2}, {"2026-12-07", 1}, {"2026-12-08", 0}})
@@ -195,21 +196,6 @@ func inked(c *screen.Canvas) (n int) {
 	return
 }
 
-// frame is a stand-in for the shared title bar: the full bar, or a 22 px bar on a small canvas.
-func frame(c *screen.Canvas, title, inst string) image.Rectangle {
-	b := c.Bounds()
-	if b.Dy() >= 200 && b.Dx() >= 320 {
-		return c.FullView(title, inst)
-	}
-	st := screen.TitleBarText
-	in := b.Inset(3)
-	bar := image.Rect(in.Min.X, in.Max.Y-22, in.Max.X, in.Max.Y)
-	c.Fill(bar, screen.Gray70, 8)
-	c.StrokedText(bar.Min.X+6, bar.Min.Y+(22-st.LineHeight)/2+1, st, title)
-	c.StrokedText(bar.Max.X-6-st.Width(inst), bar.Min.Y+(22-st.LineHeight)/2+1, st, inst)
-	return image.Rect(in.Min.X, in.Min.Y, in.Max.X, bar.Min.Y-3)
-}
-
 func TestGolden(t *testing.T) {
 	v := New(ok200)
 	if err := v.Fetch(context.Background(), now); err != nil {
@@ -217,24 +203,20 @@ func TestGolden(t *testing.T) {
 	}
 	for _, s := range []image.Point{{800, 480}, {480, 800}, {296, 128}} {
 		c := screen.NewSize(s.X, s.Y, false)
-		title, inst := v.Bar(now)
-		v.Paint(c, frame(c, title, inst), now)
+		views.Frame(c, v, now)
 		golden(t, c, fmt.Sprintf("contrib-%dx%d.png", s.X, s.Y))
 	}
-	// a mashup quadrant: 365 x 173 under its own title bar
-	c := screen.NewSize(800, 480, false)
-	cells := c.Mashup2x2()
-	v.Paint(c, c.Quadrant(cells[1], "Contributions", "10:00"), now)
-	q := screen.NewSize(365, 173, false)
-	v.Paint(q, q.Bounds(), now)
-	golden(t, q, "contrib-365x173.png")
-	golden(t, c, "contrib-mashup-800x480.png")
+	// the view in each quadrant of the real mashup: boxes of 323 and 401 px wide, or 202 x 337 on a tall panel
+	for _, s := range []image.Point{{800, 480}, {480, 800}} {
+		c := screen.NewSize(s.X, s.Y, false)
+		views.Frame(c, &views.Mashup{Names: [4]string{"agents", "contributions", "repos", "stocks"}, Parts: [4]views.View{v, v, v, v}}, now)
+		golden(t, c, fmt.Sprintf("contrib-mashup-%dx%d.png", s.X, s.Y))
+	}
 
 	n := New(fail(&exec.Error{Name: "gh", Err: exec.ErrNotFound}))
 	_ = n.Fetch(context.Background(), now)
-	c = screen.NewSize(800, 480, false)
-	title, inst := n.Bar(now)
-	n.Paint(c, frame(c, title, inst), now)
+	c := screen.NewSize(800, 480, false)
+	views.Frame(c, n, now)
 	golden(t, c, "contrib-nogh-800x480.png")
 }
 

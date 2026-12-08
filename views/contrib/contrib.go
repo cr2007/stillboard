@@ -342,14 +342,17 @@ func monthTotal(idx map[string]int, m time.Time) (t int) {
 	return
 }
 
-// layout finds the column count that gives the largest day cell, and that size.
-func layout(area image.Rectangle, nm, labH, gapY int) (cols, p int) {
+// layout finds the column count that gives the largest day cell, and that size. Each row of tiles is full.
+func layout(area image.Rectangle, nm, labH, gapX, gapY int) (cols, p int) {
 	cols = 1
 	best := 0
 	for k := 1; k <= nm; k++ {
-		rows := (nm + k - 1) / k
-		q := min((area.Dx()-(k-1)*screen.GapMedium)/k/7, ((area.Dy()-(rows-1)*gapY)/rows-labH)/6)
-		if q > best {
+		if nm%k != 0 {
+			continue
+		}
+		rows := nm / k
+		q := min((area.Dx()-(k-1)*gapX)/k/7, ((area.Dy()-(rows-1)*gapY)/rows-labH)/6)
+		if q >= best { // a tie takes more columns: one row of tiles reads better than tiles spread far apart
 			best, cols = q, k
 		}
 	}
@@ -366,9 +369,15 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	}
 	y := box.Min.Y
 	if sm {
-		line := fmt.Sprintf("%s in a year, %d day streak", comma(total(days)), streak(idx, now))
-		c.Text(box.Min.X+2, y+1, screen.TitleBarText, board.Fit(screen.TitleBarText, line, box.Dx()-4))
-		y += 22
+		st, year, run := screen.TitleBarText, comma(total(days))+" in a year", fmt.Sprintf("%d day streak", streak(idx, now))
+		lines := []string{year + ", " + run}
+		if st.Width(lines[0]) > box.Dx()-4 && box.Dy() > box.Dx() { // a tall box has room for two lines: no cut
+			lines = []string{year, run}
+		}
+		for _, l := range lines {
+			c.Text(box.Min.X+2, y+1, st, board.Fit(st, l, box.Dx()-4))
+			y += 22
+		}
 	} else {
 		left := comma(total(days)) + " contributions"
 		vs := screen.ValueBase
@@ -381,16 +390,15 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 		y += vs.LineHeight + screen.GapMedium
 	}
 	area := image.Rect(box.Min.X, y, box.Max.X, box.Max.Y)
-	lab, labH, gapY := screen.LabelBase, 22, screen.GapMedium
+	lab, labH, gapX, gapY := screen.LabelBase, 22, screen.GapMedium, screen.GapMedium
 	if sm {
-		lab, labH, gapY = screen.LabelSmall, 15, 4
+		lab, labH, gapX, gapY = screen.LabelSmall, 15, 8, 4
 	}
-	cols, p := layout(area, nm, labH, gapY)
+	cols, p := layout(area, nm, labH, gapX, gapY)
 	rows := (nm + cols - 1) / cols
 	tw, th6 := 7*p, labH+6*p
-	gapX := 0
-	if cols > 1 {
-		gapX = (area.Dx() - cols*tw) / (cols - 1)
+	if gapX = 0; cols > 1 {
+		gapX = (area.Dx() - cols*tw) / (cols - 1) // the tiles spread to both ends
 	}
 	oy := area.Min.Y + (area.Dy()-rows*th6-(rows-1)*gapY)/2
 	g := 2

@@ -7,6 +7,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -256,6 +257,30 @@ func TestRunNoSpin(t *testing.T) {
 		synctest.Wait()
 		if n := r.view("repos").count(); n > 11 {
 			t.Fatalf("%d fetches in 10 minutes", n)
+		}
+	})
+}
+
+// A timer stops while the machine sleeps. The runner reads the wall clock again each minute, so a fetch that came due
+// in a sleep starts within 1 minute after the wake, not a whole sleep late.
+func TestRunAfterSleep(t *testing.T) {
+	var slept atomic.Int64
+	old := clock
+	clock = func() time.Time { return time.Now().Round(0).Add(time.Duration(slept.Load())) }
+	defer func() { clock = old }()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		r := newRig(t)
+		r.every = 24 * time.Hour
+		r.set.Sync(ctx, views("stocks"))
+		synctest.Wait()
+		time.Sleep(time.Hour + 30*time.Second)
+		slept.Store(int64(23 * time.Hour)) // the wall clock moves 23 h; the timers do not
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if n := r.view("stocks").count(); n != 2 {
+			t.Fatalf("%d fetches, want 2", n)
 		}
 	})
 }

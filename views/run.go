@@ -146,25 +146,34 @@ func (s *Set) start(ctx context.Context, v config.View) *run {
 	return r
 }
 
+// clock gives the wall time to the runners. A test moves it as a sleep of the machine does.
+var clock = time.Now
+
 // loop waits for Next, fetches, and sends the view name to the loop, until ctx ends.
 func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 	var last time.Time
 	for {
-		next := r.v.Next(time.Now())
+		now := clock()
+		next := r.v.Next(now)
 		if !last.IsZero() && next.Before(last.Add(minGap)) {
 			next = last.Add(minGap)
 		}
-		t := time.NewTimer(time.Until(next))
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return
-		case <-t.C:
+		// a timer stops while the machine sleeps: wait 1 minute at most, then compare the wall clock again (Round(0)
+		// drops the monotonic clock)
+		if d := next.Round(0).Sub(now.Round(0)); d > 0 {
+			t := time.NewTimer(min(d, time.Minute))
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-t.C:
+			}
+			continue
 		}
 		fctx, cancel := context.WithTimeout(ctx, fetchWait)
-		err := r.v.Fetch(fctx, time.Now())
+		err := r.v.Fetch(fctx, clock())
 		cancel()
-		last = time.Now()
+		last = clock()
 		if ctx.Err() != nil {
 			return
 		}

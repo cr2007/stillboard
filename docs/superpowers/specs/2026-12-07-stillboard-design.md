@@ -238,8 +238,10 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
 
 ## Send policy
 
-- Trigger: a frame change. Also a tick every 5 minutes while an agent is not idle, so time values
-  move. With every agent idle, there is no tick and no time-driven send. A change in time values only
+- Trigger: a frame change. Also a tick every 5 minutes while an agent works or waits for the person,
+  so time values move. Done, errored and limit rows do not keep the tick running (the person,
+  2026-12-08: a quiet night sent 12 frames an hour). With no such agent, there is no tick and no
+  time-driven send. A change in time values only
   (ages, "updated HH:MM") waits for the tick. The hold timer is also a trigger. `agents.Build` gives
   `Model.NextHold`: the time the next `needs_input` agent passes the 20 s hold. The loop wakes then,
   so the overlay opens on time. No other trigger. The loop also wakes at the end of the gap, for a
@@ -423,6 +425,9 @@ refresh rule.
     refresh still works after a new connect.
   - Update rate: count tuios agent-state events per hour and the frames they cause. A 24 h event log
     started on 2026-12-07 (scratchpad, deleted after the count).
+    Result, 2026-12-07 13:00 to 2026-12-08 08:00: 13 to 64 events an hour while the person worked,
+    1 to 9 at night. Frames: 12 to 26 an hour (156 partial, 34 full). With no events, the tick alone
+    sent 12 frames an hour.
 - Release: CI builds every target. On this machine, the `.deb`, the archive and the AppImage install
   and open. macOS and Windows: open, scan and send once, when the person has such a machine.
 

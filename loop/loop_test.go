@@ -377,6 +377,33 @@ func TestUnknownStartThenNewWait(t *testing.T) {
 	})
 }
 
+// An unknown-start wait is chirped, then its pane is focused and left with the wait still open: no second chirp.
+func TestUnknownStartFocusedThenLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const m, s = time.Minute, time.Second
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * s)
+		x := agents.Agent{Window: "x", Name: "x", State: "needs_input"} // StateAt 0, as after a tuios restore
+		r.tu.add(x)
+		r.fire()
+		r.at(60 * s)
+		x.Focused = true
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], x} })
+		r.fire()
+		r.at(6 * m)
+		x.Focused = false
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], x} })
+		r.fire()
+		r.at(7 * m)
+		if s := r.sendAt(t, 5*s); !s.o.Chirp {
+			t.Fatalf("overlay of the unknown-start wait %+v, want Chirp", s)
+		}
+		r.sendAt(t, 6*m) // the overlay comes back
+		noChirp(t, r, 5*s)
+	})
+}
+
 func TestFocusedNoOverlay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
@@ -863,5 +890,22 @@ func TestHookVolumeReadsConfig(t *testing.T) {
 		if s := r.last(t); s.Mode != "held" {
 			t.Fatalf("mode %q, want held", s.Mode)
 		}
+	})
+}
+
+// Done, errored and limit rows do not keep the 5-min tick running; a wait does.
+func TestTickOnlyForWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.list = []agents.Agent{ag("a", "done", time.Minute), ag("b", "errored", time.Minute), ag("c", "limit_reached", time.Minute)}
+		r.run(t)
+		r.at(11 * time.Minute)
+		r.wantTimes(t, 0)
+		w := ag("d", "needs_input", time.Minute)
+		w.Focused = true // no overlay: only the tick sends
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return append(l, w) })
+		r.fire()
+		r.at(16 * time.Minute)
+		r.wantTimes(t, 0, 11*time.Minute, 15*time.Minute)
 	})
 }

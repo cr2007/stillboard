@@ -202,7 +202,7 @@ type loop struct {
 // pass reads the config and the agents, paints and sends by the policy. force "send" or "full" sends at once,
 // past the gap and the change checks. Its only error is from display.Prepare.
 func (l *loop) pass(ctx context.Context, now time.Time, trig bool, force string) error {
-	tick := l.m.Active > 0 && !now.Before(l.nextTick)
+	tick := l.ticks() && !now.Before(l.nextTick)
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
 	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
 	if trig || tick || hold {
@@ -260,8 +260,14 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool, force string)
 		return nil
 	}
 	l.waiting, l.tickWait = true, l.tickWait || tick
-	// Decide sees a nil overlay too: it forgets an answered unknown-start wait then
-	if l.chirps.Decide(alert.Rule{On: c.Alerts.Chirp, Gap: time.Duration(c.Alerts.GapMin) * time.Minute}, l.m.Overlay, now) {
+	// A focused pane gives no overlay but its wait is open: Decide must keep an unknown-start entry then.
+	open := map[string]bool{}
+	for _, a := range list {
+		if a.State == "needs_input" {
+			open[a.Window] = true
+		}
+	}
+	if l.chirps.Decide(alert.Rule{On: c.Alerts.Chirp, Gap: time.Duration(c.Alerts.GapMin) * time.Minute}, l.m.Overlay, open, now) {
 		l.chirp = true
 	} else if l.m.Overlay == nil {
 		l.chirp = false
@@ -277,6 +283,10 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig bool, force string)
 	}
 	return l.send(ctx, p, draw, now, f, force == "full")
 }
+
+// ticks reports whether the 5-min tick runs: only while an agent works or waits for the person, not for done,
+// errored or limit rows, so a quiet night sends no frames.
+func (l *loop) ticks() bool { return l.m.Working+l.m.Waiting > 0 }
 
 // settle records that no frame waits.
 func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
@@ -353,7 +363,7 @@ func (l *loop) wake(now time.Time) time.Time {
 			w = t
 		}
 	}
-	if l.m.Active > 0 {
+	if l.ticks() {
 		add(l.nextTick)
 	}
 	add(l.m.NextHold)

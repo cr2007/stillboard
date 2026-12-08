@@ -22,10 +22,11 @@ type Chirps struct {
 // Decide says whether to chirp for the overlay agent of a new frame.
 // An agent is new when its StateAt differs from the one seen. Every new agent
 // is recorded, also when the answer is false. A chirp that the gap blocks is dropped.
-func (c *Chirps) Decide(r Rule, overlay *agents.Agent, now time.Time) bool {
-	// An unknown-start entry lives only while its window stays the overlay.
+// open holds the windows that still need input, focused or not.
+func (c *Chirps) Decide(r Rule, overlay *agents.Agent, open map[string]bool, now time.Time) bool {
+	// An unknown-start entry lives while its window is the overlay or still needs input.
 	for w, at := range c.seen {
-		if at == 0 && (overlay == nil || w != overlay.Window) {
+		if at == 0 && !open[w] && (overlay == nil || w != overlay.Window) {
 			delete(c.seen, w)
 		}
 	}

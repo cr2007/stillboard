@@ -34,11 +34,12 @@ func TestSizeFile(t *testing.T) {
 	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
 		t.Errorf("the temporary file stays: %v", err)
 	}
-	// a hand-edited file must not make the loop allocate a huge canvas
+	// a hand-edited file must not make the loop allocate a huge canvas; a colour scheme gives DefaultSize
 	for _, bad := range []string{`{"width":`, `{"width":0}`, `{"width":4001,"height":480}`,
 		`{"width":800,"height":4001}`, `{"width":800,"height":-1}`, `{"width":800,"height":480,"rotation":45}`,
 		`{"width":800,"height":480,"rotation":360}`, `{"width":800,"height":480,"color_scheme":99}`,
-		`{"width":800,"height":480,"color_scheme":256}`, `{"width":800,"height":480,"color_scheme":-1}`} {
+		`{"width":800,"height":480,"color_scheme":256}`, `{"width":800,"height":480,"color_scheme":-1}`,
+		`{"width":800,"height":480,"color_scheme":3}`} {
 		if err := os.WriteFile(path, []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}

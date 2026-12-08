@@ -79,10 +79,31 @@
       <div class="group__head"><h2 id="g-views">Views</h2><span class="saved" aria-live="polite"></span></div>
       <ol class="views" id="views"></ol>
       <p class="field__help">The tray item "Next view" shows the next view that is on.</p>
+      <div class="field" id="repos" hidden>
+        <label class="switch">
+          <input type="checkbox" id="repos-private">
+          <span class="switch__track" aria-hidden="true"></span>
+          <span>Show private repositories</span>
+        </label>
+        <label for="repos-days">Pushed in the last</label>
+        <div class="unit"><input id="repos-days" type="number" min="1" max="365" step="1" required inputmode="numeric"><span>days</span></div>
+      </div>
+      <fieldset class="field" id="mashup" hidden>
+        <legend>Mashup quadrants</legend>
+        <div class="quads">
+          <label>Top left<select data-q="0"></select></label>
+          <label>Top right<select data-q="1"></select></label>
+          <label>Bottom left<select data-q="2"></select></label>
+          <label>Bottom right<select data-q="3"></select></label>
+        </div>
+        <p class="field__help">Each view shows once. Pick a view that shows elsewhere and the two swap.</p>
+      </fieldset>
       <div class="field" id="stocks" hidden>
         <label for="tickers">Stock tickers</label>
         <div class="unit"><input id="tickers" type="text" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9.,\- ]*" aria-describedby="tickers-help" data-help="tickers-help" data-invalid="Use letters, digits, dots and dashes, with commas between the symbols."></div>
         <p class="field__help" id="tickers-help">Up to 6 symbols, as the source writes them: AAPL, RELIANCE.BSE</p>
+        <label for="fetch-at">Fetch time each day</label>
+        <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
         <label for="stock-key">Stock key</label>
         <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state"><span id="key-state">No key</span></div>
         <div class="apply">

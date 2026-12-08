@@ -332,7 +332,7 @@ function fill() {
 // save writes the config with one change. Saves run one after another, and each reads the file again,
 // so a hand edit and an earlier save are kept. A failure puts the controls back and says what broke.
 let chain: Promise<void> = Promise.resolve();
-function save(el: HTMLInputElement | HTMLButtonElement, change: (c: Config) => void) {
+function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void) {
   const help = el.dataset.help; // the help text of the field, when it has one
   if (!el.checkValidity()) {
     const i = el as HTMLInputElement;
@@ -370,12 +370,13 @@ const NAMES: Record<string, string> = {
   stocks: "Stocks",
   mashup: "Mashup 2 x 2",
 };
+const FOUR = ["agents", "contributions", "repos", "stocks"]; // the views a mashup can show
 let built: string[] = []; // the views that this program can show
 let keySet = false;
 const viewList = $("#views");
 
 // viewSave saves a change of the views, then reads the config again: Parse can turn agents on.
-function viewSave(el: HTMLInputElement | HTMLButtonElement, change: (c: Config) => void) {
+function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void) {
   save(el, change);
   chain = chain.then(async () => {
     cfg = await Service.config().catch(() => cfg);
@@ -425,11 +426,36 @@ function renderViews() {
   }
   const stocks = cfg.views.find((v) => v.name === "stocks");
   $("#stocks").hidden = !built.includes("stocks");
+  const repos = cfg.views.find((v) => v.name === "repos");
+  $("#repos").hidden = !built.includes("repos");
+  $in("#repos-private").checked = !!repos?.private;
+  if (document.activeElement !== $in("#repos-days")) $in("#repos-days").value = String(repos?.active_days ?? 30);
+  const show = cfg.views.find((v) => v.name === "mashup")?.show ?? FOUR;
+  $("#mashup").hidden = !built.includes("mashup");
+  document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s, q) => {
+    if (!s.options.length) s.replaceChildren(...FOUR.map((n) => new Option(NAMES[n]!, n)));
+    s.value = show[q]!;
+  });
+  if (document.activeElement !== $in("#fetch-at")) $in("#fetch-at").value = stocks?.fetch_at ?? "06:00";
   if (document.activeElement !== $in("#tickers")) $in("#tickers").value = (stocks?.tickers ?? []).join(", ");
   $("#key-state").textContent = keySet ? "Key set" : "No key";
   $("#key-clear").hidden = !keySet;
 }
 
+const view = (c: Config, name: string) => c.views.find((x) => x.name === name)!;
+on("#repos-private", (c, el) => (view(c, "repos").private = el.checked));
+on("#repos-days", (c, el) => (view(c, "repos").active_days = Number(el.value)));
+on("#fetch-at", (c, el) => (view(c, "stocks").fetch_at = el.value));
+document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s) =>
+  s.addEventListener("change", () =>
+    viewSave(s, (c) => {
+      const m = view(c, "mashup"), show = [...(m.show ?? FOUR)], q = Number(s.dataset.q), j = show.indexOf(s.value);
+      if (j >= 0) show[j] = show[q]!; // the view leaves its old quadrant: the two swap
+      show[q] = s.value;
+      m.show = show;
+    }),
+  ),
+);
 on("#tickers", (c, el) => {
   const v = c.views.find((x) => x.name === "stocks")!;
   v.tickers = el.value.split(/[\s,]+/).filter(Boolean).map((s) => s.toUpperCase());

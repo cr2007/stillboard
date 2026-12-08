@@ -1,0 +1,233 @@
+// Package app is the desktop app: a MyGo window and a tray icon over the loop, in one process.
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/board"
+	"github.com/cr2007/stillboard/config"
+	"github.com/cr2007/stillboard/display"
+	"github.com/cr2007/stillboard/loop"
+	"github.com/egoist/mygo"
+)
+
+// Status is the state that the window shows.
+type Status struct {
+	Link       string // "idle" (no try yet), "connecting", "connected", "not_found", "failed"
+	Busy       string // "", "send", "full", "chirp", "volume": the action that runs now
+	Error      string // the last failure, scrubbed; "" after a good try
+	Name       string // display name; "" before the first connect
+	Mode       string // config display.mode
+	BatteryMV  int    // 0 for no reading
+	BatteryPct int    // -1 when the chemistry is not known
+	BatteryAt  int64  // unix ms of the reading
+	Frame      Frame  // the last sent frame; empty before the first send
+}
+
+// Frame is one board frame for the preview.
+type Frame struct {
+	PNG     string // data URL of the 1-bit frame, at panel size
+	W, H    int
+	At      int64   // unix ms of the paint
+	Refresh string  // "full", "partial", "unchanged"
+	Secs    float64 // send time
+}
+
+// StatusChanged gives the window the new status after each change.
+var StatusChanged = mygo.NewEvent[Status]("status")
+
+// Service is what the window calls. Every method is safe from any goroutine.
+type Service struct {
+	path string // config.json
+	list func(context.Context) ([]agents.Agent, error)
+	cmds chan loop.Command
+
+	mu    sync.Mutex
+	file  config.File // the window's reader of config.json; the loop has its own
+	st    Status
+	size  display.Size
+	addr  string
+	frame *image.Paletted // the frame of st.Frame
+}
+
+func newService(path string, list func(context.Context) ([]agents.Agent, error), size display.Size) *Service {
+	return &Service{path: path, list: list, cmds: make(chan loop.Command, 8), file: config.File{Path: path},
+		st: Status{Link: "idle", BatteryPct: -1}, size: size}
+}
+
+// Status gives the current status.
+func (s *Service) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.st
+}
+
+// Config gives the config file, or the last good config when the file is not valid.
+func (s *Service) Config() config.Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, _ := s.file.Get()
+	return c
+}
+
+// SaveConfig checks c, writes it to the config file and tells the loop to read it.
+func (s *Service) SaveConfig(c config.Config) error {
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	if _, err := config.Parse(b); err != nil {
+		return err
+	}
+	if err := writeFile(s.path, append(b, '\n')); err != nil {
+		return err
+	}
+	_ = s.queue(loop.Command{Do: "config"}) // a full queue only delays it: the loop sees the new file at its next pass
+	return nil
+}
+
+// ConfigPath gives the path of the config file.
+func (s *Service) ConfigPath() string { return s.path }
+
+// SendNow sends the board now. The result comes in a status event.
+func (s *Service) SendNow() error { return s.queue(loop.Command{Do: "send"}) }
+
+// FullRefresh sends the board now with a full refresh. The result comes in a status event.
+func (s *Service) FullRefresh() error { return s.queue(loop.Command{Do: "full"}) }
+
+// TestChirp plays the chirp on the display. The result comes in a status event.
+func (s *Service) TestChirp() error { return s.queue(loop.Command{Do: "chirp"}) }
+
+// ApplyVolume saves alerts.volume and writes it to the display, which restarts. The result comes in a status event.
+func (s *Service) ApplyVolume(v int) error {
+	c := s.Config()
+	c.Alerts.Volume = v
+	if err := s.SaveConfig(c); err != nil {
+		return err
+	}
+	return s.queue(loop.Command{Do: "volume", Volume: v})
+}
+
+// Preview paints the current board now. With overlay true and no agent that waits, it adds a sample overlay.
+func (s *Service) Preview(overlay bool) Frame {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.mu.Lock()
+	size := s.size
+	s.mu.Unlock()
+	mask := s.Config().Board.MaskSecrets
+	now := time.Now()
+	w, h := size.Canvas()
+	cv := screen.NewSize(w, h, false)
+	if list, err := s.list(ctx); err != nil {
+		board.Notice(cv, "tuios is not running", now)
+	} else {
+		m := agents.Build(list, now)
+		if overlay && m.Overlay == nil {
+			m.Overlay = &agents.Agent{Window: "sample", Name: "sample", State: "needs_input",
+				StateAt: now.Add(-time.Minute).UnixNano(), Message: "Do you want to run this command?"}
+		}
+		board.Frame(cv, m, now, mask)
+	}
+	f, err := display.Prepare(cv.Paletted, size)
+	if err != nil {
+		return Frame{}
+	}
+	return frameOf(f.Idx, now, "", 0)
+}
+
+// Address gives the display address of the last connect, for the eye button only.
+func (s *Service) Address() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.addr
+}
+
+// OpenAtLogin reports whether the app starts at login.
+func (s *Service) OpenAtLogin() bool { return mygo.App.OpenAtLogin() }
+
+// SetOpenAtLogin makes the app start at login, or not.
+func (s *Service) SetOpenAtLogin(on bool) error { return mygo.App.SetOpenAtLogin(on) }
+
+// queue gives the loop a command, with no wait.
+func (s *Service) queue(c loop.Command) error {
+	select {
+	case s.cmds <- c:
+		return nil
+	default:
+		return errors.New("too many actions wait; try again later")
+	}
+}
+
+// update takes a status from the loop, on the loop goroutine, and gives it to the window.
+func (s *Service) update(ls loop.Status) {
+	s.mu.Lock()
+	st := Status{Link: ls.Link, Busy: ls.Busy, Error: ls.Err, Name: ls.Name, Mode: ls.Mode,
+		BatteryMV: ls.Battery.MV, BatteryPct: ls.BatteryPct, Frame: s.st.Frame}
+	if !ls.Battery.At.IsZero() {
+		st.BatteryAt = ls.Battery.At.UnixMilli()
+	}
+	if ls.Frame != s.frame { // encode each frame once
+		s.frame = ls.Frame
+		st.Frame = frameOf(ls.Frame, ls.FrameAt, ls.Refresh, ls.Secs)
+	}
+	s.st, s.size, s.addr = st, ls.Size, ls.Address
+	s.mu.Unlock()
+	_ = StatusChanged.Broadcast(st)
+}
+
+// fail shows an error that ended the loop.
+func (s *Service) fail(err error) {
+	s.mu.Lock()
+	s.st.Link, s.st.Busy, s.st.Error = "failed", "", err.Error()
+	st := s.st
+	s.mu.Unlock()
+	_ = StatusChanged.Broadcast(st)
+}
+
+// frameOf encodes p as a PNG data URL. A nil p gives an empty Frame.
+func frameOf(p *image.Paletted, at time.Time, refresh string, secs float64) Frame {
+	if p == nil {
+		return Frame{}
+	}
+	var b bytes.Buffer
+	if png.Encode(&b, p) != nil {
+		return Frame{}
+	}
+	return Frame{PNG: "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes()),
+		W: p.Rect.Dx(), H: p.Rect.Dy(), At: at.UnixMilli(), Refresh: refresh, Secs: secs}
+}
+
+// writeFile writes b to a temp file in the folder of path, then renames it to path, so a reader never sees half a file.
+func writeFile(path string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), "config-*.tmp")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
+}

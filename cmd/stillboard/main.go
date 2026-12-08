@@ -12,19 +12,27 @@ import (
 
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/app"
 	"github.com/cr2007/stillboard/board"
 )
 
-const usage = "usage: stillboard render -o FILE.png [-w W -h H] | stillboard run"
+const usage = "usage: stillboard render -o FILE.png [-w W -h H] | stillboard run | stillboard [app]"
 
 func main() {
-	if len(os.Args) >= 2 {
-		switch os.Args[1] {
-		case "render":
-			os.Exit(render(os.Args[2:], os.Stderr))
-		case "run":
-			os.Exit(run(os.Args[2:], os.Stderr))
+	if len(os.Args) < 2 { // the packaged apps start it so
+		os.Exit(app.Run(os.Stderr))
+	}
+	switch os.Args[1] {
+	case "render":
+		os.Exit(render(os.Args[2:], os.Stderr))
+	case "run":
+		os.Exit(run(os.Args[2:], os.Stderr))
+	case "app":
+		if len(os.Args) > 2 {
+			fmt.Fprintln(os.Stderr, "app: unexpected argument", os.Args[2])
+			os.Exit(2)
 		}
+		os.Exit(app.Run(os.Stderr))
 	}
 	fmt.Fprintln(os.Stderr, usage)
 	os.Exit(2)

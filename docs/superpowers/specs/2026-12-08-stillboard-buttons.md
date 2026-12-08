@@ -75,8 +75,9 @@ channel, as it gets the tuios triggers. The scan takes no device lock; the lock 
 De-duplication: the tracker keeps the last byte for each source. A report with the same byte is the
 same press. A new press is a new byte with a new button id or a new count. The same id and count with
 bit 7 off is a release: no action. A byte of 0 is a restart of the display: no action, new baseline. The
-first report after the start of stillboard is a baseline: no action. A press seen by both sources gives
-one action. A count jump of more than 1 (presses lost during a send) gives one action.
+first report after the start of stillboard is a baseline: no action. The baseline holds one button only:
+the first report of another button keeps its count (which can be from before the start) and acts when bit 7
+is on. A press seen by both sources gives one action. A count jump of more than 1 (presses lost during a send) gives one action.
 
 Debounce: a press of the same button less than 300 ms after its last accepted press is a bounce: no action.
 
@@ -134,8 +135,9 @@ Map (the person, 2026-12-08):
 - Second white (id 1): next view. The overlay stays on top of each view. With one view on: no action.
 - Green (id 0): when a pane needs the person, focus the next such pane. When none does, show the next page.
 
-Tracker rules: the first report is a baseline. A byte of 0 is a restart: new baseline, no action. The press
-count of each button decides: a count jump of 1 to 8 gives one action; the same count gives none; a lower
+Tracker rules: the first report is a baseline. A byte of 0 is a restart: new baseline, no action. The first
+report of a button that is not in the baseline keeps its count: a press (bit 7 on) gives one action, a release
+gives none. After that the press count of each button decides: a count jump of 1 to 8 gives one action; the same count gives none; a lower
 count (an old advert, jump above 8) gives none. Both sources share the counts. A bounce is a press under
 300 ms after the last accepted press of the same button.
 

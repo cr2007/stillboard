@@ -149,3 +149,15 @@ func TestIndexAndMap(t *testing.T) {
 		t.Fatalf("legacy advert gave %v", got)
 	}
 }
+
+// The baseline byte holds one button only. The first report of another button keeps its count, which can be 9
+// or more from before the start: a press acts, a release does not.
+func TestUnknownButtonHighCount(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(0, 3, false), 0, nil}, // baseline: the green button
+		{Advert, b(2, 10, true), 5000, []Action{PrevView}},
+		{Advert, b(2, 11, true), 9000, []Action{PrevView}},
+		{Advert, b(1, 12, false), 12_000, nil}, // a release: its press is lost
+		{Advert, b(1, 13, true), 15_000, []Action{NextView}},
+	})
+}

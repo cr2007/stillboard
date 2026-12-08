@@ -71,8 +71,12 @@ func (t *Tracker) Feed(r Report) []Action {
 		t.count, t.acted = map[int]int{id: n}, map[int]time.Time{}
 		return nil
 	}
-	d := (n - t.count[id]) & 15 // an unknown button counts from 0
-	if d == 0 || d > 8 {        // same press or release; d > 8 is an older byte (shortcut: 16 counts cannot tell)
+	if old, seen := t.count[id]; !seen { // the first report of a button: its count can be from before the start
+		t.count[id] = n
+		if !e.Pressed {
+			return nil
+		}
+	} else if d := (n - old) & 15; d == 0 || d > 8 { // same press or release; d > 8 is an older byte (shortcut: 16 counts cannot tell)
 		return nil
 	}
 	t.count[id] = n

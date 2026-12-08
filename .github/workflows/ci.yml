@@ -73,9 +73,41 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --cwd frontend --frozen-lockfile
       - run: bun run --cwd frontend typecheck
       - name: Build the fake-mode page
         working-directory: frontend
         run: bunx --bun vite build --mode fake --outDir dist-fake
+
+  ui:
+    # The page tests run in the engine each system ships: WebKitGTK, WKWebView or WebView2.
+    name: ui (${{ matrix.os }}, ${{ matrix.engine }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, engine: webkit }
+          - { os: ubuntu-24.04, engine: chromium }
+          - { os: macos-26, engine: webkit }
+          - { os: windows-2025, engine: chromium }
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - name: Install the browser engine
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            bunx --bun playwright install --with-deps "${{ matrix.engine }}"
+          else
+            bunx --bun playwright install "${{ matrix.engine }}"
+          fi
+      - run: bun run e2e
+        env:
+          E2E_BROWSER: ${{ matrix.engine }}

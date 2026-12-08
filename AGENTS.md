@@ -7,7 +7,7 @@
 - For a live e2e test, run a dry probe of every tuios command first. A wrong flag fails silently in a script.
 
 ## Machine
-- Free RAM is often under 4 GiB. Run builds and tests through `~/.local/bin/capped -m 2G -f 2`.
+- Free RAM is often under 4 GiB. Run builds and tests through `~/.local/bin/capped -m 2G -f 4` (a 4 GiB floor since the 2026-12-08 memory crash).
 
 ## Run and stop
 - Stop a running stillboard with SIGTERM. A copy that starts with `cmd &` from a non-interactive shell ignores SIGINT.

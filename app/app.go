@@ -188,12 +188,9 @@ func quitOnHangup(quit func()) {
 
 // openLog opens the log file to append. A file over 1 MB starts again, as the MyGo crash log does.
 func openLog(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return nil, err
+	// Truncate before the open: on Windows an O_APPEND handle has no write access, so f.Truncate fails there.
+	if st, err := os.Stat(path); err == nil && st.Size() > 1<<20 {
+		_ = os.Truncate(path, 0)
 	}
-	if st, err := f.Stat(); err == nil && st.Size() > 1<<20 {
-		_ = f.Truncate(0)
-	}
-	return f, nil
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 }

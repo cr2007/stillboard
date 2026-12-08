@@ -3,6 +3,7 @@ package watchdog
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -40,7 +41,8 @@ func TestOpenLogCreatesAndAppends(t *testing.T) {
 	}
 	b, _ := os.ReadFile(p)
 	st, _ := os.Stat(p)
-	if string(b) != "one\ntwo\n" || st.Mode().Perm() != 0o600 {
+	// Windows reports 0666 for any file.
+	if string(b) != "one\ntwo\n" || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Fatalf("%q %v", b, st.Mode())
 	}
 }

@@ -159,7 +159,7 @@ No layout field: each view has one layout (see the questions). No host field: `g
 The app: the Views group lists the views in the config order, with on or off, "Show" (sends at once) and Up and
 Down. A view that the program does not have is off and disabled. "On the display" marks the current view.
 Stocks gets a tickers field and a key field. The key goes through a bound Go method to `stocks.key`; the page
-shows only "Key set" or "No key". A new key makes the stocks view fetch at once. The tray menu has "Next view".
+shows only "Key set" or "No key". A new key makes the stocks view fetch at once. The tray menu has "Previous view" and "Next view".
 
 ## Contribution graph
 

@@ -387,7 +387,7 @@ Changed on 2026-12-07 for the release builds (call by Claude): the app is the ru
 systems, so it replaces the systemd unit, the status file and the app socket.
 
 - `stillboard app` is the normal way to run. Closing the window keeps it in the tray. Tray menu:
-  Show window, Send now, Next view (until the display buttons), Quit.
+  Show window, Send now, Previous view, Next view, Quit. The display buttons do the same view switches.
 - Setting "Start at login" (off by default, MyGo `App.SetOpenAtLogin`): a login item on macOS, an XDG
   autostart entry on Linux, a Run entry on Windows. A start at login opens no window
   (`App.WasOpenedAtLogin`). A second start shows the open window (MyGo single instance).

@@ -7,7 +7,8 @@ import { scenes } from "./fixtures";
 import board from "../../docs/design/app-mockup/board2.png?url";
 import overlay from "../../docs/design/app-mockup/overlay4-shadow.png?url";
 
-const key = new URLSearchParams(location.search).get("data") ?? "demo";
+const q = new URLSearchParams(location.search);
+const key = q.get("data") ?? "demo";
 const scene = scenes[key] ?? scenes.demo!;
 
 const img = (url: string) => new Promise<HTMLImageElement>((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = url; });
@@ -38,6 +39,7 @@ if (scene.frameAgeH) first.At -= scene.frameAgeH * 3_600_000;
 let st: Status = {
   Link: "connected", Busy: "", Error: "", Name: "OD-desk", Mode: "per_update",
   BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, ...scene.status,
+  ...(q.get("link") ? { Link: q.get("link")! } : {}), // ?link=not_found starts in that state
 };
 let cfg: Config = scene.config ?? {
   views: [{ name: "agents", on: true }],
@@ -112,6 +114,7 @@ const bar = document.createElement("nav");
 bar.setAttribute("aria-label", "Fake data");
 bar.style.cssText =
   "position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:9999;display:flex;gap:2px;padding:3px;background:#e5e5e5;border-radius:999px;font:12px system-ui,sans-serif;box-shadow:0 1px 4px #0003;max-width:calc(100vw - 16px);overflow-x:auto";
+if (q.has("nobar")) bar.hidden = true; // ?nobar: a clean page for screenshots
 for (const [k, s] of Object.entries(scenes)) {
   const a = document.createElement("a");
   a.href = `?data=${k}`;

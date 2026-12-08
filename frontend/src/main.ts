@@ -7,12 +7,12 @@ const $in = (s: string) => $<HTMLInputElement>(s);
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 
-const LINK: Record<string, [string, string]> = {
-  idle: ["Not connected", ""],
-  connecting: ["Connecting", ""],
-  connected: ["Connected", "live"],
-  not_found: ["Not found", "error"],
-  failed: ["Failed", "error"],
+const LINK: Record<string, string> = {
+  idle: "Not connected",
+  connecting: "Connecting",
+  connected: "Connected",
+  not_found: "Not found",
+  failed: "Failed",
 };
 const MODE: Record<string, string> = { per_update: "Per update", held: "Held link" };
 
@@ -22,10 +22,9 @@ let cfg: Config;
 // ---- top bar ----
 
 function bar() {
-  const [text, tone] = LINK[st.Link] ?? [st.Link, ""];
-  const conn = $("#st-conn");
-  conn.textContent = text;
-  conn.dataset.tone = tone;
+  $("#st-conn").textContent = LINK[st.Link] ?? st.Link;
+  // the page styles the state block from <html data-link>
+  document.documentElement.dataset.link = st.Link in LINK ? st.Link : "idle";
   $("#st-name").textContent = st.Name;
   $("#st-who").hidden = !st.Name;
   const batt = $("#st-batt"), v = (st.BatteryMV / 1000).toFixed(2) + " V";
@@ -55,14 +54,14 @@ function alertBox() {
     (st.Link === "not_found" ? "Display not found. Put it in range and wake it." : st.Link === "failed" ? st.Error || "The display failed." : "");
   $("#alert").hidden = !text;
   $("#alert-text").textContent = text;
-  $("#retry").hidden = !!callErr;
+  $("#retry").hidden = !!callErr || !!running;
 }
 $("#retry").addEventListener("click", () => act("send"));
 
 // ---- preview ----
 
 const canvas = $<HTMLCanvasElement>("#frame"), panelEl = $("#panel"), ov = $in("#ov");
-const panel = new Panel(canvas, (on) => panelEl.toggleAttribute("data-busy", on));
+const panel = new Panel(canvas);
 let zoom = 1;
 let sent = -1; // At of the last sent frame on the canvas
 
@@ -96,14 +95,17 @@ function meta(f: Frame, preview: boolean) {
 }
 
 // draw shows the sent frame, or a preview when the overlay switch is on or nothing was sent yet.
+let drawN = 0; // a slow preview call must not win over a newer draw
 async function draw(refresh: string) {
+  const n = ++drawN;
   const f = ov.checked || !st.Frame.PNG ? await Service.preview(ov.checked) : st.Frame;
+  if (n !== drawN) return;
   const preview = f !== st.Frame;
   canvas.setAttribute("aria-label", ov.checked ? "Preview of the needs you overlay" : preview ? "Preview of the board" : "The frame on the display");
   meta(f, preview);
   if (f.PNG) await panel.show(f.PNG, refresh);
 }
-ov.addEventListener("change", () => draw("partial"));
+ov.addEventListener("change", () => draw("")); // a preview is not sent, so no refresh replay
 
 // ---- actions ----
 
@@ -116,6 +118,7 @@ const BTN: Partial<Record<Act, [HTMLButtonElement, string, (s: number) => string
 let running: Act | "" = ""; // the action that runs, from Status.Busy or a press in this window
 let taken = false; // the loop took the action
 let tick = 0;
+let chirpT = 0;
 let t0 = 0;
 
 function label(a: Act, text: string) {
@@ -146,7 +149,8 @@ function finish() {
     label(a, b[1]);
     if (a === "chirp" && !st.Error) {
       label(a, "Chirp sent");
-      setTimeout(() => !running && label(a, b[1]), 1600);
+      clearTimeout(chirpT);
+      chirpT = window.setTimeout(() => !running && label(a, b[1]), 1600);
     }
   }
   buttons();
@@ -163,8 +167,11 @@ async function act(a: "send" | "full" | "chirp") {
   callErr = "";
   taken = false;
   start(a);
+  alertBox();
   try {
     await { send: Service.sendNow, full: Service.fullRefresh, chirp: Service.testChirp }[a]();
+    // the loop never took the press (an error before the send): free the buttons after 30 s
+    setTimeout(() => running === a && !taken && finish(), 30_000);
   } catch (e) {
     callErr = msg(e);
     finish();
@@ -257,8 +264,9 @@ vol.addEventListener("input", () => {
   $("#vol-apply").hidden = vol.valueAsNumber === cfg.alerts.volume;
 });
 $("#vol-cancel").addEventListener("click", () => volume(cfg.alerts.volume));
-$("#vol-ok").addEventListener("click", async () => {
-  const v = vol.valueAsNumber;
+$("#vol-ok").addEventListener("click", async (e) => {
+  const ok = e.currentTarget as HTMLButtonElement, v = vol.valueAsNumber;
+  ok.disabled = true; // one press, one restart
   try {
     await Service.applyVolume(v);
     cfg.alerts.volume = v;
@@ -266,6 +274,8 @@ $("#vol-ok").addEventListener("click", async () => {
     mark(vol, "Saved, display restarts");
   } catch (e) {
     mark(vol, msg(e), true);
+  } finally {
+    ok.disabled = false;
   }
 });
 
@@ -280,6 +290,7 @@ login.addEventListener("change", async () => {
   }
 });
 
+let copyT = 0;
 $("#copy").addEventListener("click", async (e) => {
   const b = e.currentTarget as HTMLButtonElement;
   try {
@@ -288,7 +299,8 @@ $("#copy").addEventListener("click", async (e) => {
   } catch {
     b.textContent = "Could not copy";
   }
-  setTimeout(() => (b.textContent = "Copy path"), 2500);
+  clearTimeout(copyT);
+  copyT = window.setTimeout(() => (b.textContent = "Copy path"), 2500);
 });
 
 // ---- start ----

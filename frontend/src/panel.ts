@@ -20,7 +20,7 @@ export class Panel {
   private shown?: Bits;
   private run = 0; // a new show stops the replay of the one before
 
-  constructor(private canvas: HTMLCanvasElement, private busy: (on: boolean) => void) {
+  constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d")!;
   }
 
@@ -33,14 +33,12 @@ export class Panel {
     this.shown = next;
     if (!old || reduce.matches || old.w !== next.w || old.h !== next.h || (refresh !== "full" && refresh !== "partial")) {
       this.paint(next);
-      this.busy(false);
       return;
     }
-    this.busy(true);
     // Each step is one panel phase. A newer show ends this one.
     const steps: [() => void, number][] =
       refresh === "full"
-        ? [[() => this.paint(old, null, true), 160], [() => this.fill(this.ink), 160], [() => this.fill(this.paper), 160]]
+        ? [[() => this.paint(old, null, true), 260], [() => this.fill(this.ink), 260], [() => this.fill(this.paper), 260]]
         : [[() => this.paint(next, old, false, 0.45), 260], [() => this.paint(next, old, false, 0.18), 260]];
     for (const [step, ms] of steps) {
       step();
@@ -48,7 +46,6 @@ export class Panel {
       if (run !== this.run) return;
     }
     this.paint(next);
-    this.busy(false);
   }
 
   private size(b: Bits) {

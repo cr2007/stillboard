@@ -88,7 +88,7 @@ func golden(t *testing.T, c *screen.Canvas, name string) {
 
 func TestBoardGolden(t *testing.T) {
 	// tall and strip sizes too: a display with rotation 90 or 270 paints a canvas taller than wide
-	for _, s := range []image.Point{{800, 480}, {400, 300}, {480, 800}, {300, 400}, {128, 296}, {296, 128}, {1600, 1200}, {1200, 1600}} {
+	for _, s := range []image.Point{{800, 480}, {400, 300}, {480, 800}, {300, 400}, {128, 296}, {296, 128}, {250, 122}, {1600, 1200}, {1200, 1600}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		Paint(c, fixture(t), now)
 		golden(t, c, fmt.Sprintf("board-%dx%d.png", s.X, s.Y))
@@ -502,8 +502,44 @@ func TestMoreText(t *testing.T) {
 		{1, 700, "1 more agent"},
 		{7, screen.TitleBase.Width("7 more agents") - 1, "7 more"},
 	} {
-		if got := moreText(tc.more, tc.w); got != tc.want {
+		if got := moreText(screen.TitleBase, tc.more, tc.w); got != tc.want {
 			t.Errorf("%d in %d px: %q, want %q", tc.more, tc.w, got, tc.want)
 		}
+	}
+}
+
+// The overlay line says "N more agents need you", never "+N". Shorter forms only when it does not fit.
+func TestMoreNeedText(t *testing.T) {
+	for _, tc := range []struct {
+		more, w int
+		want    string
+	}{
+		{3, 400, "3 more agents need you"},
+		{1, 400, "1 more agent needs you"},
+		{3, 160, "3 more need you"},
+		{3, 90, "3 more"},
+	} {
+		if got := moreNeedText(tc.more, tc.w); got != tc.want {
+			t.Errorf("moreNeedText(%d, %d) = %q, want %q", tc.more, tc.w, got, tc.want)
+		}
+	}
+}
+
+// A strip shows at least 3 rows, or 2 rows and a fold row, and no tiles.
+func TestCompactRows(t *testing.T) {
+	m := fixture(t)
+	for _, s := range []image.Point{{296, 128}, {250, 122}, {128, 296}} {
+		if !compact(screen.NewSize(s.X, s.Y, false)) {
+			t.Errorf("%v is not compact", s)
+		}
+	}
+	if compact(screen.NewSize(400, 300, false)) || compact(screen.NewSize(800, 480, false)) {
+		t.Error("400x300 or 800x480 is compact")
+	}
+	if got := compactLine(m, 280); got != "3 need you, 6 of 11 working" {
+		t.Errorf("compactLine = %q", got)
+	}
+	if got := compactLine(m, 100); got != "3 need you" {
+		t.Errorf("compactLine 100 = %q", got)
 	}
 }

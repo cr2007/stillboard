@@ -131,8 +131,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	}
 
 	if more > 0 && show(r.Min.Y+180, r.Min.Y+180+screen.LabelBase.LineHeight) {
-		s := fmt.Sprintf("+%d more need you", more)
-		c.Text(x, r.Min.Y+180, screen.LabelBase, Fit(screen.LabelBase, s, cut))
+		c.Text(x, r.Min.Y+180, screen.LabelBase, moreNeedText(more, cut))
 	}
 
 	// Phase 5 (buttons) adds "Button 2: go to the pane."
@@ -176,4 +175,19 @@ func cutName(label, rest string, room int) (string, string) {
 		return l, Fit(bold21, rest, room-textWidth(bold21, l))
 	}
 	return Fit(bold21, label, room), ""
+}
+
+// moreNeedText is the overlay line for other agents that need you: "N more agents need you" ("1 more agent needs
+// you"), else "N more need you", else "N more", cut to w px.
+func moreNeedText(more, w int) string {
+	full := fmt.Sprintf("%d more agents need you", more)
+	if more == 1 {
+		full = "1 more agent needs you"
+	}
+	for _, s := range []string{full, fmt.Sprintf("%d more need you", more)} {
+		if screen.LabelBase.Width(s) <= w {
+			return s
+		}
+	}
+	return Fit(screen.LabelBase, fmt.Sprintf("%d more", more), w)
 }

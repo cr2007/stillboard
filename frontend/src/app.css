@@ -20,8 +20,8 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* idle is a dashed outline, connecting is 25 %, connected is solid ink, an error is hatched */
 [data-link="idle"] .state { border-style: dashed; }
 .state::before { content: ""; position: absolute; inset: -8px; pointer-events: none; }
-/* connecting: one solid ink bar walks along the bottom edge in steps; the icon and the label stay on plain ground */
-[data-link="connecting"] .state::before { inset: auto auto 0 0; width: 40%; height: 6px; background: var(--color-ink); animation: sweep 1200ms steps(8) infinite; }
+/* connecting: one solid ink bar glides along the bottom edge; the icon and the label stay on plain ground. The window is not e-paper, so it moves smoothly */
+[data-link="connecting"] .state::before { inset: auto auto 0 0; width: 40%; height: 6px; background: var(--color-ink); animation: sweep 1400ms linear infinite; }
 [data-link="connected"] .state { background: var(--color-ink); color: var(--color-paper); }
 [data-link="connected"] .state__icon .cut { fill: var(--color-ink); }
 [data-link="not_found"] .state::before, [data-link="failed"] .state::before { background: var(--hatch); opacity: 0.35; }
@@ -125,7 +125,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .switch__track::before { opacity: 0; }
 /* main.ts sets data-ghost on a change by the person, so the page does not ghost on load or on a reset */
 .switch input:not(:checked) + .switch__track::before { transform: translateX(16px); }
-.switch__track[data-ghost]::before { animation: ghost 360ms steps(3) both; }
+.switch__track[data-ghost]::before { animation: ghost 280ms var(--ease-out) both; }
 @keyframes ghost { from { opacity: 0.45; } to { opacity: 0; } }
 .switch:has(input:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 4px; }
 

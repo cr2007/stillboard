@@ -34,7 +34,7 @@ type run struct {
 	cfg   config.View
 	v     View
 	stop  context.CancelFunc
-	ready atomic.Bool // the first fetch ended, good or not
+	ready atomic.Bool // the first fetch ended, good or not, or the view was made again
 }
 
 // NewSet gives an empty set. dir is the folder of config.json. After each fetch, a runner sends the view name on trig.
@@ -43,7 +43,8 @@ func NewSet(dir string, trig chan<- string, log *log.Logger) *Set {
 }
 
 // Sync starts a runner for each data view that is on, and for each data view that the mashup shows while the mashup
-// is on. It stops the other runners. A view whose config entry changed is made again. The runners end with ctx.
+// is on. It stops the other runners. A view whose config entry changed is made again; it is ready at once and paints
+// with no data until its first fetch, so it holds no frame (the NEEDS YOU overlay). The runners end with ctx.
 func (s *Set) Sync(ctx context.Context, vs []config.View) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -60,25 +61,30 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 		}
 	}
 	for name, r := range s.runs {
-		if v, ok := need[name]; !ok || !reflect.DeepEqual(v, r.cfg) {
+		switch v, ok := need[name]; {
+		case !ok:
 			r.stop()
 			delete(s.runs, name)
+		case !reflect.DeepEqual(v, r.cfg):
+			r.stop()
+			s.runs[name] = s.start(ctx, v, true)
 		}
 	}
 	for name, v := range need {
 		if s.runs[name] == nil {
-			s.runs[name] = s.start(ctx, v)
+			s.runs[name] = s.start(ctx, v, false)
 		}
 	}
 }
 
-// Restart makes the running view name again, so it fetches at once: the app calls it after a new stock key.
+// Restart makes the running view name again, so it fetches at once: the app calls it after a new stock key. The new
+// view is ready at once, as in Sync.
 func (s *Set) Restart(ctx context.Context, name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r := s.runs[name]; r != nil {
 		r.stop()
-		s.runs[name] = s.start(ctx, r.cfg)
+		s.runs[name] = s.start(ctx, r.cfg, true)
 	}
 }
 
@@ -138,10 +144,11 @@ func (s *Set) Shows(cur, name string) bool {
 	return cur == name || cur == "mashup" && slices.Contains(s.show, name)
 }
 
-// start makes the view of v and runs it until ctx ends or the run stops.
-func (s *Set) start(ctx context.Context, v config.View) *run {
+// start makes the view of v and runs it until ctx ends or the run stops. ready marks a view made again.
+func (s *Set) start(ctx context.Context, v config.View, ready bool) *run {
 	ctx, stop := context.WithCancel(ctx)
 	r := &run{cfg: v, v: makers[v.Name](v, s.dir), stop: stop}
+	r.ready.Store(ready)
 	go r.loop(ctx, s.trig, s.log)
 	return r
 }

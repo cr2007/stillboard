@@ -348,3 +348,24 @@ func TestMashupQuietNight(t *testing.T) {
 		r.wantTimes(t, 0, 2*time.Hour)
 	})
 }
+
+// A view made again (a new config entry, a new stock key) counts as ready: it paints with no data until its first
+// fetch ends, so the NEEDS YOU overlay and its chirp do not wait for that fetch.
+func TestRemadeViewDoesNotHoldFrames(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "stocks")
+		r.hooked()
+		r.run(t)
+		testView("stocks").gate = make(chan struct{}) // the view made again waits in its first fetch
+		r.at(time.Minute)
+		r.do(Command{Do: "fetch", View: "stocks"})
+		r.tu.add(ag("x", "needs_input", 0))
+		r.fire()
+		r.at(2 * time.Minute) // the fetch limit (2 min) ends the gated fetch at 3 min
+		r.wantTimes(t, 0, time.Minute+20*time.Second)
+		if s := r.sendAt(t, time.Minute+20*time.Second); !s.o.Chirp {
+			t.Fatalf("overlay send %+v, want Chirp", s)
+		}
+	})
+}

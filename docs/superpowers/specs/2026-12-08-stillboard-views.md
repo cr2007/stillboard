@@ -60,7 +60,9 @@ Built (2026-12-08):
   the past. A view whose config entry changes is made again. A fetch error goes to the log with the secret mask.
   The wait for `Next` compares the wall clock at least once a minute, because a Go timer stops while the
   machine sleeps: a fetch that came due in a sleep starts within 1 minute after the wake.
-- First frame: the loop sends no frame of a view until its first fetch ends, good or not.
+- First frame: the loop sends no frame of a view until its first fetch ends, good or not. A view made again (a
+  new config entry, a new stock key) is ready at once: it paints with no data until its fetch ends, so it holds
+  no frame, and the NEEDS YOU overlay and its chirp go out.
 - A fetch of the shown view is a tick: its time values (the today ring at 00:00, "2d") do not wait for the agent
   tick. A fetch of a view that does not show causes no frame.
 - tuios down: a data view still shows and sends. The agents and the mashup wait 5 minutes, then show

@@ -198,6 +198,9 @@ func TestSyncStopsAndRemakes(t *testing.T) {
 		vs = views("stocks")
 		vs[3].Tickers = []string{"AAPL"}
 		r.set.Sync(ctx, vs)
+		if !r.set.Ready("stocks") {
+			t.Fatal("a view made again waits for its first fetch")
+		}
 		synctest.Wait()
 		if r.set.View("repos", Agents{}) != nil || r.set.Ready("repos") {
 			t.Fatal("repos is off but still there")

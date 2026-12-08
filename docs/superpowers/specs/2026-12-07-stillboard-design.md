@@ -131,7 +131,7 @@ the short id.
 
 ## Board layout
 
-Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up data).
+Reference frames: the board and overlay goldens in `board/testdata/` (made-up data).
 
 - TRMNL rules through `screen`: full view, the 40 px title bar at the bottom. Title bar: the working
   icon, the title "Agents", and the instance "<last event> | updated HH:MM".
@@ -431,7 +431,7 @@ key; the display errors are scrubbed, and a pane name or a view error goes throu
 
 ## App
 
-Reference: `docs/design/app.png` and `docs/design/app-mockup/` (static mockup, approved by the person).
+Reference: the app in `frontend/` (design "Same paper"). The first mockup (Hallmark theme Wayfind) is in the git history.
 
 - `stillboard app` opens a MyGo window with a web frontend built with Bun. The loop runs in the same
   process: the window gets status and frames through MyGo bindings and events, not through files.
@@ -572,8 +572,8 @@ Design: `2026-12-08-stillboard-views.md`. The person chose the layouts on 2026-1
 ## Mockup sources
 
 Throwaway code from the brainstorm, in the session scratchpad (may be gone): the frame mockup
-(`mock/main.go`: layout, icons, shadow) and the app mockup. The app mockup and the frames are kept in
-`docs/design/`. The board code is written new in phase 1, with the mockup as a guide.
+(`mock/main.go`: layout, icons, shadow) and the app mockup. The first app mockup and frames were in
+`docs/design/` and are now only in the git history. The board code was written new in phase 1, with the mockup as a guide.
 
 ## Left to the builder
 

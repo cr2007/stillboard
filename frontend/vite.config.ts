@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => ({
     // mygo dev loads this address (devUrl in mygo.json).
     port: 5173,
     strictPort: true,
-    // The fake reads the mockup frames in docs/design.
+    // The fake reads the board goldens in board/testdata.
     fs: mode === "fake" ? { allow: [".."] } : undefined,
   },
   // `bun run fake`: the page runs in a normal browser on a fake of the bindings. Never in a build.

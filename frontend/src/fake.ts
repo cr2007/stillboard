@@ -7,8 +7,8 @@
 // a rotation or size change of the display does while the window is open.
 import type { Config, Frame, Status } from "./mygo";
 import { scenes } from "./fixtures";
-import board from "../../docs/design/app-mockup/board2.png?url";
-import overlay from "../../docs/design/app-mockup/overlay4-shadow.png?url";
+import board from "../../board/testdata/board-800x480.png?url";
+import overlay from "../../board/testdata/overlay-800x480.png?url";
 
 const q = new URLSearchParams(location.search);
 const key = q.get("data") ?? "demo";

@@ -154,7 +154,8 @@ func Run(stderr io.Writer) int {
 				mygo.Separator(),
 				{Label: "Show window", Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
 				{Label: "Send now", Click: func(*mygo.MenuItem, *mygo.Window) { _ = s.SendNow() }},
-				{Label: "Next view", Click: func(*mygo.MenuItem, *mygo.Window) { _ = s.NextView() }}, // until the display buttons
+				{Label: "Previous view", Click: func(*mygo.MenuItem, *mygo.Window) { _ = s.PrevView() }},
+				{Label: "Next view", Click: func(*mygo.MenuItem, *mygo.Window) { _ = s.NextView() }},
 				mygo.Separator(),
 				{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 			})}); err != nil {

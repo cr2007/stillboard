@@ -214,6 +214,9 @@ func (s *Service) Preview(overlay bool) Frame {
 // NextView shows the next view that is on, with a full refresh. The result comes in a status event.
 func (s *Service) NextView() error { return s.queue(loop.Command{Do: "next"}) }
 
+// PrevView shows the view before the current one, with a full refresh. The result comes in a status event.
+func (s *Service) PrevView() error { return s.queue(loop.Command{Do: "prev"}) }
+
 // ShowView shows the view name when it is on, with a full refresh. The result comes in a status event.
 func (s *Service) ShowView(name string) error { return s.queue(loop.Command{Do: "show", View: name}) }
 

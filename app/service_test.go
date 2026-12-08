@@ -348,17 +348,21 @@ func TestStockKey(t *testing.T) {
 	}
 }
 
-// Next view and Show view go to the loop; Status gives the view on the display.
+// Next view, Previous view and Show view go to the loop; Status gives the view on the display.
 func TestViews(t *testing.T) {
 	s := newService("", nil, display.DefaultSize)
 	if err := s.NextView(); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.PrevView(); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.ShowView("repos"); err != nil {
 		t.Fatal(err)
 	}
-	if a, b := <-s.cmds, <-s.cmds; a != (loop.Command{Do: "next"}) || b != (loop.Command{Do: "show", View: "repos"}) {
-		t.Fatalf("commands %+v %+v", a, b)
+	if a, b, c := <-s.cmds, <-s.cmds, <-s.cmds; a != (loop.Command{Do: "next"}) || b != (loop.Command{Do: "prev"}) ||
+		c != (loop.Command{Do: "show", View: "repos"}) {
+		t.Fatalf("commands %+v %+v %+v", a, b, c)
 	}
 	s.update(loop.Status{Link: "connected", View: "repos", BatteryPct: -1})
 	if v := s.Status().View; v != "repos" {

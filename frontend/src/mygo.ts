@@ -110,6 +110,8 @@ export const Service = {
   nextView: bind<[], void>("Service.NextView", () => []),
   /** OpenAtLogin reports whether the app starts at login. */
   openAtLogin: bind<[], boolean>("Service.OpenAtLogin", () => []),
+  /** PrevView shows the view before the current one, with a full refresh. The result comes in a status event. */
+  prevView: bind<[], void>("Service.PrevView", () => []),
   /**
    * Preview paints the view that is on the display now: the agent board, a data view or the mashup. With overlay true
    * and no agent that waits, it adds a sample overlay.

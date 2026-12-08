@@ -29,6 +29,8 @@ type device interface {
 	SetSessionTimeout(t time.Duration)
 	Update(p *image.Paletted, f opendisplay.Frame, state *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error)
 	Buzzer(instance byte, cfg payload.BuzzerActivateConfig) error
+	WriteConfig(data []byte) error
+	Reboot() error
 	Close() error
 }
 
@@ -63,6 +65,71 @@ func NewLink(dir, lockPath string) *Link {
 
 // Size is the display size from the last connect, else from display.json.
 func (l *Link) Size() Size { return l.size }
+
+// Name is the device name of the last connect, or "". Show it only in the app window.
+func (l *Link) Name() string { return l.name }
+
+// Address is the address of the last connect, or "". Show it only in the app window.
+func (l *Link) Address() string {
+	if len(l.known) == 0 {
+		return ""
+	}
+	return l.known[0]
+}
+
+// Chirp plays the chirp with no frame. Its error is scrubbed.
+func (l *Link) Chirp(ctx context.Context) error {
+	return l.fresh(ctx, func() error {
+		m, err := payload.BuzzerMelody(chirp, payload.DefaultMelodyOptions())
+		if err != nil {
+			return err
+		}
+		return l.dev.Buzzer(0, m)
+	})
+}
+
+// SetVolume writes the buzzer duty v (1 to 50) into the device config and restarts the display, as the
+// opendisplay CLI "volume -set" does. The raw config holds the device key: it stays in memory. Its error is scrubbed.
+func (l *Link) SetVolume(ctx context.Context, v int) error {
+	return l.fresh(ctx, func() error {
+		raw, err := l.dev.ReadConfig()
+		if err != nil {
+			return err
+		}
+		c, err := config.Parse(raw, false)
+		if err != nil {
+			return err
+		}
+		if len(c.Buzzers) == 0 {
+			return errors.New("this display has no buzzer")
+		}
+		for i := range c.Buzzers {
+			c.Buzzers[i].DutyPercent = uint8(v)
+		}
+		if raw, err = config.Serialize(c); err != nil {
+			return err
+		}
+		if err := l.dev.WriteConfig(raw); err != nil {
+			return err
+		}
+		l.state.Invalidate() // the restart clears the panel memory: the next frame goes full
+		return l.dev.Reboot()
+	})
+}
+
+// fresh runs fn on a new link, then closes it. A held link can be stale, and these actions are rare.
+func (l *Link) fresh(ctx context.Context, fn func() error) (err error) {
+	_ = l.Close()
+	defer func() {
+		_ = l.Close()
+		err = l.scrub(err)
+	}()
+	// a new size needs no frame here: the loop paints at the new size at its next pass
+	if err := l.connect(ctx, &Sent{}); err != nil && err != ErrSize {
+		return err
+	}
+	return fn()
+}
 
 // Send shows f on the display and plays the chirp when o.Chirp.
 // Every error except ErrSize is scrubbed of the address and the name.
@@ -198,7 +265,8 @@ func (l *Link) scrub(err error) error {
 	if err == nil {
 		return nil
 	}
-	s := err.Error()
+	orig := err.Error()
+	s := orig
 	for _, k := range l.known {
 		if k != "" {
 			s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(k)).ReplaceAllLiteralString(s, "<display>")
@@ -212,5 +280,9 @@ func (l *Link) scrub(err error) error {
 			s = re.ReplaceAllString(s, "${1}<display>${2}")
 		}
 	}
-	return errors.New(linkAddress.ReplaceAllLiteralString(s, "<display>"))
+	s = linkAddress.ReplaceAllLiteralString(s, "<display>")
+	if s == orig {
+		return err // nothing to scrub: keep the chain for errors.Is
+	}
+	return errors.New(s)
 }

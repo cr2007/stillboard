@@ -29,15 +29,23 @@ type linkFake struct {
 	buzzErr    error
 
 	opens   int
-	calls   []string // "update", "buzzer", "close"
+	calls   []string // "update", "buzzer", "write", "reboot", "close"
 	opts    []opendisplay.UploadOptions
 	sawLast []bool // state.Last() != nil at each Update
 	buzz    []byte // the instance of each Buzzer call
+	written []byte // the last WriteConfig
 }
 
 func (d *linkFake) ReadConfig() ([]byte, error)     { return d.cfg, nil }
 func (d *linkFake) SetSessionTimeout(time.Duration) {}
 func (d *linkFake) Close() error                    { d.calls = append(d.calls, "close"); return nil }
+func (d *linkFake) Reboot() error                   { d.calls = append(d.calls, "reboot"); return nil }
+
+func (d *linkFake) WriteConfig(b []byte) error {
+	d.calls = append(d.calls, "write")
+	d.written = b
+	return nil
+}
 
 func (d *linkFake) Update(p *image.Paletted, _ opendisplay.Frame, s *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error) {
 	d.calls = append(d.calls, "update")
@@ -487,4 +495,93 @@ func TestBusyKeepsState(t *testing.T) {
 	if want := []bool{false, true}; !slices.Equal(d.sawLast, want) {
 		t.Errorf("Update saw a last frame: %v, want %v", d.sawLast, want)
 	}
+}
+
+// TestNameAddress: the name and the address of the last connect stay in memory for the app window.
+func TestNameAddress(t *testing.T) {
+	l, d, _ := linkNew(t)
+	if l.Name() != "" || l.Address() != "" {
+		t.Fatalf("before a connect: %q, %q", l.Name(), l.Address())
+	}
+	d.found.Name, d.found.Address = "Board1A2B", "AA:BB:CC:DD:EE:FF"
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if l.Name() != "Board1A2B" || l.Address() != "AA:BB:CC:DD:EE:FF" {
+		t.Errorf("Name, Address = %q, %q", l.Name(), l.Address())
+	}
+}
+
+// TestNotFoundKept: an error with nothing to scrub keeps its chain, so the app can tell "not found".
+func TestNotFoundKept(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.openErr = ble.ErrNotFound
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); !errors.Is(err, ble.ErrNotFound) {
+		t.Fatalf("Send = %v, want ble.ErrNotFound", err)
+	}
+}
+
+func TestChirpNoFrame(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	if err := l.Chirp(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"buzzer", "close"}; !slices.Equal(d.calls, want) || !slices.Equal(d.buzz, []byte{0}) {
+		t.Errorf("calls %v, buzzer instances %v, want %v, [0]", d.calls, d.buzz, want)
+	}
+	linkLockFree(t, lockPath)
+
+	d.buzzErr = errors.New("buzzer on AA:BB:CC:DD:EE:FF failed")
+	if err := l.Chirp(t.Context()); err == nil || strings.Contains(err.Error(), "AA:BB") {
+		t.Errorf("Chirp = %v, want a scrubbed error", err)
+	}
+	linkLockFree(t, lockPath)
+}
+
+func TestSetVolume(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	b, err := config.Serialize(&config.Config{
+		System: &config.SystemConfig{}, Manufacturer: &config.ManufacturerData{}, Power: &config.PowerOption{},
+		Displays: []config.DisplayConfig{{PixelWidth: 800, PixelHeight: 480, TransmissionModes: 0x11, PartialUpdateSupport: 1}},
+		Buzzers:  []config.PassiveBuzzer{{DutyPercent: 50}, {InstanceNumber: 1, DutyPercent: 30}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.cfg = b
+	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetVolume(t.Context(), 10); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"update", "close", "write", "reboot", "close"}; !slices.Equal(d.calls, want) {
+		t.Errorf("calls %v, want %v", d.calls, want)
+	}
+	c, err := config.Parse(d.written, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Buzzers) != 2 || c.Buzzers[0].DutyPercent != 10 || c.Buzzers[1].DutyPercent != 10 || len(c.Displays) != 1 {
+		t.Errorf("written config %+v", c)
+	}
+	linkLockFree(t, lockPath)
+	// the restart clears the panel memory: the next frame is full
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if want := []bool{false, false}; !slices.Equal(d.sawLast, want) {
+		t.Errorf("Update saw a last frame: %v, want %v", d.sawLast, want)
+	}
+}
+
+func TestSetVolumeNoBuzzer(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	if err := l.SetVolume(t.Context(), 10); err == nil || !strings.Contains(err.Error(), "no buzzer") {
+		t.Fatalf("SetVolume = %v, want \"no buzzer\"", err)
+	}
+	if d.count("write") != 0 || d.count("reboot") != 0 {
+		t.Errorf("calls %v, want no write and no reboot", d.calls)
+	}
+	linkLockFree(t, lockPath)
 }

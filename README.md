@@ -62,6 +62,8 @@ stillboard needs GTK 4.14 or later and WebKitGTK 6.0.
 - Other systems: get `install-linux.sh` and `stillboard-VERSION-linux-amd64.tar.gz`. Then run `sh install-linux.sh stillboard-VERSION-linux-amd64.tar.gz`.
 - AppImage: run `chmod +x stillboard-*.AppImage`, then start it. It uses the GTK and WebKitGTK of your system.
 
+Ubuntu 24.04 blocks the WebKitGTK sandbox for a program without an AppArmor profile. The `.deb` installs that profile. The tarball and the AppImage print the fixes when the sandbox cannot start.
+
 The `arm64` files work the same way.
 
 ### Check a download

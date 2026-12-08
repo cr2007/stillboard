@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -61,6 +62,7 @@ type View struct {
 	mu    sync.Mutex
 	days  []day
 	got   time.Time // time of the last good data
+	upd   time.Time // time of the last fetch that changed the data: "updated" shows it, so the same data paints the same frame
 	fail  failure
 	next  time.Time
 	fresh bool // a first fetch has ended
@@ -94,6 +96,9 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 			v.next = now.Add(30 * time.Minute)
 		}
 		return err
+	}
+	if !slices.Equal(days, v.days) {
+		v.upd = now
 	}
 	v.days, v.got, v.fail = days, now, ok
 	v.next = now.Add(refresh)
@@ -183,18 +188,14 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	if v.got.IsZero() {
 		return
 	}
-	t := v.got.In(now.Location())
-	stamp := t.Format("15:04")
-	if now.Sub(t) > 24*time.Hour {
-		stamp = t.Format("2 Jan")
-	}
+	stamp := views.Stamp(v.got, now)
 	switch v.fail {
 	case offline:
 		return title, "offline, data " + stamp
 	case rateLimit:
 		return title, "rate limit, data " + stamp
 	}
-	return title, "updated " + stamp
+	return title, "updated " + views.Stamp(v.upd, now)
 }
 
 // Paint draws the graph, or a notice, or nothing before the first fetch ends.

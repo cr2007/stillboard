@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +164,36 @@ func TestFailureStates(t *testing.T) {
 	// bad JSON is an offline-style error, not a crash
 	if err := New(func(context.Context, string, ...string) ([]byte, error) { return []byte("{"), nil }).Fetch(ctx, now); err == nil {
 		t.Error("bad JSON: want an error")
+	}
+}
+
+// An hourly fetch with the same data paints the same frame, so the loop sends nothing. New data changes "updated".
+func TestSameDataSameFrame(t *testing.T) {
+	v := New(ok200)
+	paint := func(at time.Time) *screen.Canvas {
+		c := screen.NewSize(800, 480, false)
+		views.Frame(c, v, at)
+		return c
+	}
+	ctx, later := context.Background(), now.Add(time.Hour)
+	if err := v.Fetch(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	before := paint(now)
+	if err := v.Fetch(ctx, later); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(paint(later).Pix, before.Pix) {
+		t.Error("a fetch with the same data changed the frame")
+	}
+	v.run = func(context.Context, string, ...string) ([]byte, error) {
+		return []byte(strings.Replace(string(calendar()), `"contributionCount":20`, `"contributionCount":21`, 1)), nil
+	}
+	if err := v.Fetch(ctx, later); err != nil {
+		t.Fatal(err)
+	}
+	if _, inst := v.Bar(later); inst != "updated 11:00" {
+		t.Errorf("new data: %q", inst)
 	}
 }
 

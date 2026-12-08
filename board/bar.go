@@ -46,11 +46,15 @@ func Cell(c *screen.Canvas, r image.Rectangle, title, instance string) image.Rec
 // instSep splits the parts of an instance. The last part is the one to keep.
 const instSep = "  |  "
 
-// shortInstance gives instance, or its last part when the whole does not fit next to the title in bar r. The agent
-// board drops its event label so.
+// shortInstance gives instance, or its last part when the whole does not fit next to the title in bar r. When that
+// still does not fit, "updated HH:MM" drops its word, so the title stays whole. The agent board does the same.
 func shortInstance(r image.Rectangle, s barSize, title, instance string) string {
-	if i := strings.LastIndex(instance, instSep); i >= 0 && textWidth(titleBarText, instance) > s.room(r, title, noIcon) {
-		return instance[i+len(instSep):]
+	room := s.room(r, title, noIcon)
+	if i := strings.LastIndex(instance, instSep); i >= 0 && textWidth(titleBarText, instance) > room {
+		instance = instance[i+len(instSep):]
+	}
+	if t, ok := strings.CutPrefix(instance, "updated "); ok && textWidth(titleBarText, instance) > room {
+		return t
 	}
 	return instance
 }

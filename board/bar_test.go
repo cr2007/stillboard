@@ -62,13 +62,18 @@ func TestBarCutsTitleFirst(t *testing.T) {
 		return true
 	}
 	r := image.Rect(0, 0, 220, 60) // a mashup quadrant on a tall panel
-	inst := "updated 14:05"
+	inst := "offline, data 14:05"
 	room := 220 - 6 - compactBar.pad - compactBar.right
 	got, want := screen.NewSize(220, 60, false), screen.NewSize(220, 60, false)
 	Cell(got, r, "Contributions", inst)
 	Cell(want, r, Fit(titleBarText, "Contributions", room-compactBar.instGap-textWidth(titleBarText, inst)), inst)
 	if !same(got, want) || textWidth(titleBarText, "Contributions")+compactBar.instGap+textWidth(titleBarText, inst) <= room {
 		t.Fatal("the title is not cut first")
+	}
+	Cell(got, r, "Contributions", "updated 14:05")
+	Cell(want, r, "Contributions", "14:05")
+	if !same(got, want) {
+		t.Fatal("\"updated\" does not go before the title is cut")
 	}
 	long := "rate limit, data Mon 7 Dec 2026, close Fri 4 Dec 2026"
 	Cell(got, r, "Stocks", long)

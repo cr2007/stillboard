@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -165,6 +166,31 @@ func TestFailureStates(t *testing.T) {
 	v.Fetch(context.Background(), now)
 	if v.st != stOK || !v.Next(now).Equal(now.Add(every)) {
 		t.Errorf("recovery: state %d, next %v", v.st, v.Next(now))
+	}
+}
+
+// A fetch with the same data paints the same frame, so the loop sends nothing. New data changes "updated".
+func TestSameDataSameFrame(t *testing.T) {
+	v := fetched(t, Config{})
+	paint := func(at time.Time) *screen.Canvas {
+		c := screen.NewSize(800, 480, false)
+		views.Frame(c, v, at)
+		return c
+	}
+	before := paint(now)
+	later := now.Add(every)
+	if err := v.Fetch(context.Background(), later); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(paint(later).Pix, before.Pix) {
+		t.Error("a fetch with the same data changed the frame")
+	}
+	v.run = fake(reply1(100, sample()[1:]...), nil)
+	if err := v.Fetch(context.Background(), later); err != nil {
+		t.Fatal(err)
+	}
+	if _, in := v.Bar(later); in != "pushed in 30 days  |  updated 14:47" {
+		t.Errorf("new data: %q", in)
 	}
 }
 

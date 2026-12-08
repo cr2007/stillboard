@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -91,6 +92,7 @@ type View struct {
 	repos   []repo
 	have    bool      // a fetch gave data
 	dataAt  time.Time // time of the last good data
+	changed time.Time // time of the last fetch that changed the data: "updated" shows it, so a fetch with the same data paints the same frame
 	tried   time.Time // time of the last fetch try
 	retryAt time.Time // set by a rate limit: the next try
 	st      state
@@ -208,7 +210,11 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		}
 		return err
 	}
-	v.repos, v.have, v.dataAt, v.st = build(r.Data.Viewer.Repositories.Nodes, v.cfg, now), true, now, stOK
+	rs := build(r.Data.Viewer.Repositories.Nodes, v.cfg, now)
+	if !v.have || !slices.Equal(rs, v.repos) {
+		v.changed = now
+	}
+	v.repos, v.have, v.dataAt, v.st = rs, true, now, stOK
 	if r.Data.RateLimit.Remaining == 0 && !r.Data.RateLimit.ResetAt.IsZero() {
 		v.st, v.retryAt = stRate, r.Data.RateLimit.ResetAt
 	}
@@ -223,18 +229,14 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	if v.st == stNoGH || v.st == stNoAuth || !v.have {
 		return title, ""
 	}
-	at := v.dataAt.In(now.Location())
-	when := at.Format("15:04")
-	if now.Sub(at) > 24*time.Hour {
-		when = at.Format("2 Jan")
-	}
+	when := views.Stamp(v.dataAt, now)
 	switch v.st {
 	case stOffline:
 		return title, "offline, data " + when
 	case stRate:
 		return title, "rate limit, data " + when
 	}
-	return title, fmt.Sprintf("pushed in %d days  |  updated %s", v.cfg.ActiveDays, when)
+	return title, fmt.Sprintf("pushed in %d days  |  updated %s", v.cfg.ActiveDays, views.Stamp(v.changed, now)) // board.Layout keeps the last part on a narrow bar
 }
 
 // Next gives the time of the next fetch, or the next midnight when that comes first (the ages change then).

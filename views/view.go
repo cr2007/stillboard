@@ -55,6 +55,16 @@ func Built() []string {
 	return out
 }
 
+// Stamp gives at for a title bar instance: "15:04" on the day of now, else "2 Jan". It changes only at a day step, so
+// a paint at a later time on the same day gives the same frame.
+func Stamp(at, now time.Time) string {
+	at = at.In(now.Location())
+	if y, m, d := at.Date(); y == now.Year() && m == now.Month() && d == now.Day() {
+		return at.Format("15:04")
+	}
+	return at.Format("2 Jan")
+}
+
 // Frame clears c and paints v: the title bar from v.Bar, then v.Paint in the layout box. A view with no title and no
 // instance (the mashup) gets the whole canvas.
 func Frame(c *screen.Canvas, v View, now time.Time) {

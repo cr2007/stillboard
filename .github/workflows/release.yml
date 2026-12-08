@@ -1,53 +1,82 @@
-# On a v* tag: build every target and add the files to a draft release.
-# The person publishes the draft. No signing and no auto-update in v1.
+# A gated desktop-app release. On a v* tag:
+#   1. CI (all tests on every runner image).
+#   2. Build each target once. Checksums and a provenance attestation for the files.
+#   3. Check those exact files on each system and CPU: package checks, install, run, uninstall.
+#   4. Hardware gate: the files send a frame to the real display (self-hosted runner, the person approves).
+#   5. Release gate: the person approves, then a draft release gets the same files. Nothing is built again.
+# A manual run (workflow_dispatch) does steps 1 to 3 only. No signing and no auto-update in v1.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write # the draft release and the uploads to it
+  contents: read
 
 jobs:
-  draft:
-    runs-on: ubuntu-latest
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
-      - name: Create the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - id: v
+        name: Version from the tag
         run: |
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v=${GITHUB_REF_NAME#v}; else v="0.0.0-dev.$GITHUB_RUN_NUMBER"; fi
+          if ! echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'; then
+            echo "::error::$GITHUB_REF_NAME is not vX.Y.Z or vX.Y.Z-pre.N"
+            exit 1
+          fi
+          case $v in *-*) pre=true ;; *) pre=false ;; esac
+          echo "version=$v" >>"$GITHUB_OUTPUT"
+          echo "prerelease=$pre" >>"$GITHUB_OUTPUT"
 
   build:
-    needs: draft
-    name: ${{ matrix.name }}
+    needs: [ci, version]
+    name: build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
-      fail-fast: false
       matrix:
         include:
-          - { name: macOS, os: macos-latest, platform: "darwin/universal", files: "build/*/*.dmg" }
+          - { name: macos, os: macos-26, platform: "darwin/universal" }
           # MyGo needs no cgo for Windows and Linux, so one Linux runner builds both.
-          - { name: Linux and Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64,linux/amd64,linux/arm64", files: "build/*/*-setup-*.exe build/*/*.zip build/*/*.AppImage build/*/*.tar.gz build/*/*.deb build/*/*.rpm build/linux-amd64/install.sh" }
+          - { name: linux-windows, os: ubuntu-24.04, platform: "windows/amd64,windows/arm64,linux/amd64,linux/arm64" }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --cwd frontend --frozen-lockfile
       - name: Install NSIS for the Windows setup
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Package maintainer
+        if: runner.os == 'Linux'
+        env:
+          MAINTAINER: ${{ secrets.PACKAGE_MAINTAINER }}
+        run: |
+          if [ -n "$MAINTAINER" ]; then
+            jq --arg m "$MAINTAINER" '.linux.maintainer = $m' mygo.json >mygo.json.new
+            mv mygo.json.new mygo.json
+            echo "The maintainer comes from the PACKAGE_MAINTAINER secret."
+          else
+            echo "No PACKAGE_MAINTAINER secret: the packages keep the default maintainer."
+          fi
       - name: Build
         env:
           # CoreBluetooth needs cgo on macOS; the Linux runner cross-builds, so cgo stays off there
           CGO_ENABLED: ${{ runner.os == 'macOS' && '1' || '0' }}
-        # The version comes from the tag. MyGo drops the leading v.
-        run: go tool mygo build -platform "${{ matrix.platform }}" -version "$GITHUB_REF_NAME"
+        run: go tool mygo build -platform "${{ matrix.platform }}" -version "$VERSION"
       - name: Make the AppImage files
         if: runner.os == 'Linux'
         run: |
@@ -62,16 +91,207 @@ jobs:
             cp -r "$dir/stillboard" "$dir/LICENSES" "$app/usr/bin/"
             cp "$dir/stillboard.desktop" "$dir/stillboard.png" "$app/"
             ln -s usr/bin/stillboard "$app/AppRun"
-            ARCH=${arch##*:} ./appimagetool --appimage-extract-and-run "$app" "$dir/stillboard-${GITHUB_REF_NAME#v}-${arch##*:}.AppImage"
+            ARCH=${arch##*:} ./appimagetool --appimage-extract-and-run "$app" "$dir/stillboard-$VERSION-${arch##*:}.AppImage"
           done
       - name: Zip the Windows files
         if: runner.os == 'Linux'
         run: |
           for arch in amd64 arm64; do
-            (cd build/windows-$arch && zip -r "stillboard-${GITHUB_REF_NAME#v}-windows-$arch.zip" stillboard.exe LICENSES)
+            (cd build/windows-$arch && zip -qr "stillboard-$VERSION-windows-$arch.zip" stillboard.exe LICENSES)
           done
-      - name: Upload to the draft release
+      - name: Collect the release files
+        # MyGo writes ~ for a pre-release in the .deb and .rpm names. GitHub can rename ~ in asset names, so use -.
+        # A missing file fails here: MyGo skips the Windows setup with only a warning when NSIS is missing.
+        run: |
+          mkdir dist
+          if [ "$RUNNER_OS" = macOS ]; then
+            want="build/darwin-universal/stillboard-$VERSION.dmg"
+          else
+            dv=$(echo "$VERSION" | tr - '~')
+            want="build/linux-amd64/stillboard_${dv}_amd64.deb build/linux-arm64/stillboard_${dv}_arm64.deb
+              build/linux-amd64/stillboard-$dv-1.x86_64.rpm build/linux-arm64/stillboard-$dv-1.aarch64.rpm
+              build/linux-amd64/stillboard-$VERSION-linux-amd64.tar.gz build/linux-arm64/stillboard-$VERSION-linux-arm64.tar.gz
+              build/linux-amd64/stillboard-$VERSION-x86_64.AppImage build/linux-arm64/stillboard-$VERSION-aarch64.AppImage
+              build/windows-amd64/stillboard-setup-$VERSION-amd64.exe build/windows-arm64/stillboard-setup-$VERSION-arm64.exe
+              build/windows-amd64/stillboard-$VERSION-windows-amd64.zip build/windows-arm64/stillboard-$VERSION-windows-arm64.zip"
+            cmp build/linux-amd64/install.sh build/linux-arm64/install.sh
+            cp build/linux-amd64/install.sh dist/install-linux.sh
+            cp scripts/install.sh scripts/install.ps1 dist/
+          fi
+          for f in $want; do
+            if [ ! -s "$f" ]; then echo "::error::missing $f"; exit 1; fi
+            cp "$f" "dist/$(basename "$f" | tr '~' -)"
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.name }}
+          path: dist/
+          if-no-files-found: error
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # the provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: SHA256SUMS
+        working-directory: dist
+        run: |
+          sha256sum -- * >../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+      - name: Provenance attestation
+        if: github.ref_type == 'tag'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: "dist/*"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  verify-linux:
+    needs: checksums
+    name: verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: amd64 }
+          - { os: ubuntu-26.04, arch: amd64 }
+          - { os: ubuntu-24.04-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Check the built files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/verify/linux.sh dist ${{ matrix.arch }} out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: verify-${{ matrix.os }}
+          path: out/
+          if-no-files-found: ignore
+
+  verify-macos:
+    needs: checksums
+    name: verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-26-intel]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Check the built files
+        run: sh scripts/verify/macos.sh dist out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: verify-${{ matrix.os }}
+          path: out/
+          if-no-files-found: ignore
+
+  verify-windows:
+    needs: checksums
+    name: verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: amd64 }
+          - { os: windows-11-arm, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Install the WebView2 attach check
+        run: bun install --cwd frontend --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Check the built files
+        shell: pwsh
+        run: ./scripts/verify/windows.ps1 -Dist dist -Arch ${{ matrix.arch }} -Out out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: verify-${{ matrix.os }}
+          path: out/
+          if-no-files-found: ignore
+
+  hardware:
+    # Only a tag push in this repo, never a pull request: the runner is on the person's machine.
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cr2007/stillboard'
+    needs: [verify-linux, verify-macos, verify-windows]
+    runs-on: [self-hosted, display]
+    environment: hardware
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Send a frame from the built files
+        run: |
+          f="stillboard-${GITHUB_REF_NAME#v}-linux-amd64.tar.gz"
+          (cd dist && grep "  $f\$" SHA256SUMS | sha256sum -c -)
+          mkdir -p "$RUNNER_TEMP/app"
+          tar xzf "dist/$f" -C "$RUNNER_TEMP/app"
+          sh scripts/hil-check.sh "$RUNNER_TEMP/app/stillboard"
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [version, hardware]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write # the draft release and its files
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: The files are the tested files
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
+      - name: Draft release with the tested files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          flags="--draft --verify-tag --generate-notes --title $GITHUB_REF_NAME"
+          if [ "$PRE" = true ]; then flags="$flags --prerelease"; fi
+          # shellcheck disable=SC2086 # flags holds several words on purpose
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" $flags dist/*
+      - name: The release has each file with its size
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber ${{ matrix.files }}
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | "\(.name) \(.size)"' | sort >got
+          (cd dist && for f in *; do echo "$f $(wc -c <"$f" | tr -d ' ')"; done) | sort >want
+          diff want got

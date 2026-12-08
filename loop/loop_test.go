@@ -939,3 +939,30 @@ func TestHookCommandsWithoutWork(t *testing.T) {
 		}
 	})
 }
+
+// TestStatusFrameRotation: for each rotation the status frame is the frame as painted, not the panel frame.
+// It must equal the frame of a display with rotation 0 and the same canvas size.
+func TestStatusFrameRotation(t *testing.T) {
+	frame := func(s display.Size) (f *image.Paletted, sent image.Point) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.d.size = s
+			r.hooked()
+			r.run(t)
+			f, sent = r.last(t).Frame, r.sends()[0].size
+		})
+		return f, sent
+	}
+	for _, rot := range []int{0, 90, 180, 270} {
+		s := display.Size{Width: 800, Height: 480, Rotation: rot}
+		w, h := s.Canvas()
+		got, sent := frame(s)
+		want, _ := frame(display.Size{Width: w, Height: h})
+		if sent != image.Pt(800, 480) {
+			t.Errorf("rotation %d: sent %v, want the panel size 800x480", rot, sent)
+		}
+		if got == nil || got.Bounds() != image.Rect(0, 0, w, h) || !slices.Equal(got.Pix, want.Pix) {
+			t.Errorf("rotation %d: status frame is not the painted %dx%d frame", rot, w, h)
+		}
+	}
+}

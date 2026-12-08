@@ -73,8 +73,9 @@ func writeFile(path string, b []byte) error {
 
 // Frame is one board frame, ready for the panel.
 type Frame struct {
-	Data []byte
-	Idx  *image.Paletted // in panel orientation; compare frames by Idx
+	Data   []byte
+	Idx    *image.Paletted // in panel orientation; compare frames by Idx
+	Canvas *image.Paletted // as painted: the orientation that the person sees on the desk
 }
 
 // Errors of Prepare and of Link.Send.

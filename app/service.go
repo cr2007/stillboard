@@ -40,7 +40,7 @@ type Status struct {
 
 // Frame is one board frame for the preview.
 type Frame struct {
-	PNG     string // data URL of the 1-bit frame, at panel size
+	PNG     string // data URL of the 1-bit frame as painted: the canvas size, turned as the person sees the display
 	W, H    int
 	At      int64   // unix ms of the paint
 	Refresh string  // "full", "partial", "unchanged"
@@ -180,12 +180,7 @@ func (s *Service) Preview(overlay bool) Frame {
 		}
 		board.Frame(cv, m, now, mask)
 	}
-	// shortcut: frames are in panel orientation, so a 90 or 270 display shows a turned preview; upgrade when such a display is in use
-	f, err := display.Prepare(cv.Paletted, size)
-	if err != nil {
-		return Frame{}
-	}
-	return frameOf(f.Idx, now, "", 0)
+	return frameOf(cv.Paletted, now, "", 0)
 }
 
 // Address gives the display address of the last connect, for the eye button only.
@@ -244,8 +239,7 @@ func (s *Service) fail(err error) {
 	_ = StatusChanged.Broadcast(st)
 }
 
-// frameOf encodes p as a PNG data URL. A nil p gives an empty Frame.
-// shortcut: frames are in panel orientation, so a 90 or 270 display shows a turned preview; upgrade when such a display is in use
+// frameOf encodes p, a frame as painted, as a PNG data URL. A nil p gives an empty Frame.
 func frameOf(p *image.Paletted, at time.Time, refresh string, secs float64) Frame {
 	if p == nil {
 		return Frame{}

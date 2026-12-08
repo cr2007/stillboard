@@ -60,7 +60,7 @@ type Status struct {
 	Size          display.Size
 	Battery       display.Battery
 	BatteryPct    int             // -1 when the chemistry is not known
-	Frame         *image.Paletted // the last sent frame, in panel orientation; nil before the first send
+	Frame         *image.Paletted // the last sent frame, as painted (not in panel orientation); nil before the first send
 	FrameAt       time.Time       // its paint time
 	Refresh       string          // "full", "partial", "unchanged"
 	Secs          float64         // its send time
@@ -319,7 +319,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	l.retry.Sent()
 	l.last, l.lastSent, l.shownAt, l.shown = f.Idx, l.lastTry, t, l.m
 	l.settle()
-	l.st.Frame, l.st.FrameAt, l.st.Refresh, l.st.Secs = f.Idx, t, sent.Refresh.String(), time.Since(begin).Seconds()
+	l.st.Frame, l.st.FrameAt, l.st.Refresh, l.st.Secs = f.Canvas, t, sent.Refresh.String(), time.Since(begin).Seconds()
 	if sent.Refresh == opendisplay.Unchanged {
 		l.log.Print("frame unchanged on the display")
 	} else {
@@ -358,7 +358,9 @@ func (l *loop) paint(draw func(*screen.Canvas, time.Time), t time.Time) (display
 	w, h := s.Canvas()
 	cv := screen.NewSize(w, h, false)
 	draw(cv, t)
-	return display.Prepare(cv.Paletted, s)
+	f, err := display.Prepare(cv.Paletted, s)
+	f.Canvas = cv.Paletted
+	return f, err
 }
 
 // wake gives the earliest wake time after now, or zero for none.

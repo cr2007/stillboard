@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cr2007/stillboard/agents"
@@ -221,5 +223,41 @@ func TestConfigError(t *testing.T) {
 	}
 	if got := s.ConfigError(); got != "" {
 		t.Errorf("good file: %q", got)
+	}
+}
+
+// TestPreviewRotation: for each rotation the preview is the frame as the person sees it on the desk.
+// It must equal the preview of a display with rotation 0 and the same canvas size.
+func TestPreviewRotation(t *testing.T) {
+	list := func(context.Context) ([]agents.Agent, error) {
+		return []agents.Agent{{Window: "a", Name: "a", State: "working", StateAt: time.Now().Add(-time.Minute).UnixNano()}}, nil
+	}
+	decode := func(t *testing.T, f Frame) *image.Paletted {
+		b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(f.PNG, "data:image/png;base64,"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return img.(*image.Paletted)
+	}
+	for _, rot := range []int{0, 90, 180, 270} {
+		t.Run(fmt.Sprint(rot), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { // one fixed time for both paints
+				path := filepath.Join(t.TempDir(), "config.json")
+				s := display.Size{Width: 800, Height: 480, Rotation: rot}
+				w, h := s.Canvas()
+				got := newService(path, list, s).Preview(true)
+				want := newService(path, list, display.Size{Width: w, Height: h}).Preview(true)
+				if got.W != w || got.H != h {
+					t.Errorf("rotation %d: preview %dx%d, want %dx%d", rot, got.W, got.H, w, h)
+				}
+				if g, x := decode(t, got), decode(t, want); g.Bounds() != x.Bounds() || !bytes.Equal(g.Pix, x.Pix) {
+					t.Errorf("rotation %d: preview is not the painted frame", rot)
+				}
+			})
+		})
 	}
 }

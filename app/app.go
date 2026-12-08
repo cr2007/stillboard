@@ -102,6 +102,11 @@ func Run(stderr io.Writer) int {
 				logger.SetOutput(io.MultiWriter(f, stderr)) // the file first: a GUI app on Windows has no stderr
 			}
 		}
+		if msg := sandboxProblem(); msg != "" { // before the window: WebKitGTK aborts with a core dump
+			logger.Print(msg)
+			go mygo.App.Exit(1)
+			return
+		}
 		var err error
 		release, err = lock.Try(path) // here, not before Run: mygo generate runs main up to Run
 		if errors.Is(err, lock.ErrBusy) {

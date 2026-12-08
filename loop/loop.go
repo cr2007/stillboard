@@ -18,6 +18,7 @@ import (
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/alert"
 	"github.com/cr2007/stillboard/board"
+	"github.com/cr2007/stillboard/buttons"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/views"
@@ -40,6 +41,9 @@ type Display interface {
 	Name() string
 	Address() string
 	Close() error
+	Buttons() <-chan buttons.Report // the advert data for the buttons; nil: none
+	ButtonIndex() int               // the button byte of the display
+	Poll() error                    // every 1 s: read the buttons over a held link, else keep the scan on
 }
 
 // Hook connects the app to the loop. Run with a nil Hook works as for "stillboard run".
@@ -51,7 +55,8 @@ type Hook struct {
 // Command is an action from the app.
 type Command struct {
 	// Do is the action. "send" and "full" send the frame now, past the gap; "chirp", "volume"; "config" reads the config
-	// again; "next" and "show" switch the view and send it at once; "fetch" makes the view View again, so it fetches at once.
+	// again; "next", "prev" and "show" switch the view and send it at once; "fetch" makes the view View again, so it
+	// fetches at once.
 	Do     string
 	Volume int    // for "volume": the buzzer duty, 1 to 50
 	View   string // for "show" and "fetch": the view name
@@ -75,22 +80,25 @@ type Status struct {
 	Views         *views.Set      // the data views of the loop, for the app preview; the same for the whole run
 }
 
-// Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. It returns
+// Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. The display buttons act
+// through focus (the green button) and the view commands. It returns
 // display.ErrNotMono at once for a display that is not monochrome, else nil.
 // tuios sends no heartbeat after the subscribe ack: with every agent idle there is no pass, so a hung daemon
 // keeps the last board with no notice.
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
-	triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
+	focus func(context.Context, agents.Agent) error, triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
 	defer d.Close()
 	fetched := make(chan string, 8) // the name of a data view after each fetch
 	set := views.NewSet(filepath.Dir(cfg.Path), fetched, log)
-	l := &loop{cfg: cfg, list: list, d: d, log: log, start: time.Now(), hook: hook, st: Status{Link: "idle", BatteryPct: -1, Views: set},
-		views: set}
+	l := &loop{cfg: cfg, list: list, focus: focus, d: d, log: log, start: time.Now(), hook: hook,
+		st: Status{Link: "idle", BatteryPct: -1, Views: set}, views: set}
 	var cmds <-chan Command // nil: never ready
 	if hook != nil {
 		cmds = hook.Commands
 	}
 	timer := time.NewTimer(time.Hour)
+	poll := time.NewTicker(time.Second)
+	defer poll.Stop()
 	force := ""
 	for trig, shown := true, false; ; {
 		now := time.Now()
@@ -106,6 +114,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 		} else {
 			timer.Reset(time.Until(w)) // after a long send this can be in the past: the timer fires at once
 		}
+	wait:
 		select {
 		case <-ctx.Done():
 			l.stop(ctx)
@@ -119,6 +128,15 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 		case c := <-cmds:
 			trig, shown = true, false
 			force = l.command(ctx, c)
+		case r := <-d.Buttons():
+			if force = l.buttons(ctx, r); force == "" {
+				l.report() // a battery reading from the adverts
+				goto wait
+			}
+			trig, shown = true, false
+		case <-poll.C:
+			l.poll()
+			goto wait
 		}
 	}
 }
@@ -135,7 +153,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 	case "send", "full":
 		l.st.Busy = c.Do
 		return c.Do
-	case "next", "show":
+	case "next", "prev", "show":
 		if !l.switchView(c) {
 			return ""
 		}
@@ -209,6 +227,8 @@ type loop struct {
 	log  *log.Logger
 	hook *Hook
 
+	focus func(context.Context, agents.Agent) error // the green button moves the tuios focus
+
 	st, reported Status
 
 	c         config.Config // from the last pass
@@ -226,6 +246,7 @@ type loop struct {
 	chirps         alert.Chirps
 	retry          display.Retry
 	battery        display.Battery
+	btn            presses
 
 	last     *image.Paletted // the last sent frame
 	lastSent time.Time       // when its send ended
@@ -268,7 +289,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 			l.downSince = time.Time{}
 			l.log.Print("tuios is back")
 		}
-		l.m = agents.Build(list, now)
+		l.m = l.paged(agents.Build(list, now), view, now)
 	}
 	l.logOverlay()
 	m := l.m
@@ -325,7 +346,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.chirp = false
 	}
 	p := display.Policy{Gap: time.Duration(c.Display.RefreshGapS) * time.Second, FullShare: c.Display.FullShare}
-	l.sendAt = p.SendAt(l.lastSent, display.Urgent(l.shown, l.m), now)
+	l.sendAt = p.SendAt(l.lastSent, display.Urgent(l.shown, l.m) || now.Sub(l.btn.focusAt) < pressWait, now)
 	// a new round of tries after a failed try also waits the gap; the retries of a round stay 10 s apart
 	if t := l.lastTry.Add(p.Gap); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
 		l.sendAt = t
@@ -378,12 +399,16 @@ func (l *loop) current() string {
 	return l.view
 }
 
-// switchView moves to the next view that is on ("next") or to c.View ("show"). It reports whether the view changed.
+// switchView moves to the next view that is on ("next"), the one before it ("prev") or to c.View ("show"). It
+// reports whether the view changed.
 func (l *loop) switchView(c Command) bool {
 	on := l.onViews()
 	v := c.View
-	if c.Do == "next" {
+	switch c.Do {
+	case "next":
 		v = on[(slices.Index(on, l.view)+1)%len(on)]
+	case "prev":
+		v = on[(slices.Index(on, l.view)+len(on)-1)%len(on)]
 	}
 	if v == l.view || !slices.Contains(on, v) {
 		return false
@@ -437,8 +462,9 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	case o.Chirp:
 		l.log.Print("chirp played")
 	}
-	if sent.MV > 0 { // a new connect: a battery test needs each reading; the shown value keeps the 6 h rule
+	if sent.MV > 0 { // a new connect: a battery test needs each reading; the shown value keeps the 1 h rule
 		b := display.Battery{MV: sent.MV, At: sent.Seen}
+		l.btn.chem = sent.Chemistry // for a reading from the adverts
 		l.log.Printf("battery %s", b.Text(sent.Chemistry))
 		if l.battery.Take(sent.Seen, prev) {
 			l.battery = b
@@ -492,6 +518,9 @@ func (l *loop) wake(now time.Time) time.Time {
 		add(l.retry.At)
 	}
 	add(l.downSince.Add(downAfter))
+	if l.btn.page > 0 {
+		add(l.btn.pageAt.Add(pageFor))
+	}
 	return w
 }
 

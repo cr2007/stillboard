@@ -1,6 +1,7 @@
 package display
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -17,15 +18,20 @@ import (
 	"github.com/cr2007/go-opendisplay/imaging"
 	"github.com/cr2007/go-opendisplay/payload"
 	"github.com/cr2007/go-opendisplay/transport/ble"
+	"github.com/cr2007/stillboard/buttons"
 	"github.com/cr2007/stillboard/lock"
 )
 
 // chirp is the melody of a new overlay.
 var chirp = "C7:60 R:20 G7:80"
 
+// foundFor is how long a scan report is good for a connect. An older one: ble.Open scans again.
+const foundFor = time.Minute
+
 // device is what Link uses of *opendisplay.Device.
 type device interface {
 	ReadConfig() ([]byte, error)
+	ReadMSD() ([]byte, error)
 	SetSessionTimeout(t time.Duration)
 	Update(p *image.Paletted, f opendisplay.Frame, state *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error)
 	Buzzer(instance byte, cfg payload.BuzzerActivateConfig) error
@@ -34,11 +40,14 @@ type device interface {
 	Close() error
 }
 
-// Link drives the display. It is not safe for concurrent use.
+// Link drives the display and reads its buttons. It is not safe for concurrent use. Its scan runs on a goroutine
+// of its own while no link is open.
 type Link struct {
 	dir, lockPath string
 	size          Size
-	open          func(ctx context.Context) (device, ble.Found, error)
+	open          func(ctx context.Context) (device, ble.Found, error) // ble.Open: a 5 s scan, then a connect
+	dial          func(f ble.Found) (device, error)                    // a connect from a scan report
+	scan          func(ctx context.Context, fn func(ble.Found)) error  // ble.Scan
 
 	dev      device
 	unlock   func()
@@ -48,11 +57,21 @@ type Link struct {
 	compress bool
 	rebooted bool
 	state    imaging.PartialState // in memory only: it holds pane names and the overlay text
+	index    int                  // the button byte of the last connect
+	reports  chan buttons.Report  // to Buttons
+
+	// The scan goroutine writes these. The other methods read them only after the scan ends (scanDone).
+	scanStop context.CancelFunc
+	scanDone chan struct{}
+	scanErr  error
+	found    ble.Found // the last scan report of the display
+	foundAt  time.Time
 }
 
 // NewLink reads dir/display.json. lockPath "" means no device lock (Windows).
 func NewLink(dir, lockPath string) *Link {
-	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(filepath.Join(dir, "display.json"))}
+	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(filepath.Join(dir, "display.json")),
+		scan: ble.Scan, reports: make(chan buttons.Report, 64)}
 	l.open = func(ctx context.Context) (device, ble.Found, error) {
 		d, f, err := ble.Open(ctx, "", "")
 		if err != nil {
@@ -60,7 +79,108 @@ func NewLink(dir, lockPath string) *Link {
 		}
 		return d, f, nil
 	}
+	l.dial = func(f ble.Found) (device, error) { // what ble.Open does after its scan
+		conn, err := ble.Connect(f)
+		if err != nil {
+			return nil, err
+		}
+		d, _, err := opendisplay.OpenKeyFile(conn, "", f.Address)
+		if err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+		return d, nil
+	}
 	return l
+}
+
+// Buttons gives the advert data of the display for a buttons.Tracker: from the scan while no link is open, and
+// from the link (see Poll and Send).
+func (l *Link) Buttons() <-chan buttons.Report { return l.reports }
+
+// ButtonIndex is the button byte of the last connect: binary_inputs[0].button_data_byte_index, 0 when there is none.
+func (l *Link) ButtonIndex() int { return l.index }
+
+// Poll keeps the buttons read between sends. Call it every 1 s. A held link: it reads the advert data over the
+// link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it starts
+// the scan when none runs, and gives the error of a scan that ended by itself. Its error is scrubbed.
+func (l *Link) Poll() error {
+	if l.dev == nil {
+		return l.scrub(l.listen())
+	}
+	if err := l.readMSD(); err != nil {
+		_ = l.release()
+		_ = l.listen()
+		return l.scrub(fmt.Errorf("read the buttons over the link: %w", err))
+	}
+	return nil
+}
+
+// readMSD reads the advert data over the link and gives it to Buttons.
+func (l *Link) readMSD() error {
+	msd, err := l.dev.ReadMSD()
+	if err == nil {
+		l.report(buttons.Link, msd)
+	}
+	return err
+}
+
+// report gives the advert data msd to Buttons.
+func (l *Link) report(src buttons.Source, msd []byte) {
+	a, err := advert.Parse(msd)
+	if err != nil {
+		return
+	}
+	select {
+	case l.reports <- buttons.Report{Source: src, Advert: a, At: time.Now()}:
+	default: // shortcut: a full channel drops the report; the next report of the button (its release) gives its press
+	}
+}
+
+// listen starts the scan when no link is open, a connect found the display and no scan runs. It gives the error
+// of a scan that ended by itself.
+func (l *Link) listen() error {
+	addr := l.Address()
+	if l.dev != nil || addr == "" {
+		return nil
+	}
+	var err error
+	if l.scanDone != nil {
+		select {
+		case <-l.scanDone:
+			err = l.scanErr
+		default:
+			return nil // it runs
+		}
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	l.scanStop, l.scanDone = stop, done
+	go func() {
+		defer close(done)
+		var last []byte
+		l.scanErr = l.scan(ctx, func(f ble.Found) {
+			if f.Address != addr { // another display
+				return
+			}
+			l.found, l.foundAt = f, time.Now()
+			if !bytes.Equal(f.MSD, last) { // the same data comes again with each RSSI change
+				last = f.MSD
+				l.report(buttons.Advert, f.MSD)
+			}
+		})
+	}()
+	return err
+}
+
+// stopScan stops the scan and waits for its end. One process can run one scan, so a connect needs it stopped.
+func (l *Link) stopScan() {
+	if l.scanDone == nil {
+		return
+	}
+	l.scanStop()
+	<-l.scanDone
+	l.scanStop, l.scanDone = nil, nil
 }
 
 // Size is the display size from the last connect, else from display.json.
@@ -119,9 +239,10 @@ func (l *Link) SetVolume(ctx context.Context, v int) error {
 
 // fresh runs fn on a new link, then closes it. A held link can be stale, and these actions are rare.
 func (l *Link) fresh(ctx context.Context, fn func() error) (err error) {
-	_ = l.Close()
+	_ = l.release()
 	defer func() {
-		_ = l.Close()
+		_ = l.release()
+		_ = l.listen()
 		err = l.scrub(err)
 	}()
 	// a new size needs no frame here: the loop paints at the new size at its next pass
@@ -131,13 +252,18 @@ func (l *Link) fresh(ctx context.Context, fn func() error) (err error) {
 	return fn()
 }
 
-// Send shows f on the display and plays the chirp when o.Chirp.
+// Send shows f on the display and plays the chirp when o.Chirp. Per update, it reads the advert data over the
+// link before the close, for the presses during the send.
 // Every error except ErrSize is scrubbed of the address and the name.
 func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err error) {
 	defer func() {
-		if err != nil || o.Mode != "held" {
-			_ = l.Close()
+		if err == nil && o.Mode != "held" {
+			_ = l.readMSD()
 		}
+		if err != nil || o.Mode != "held" {
+			_ = l.release()
+		}
+		_ = l.listen()
 		if err != ErrSize {
 			err = l.scrub(err)
 		}
@@ -161,7 +287,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 		if try > 0 || !errors.Is(err, opendisplay.ErrDisconnected) && !errors.Is(err, opendisplay.ErrSessionLost) {
 			break
 		}
-		_ = l.Close()
+		_ = l.release()
 	}
 	if err != nil {
 		return sent, err
@@ -178,7 +304,9 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 }
 
 // connect takes the device lock, opens the display and reads its config. It fills the battery fields of sent.
+// It connects from the last scan report when that is less than 1 min old, else with ble.Open.
 func (l *Link) connect(ctx context.Context, sent *Sent) error {
+	l.stopScan()
 	if l.lockPath != "" {
 		unlock, err := lock.Try(l.lockPath)
 		if errors.Is(err, lock.ErrBusy) {
@@ -189,7 +317,13 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		}
 		l.unlock = unlock
 	}
-	dev, found, err := l.open(ctx)
+	var dev device
+	found, err := l.found, error(nil)
+	if found.Address != "" && time.Since(l.foundAt) < foundFor {
+		dev, err = l.dial(found)
+	} else {
+		dev, found, err = l.open(ctx)
+	}
 	if found.Address != "" {
 		// the key file name holds the address with no colons
 		l.known = []string{found.Address, strings.ReplaceAll(found.Address, ":", "")}
@@ -224,6 +358,10 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if cfg.Power != nil && sent.MV != 0 {
 		sent.Chemistry = int(cfg.Power.CapacityEstimator)
 	}
+	l.index = 0
+	if len(cfg.BinaryInputs) > 0 { // the buttons of one input block share one byte
+		l.index = int(cfg.BinaryInputs[0].ButtonDataByteIndex)
+	}
 	d := cfg.Displays[0] // Capabilities checked that there is one
 	l.upload = opendisplay.UploadOptions{
 		Pipe: d.SupportsPipeWrite(), StreamingDecompress: d.SupportsStreamingDecompression(),
@@ -244,8 +382,14 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	return nil
 }
 
-// Close closes a held link and unlocks.
+// Close closes a held link, unlocks and stops the scan.
 func (l *Link) Close() error {
+	l.stopScan()
+	return l.release()
+}
+
+// release closes a held link and unlocks.
+func (l *Link) release() error {
 	var err error
 	if l.dev != nil {
 		err = l.scrub(l.dev.Close())

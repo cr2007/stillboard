@@ -11,16 +11,12 @@ import (
 	"github.com/cr2007/stillboard/icons"
 )
 
-// Paint draws the agent board on c. now.Location() sets the HH:MM zone.
-func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
+// Paint draws page m.Page of the agent board on c and gives the page count. now.Location() sets the HH:MM zone.
+func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
 	if compact(c) {
-		paintCompact(c, m, now)
-		return
+		return paintCompact(c, m, now)
 	}
 	bar, lay := fullFrame(c)
-	label, rest := barText(m, now, fullBar.room(bar, "Agents", agents.Working))
-	drawBar(c, bar, fullBar, "Agents", agents.Working, label, rest)
-
 	top := lay.Min.Y
 	line := topLine(m, lay.Dx())
 	if ts := topStyle(line, lay.Dx()); lay.Min.Y+ts.LineHeight <= lay.Max.Y {
@@ -42,13 +38,25 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	for y := top; y+30 <= lay.Max.Y; y += 36 {
 		slots++
 	}
-	shown, more := agents.Fit(m.Rows, slots)
+	shown, more, pages := agents.Page(m.Rows, slots, m.Page)
 	for i, r := range shown {
 		row(c, lay, m, r, top+36*i, now, regular)
 	}
 	if more > 0 {
 		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, moreText(screen.TitleBase, more, lay.Dx()-34))
 	}
+	title := pageTitle(m.Page, pages)
+	label, rest := barText(m, now, fullBar.room(bar, title, agents.Working))
+	drawBar(c, bar, fullBar, title, agents.Working, label, rest)
+	return pages
+}
+
+// pageTitle is the title of the board: "Agents", and "Agents, page K of N" on page 2 and later.
+func pageTitle(page, pages int) string {
+	if k := page % pages; k > 0 {
+		return fmt.Sprintf("Agents, page %d of %d", k+1, pages)
+	}
+	return "Agents"
 }
 
 // moreText is the last row for more panes off the board: "N more agents", else "N more", cut to w px.
@@ -271,34 +279,38 @@ var (
 func compact(c *screen.Canvas) bool { return c.Bounds().Dy() < 200 || c.Bounds().Dx() < 320 }
 
 // paintCompact paints the board for a small panel: a short title bar, one short top line and the rows. No tiles.
-func paintCompact(c *screen.Canvas, m agents.Model, now time.Time) {
+// It gives the page count.
+func paintCompact(c *screen.Canvas, m agents.Model, now time.Time) int {
 	c.Fill(c.Bounds(), screen.White, 0)
 	bar, lay := cell(c.Bounds())
-	room := compactBar.room(bar, "Agents", agents.Working)
+	pages := PaintRows(c, lay, m, now)
+	title := pageTitle(m.Page, pages)
+	room := compactBar.room(bar, title, agents.Working)
 	label, rest := barText(m, now, room)
 	if textWidth(titleBarText, "updated 00:00") > room {
 		rest = now.Format("15:04")
 	}
-	drawBar(c, bar, compactBar, "Agents", agents.Working, label, rest)
-	PaintRows(c, lay, m, now)
+	drawBar(c, bar, compactBar, title, agents.Working, label, rest)
+	return pages
 }
 
-// PaintRows paints the compact board in lay with no title bar: one short top line and the agent rows. A mashup
-// quadrant uses it.
-func PaintRows(c *screen.Canvas, lay image.Rectangle, m agents.Model, now time.Time) {
+// PaintRows paints page m.Page of the compact board in lay with no title bar: one short top line and the agent
+// rows. It gives the page count. A mashup quadrant uses it.
+func PaintRows(c *screen.Canvas, lay image.Rectangle, m agents.Model, now time.Time) int {
 	y := lay.Min.Y
 	line, slots := compactPlan(lay, len(m.Rows))
 	if line {
 		drawText(c, lay.Min.X+2, y+1, titleBarText, compactLine(m, lay.Dx()))
 		y += 20
 	}
-	shown, more := agents.Fit(m.Rows, slots)
+	shown, more, pages := agents.Page(m.Rows, slots, m.Page)
 	for i, r := range shown {
 		row(c, lay, m, r, y+tiny.pitch*i, now, tiny)
 	}
 	if more > 0 {
 		c.Text(lay.Min.X+20, y+tiny.pitch*len(shown), titleBarText, moreText(titleBarText, more, lay.Dx()-20))
 	}
+	return pages
 }
 
 // compactPlan says whether the top line fits, and how many row slots follow. When the line would leave room for

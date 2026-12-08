@@ -29,6 +29,24 @@ func SocketPath() string {
 
 // List asks the tuios daemon at path for the agents of all sessions.
 func List(ctx context.Context, path string) ([]Agent, error) {
+	var res struct {
+		Agents []Agent `json:"agents"`
+	}
+	err := call(ctx, path, "list-agents", map[string]bool{"all_sessions": true}, &res)
+	return res.Agents, err
+}
+
+// Focus asks the tuios daemon at path to move the focus to the pane of a. tuios switches to its workspace.
+func Focus(ctx context.Context, path string, a Agent) error {
+	return call(ctx, path, "focus-window", struct {
+		Session string `json:"session,omitempty"` // "": the session that tuios used last
+		Window  string `json:"window"`
+	}{a.Session, a.Window}, nil)
+}
+
+// call sends one request to the tuios daemon at path and reads its result into res (nil: no result).
+// It gives up after 5 s when ctx has no deadline.
+func call(ctx context.Context, path, verb string, params, res any) error {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
@@ -36,36 +54,43 @@ func List(ctx context.Context, path string) ([]Agent, error) {
 	}
 	conn, err := dial(ctx, path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer conn.Close()
 	if dl, ok := ctx.Deadline(); ok {
 		conn.SetDeadline(dl)
 	}
-	req := `{"id":1,"verb":"list-agents","params":{"all_sessions":true}}` + "\n"
-	if _, err := conn.Write([]byte(req)); err != nil {
-		return nil, fmt.Errorf("tuios request: %w", err)
+	req, err := json.Marshal(map[string]any{"id": 1, "verb": verb, "params": params})
+	if err != nil {
+		return err
+	}
+	if _, err := conn.Write(append(req, '\n')); err != nil {
+		return fmt.Errorf("tuios request: %w", err)
 	}
 	line, err := bufio.NewReader(conn).ReadBytes('\n')
 	if err != nil {
-		return nil, fmt.Errorf("tuios reply: %w", err)
+		return fmt.Errorf("tuios reply: %w", err)
 	}
 	var rep struct {
-		Result struct {
-			Agents []Agent `json:"agents"`
-		} `json:"result"`
-		Error *struct {
+		Result json.RawMessage `json:"result"`
+		Error  *struct {
 			Code    string `json:"code"`
 			Message string `json:"message"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(line, &rep); err != nil {
-		return nil, fmt.Errorf("tuios reply: %w", err)
+		return fmt.Errorf("tuios reply: %w", err)
 	}
 	if rep.Error != nil {
-		return nil, fmt.Errorf("tuios %s: %s", rep.Error.Code, rep.Error.Message)
+		return fmt.Errorf("tuios %s: %s", rep.Error.Code, rep.Error.Message)
 	}
-	return rep.Result.Agents, nil
+	if res == nil {
+		return nil
+	}
+	if err := json.Unmarshal(rep.Result, res); err != nil {
+		return fmt.Errorf("tuios reply: %w", err)
+	}
+	return nil
 }
 
 // dial connects to the tuios socket. It gives up after 5 s when ctx has no deadline.

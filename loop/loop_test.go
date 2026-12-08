@@ -165,7 +165,7 @@ func newRig(t *testing.T) *rig {
 func (r *rig) run(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, r.cfg, r.tu.List, r.trig, r.d, log.New(r.log, "", 0), r.hook) }()
+	go func() { done <- Run(ctx, r.cfg, r.tu.List, nil, r.trig, r.d, log.New(r.log, "", 0), r.hook) }()
 	r.stop = sync.OnceValue(func() error { cancel(); return <-done })
 	t.Cleanup(func() { r.stop() })
 	synctest.Wait()
@@ -546,7 +546,7 @@ func TestTick(t *testing.T) {
 		r.run(t)
 		r.at(6 * time.Minute)
 		r.wantTimes(t, 0, 5*time.Minute)
-		// each new connect logs the battery; the shown value keeps the 6 h rule
+		// each new connect logs the battery; the shown value keeps the 1 h rule
 		if n := strings.Count(r.log.String(), "battery 3730 mV"); n != 2 {
 			t.Fatalf("%d battery lines, want 2\nlog:\n%s", n, r.log)
 		}

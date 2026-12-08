@@ -51,8 +51,9 @@ jobs:
       - name: Make the AppImage files
         if: runner.os == 'Linux'
         run: |
+          # ARCH picks the runtime: appimagetool downloads runtime-$ARCH, so the arm64 file gets the aarch64 runtime
           curl -fsSL -o appimagetool \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
           chmod +x appimagetool
           for arch in amd64:x86_64 arm64:aarch64; do
             dir=build/linux-${arch%%:*}

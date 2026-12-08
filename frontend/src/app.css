@@ -2,7 +2,8 @@
 @import url("./tokens.css");
 @import url("./base.css");
 
-body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; display: grid; grid-template-columns: 312px minmax(0, 1fr); }
+/* a very wide window keeps the content at a readable width */
+body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; display: grid; grid-template-columns: 312px minmax(0, 1fr); max-width: 130rem; margin-inline: auto; }
 .mark { font-family: var(--font-display); text-transform: uppercase; }
 
 /* the rail: the state, the facts, the actions */
@@ -58,7 +59,16 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .hint { color: var(--color-muted); font-size: var(--text-sm); flex-basis: 100%; min-height: calc(2 * 1.55em); }
 
 /* the panel: hairline window and a 1-bit shadow; the frame itself is not touched */
-.stage { padding: var(--space-lg) var(--space-xl); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); align-content: start; min-width: 0; }
+.stage { padding: var(--space-lg) var(--space-xl); min-width: 0; container: stage / inline-size; }
+.sheet { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); align-content: start; }
+.side { container: side / inline-size; min-width: 0; }
+/* the layout follows two shapes: the panel (main.ts sets data-shape from the frame) and the stage box.
+   A tall panel is a tall column with the settings beside it when the stage has room; a wide one stays on top. */
+@container stage (min-width: 40rem) {
+  /* the panel column takes what the settings leave; main.ts reads the min-width of .side for the fit */
+  [data-shape="tall"] .sheet { --beside: 1; grid-template-columns: minmax(0, max-content) minmax(20rem, 1fr); align-items: start; }
+  [data-shape="tall"] .side { min-width: 20rem; }
+}
 .panel { margin: 0; width: fit-content; max-width: 100%; }
 .panel__tools { display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap; margin-bottom: var(--space-sm); }
 .panel__tools h1 { margin-right: auto; }
@@ -90,11 +100,11 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .link:active { transform: scale(0.97); }
 
 /* choice cells */
-.cells { display: inline-flex; }
-.cells label { position: relative; display: inline-flex; }
+/* the cells wrap in a narrow group; each overlaps the border before it, so every line keeps its borders */
+.cells { display: inline-flex; flex-wrap: wrap; padding: var(--rule-bar) 0 0 var(--rule-bar); }
+.cells label { position: relative; display: inline-flex; margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); }
 .cells input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .cells span { display: inline-flex; align-items: center; min-height: var(--control-h-s); padding: 0 var(--space-md); border: var(--rule-bar) solid var(--color-ink); font-weight: 500; font-size: var(--text-sm); white-space: nowrap; background: var(--color-paper-3); transition: transform 160ms var(--ease-out); }
-.cells label + label span { border-left: 0; }
 .cells label:active span { transform: scale(0.97); }
 .cells input:checked + span { background: var(--color-ink); color: var(--color-paper); }
 .cells input:focus-visible + span { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
@@ -113,10 +123,19 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 @keyframes ghost { from { opacity: 0.45; } to { opacity: 0; } }
 .switch:has(input:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 4px; }
 
-/* settings: four columns of one sheet */
-.settings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: var(--rule-bar) solid var(--color-ink); max-width: 1080px; }
+/* settings: one sheet of one, two or four columns, from the width it gets */
+.settings { display: grid; grid-template-columns: minmax(0, 1fr); border-top: var(--rule-bar) solid var(--color-ink); max-width: 1080px; }
 .group { padding: var(--space-md) var(--space-md) var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; }
-.group + .group { border-left: var(--rule-hair) solid var(--color-rule); padding-left: var(--space-md); }
+.group + .group { border-top: var(--rule-hair) solid var(--color-rule); }
+@container side (min-width: 30rem) {
+  .settings { grid-template-columns: 1fr 1fr; }
+  .group:nth-child(even) { border-left: var(--rule-hair) solid var(--color-rule); padding-left: var(--space-md); }
+  .group:nth-child(2) { border-top: 0; }
+}
+@container side (min-width: 64rem) {
+  .settings { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .group + .group { border-top: 0; border-left: var(--rule-hair) solid var(--color-rule); padding-left: var(--space-md); }
+}
 .group__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
 .saved { font: 600 var(--text-xs)/1.2 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 6px; background: var(--color-ink); color: var(--color-paper); opacity: 0; transition: opacity 140ms var(--ease-out); }
 .saved[data-on] { opacity: 1; transition-duration: 220ms; }
@@ -176,19 +195,23 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
   .actions { flex-direction: row; flex-wrap: wrap; align-items: center; grid-column: 2; margin-top: 0; }
   .alert { grid-column: 1 / -1; order: 1; }
   /* the battery text changes length; Mode next to it does not move */
-  .facts > div:nth-child(2) { min-width: 13rem; }
+  .facts > div:nth-child(2) { min-width: min(13rem, 100%); }
   .stage { padding: var(--space-md); }
-    .settings { grid-template-columns: 1fr 1fr; }
-  .group:nth-child(3) { border-left: 0; padding-left: 0; border-top: var(--rule-hair) solid var(--color-rule); }
-  .group:nth-child(4) { border-top: var(--rule-hair) solid var(--color-rule); }
 }
 /* a narrow window or a large zoom: one column, the state on top */
 @media (max-width: 45rem) {
   .rail { grid-template-columns: minmax(0, 1fr); }
   .state { grid-row: auto; justify-content: start; }
   .actions { grid-column: auto; }
-  .settings { grid-template-columns: minmax(0, 1fr); }
-  .group + .group { border-left: 0; padding-left: 0; border-top: var(--rule-hair) solid var(--color-rule); }
+}
+
+/* a window under 30rem (a phone at a large zoom): the state label may wrap, in 2 lines kept for each state; under 15rem it is smaller */
+@media (max-width: 30rem) {
+  #st-conn { white-space: normal; overflow-wrap: anywhere; min-height: 2em; }
+}
+@media (max-width: 15rem) {
+  #st-conn { font-size: 16px; }
+  .state { grid-auto-flow: row; }
 }
 
 /* the preview keeps the real panel colours in both schemes, a little dimmer on a dark ground */

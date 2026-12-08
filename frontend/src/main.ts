@@ -105,17 +105,20 @@ new ResizeObserver(alertBox).observe($("#alert-text"));
 
 // ---- preview ----
 
-const canvas = $<HTMLCanvasElement>("#frame"), ov = $in("#ov");
+const canvas = $<HTMLCanvasElement>("#frame"), ov = $in("#ov"), sheet = $(".sheet"), side = $(".side");
 const panel = new Panel(canvas);
 let sent = -1; // At of the last sent frame on the canvas
 
 // fit scales the panel into the stage: its width and the window height. At 1 or more the scale is a whole
 // number, so 1-bit pixels stay sharp. Below 1 it scales down smooth, and meta says "Scaled".
 function fit() {
-  // the panel hugs the canvas, so the room is measured on the stage, less the stage and glass padding and border
+  // the panel hugs the canvas, so the room is measured on the stage, less the stage and glass padding and border,
+  // and less the settings column when app.css puts it beside a tall panel
   const stage = canvas.closest<HTMLElement>(".stage")!, st = getComputedStyle(stage), g = getComputedStyle(canvas.parentElement!);
+  const sh = getComputedStyle(sheet), beside = sh.getPropertyValue("--beside").trim() === "1";
   const sum = (...v: string[]) => v.reduce((a, x) => a + parseFloat(x), 0);
-  const w = stage.clientWidth - sum(st.paddingLeft, st.paddingRight, g.paddingLeft, g.paddingRight, g.borderLeftWidth, g.borderRightWidth) - 8; // 8: the shadow
+  const w = stage.clientWidth - sum(st.paddingLeft, st.paddingRight, g.paddingLeft, g.paddingRight, g.borderLeftWidth, g.borderRightWidth) - 8 // 8: the shadow
+    - (beside ? sum(getComputedStyle(side).minWidth, sh.columnGap) : 0);
   const k = Math.min(w / canvas.width, (innerHeight * 0.7) / canvas.height);
   const s = k >= 1 ? Math.floor(k) : k;
   canvas.style.width = `${canvas.width * Math.max(s, 0.05)}px`;
@@ -163,6 +166,7 @@ async function draw(refresh: string) {
   canvas.hidden = !f.PNG;
   $("#no-frame").hidden = !!f.PNG;
   // the size is known from the frame before its PNG is decoded, so the panel does not jump
+  if (f.W && f.H) document.documentElement.dataset.shape = f.H > f.W ? "tall" : "wide";
   if (f.W && f.H && (canvas.width !== f.W || canvas.height !== f.H)) {
     canvas.width = f.W;
     canvas.height = f.H;

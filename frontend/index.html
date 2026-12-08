@@ -53,6 +53,7 @@
 </header>
 
 <main class="stage">
+ <div class="sheet">
   <figure class="panel">
     <div class="panel__tools">
       <h1>On the display</h1>
@@ -73,7 +74,7 @@
       <span id="meta-scale"></span>
     </figcaption>
   </figure>
-  <aside class="settings" aria-label="Settings">
+  <aside class="side" aria-label="Settings"><div class="settings">
     <section class="group" aria-labelledby="g-views">
       <div class="group__head"><h2 id="g-views">Views</h2><span class="saved" aria-live="polite"></span></div>
       <ul class="views">
@@ -156,7 +157,8 @@
       <code id="path"></code>
       <button class="link" type="button" id="copy">Copy path</button>
     </div>
-  </aside>
+  </div></aside>
+ </div>
 </main>
 <script type="module" src="./src/main.ts"></script>
 </body>

@@ -330,6 +330,8 @@ systems, so it replaces the systemd unit, the status file and the app socket.
 - Setting "Start at login" (off by default, MyGo `App.SetOpenAtLogin`): a login item on macOS, an XDG
   autostart entry on Linux, a Run entry on Windows. A start at login opens no window
   (`App.WasOpenedAtLogin`). A second start shows the open window (MyGo single instance).
+- A logout or a shutdown may send no stop frame. macOS and Windows cannot wait for it. On Linux this
+  is not verified.
 - `stillboard run` does the same work with no window and logs to stderr. The app logs to the MyGo
   log folder.
 - Display tests during development: the go-opendisplay agent messages the stillboard pane and waits

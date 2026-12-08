@@ -33,6 +33,16 @@ stillboard needs GTK 4.14 or later and WebKitGTK 6.0.
 
 The `arm64` files work the same way.
 
+### GNOME
+
+GNOME needs the AppIndicator extension to show the tray icon.
+Without it, use the Quit button in the window.
+
+## Command line
+
+`stillboard run` and `stillboard render` are for Linux and macOS.
+The Windows app has no console, so they print nothing there.
+
 ## Fonts
 
 The fonts in `fonts/LICENSES` use the SIL Open Font License 1.1.

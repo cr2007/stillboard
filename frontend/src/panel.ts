@@ -1,0 +1,105 @@
+// The preview canvas: a 1-bit frame drawn in e-paper colours, with the refresh of the real panel.
+type Bits = { w: number; h: number; on: Uint8Array };
+
+const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// rgb reads a CSS colour token as RGB through a canvas, so the colours stay in :root.
+function rgb(name: string): number[] {
+  const c = document.createElement("canvas").getContext("2d")!;
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  c.fillRect(0, 0, 1, 1);
+  return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+}
+
+export class Panel {
+  private ctx: CanvasRenderingContext2D;
+  private paper = rgb("--epaper-paper");
+  private ink = rgb("--epaper-ink");
+  private grain = new Int8Array(0);
+  private shown?: Bits;
+  private run = 0; // a new show stops the replay of the one before
+
+  constructor(private canvas: HTMLCanvasElement, private busy: (on: boolean) => void) {
+    this.ctx = canvas.getContext("2d")!;
+  }
+
+  // show draws the frame at src. refresh "full" or "partial" replays the panel effect.
+  async show(src: string, refresh: string) {
+    const run = ++this.run;
+    const next = await bits(src);
+    if (run !== this.run) return;
+    const old = this.shown;
+    this.shown = next;
+    if (!old || reduce.matches || old.w !== next.w || old.h !== next.h || (refresh !== "full" && refresh !== "partial")) {
+      this.paint(next);
+      this.busy(false);
+      return;
+    }
+    this.busy(true);
+    // Each step is one panel phase. A newer show ends this one.
+    const steps: [() => void, number][] =
+      refresh === "full"
+        ? [[() => this.paint(old, null, true), 160], [() => this.fill(this.ink), 160], [() => this.fill(this.paper), 160]]
+        : [[() => this.paint(next, old, false, 0.45), 260], [() => this.paint(next, old, false, 0.18), 260]];
+    for (const [step, ms] of steps) {
+      step();
+      await wait(ms);
+      if (run !== this.run) return;
+    }
+    this.paint(next);
+    this.busy(false);
+  }
+
+  private size(b: Bits) {
+    if (this.canvas.width !== b.w || this.canvas.height !== b.h) {
+      this.canvas.width = b.w;
+      this.canvas.height = b.h;
+      this.canvas.dispatchEvent(new Event("resize"));
+    }
+    if (this.grain.length !== b.w * b.h) {
+      // Fixed paper grain: a small change of light per pixel, the same on every draw.
+      this.grain = new Int8Array(b.w * b.h);
+      for (let i = 0, s = 7; i < this.grain.length; i++) {
+        s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+        this.grain[i] = ((s >>> 16) % 7) - 3;
+      }
+    }
+  }
+
+  // paint draws b; ghost leaves the ink of another frame at the level mix; invert swaps ink and paper.
+  private paint(b: Bits, ghost: Bits | null = null, invert = false, mix = 0) {
+    this.size(b);
+    const img = this.ctx.createImageData(b.w, b.h), d = img.data;
+    for (let i = 0; i < b.on.length; i++) {
+      const on = b.on[i] !== (invert ? 1 : 0);
+      const c = on ? this.ink : this.paper;
+      const m = ghost && !on && ghost.on[i] ? mix : 0;
+      const g = on ? 0 : this.grain[i]!;
+      for (let k = 0; k < 3; k++) d[i * 4 + k] = c[k]! + (this.ink[k]! - c[k]!) * m + g;
+      d[i * 4 + 3] = 255;
+    }
+    this.ctx.putImageData(img, 0, 0);
+  }
+
+  private fill(c: number[]) {
+    this.ctx.fillStyle = `rgb(${c.join(" ")})`;
+    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+}
+
+// bits decodes a 1-bit PNG to one byte per pixel: 1 is ink.
+async function bits(src: string): Promise<Bits> {
+  const im = new Image();
+  im.src = src;
+  await im.decode();
+  const w = im.naturalWidth, h = im.naturalHeight;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const x = c.getContext("2d", { willReadFrequently: true })!;
+  x.drawImage(im, 0, 0);
+  const d = x.getImageData(0, 0, w, h).data, on = new Uint8Array(w * h);
+  for (let i = 0; i < on.length; i++) on[i] = d[i * 4]! < 128 ? 1 : 0;
+  return { w, h, on };
+}

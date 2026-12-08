@@ -1,12 +1,311 @@
-// A minimal page: it shows the status as JSON. The frame PNG shows as its length only.
-import { Service, events, type Status } from "./mygo";
+// The stillboard window: status, preview, actions and settings on the Go Service.
+import { Service, events, type Config, type Frame, type Status } from "./mygo";
+import { Panel } from "./panel";
 
-const out = document.querySelector<HTMLPreElement>("#status")!;
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const $in = (s: string) => $<HTMLInputElement>(s);
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 
-function show(s: Status) {
-  const frame = { ...s.Frame, PNG: `${s.Frame.PNG.length} characters` };
-  out.textContent = JSON.stringify({ ...s, Frame: frame }, null, 2);
+const LINK: Record<string, [string, string]> = {
+  idle: ["Not connected", ""],
+  connecting: ["Connecting", ""],
+  connected: ["Connected", "live"],
+  not_found: ["Not found", "error"],
+  failed: ["Failed", "error"],
+};
+const MODE: Record<string, string> = { per_update: "Per update", held: "Held link" };
+
+let st: Status;
+let cfg: Config;
+
+// ---- top bar ----
+
+function bar() {
+  const [text, tone] = LINK[st.Link] ?? [st.Link, ""];
+  const conn = $("#st-conn");
+  conn.textContent = text;
+  conn.dataset.tone = tone;
+  $("#st-name").textContent = st.Name;
+  $("#st-who").hidden = !st.Name;
+  const batt = $("#st-batt"), v = (st.BatteryMV / 1000).toFixed(2) + " V";
+  if (!st.BatteryMV) batt.textContent = "No reading";
+  else if (st.BatteryPct < 0) batt.textContent = v;
+  else batt.innerHTML = `${st.BatteryPct}% <span class="sub">${v}</span>`;
+  $("#st-mode").textContent = MODE[st.Mode] ?? st.Mode;
 }
 
-events.status.on(show);
-show(await Service.status());
+// The address shows only after a press of the eye button, and only then does the window ask for it.
+$("#eye").addEventListener("click", async (e) => {
+  const eye = e.currentTarget as HTMLButtonElement, addr = $("#st-addr");
+  const on = eye.getAttribute("aria-pressed") !== "true";
+  addr.textContent = on ? (await Service.address()) || "No address" : "";
+  addr.hidden = !on;
+  eye.setAttribute("aria-pressed", String(on));
+  eye.setAttribute("aria-label", on ? "Hide the address" : "Show the address");
+});
+
+// ---- alert ----
+
+let callErr = ""; // a call that failed in this window, until the next status
+
+function alertBox() {
+  const text =
+    callErr ||
+    (st.Link === "not_found" ? "Display not found. Put it in range and wake it." : st.Link === "failed" ? st.Error || "The display failed." : "");
+  $("#alert").hidden = !text;
+  $("#alert-text").textContent = text;
+  $("#retry").hidden = !!callErr;
+}
+$("#retry").addEventListener("click", () => act("send"));
+
+// ---- preview ----
+
+const canvas = $<HTMLCanvasElement>("#frame"), panelEl = $("#panel"), ov = $in("#ov");
+const panel = new Panel(canvas, (on) => panelEl.toggleAttribute("data-busy", on));
+let zoom = 1;
+let sent = -1; // At of the last sent frame on the canvas
+
+// fit gives each panel pixel a whole number of device pixels.
+function fit() {
+  const k = Math.max(1, Math.round(devicePixelRatio));
+  canvas.style.width = `${(canvas.width * zoom * k) / devicePixelRatio}px`;
+}
+function watchScale() {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (fit(), watchScale()), { once: true });
+}
+canvas.addEventListener("resize", fit);
+addEventListener("resize", fit); // a page zoom
+document.querySelectorAll<HTMLInputElement>('input[name="zoom"]').forEach((r) =>
+  r.addEventListener("change", () => {
+    zoom = Number(r.value);
+    panelEl.dataset.zoom = r.value;
+    fit();
+  }),
+);
+
+function meta(f: Frame, preview: boolean) {
+  const how: Record<string, string> = {
+    full: `Full refresh, ${f.Secs.toFixed(1)} s`,
+    partial: `Partial refresh, ${f.Secs.toFixed(1)} s`,
+    unchanged: "No change",
+  };
+  $("#meta-when").textContent = !f.PNG ? "No frame yet" : preview ? "Preview only, not sent" : `Since ${hm(f.At)}`;
+  $("#meta-how").textContent = preview ? "" : (how[f.Refresh] ?? "");
+  $("#meta-size").textContent = f.PNG ? `${f.W} x ${f.H}, 1 bit` : "";
+}
+
+// draw shows the sent frame, or a preview when the overlay switch is on or nothing was sent yet.
+async function draw(refresh: string) {
+  const f = ov.checked || !st.Frame.PNG ? await Service.preview(ov.checked) : st.Frame;
+  const preview = f !== st.Frame;
+  canvas.setAttribute("aria-label", ov.checked ? "Preview of the needs you overlay" : preview ? "Preview of the board" : "The frame on the display");
+  meta(f, preview);
+  if (f.PNG) await panel.show(f.PNG, refresh);
+}
+ov.addEventListener("change", () => draw("partial"));
+
+// ---- actions ----
+
+type Act = "send" | "full" | "chirp" | "volume";
+const BTN: Partial<Record<Act, [HTMLButtonElement, string, (s: number) => string]>> = {
+  send: [$("#send"), "Send now", (s) => `Sending ${s} s`],
+  full: [$("#full"), "Full refresh", () => "Refreshing"],
+  chirp: [$("#chirp"), "Test chirp", () => "Chirping"],
+};
+let running: Act | "" = ""; // the action that runs, from Status.Busy or a press in this window
+let taken = false; // the loop took the action
+let tick = 0;
+let t0 = 0;
+
+function label(a: Act, text: string) {
+  BTN[a]?.[0].querySelector(".btn__label")!.replaceChildren(text);
+}
+
+function start(a: Act) {
+  running = a;
+  t0 = performance.now();
+  clearInterval(tick);
+  const b = BTN[a];
+  if (b) {
+    b[0].dataset.state = "";
+    const show = () => label(a, b[2](Math.floor((performance.now() - t0) / 1000)));
+    show();
+    tick = window.setInterval(show, 250);
+  }
+  buttons();
+}
+
+function finish() {
+  const a = running;
+  running = "";
+  clearInterval(tick);
+  const b = a && BTN[a];
+  if (b) {
+    delete b[0].dataset.state;
+    label(a, b[1]);
+    if (a === "chirp" && !st.Error) {
+      label(a, "Chirp sent");
+      setTimeout(() => !running && label(a, b[1]), 1600);
+    }
+  }
+  buttons();
+}
+
+function buttons() {
+  const off = !!running || st.Link === "connecting" || st.Link === "not_found";
+  for (const [b] of Object.values(BTN)) b.disabled = off;
+  $<HTMLButtonElement>("#chirp").disabled = !!running;
+}
+
+async function act(a: "send" | "full" | "chirp") {
+  if (running) return;
+  callErr = "";
+  taken = false;
+  start(a);
+  try {
+    await { send: Service.sendNow, full: Service.fullRefresh, chirp: Service.testChirp }[a]();
+  } catch (e) {
+    callErr = msg(e);
+    finish();
+    alertBox();
+  }
+}
+$("#send").addEventListener("click", () => act("send"));
+$("#full").addEventListener("click", () => act("full"));
+$("#chirp").addEventListener("click", () => act("chirp"));
+
+// ---- status ----
+
+function onStatus(s: Status) {
+  st = s;
+  callErr = "";
+  if (s.Busy) {
+    if (s.Busy !== running) start(s.Busy as Act); // also an action from the tray
+    taken = true;
+  } else if (running && taken) finish();
+  bar();
+  alertBox();
+  buttons();
+  if (s.Frame.At !== sent) {
+    sent = s.Frame.At;
+    draw(s.Frame.Refresh);
+  }
+}
+
+// ---- settings ----
+
+function mark(el: Element, text: string, error = false) {
+  const s = el.closest(".group")!.querySelector<HTMLElement>(".saved")!;
+  s.textContent = text;
+  s.dataset.tone = error ? "error" : "";
+  s.toggleAttribute("data-on", true);
+  clearTimeout(Number(s.dataset.t));
+  if (!error) s.dataset.t = String(setTimeout(() => s.removeAttribute("data-on"), 1800));
+}
+
+function fill() {
+  $in("#view-agents").checked = cfg.views.some((v) => v.name === "agents" && v.on);
+  $in("#chirp-on").checked = cfg.alerts.chirp;
+  document.querySelectorAll<HTMLInputElement>('input[name="gap"]').forEach((r) => (r.checked = Number(r.value) === cfg.alerts.gap_min));
+  volume(cfg.alerts.volume);
+  document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) => (r.checked = r.value === cfg.display.mode));
+  $in("#gap-s").value = String(cfg.display.refresh_gap_s);
+  $in("#full-after").value = String(cfg.display.full_after);
+  $in("#mask").checked = cfg.board.mask_secrets;
+}
+
+// save writes the config with one change. A failure puts the controls back and says what broke.
+async function save(el: HTMLInputElement, change: (c: Config) => void) {
+  if (!el.checkValidity()) return mark(el, "Use a whole number, 0 or more.", true);
+  const next = structuredClone(cfg);
+  change(next);
+  try {
+    await Service.saveConfig(next);
+    cfg = next;
+    mark(el, "Saved");
+  } catch (e) {
+    fill();
+    mark(el, msg(e), true);
+  }
+}
+
+const on = (sel: string, change: (c: Config, el: HTMLInputElement) => void) =>
+  document.querySelectorAll<HTMLInputElement>(sel).forEach((el) => el.addEventListener("change", () => save(el, (c) => change(c, el))));
+
+on("#view-agents", (c, el) => {
+  const v = c.views.find((v) => v.name === "agents");
+  if (v) v.on = el.checked;
+  else c.views.push({ name: "agents", on: el.checked });
+});
+on("#chirp-on", (c, el) => (c.alerts.chirp = el.checked));
+on('input[name="gap"]', (c, el) => (c.alerts.gap_min = Number(el.value)));
+on('input[name="mode"]', (c, el) => (c.display.mode = el.value));
+on("#gap-s", (c, el) => (c.display.refresh_gap_s = el.valueAsNumber));
+on("#full-after", (c, el) => (c.display.full_after = el.valueAsNumber));
+on("#mask", (c, el) => (c.board.mask_secrets = el.checked));
+
+// Volume restarts the display, so it waits for a yes.
+const vol = $in("#vol");
+function volume(v: number) {
+  vol.value = String(v);
+  $("#vol-out").textContent = String(v);
+  $("#vol-apply").hidden = true;
+}
+vol.addEventListener("input", () => {
+  $("#vol-out").textContent = vol.value;
+  $("#vol-apply").hidden = vol.valueAsNumber === cfg.alerts.volume;
+});
+$("#vol-cancel").addEventListener("click", () => volume(cfg.alerts.volume));
+$("#vol-ok").addEventListener("click", async () => {
+  const v = vol.valueAsNumber;
+  try {
+    await Service.applyVolume(v);
+    cfg.alerts.volume = v;
+    volume(v);
+    mark(vol, "Saved, display restarts");
+  } catch (e) {
+    mark(vol, msg(e), true);
+  }
+});
+
+const login = $in("#login");
+login.addEventListener("change", async () => {
+  try {
+    await Service.setOpenAtLogin(login.checked);
+    mark(login, "Saved");
+  } catch (e) {
+    login.checked = !login.checked;
+    mark(login, msg(e), true);
+  }
+});
+
+$("#copy").addEventListener("click", async (e) => {
+  const b = e.currentTarget as HTMLButtonElement;
+  try {
+    await navigator.clipboard.writeText($("#path").textContent ?? "");
+    b.textContent = "Copied";
+  } catch {
+    b.textContent = "Could not copy";
+  }
+  setTimeout(() => (b.textContent = "Copy path"), 2500);
+});
+
+// ---- start ----
+
+// A status event that comes while the first calls run is newer than their status.
+let early: Status | undefined;
+const off = events.status.on((s) => (early = s));
+let first: Status;
+[first, cfg, $("#path").textContent, login.checked] = await Promise.all([
+  Service.status(),
+  Service.config(),
+  Service.configPath(),
+  Service.openAtLogin(),
+]);
+off();
+events.status.on(onStatus);
+fill();
+fit();
+watchScale();
+onStatus(early ?? first);

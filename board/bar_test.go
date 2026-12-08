@@ -3,6 +3,7 @@ package board
 import (
 	"fmt"
 	"image"
+	"slices"
 	"testing"
 	"time"
 
@@ -74,6 +75,23 @@ func TestBarCutsTitleFirst(t *testing.T) {
 	Cell(want, r, "", Fit(titleBarText, long, room))
 	if !same(got, want) {
 		t.Fatal("a long instance does not take the whole bar")
+	}
+}
+
+// An instance in parts ("pushed in 30 days  |  updated 14:05") keeps only its last part when it does not fit next to
+// the title.
+func TestBarShortInstance(t *testing.T) {
+	for _, tc := range []struct {
+		w     int
+		short bool
+	}{{800, false}, {296, true}} {
+		r := image.Rect(0, 0, tc.w, 60)
+		long, short := screen.NewSize(tc.w, 60, false), screen.NewSize(tc.w, 60, false)
+		Cell(long, r, "Repositories", "pushed in 30 days  |  updated 14:05")
+		Cell(short, r, "Repositories", "updated 14:05")
+		if slices.Equal(long.Pix, short.Pix) != tc.short {
+			t.Errorf("%d px: want the short instance %v", tc.w, tc.short)
+		}
 	}
 }
 

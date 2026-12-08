@@ -2,6 +2,7 @@ package board
 
 import (
 	"image"
+	"strings"
 
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
@@ -30,7 +31,7 @@ func Layout(c *screen.Canvas, title, instance string) image.Rectangle {
 		return Cell(c, c.Bounds(), title, instance)
 	}
 	bar, lay := fullFrame(c)
-	drawBar(c, bar, fullBar, title, noIcon, instance)
+	drawBar(c, bar, fullBar, title, noIcon, shortInstance(bar, fullBar, title, instance))
 	return lay
 }
 
@@ -38,8 +39,20 @@ func Layout(c *screen.Canvas, title, instance string) image.Rectangle {
 func Cell(c *screen.Canvas, r image.Rectangle, title, instance string) image.Rectangle {
 	c.Fill(r, screen.White, 0)
 	bar, box := cell(r)
-	drawBar(c, bar, compactBar, title, noIcon, instance)
+	drawBar(c, bar, compactBar, title, noIcon, shortInstance(bar, compactBar, title, instance))
 	return box
+}
+
+// instSep splits the parts of an instance. The last part is the one to keep.
+const instSep = "  |  "
+
+// shortInstance gives instance, or its last part when the whole does not fit next to the title in bar r. The agent
+// board drops its event label so.
+func shortInstance(r image.Rectangle, s barSize, title, instance string) string {
+	if i := strings.LastIndex(instance, instSep); i >= 0 && textWidth(titleBarText, instance) > s.room(r, title, noIcon) {
+		return instance[i+len(instSep):]
+	}
+	return instance
 }
 
 // fullFrame clears c and gives the full bar at the bottom and the layout box above it.

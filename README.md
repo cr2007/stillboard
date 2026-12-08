@@ -27,7 +27,7 @@ stillboard needs GTK 4.14 or later and WebKitGTK 6.0.
 
 - Debian and Ubuntu: `sudo apt install ./stillboard_VERSION_amd64.deb`
 - Fedora and openSUSE: `sudo dnf install ./stillboard-VERSION-1.x86_64.rpm`
-- Other systems: unpack `stillboard-VERSION-linux-amd64.tar.gz` and run `install.sh`.
+- Other systems: get `install.sh` and `stillboard-VERSION-linux-amd64.tar.gz`. Then run `sh install.sh stillboard-VERSION-linux-amd64.tar.gz`.
 - AppImage: run `chmod +x stillboard-*.AppImage`, then start it. It uses the GTK and WebKitGTK of your system.
 
 The `arm64` files work the same way.

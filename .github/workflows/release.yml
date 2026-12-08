@@ -31,7 +31,7 @@ jobs:
         include:
           - { name: macOS, os: macos-latest, platform: "darwin/universal", files: "build/*/*.dmg" }
           # MyGo needs no cgo for Windows and Linux, so one Linux runner builds both.
-          - { name: Linux and Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64,linux/amd64,linux/arm64", files: "build/*/*-setup-*.exe build/*/*.zip build/*/*.AppImage build/*/*.tar.gz build/*/*.deb build/*/*.rpm" }
+          - { name: Linux and Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64,linux/amd64,linux/arm64", files: "build/*/*-setup-*.exe build/*/*.zip build/*/*.AppImage build/*/*.tar.gz build/*/*.deb build/*/*.rpm build/linux-amd64/install.sh" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

@@ -1,0 +1,137 @@
+package buttons
+
+import (
+	"slices"
+	"testing"
+	"time"
+)
+
+var t0 = time.Unix(1_800_000_000, 0)
+
+// b builds a press byte: id bits 0-2, count bits 3-6, down bit 7.
+func b(id, count int, down bool) byte {
+	v := byte(id) | byte(count)<<3
+	if down {
+		v |= 0x80
+	}
+	return v
+}
+
+type step struct {
+	src  Source
+	byt  byte
+	ms   int
+	want []Action
+}
+
+func run(t *testing.T, tr *Tracker, steps []step) {
+	t.Helper()
+	for i, s := range steps {
+		data := make([]byte, 11)
+		data[tr.Index] = s.byt
+		got := tr.Feed(Report{s.src, data, t0.Add(time.Duration(s.ms) * time.Millisecond)})
+		if !slices.Equal(got, s.want) {
+			t.Errorf("step %d (byte %#02x at %d ms): got %v, want %v", i, s.byt, s.ms, got, s.want)
+		}
+	}
+}
+
+func TestDefaultMap(t *testing.T) {
+	m := DefaultMap()
+	if m[2] != PrevView || m[1] != NextView || m[0] != Green {
+		t.Fatalf("map %v", m)
+	}
+}
+
+// T1 of the live test: a baseline, then first white (2), second white (1), green (0).
+func TestT1Sequence(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(0, 3, false), 0, nil}, // baseline
+		{Advert, b(2, 1, true), 20_000, []Action{PrevView}},
+		{Advert, b(2, 1, true), 20_025, nil},  // the same press, many adverts
+		{Advert, b(2, 1, false), 20_150, nil}, // release
+		{Advert, b(1, 1, true), 25_000, []Action{NextView}},
+		{Advert, b(1, 1, false), 25_100, nil},
+		{Advert, b(0, 4, true), 30_000, []Action{Green}},
+		{Advert, b(0, 4, false), 30_100, nil},
+	})
+}
+
+func TestNoActionOnFirstReport(t *testing.T) {
+	run(t, &Tracker{}, []step{{Advert, b(2, 5, true), 0, nil}, {Advert, b(2, 6, true), 1000, []Action{PrevView}}})
+}
+
+func TestBothSourcesGiveOneAction(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(1, 1, false), 0, nil},
+		{Link, b(1, 2, true), 5000, []Action{NextView}},
+		{Advert, b(1, 2, true), 9000, nil}, // late advert of the same press
+		{Link, b(1, 2, true), 9500, nil},
+	})
+}
+
+func TestCountJumpGivesOneAction(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(1, 1, false), 0, nil},
+		{Link, b(1, 4, false), 5000, []Action{NextView}}, // 3 presses lost during a send
+	})
+}
+
+func TestCountWrapsAround(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(1, 15, false), 0, nil},
+		{Advert, b(1, 0, true), 5000, []Action{NextView}},
+	})
+}
+
+func TestRestartGivesNoFalseAction(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(1, 7, false), 0, nil},
+		{Advert, 0, 5000, nil}, // restart
+		{Advert, 0, 5100, nil},
+		{Advert, b(1, 1, true), 9000, []Action{NextView}}, // the first press after it counts
+	})
+}
+
+func TestOldByteIsIgnored(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(1, 5, false), 0, nil},
+		{Advert, b(1, 6, true), 5000, []Action{NextView}},
+		{Advert, b(1, 5, false), 9000, nil}, // a late advert of the old data
+		{Advert, b(1, 6, true), 9100, nil},
+	})
+}
+
+// Three fast presses (about 3 a second) and a bounce 189 ms after the first.
+func TestFastPressesWithBounce(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(1, 0, false), 0, nil},
+		{Advert, b(1, 1, true), 1000, []Action{NextView}},
+		{Advert, b(1, 1, false), 1060, nil},
+		{Advert, b(1, 2, true), 1189, nil}, // bounce
+		{Advert, b(1, 2, false), 1200, nil},
+		{Advert, b(1, 3, true), 1340, []Action{NextView}},
+		{Advert, b(1, 3, false), 1400, nil},
+		{Advert, b(1, 4, true), 1680, []Action{NextView}},
+	})
+}
+
+func TestDebounceIsPerButton(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(1, 0, false), 0, nil},
+		{Advert, b(1, 1, true), 1000, []Action{NextView}},
+		{Advert, b(2, 1, true), 1100, []Action{PrevView}}, // another button: no bounce
+	})
+}
+
+func TestIndexAndMap(t *testing.T) {
+	tr := &Tracker{Index: 4, Map: Map{5: Green}}
+	run(t, tr, []step{
+		{Advert, b(5, 0, false), 0, nil},
+		{Advert, b(5, 1, true), 1000, []Action{Green}},
+		{Advert, b(2, 1, true), 2000, nil}, // id not in the map
+	})
+	if got := tr.Feed(Report{Data: []byte{1, 2}}); got != nil {
+		t.Fatalf("short data gave %v", got)
+	}
+}

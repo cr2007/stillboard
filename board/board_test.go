@@ -452,8 +452,8 @@ func TestSubagentLabelDrawsNothing(t *testing.T) {
 	}
 }
 
-// subrowPanes: quiet and working leads with subagents, a child pane with its own subagent, and a pane that
-// needs the person. The subagent rows shrink to fit the board.
+// subrowPanes: an unread done lead with subagents and 2 idle child panes, quiet and working leads with
+// subagents, a child pane with its own subagent, and a pane that needs the person. Rows shrink to fit the board.
 func subrowPanes() []agents.Agent {
 	pane := func(win, name, state, cwd string, age time.Duration, descs ...string) agents.Agent {
 		a := agents.Agent{Window: win, Name: name, State: state, Cwd: cwd, StateAt: now.Add(-age).UnixNano(), Subagents: len(descs),
@@ -468,10 +468,14 @@ func subrowPanes() []agents.Agent {
 	deploy.BlockedBy, deploy.Focused = "approval", true
 	brief := pane("w6", "board brief", "done", "/work/site", 6*time.Minute, "fix the row layout")
 	brief.Root = &agents.Ref{Window: "w5"}
+	notes := pane("w2", "release-notes", "done", "/work/shop", 4*time.Minute, "fix the cart audit items", "fix the billing audit items",
+		"fix the stock audit items")
+	notes.FinishedUnread = true
+	shots := pane("w7", "screen shots", "idle", "/work/shop", 42*time.Hour)
+	tour := pane("w8", "tour draft", "idle", "/work/shop", 41*time.Hour)
+	shots.Root, tour.Root = &agents.Ref{Window: "w2"}, &agents.Ref{Window: "w2"}
 	return []agents.Agent{
-		deploy,
-		pane("w2", "release-notes", "done", "/work/shop", time.Hour, "fix the cart audit items", "fix the billing audit items",
-			"fix the stock audit items"),
+		deploy, notes, shots, tour,
 		pane("w3", "data-migration", "idle", "/work/warehouse", 30*time.Minute, "move the order tables", "move the user tables",
 			"check the foreign keys", "find old indexes"),
 		pane("w4", "api-tests", "working", "/work/api", 22*time.Minute, "find flaky tests"),

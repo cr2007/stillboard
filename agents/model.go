@@ -16,7 +16,7 @@ type Row struct {
 	Word  Word
 	State string // the state text when it is not StateWord: "working", or "N subagents"
 	Child bool   // drawn under its lead with a tree line
-	More  int    // the "+N" of the row: the other child panes of a folded row, or subagents with no row
+	More  int    // the "+N" of a folded child row: the other child panes that are not idle
 
 	subs []Agent // a lead row: a row agent for each listed running subagent, oldest first (see Fit)
 	subN int     // a lead row: its running subagents, with the ones tuios does not list
@@ -90,8 +90,8 @@ func running(a Agent) int {
 	return max(a.Subagents, n)
 }
 
-// rowOf gives the row of a pane. A lead row keeps its subagents for Fit. A child pane row shows their count:
-// as its state word when it is working, else as its "+N". So a subagent shows only under the pane that owns it.
+// rowOf gives the row of a pane. A lead row keeps its subagents for Fit. A working child pane row shows their
+// count as its state word; an urgent child pane keeps its word. So a subagent shows only under its own pane.
 func rowOf(a Agent, child bool) Row {
 	r := Row{Agent: a, Word: word(a), Child: child}
 	n := running(a)
@@ -110,8 +110,6 @@ func rowOf(a Agent, child bool) Row {
 		r.subs, r.subN = s, n
 	case r.Word == Working:
 		r.State = count(n, "subagent")
-	default:
-		r.More = n
 	}
 	return r
 }
@@ -159,16 +157,19 @@ func Build(list []Agent, now time.Time) Model {
 	sort.SliceStable(trees, func(i, j int) bool { return less(trees[i].best(), trees[j].best()) })
 	for _, t := range trees {
 		m.Rows = append(m.Rows, rowOf(t.lead, false))
-		switch n := len(t.children); {
-		case n >= 3: // the "+N" counts the other child panes only
-			c := rowOf(t.children[0], true)
-			c.More = n - 1
-			m.Rows = append(m.Rows, c)
-		default:
-			for _, c := range t.children {
-				m.Rows = append(m.Rows, rowOf(c, true))
+		var busy, idle []Row // child panes sort with the idle ones last; Fit folds the idle ones
+		for _, c := range t.children {
+			if r := rowOf(c, true); r.Word == Idle {
+				idle = append(idle, r)
+			} else {
+				busy = append(busy, r)
 			}
 		}
+		if n := len(busy); n >= 3 { // the "+N" counts the other child panes that are not idle
+			busy[0].More = n - 1
+			busy = busy[:1]
+		}
+		m.Rows = append(append(m.Rows, busy...), idle...)
 	}
 
 	m.dup = map[string]int{}
@@ -234,59 +235,125 @@ func subs(a Agent) []Agent {
 	return out
 }
 
-// Fit picks the rows to draw in slots. Each listed running subagent of a lead gets a row under it while the
-// rows fit. When they do not fit, the largest group gets smaller first: some rows and a last row "N more
-// subagents", then one row "N subagents", then no row and the count on the lead row. Only then do panes go:
-// the last slot says "+N more".
+// Fit picks the rows to draw in slots: the most detail that fits. Each listed running subagent of a lead
+// gets a row under it, and each idle child pane a row. When they do not fit, the rows get fewer in this order:
+//  1. the idle child panes of a lead fold into one row "N idle panes", the largest group first;
+//  2. a group of subagent rows gets smaller, the largest first: some rows and "N more subagents", then one
+//     row "N subagents";
+//  3. a working lead takes that count as its state word (a lead with an urgent word keeps the row);
+//  4. idle child panes go to "+N more";
+//  5. the rows at the end go, and the last slot says "+N more". An idle pane at the end goes first; then the
+//     subagent row of an urgent lead goes before a pane that is not idle.
 func Fit(rows []Row, slots int) (shown []Row, more int) {
-	k := make([]int, len(rows)) // subagent rows of each lead
-	total := len(rows)
+	k := make([]int, len(rows))    // a lead row: its subagent rows
+	run := make([]int, len(rows))  // the first row of a run of idle child panes: the run length
+	keep := make([]int, len(rows)) // the first row of a run: the rows it shows (run, 1 or 0)
+	total := 0
 	for i, r := range rows {
+		if r.idleChild() {
+			if i == 0 || !rows[i-1].idleChild() {
+				for j := i; j < len(rows) && rows[j].idleChild(); j++ {
+					run[i]++
+				}
+				keep[i] = run[i]
+				total += run[i]
+			}
+			continue
+		}
 		k[i] = len(r.subs)
 		if r.subN > len(r.subs) {
 			k[i]++ // the "N more subagents" row
 		}
-		total += k[i]
+		total += 1 + k[i]
 	}
-	for ; total > slots; total-- {
-		big := -1
-		for i, r := range rows {
-			if k[i] > 0 && (big < 0 || k[i] > k[big] || k[i] == k[big] && r.subN > rows[big].subN) {
-				big = i
+	// cut lowers v[i] to to(i) for the largest v[i] that ok allows (ties: more subagents), until the rows fit.
+	// With hide, the rows go to "+N more", which needs a slot of its own.
+	cut := func(v []int, ok func(int) bool, to func(int) int, hide bool) {
+		for limit := slots; total > limit; {
+			b := -1
+			for i, r := range rows {
+				if ok(i) && (b < 0 || v[i] > v[b] || v[i] == v[b] && r.subN > rows[b].subN) {
+					b = i
+				}
+			}
+			if b < 0 {
+				return
+			}
+			total -= v[b] - to(b)
+			v[b] = to(b)
+			if hide {
+				limit = slots - 1
 			}
 		}
-		if big < 0 {
-			break
+	}
+	cut(keep, func(i int) bool { return keep[i] > 1 }, func(int) int { return 1 }, false)
+	cut(k, func(i int) bool { return k[i] > 1 }, func(i int) int { return k[i] - 1 }, false)
+	cut(k, func(i int) bool { return k[i] == 1 && rows[i].Word == Working }, func(int) int { return 0 }, false)
+	cut(keep, func(i int) bool { return keep[i] > 0 }, func(int) int { return 0 }, true)
+	for i := 0; i < len(rows); i++ {
+		if n := run[i]; n > 0 {
+			switch keep[i] {
+			case n:
+				shown = append(shown, rows[i:i+n]...)
+			case 1:
+				shown = append(shown, idleRow(rows[i:i+n]))
+			default:
+				more += n
+			}
+			i += n - 1
+			continue
 		}
-		k[big]--
+		shown = append(shown, rows[i].withSubs(k[i])...)
 	}
-	for i, r := range rows {
-		shown = append(shown, r.withSubs(k[i])...)
-	}
-	if len(shown) <= slots {
+	if more == 0 && len(shown) <= slots {
 		return shown, 0
 	}
 	if slots < 1 {
 		return nil, 0
 	}
-	for _, r := range shown[slots-1:] {
-		more += 1 + r.More
+	for len(shown) > slots-1 {
+		last := shown[len(shown)-1]
+		if i := urgentSubRow(shown); i > 0 && (last.Word != Idle || last.Agent.Sub) {
+			more += shown[i-1].subN
+			shown = append(shown[:i], shown[i+1:]...)
+			continue
+		}
+		more += 1 + last.More
+		shown = shown[:len(shown)-1]
 	}
-	return shown[:slots-1], more
+	return shown, more
+}
+
+// urgentSubRow gives the index of the lowest subagent row of a lead, or -1. When Fit gets to its last step,
+// only a lead with an urgent word still has one: a single row, right under the lead.
+func urgentSubRow(rows []Row) int {
+	for i := len(rows) - 1; i > 0; i-- {
+		if rows[i].Agent.Sub && rows[i-1].subN > 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+func (r Row) idleChild() bool { return r.Child && r.Word == Idle && !r.Agent.Sub }
+
+// idleRow is one row for idle child panes: "N idle panes", with the age of the one idle for the shortest time.
+func idleRow(rows []Row) Row {
+	a := Agent{Window: rows[0].Agent.Window + "/idle", Name: count(len(rows), "idle pane"), State: "idle", Sub: true}
+	for _, r := range rows {
+		a.StateAt = max(a.StateAt, r.Agent.StateAt)
+	}
+	return Row{Agent: a, Word: Idle, State: "idle", Child: true}
 }
 
 // withSubs gives r and k rows for its subagents: a row each, or some rows and "N more subagents", or with k 1
-// one row "N subagents". With k 0, the count is the state word of a working row, else its "+N".
+// one row "N subagents". With k 0, the count is the state word of the row (Fit does this for working rows only).
 func (r Row) withSubs(k int) []Row {
 	if r.subN == 0 {
 		return []Row{r}
 	}
 	if k == 0 {
-		if r.Word == Working {
-			r.State = count(r.subN, "subagent")
-		} else {
-			r.More = r.subN
-		}
+		r.State = count(r.subN, "subagent")
 		return []Row{r}
 	}
 	out := []Row{r}

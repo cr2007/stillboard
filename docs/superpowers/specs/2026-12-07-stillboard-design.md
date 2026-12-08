@@ -141,25 +141,35 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
   state. NEEDS YOU rows in TRMNL21 Bold. Time in coarse steps: 1m to 59m, then 1h, 2h. A row with
   no folder gives the folder space to the name.
 - Tree: child panes (from `parent` and `root`) sit under their lead with a tree line. A lead with
-  1 or 2 child panes shows each. With 3 or more, one row: the most urgent child and "+N", where N
-  counts the other child panes only. Trees sort by their most urgent member; the lead stays on top.
-  Hidden child panes still count. The tree has one level.
+  1 or 2 child panes that are not idle shows each. With 3 or more, one row: the most urgent child and
+  "+N", where N counts the other child panes that are not idle. Idle child panes come last, a row
+  each; when the rows do not fit, they fold into one row "N idle panes" (see below). Trees sort by
+  their most urgent member; the lead stays on top. Hidden child panes still count. The tree has one
+  level.
 - In-process subagents (`subagent_list`): a subagent shows only under the pane that owns it.
   - The running subagents of a lead are child rows right under the lead, oldest first, before its child
     panes. A subagent row shows the description with secrets masked, the state "working" and the time
     since the subagent started. An empty description, or one that draws nothing, shows "subagent". The
     row shows no folder and no short id.
   - Most detail that fits: each running subagent gets a row while the rows fit. When they do not fit,
-    the largest group (most rows, then most subagents) gets smaller first, one row at a time: some
-    rows and a last row "N more subagents"; then one row "N subagents"; then no row. With no row, the
-    count is the state word of a working lead ("3 subagents"). A lead with another word (NEEDS YOU,
-    DONE) keeps its word, and the count shows as "+N" after its name. Subagent rows never push a pane
-    off the board.
+    the rows get fewer in this order:
+    1. The idle child panes of a lead fold into one row "N idle panes" ("1 idle pane" never folds).
+    2. The largest group of subagent rows (most rows, then most subagents) gets smaller, one row at a
+       time: some rows and a last row "N more subagents", then one row "N subagents".
+    3. A working lead takes that count as its state word ("3 subagents"), with no row. A lead with
+       another word (NEEDS YOU, DONE) keeps its word and the row "N subagents".
+    4. Idle child panes go to "+N more".
+    5. The rows at the end go, and the last slot says "+N more". An idle pane at the end goes first.
+       Then the "N subagents" row of an urgent lead goes before a pane that is not idle, and its
+       count adds to "+N more".
+
+    Subagents never show as "+N" after a name. Running work comes before idle panes, and subagent rows
+    never push a pane that is not idle off the board.
   - tuios lists at most 16 subagents. When the `subagents` count is larger than the running subagents
     in the list, the last subagent row says "N more subagents". With no list, the lead gets one row
     "N subagents".
   - A child pane shows the count of its own subagents as its state word ("1 subagent") when it is
-    working, else as "+N" after its name. A folded child row shows only the other child panes as "+N".
+    working. A child pane with another word keeps it and does not show the count.
   - The row of a quiet pane with running subagents shows the time since its first listed subagent
     started.
   - Subagent rows are for display only. They do not count in the top line or the tiles. They open no

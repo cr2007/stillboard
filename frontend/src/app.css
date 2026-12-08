@@ -83,8 +83,8 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .btn--small { min-height: var(--control-h-s); padding: 0 var(--space-md); }
 /* a running action keeps its look; the label counts */
 .btn[data-state] { cursor: progress; }
-.btn--primary[data-state]:disabled { background: var(--color-ink); color: var(--color-paper); border-style: solid; }
-.btn[data-state]:disabled:not(.btn--primary) { color: var(--color-ink); border-color: var(--color-ink); border-style: solid; }
+.btn--primary[data-state] { background: var(--color-ink); color: var(--color-paper); border-style: solid; }
+.btn[data-state]:not(.btn--primary) { color: var(--color-ink); border-color: var(--color-ink); border-style: solid; }
 /* the label changes; the width does not, so nothing next to it moves */
 #send, #full { min-width: calc(12ch + 2 * var(--space-lg) + 4px); }
 
@@ -123,7 +123,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .saved { font: 400 8px/1 var(--font-display); text-transform: uppercase; padding: 3px 4px; background: var(--color-ink); color: var(--color-paper); opacity: 0; transition: opacity 140ms var(--ease-out); }
 .saved[data-on] { opacity: 1; transition-duration: 220ms; }
 .saved[data-tone="error"] { flex-basis: 100%; overflow-wrap: anywhere; background: none; color: var(--color-ink); font: 600 var(--text-xs)/1.3 var(--font-body); text-transform: none; text-decoration: underline wavy; }
-.saved:empty { display: none; }
+.saved:empty { visibility: hidden; }
 
 .views { list-style: none; margin: 0; padding: 0; display: grid; }
 .views li { display: grid; }
@@ -193,3 +193,6 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 @media (prefers-color-scheme: dark) {
   .panel__glass canvas, .panel__empty { filter: brightness(0.88); }
 }
+
+/* text for a screen reader only */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

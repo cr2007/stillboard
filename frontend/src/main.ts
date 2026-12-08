@@ -45,14 +45,35 @@ function bar() {
 }
 
 // The address shows only after a press of the eye button, and only then does the window ask for it.
-$("#eye").addEventListener("click", async (e) => {
-  const eye = e.currentTarget as HTMLButtonElement, addr = $("#st-addr");
-  const on = eye.getAttribute("aria-pressed") !== "true";
-  addr.textContent = on ? (await Service.address()) || "No address" : "";
-  addr.hidden = !on;
+const eye = $<HTMLButtonElement>("#eye"), addr = $("#st-addr");
+let addrN = 0; // a late answer must not show an address that the person hid
+function eyeSet(on: boolean) {
   eye.setAttribute("aria-pressed", String(on));
   eye.setAttribute("aria-label", on ? "Hide the address" : "Show the address");
+}
+function hideAddr() {
+  addrN++;
+  addr.hidden = true;
+  addr.textContent = "";
+  eyeSet(false);
+}
+eye.addEventListener("click", async () => {
+  if (eye.getAttribute("aria-pressed") === "true") return hideAddr();
+  eyeSet(true);
+  const n = ++addrN;
+  try {
+    const a = (await Service.address()) || "No address";
+    if (n !== addrN) return;
+    addr.textContent = a;
+    addr.hidden = false;
+  } catch (e) {
+    if (n !== addrN) return;
+    hideAddr();
+    callErr = msg(e);
+    alertBox();
+  }
 });
+document.addEventListener("visibilitychange", () => document.hidden && hideAddr()); // a hide to the tray
 
 // ---- alert ----
 
@@ -67,6 +88,7 @@ function alertBox() {
   if (box.textContent !== text) {
     box.textContent = text;
     more.setAttribute("aria-expanded", "false");
+    more.textContent = "Details";
   }
   // a long error (a reply dump) shows 2 lines; Details shows the rest
   more.hidden = more.getAttribute("aria-expanded") === "false" && box.scrollHeight <= box.clientHeight;
@@ -78,6 +100,8 @@ $("#details").addEventListener("click", (e) => {
   b.textContent = open ? "Less" : "Details";
 });
 $("#retry").addEventListener("click", () => act("send"));
+// the clamp is measured again when the text gets a size: on resize and when the window first shows
+new ResizeObserver(alertBox).observe($("#alert-text"));
 
 // ---- preview ----
 
@@ -112,7 +136,9 @@ document.querySelectorAll<HTMLInputElement>('input[name="zoom"]').forEach((r) =>
   }),
 );
 
+let shown: [Frame, boolean] | undefined; // what meta shows, so the time texts can age
 function meta(f: Frame, preview: boolean) {
+  shown = [f, preview];
   const how: Record<string, string> = {
     full: `Full refresh, ${f.Secs.toFixed(1)} s`,
     partial: `Partial refresh, ${f.Secs.toFixed(1)} s`,
@@ -127,7 +153,16 @@ function meta(f: Frame, preview: boolean) {
 let drawN = 0; // a slow preview call must not win over a newer draw
 async function draw(refresh: string) {
   const n = ++drawN;
-  const f = ov.checked || !st.Frame.PNG ? await Service.preview(ov.checked) : st.Frame;
+  let f: Frame;
+  try {
+    f = ov.checked || !st.Frame.PNG ? await Service.preview(ov.checked) : st.Frame;
+  } catch {
+    if (n !== drawN) return;
+    canvas.hidden = true;
+    $("#no-frame").hidden = false;
+    $("#meta-when").textContent = "No frame to show";
+    return;
+  }
   if (n !== drawN) return;
   const preview = f !== st.Frame;
   canvas.setAttribute("aria-label", ov.checked ? "Preview of the needs you overlay" : preview ? "Preview of the board" : "The frame on the display");
@@ -164,6 +199,11 @@ function label(a: Act, text: string) {
 }
 
 function start(a: Act) {
+  const old = running && running !== a ? BTN[running] : undefined; // an action from the tray replaces the old one
+  if (old) {
+    delete old[0].dataset.state;
+    label(running as Act, old[1]);
+  }
   running = a;
   t0 = performance.now();
   clearInterval(tick);
@@ -177,7 +217,13 @@ function start(a: Act) {
   buttons();
 }
 
-function finish() {
+const live = $("#live"); // the result of an action, for a screen reader
+function say(text: string) {
+  live.textContent = "";
+  setTimeout(() => (live.textContent = text), 30);
+}
+
+function finish(ok = true) {
   const a = running;
   running = "";
   clearInterval(tick);
@@ -185,7 +231,8 @@ function finish() {
   if (b) {
     delete b[0].dataset.state;
     label(a, b[1]);
-    if (a === "chirp" && !st.Error) {
+    if (ok && !st.Error) say(a === "chirp" ? "Chirp sent" : "Sent");
+    if (a === "chirp" && ok && !st.Error) {
       label(a, "Chirp sent");
       clearTimeout(chirpT);
       chirpT = window.setTimeout(() => !running && label(a, b[1]), 1600);
@@ -196,29 +243,38 @@ function finish() {
 
 function buttons() {
   const off = !!running || st.Link === "connecting" || st.Link === "not_found";
-  for (const [b] of Object.values(BTN)) b.disabled = off;
-  $<HTMLButtonElement>("#chirp").disabled = !!running;
-  $(".hint").textContent = running === "volume" ? "The display restarts now." : "The next frame goes out when an agent changes state.";
+  for (const [a, [b]] of Object.entries(BTN)) {
+    // the running button stays focusable: it is aria-disabled, and act() ignores its presses
+    b.disabled = a === running ? false : a === "chirp" ? !!running : off;
+    if (a === running) b.setAttribute("aria-disabled", "true");
+    else b.removeAttribute("aria-disabled");
+  }
+  $(".hint").textContent = quitting
+    ? "Sending the stop frame"
+    : running === "volume" ? "The display restarts now." : "The next frame goes out when an agent changes state.";
 }
 
+let press = 0; // counts presses, so an old guard does not stop a new action
 async function act(a: "send" | "full" | "chirp") {
   if (running) return;
+  const n = ++press;
   callErr = "";
   taken = false;
   start(a);
   alertBox();
+  // the loop never took the press (an error before the send): free the buttons after 30 s
+  const guard = setTimeout(() => {
+    if (press !== n || running !== a || taken) return;
+    finish(false);
+    callErr = "The display did not start the command. Try again.";
+    alertBox();
+  }, 30_000);
   try {
     await { send: Service.sendNow, full: Service.fullRefresh, chirp: Service.testChirp }[a]();
-    // the loop never took the press (an error before the send): free the buttons after 30 s
-    setTimeout(() => {
-      if (running !== a || taken) return;
-      finish();
-      callErr = "The display did not start the command. Try again.";
-      alertBox();
-    }, 30_000);
   } catch (e) {
+    clearTimeout(guard);
     callErr = msg(e);
-    finish();
+    finish(false);
     alertBox();
   }
 }
@@ -229,6 +285,7 @@ $("#chirp").addEventListener("click", () => act("chirp"));
 // ---- status ----
 
 function onStatus(s: Status) {
+  if (st && st.Name !== s.Name) hideAddr(); // another display
   st = s;
   callErr = "";
   if (s.Busy) {
@@ -246,12 +303,19 @@ function onStatus(s: Status) {
 
 // ---- settings ----
 
-function mark(el: Element, text: string, error = false) {
+let savedN = 0;
+const savedOf = (el: Element) => {
   const s = el.closest(".group")!.querySelector<HTMLElement>(".saved")!;
-  s.textContent = text;
+  s.id ||= `saved-${++savedN}`;
+  return s;
+};
+function mark(el: Element, text: string, error = false) {
+  const s = savedOf(el);
+  s.textContent = ""; // an empty live region first, so the same text is read again
   s.dataset.tone = error ? "error" : "";
   s.toggleAttribute("data-on", true);
   clearTimeout(Number(s.dataset.t));
+  setTimeout(() => (s.textContent = text), 30);
   if (!error) s.dataset.t = String(setTimeout(() => s.removeAttribute("data-on"), 1800));
 }
 
@@ -266,19 +330,30 @@ function fill() {
   $in("#mask").checked = cfg.board.mask_secrets;
 }
 
-// save writes the config with one change. A failure puts the controls back and says what broke.
-async function save(el: HTMLInputElement, change: (c: Config) => void) {
-  if (!el.checkValidity()) return mark(el, `Use a whole number from ${el.min} to ${el.max}.`, true);
-  const next = structuredClone(cfg);
-  change(next);
-  try {
-    await Service.saveConfig(next);
-    cfg = next;
-    mark(el, "Saved");
-  } catch (e) {
-    fill();
-    mark(el, msg(e), true);
+// save writes the config with one change. Saves run one after another, and each reads the file again,
+// so a hand edit and an earlier save are kept. A failure puts the controls back and says what broke.
+let chain: Promise<void> = Promise.resolve();
+function save(el: HTMLInputElement, change: (c: Config) => void) {
+  if (!el.checkValidity()) {
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", savedOf(el).id);
+    return mark(el, `Use a whole number from ${el.min} to ${el.max}.`, true);
   }
+  el.removeAttribute("aria-invalid");
+  el.removeAttribute("aria-describedby");
+  chain = chain.then(async () => {
+    try {
+      const next = await Service.config();
+      change(next);
+      await Service.saveConfig(next);
+      cfg = next;
+      mark(el, "Saved");
+    } catch (e) {
+      cfg = await Service.config().catch(() => cfg);
+      fill();
+      mark(el, msg(e), true);
+    }
+  });
 }
 
 const on = (sel: string, change: (c: Config, el: HTMLInputElement) => void) =>
@@ -325,16 +400,37 @@ $("#vol-ok").addEventListener("click", async (e) => {
 
 const login = $in("#login");
 login.addEventListener("change", async () => {
+  const before = !login.checked;
+  login.disabled = true;
   try {
     await Service.setOpenAtLogin(login.checked);
     mark(login, "Saved");
   } catch (e) {
-    login.checked = !login.checked;
+    login.checked = before;
     mark(login, msg(e), true);
+  } finally {
+    login.disabled = false;
   }
 });
 
-$("#quit").addEventListener("click", () => void Service.quit());
+// Quit waits for the stop frame, up to 45 s.
+let quitting = false;
+$("#quit").addEventListener("click", async (e) => {
+  const b = e.currentTarget as HTMLButtonElement;
+  b.disabled = true;
+  b.querySelector(".btn__label")!.replaceChildren("Quitting");
+  quitting = true;
+  buttons();
+  try {
+    await Service.quit();
+  } catch (e) {
+    quitting = false;
+    b.disabled = false;
+    b.querySelector(".btn__label")!.replaceChildren("Quit");
+    buttons();
+    mark(b, msg(e), true);
+  }
+});
 
 let copyT = 0;
 $("#copy").addEventListener("click", async (e) => {
@@ -354,21 +450,33 @@ $("#copy").addEventListener("click", async (e) => {
 // A status event that comes while the first calls run is newer than their status.
 let early: Status | undefined;
 const off = events.status.on((s) => (early = s));
-let first: Status;
-[first, cfg, $("#path").textContent, login.checked] = await Promise.all([
-  Service.status(),
-  Service.config(),
-  Service.configPath(),
-  Service.openAtLogin(),
-]);
-off();
-events.status.on(onStatus);
-fill();
-fit();
-watchScale();
-onStatus(early ?? first);
-// the clamp of the alert is measured again once the fonts have loaded
-void document.fonts.ready.then(alertBox);
+let first: Status, cfgErr: string;
+try {
+  [first, cfg, $("#path").textContent, login.checked, cfgErr] = await Promise.all([
+    Service.status(),
+    Service.config(),
+    Service.configPath(),
+    Service.openAtLogin(),
+    Service.configError(),
+  ]);
+  off();
+  events.status.on(onStatus);
+  fill();
+  fit();
+  watchScale();
+  onStatus(early ?? first);
+  if (cfgErr) mark($in("#view-agents"), `The settings file has an error: ${cfgErr}. The last good settings show.`, true);
+  // the clamp of the alert is measured again once the fonts have loaded
+  void document.fonts.ready.then(alertBox);
+  // the time texts ("2 h ago", "Since") age with no event
+  setInterval(() => (bar(), shown && meta(...shown)), 60_000);
+} catch (e) {
+  off();
+  $("#alert").hidden = false;
+  $("#alert-text").textContent = `The window could not start: ${msg(e)}`;
+  $("#details").hidden = true;
+  $("#retry").hidden = true;
+}
 
 // A switch the person turns leaves a short ghost of its old thumb, like a partial refresh.
 document.querySelectorAll<HTMLInputElement>(".switch input").forEach((i) =>

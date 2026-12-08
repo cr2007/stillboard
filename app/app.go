@@ -45,6 +45,7 @@ func Run(stderr io.Writer) int {
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
 	s := newService(cfgPath, list, d.Size())
 	mygo.Bind(s)
+	mygo.Theme.SetSource(themeSource(s.Config().App.Theme)) // before the window shows
 
 	// The main thread only reads and writes these.
 	var (

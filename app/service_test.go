@@ -19,6 +19,7 @@ import (
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/loop"
+	"github.com/egoist/mygo"
 )
 
 func TestSaveConfig(t *testing.T) {
@@ -259,5 +260,15 @@ func TestPreviewRotation(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestThemeSource(t *testing.T) {
+	for in, want := range map[string]mygo.ThemeSource{
+		"light": mygo.ThemeLight, "dark": mygo.ThemeDark, "system": mygo.ThemeSystem, "": mygo.ThemeSystem,
+	} {
+		if got := themeSource(in); got != want {
+			t.Errorf("themeSource(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

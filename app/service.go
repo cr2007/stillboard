@@ -103,6 +103,9 @@ func (s *Service) SaveConfig(c config.Config) error {
 	if err := s.save(c); err != nil {
 		return err
 	}
+	if src := themeSource(c.App.Theme); src != mygo.Theme.Source() { // SetSource runs on the main thread by itself
+		mygo.Theme.SetSource(src)
+	}
 	select {
 	case s.cmds <- loop.Command{Do: "config"}:
 	default: // a full queue only delays it: the loop sees the new file at its next pass
@@ -129,6 +132,17 @@ func (s *Service) save(c config.Config) error {
 	}
 	s.file.Stale() // a write with the same size in the same mod time tick is not missed
 	return nil
+}
+
+// themeSource maps the app.theme value to the MyGo theme source. Config.Parse allows only these three values.
+func themeSource(v string) mygo.ThemeSource {
+	switch v {
+	case "light":
+		return mygo.ThemeLight
+	case "dark":
+		return mygo.ThemeDark
+	}
+	return mygo.ThemeSystem
 }
 
 // ConfigPath gives the path of the config file.

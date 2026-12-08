@@ -41,15 +41,20 @@ func TestParseMissingFields(t *testing.T) {
 
 func TestParseInvalid(t *testing.T) {
 	for in, sub := range map[string]string{
-		`{"display":{"mode":"sometimes"}}`: "display.mode",
-		`{"alerts":{"chrip":true}}`:        "chrip",
-		`{"display":{"full_share":1.5}}`:   "full_share",
-		`{"battery":{"chemistry":5}}`:      "battery",
-		`{"alerts":{"volume":0}}`:          "alerts.volume",
-		`{"display":{"refresh_gap_s":-1}}`: "refresh_gap_s",
-		`{"display":{"full_after":-1}}`:    "full_after",
-		`{"alerts":{"gap_min":-1}}`:        "gap_min",
-		`not json`:                         "",
+		`{"display":{"mode":"sometimes"}}`:                  "display.mode",
+		`{"alerts":{"chrip":true}}`:                         "chrip",
+		`{"display":{"full_share":1.5}}`:                    "full_share",
+		`{"battery":{"chemistry":5}}`:                       "battery",
+		`{"alerts":{"volume":0}}`:                           "alerts.volume",
+		`{"display":{"refresh_gap_s":-1}}`:                  "refresh_gap_s",
+		`{"display":{"full_after":-1}}`:                     "full_after",
+		`{"alerts":{"gap_min":-1}}`:                         "gap_min",
+		`{"alerts":{"gap_min":0}}`:                          "gap_min",
+		`{"alerts":{"gap_min":7}}`:                          "gap_min",
+		`{"display":{"refresh_gap_s":3601}}`:                "refresh_gap_s",
+		`{"display":{"full_after":101}}`:                    "full_after",
+		`{"display":{"refresh_gap_s":9223372036854775807}}`: "refresh_gap_s",
+		`not json`: "",
 	} {
 		_, err := Parse([]byte(in))
 		if err == nil || !strings.Contains(err.Error(), sub) {
@@ -165,9 +170,9 @@ func TestFileGetModTimeOnly(t *testing.T) {
 	if c, err := f.Get(); err != nil || c.Alerts.GapMin != 1 {
 		t.Fatalf("first: %+v %v", c, err)
 	}
-	os.WriteFile(p, []byte(`{"alerts":{"gap_min":2}}`), 0o644) // same size
+	os.WriteFile(p, []byte(`{"alerts":{"gap_min":5}}`), 0o644) // same size
 	os.Chtimes(p, t1.Add(time.Minute), t1.Add(time.Minute))
-	if c, err := f.Get(); err != nil || c.Alerts.GapMin != 2 {
+	if c, err := f.Get(); err != nil || c.Alerts.GapMin != 5 {
 		t.Fatalf("same size, new mod time: %+v %v", c, err)
 	}
 }

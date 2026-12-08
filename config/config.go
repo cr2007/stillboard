@@ -73,12 +73,12 @@ func Parse(b []byte) (Config, error) {
 	switch {
 	case c.Display.Mode != "per_update" && c.Display.Mode != "held":
 		return Config{}, fmt.Errorf("config: display.mode must be per_update or held, got %q", c.Display.Mode)
-	case c.Display.RefreshGapS < 0:
-		return Config{}, fmt.Errorf("config: display.refresh_gap_s must be 0 or more")
-	case c.Display.FullAfter < 0:
-		return Config{}, fmt.Errorf("config: display.full_after must be 0 or more")
-	case c.Alerts.GapMin < 0:
-		return Config{}, fmt.Errorf("config: alerts.gap_min must be 0 or more")
+	case c.Display.RefreshGapS < 0 || c.Display.RefreshGapS > 3600:
+		return Config{}, fmt.Errorf("config: display.refresh_gap_s must be 0 to 3600")
+	case c.Display.FullAfter < 0 || c.Display.FullAfter > 100:
+		return Config{}, fmt.Errorf("config: display.full_after must be 0 to 100")
+	case c.Alerts.GapMin != 1 && c.Alerts.GapMin != 5 && c.Alerts.GapMin != 10:
+		return Config{}, fmt.Errorf("config: alerts.gap_min must be 1, 5 or 10")
 	case c.Display.FullShare < 0 || c.Display.FullShare > 1:
 		return Config{}, fmt.Errorf("config: display.full_share must be 0 to 1")
 	case c.Alerts.Volume < 1 || c.Alerts.Volume > 50:

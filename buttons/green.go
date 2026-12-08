@@ -4,9 +4,9 @@ import "github.com/cr2007/stillboard/agents"
 
 // GreenTarget picks what the green button does. When a pane needs the person, it gives that pane and
 // true: the pane after last (a window id) in board order, wrapping round; the first when last is not in
-// the list. Panes that need the person: urgent rows that are real panes and not limit_reached. When no
-// pane needs the person, it gives false: show the next page. A lone pane that has the focus already
-// counts as none.
+// the list. Panes that need the person: urgent rows that are real panes and not limit_reached. A pane that
+// has the focus already is skipped, so a press always moves the focus. When no other pane needs the
+// person, it gives false: show the next page.
 func GreenTarget(m agents.Model, last string) (agents.Agent, bool) {
 	var c []agents.Agent
 	for _, r := range m.Rows {
@@ -14,14 +14,16 @@ func GreenTarget(m agents.Model, last string) (agents.Agent, bool) {
 			c = append(c, r.Agent)
 		}
 	}
-	if len(c) == 0 || len(c) == 1 && c[0].Focused {
-		return agents.Agent{}, false
-	}
-	next := 0
+	start := 0
 	for i, a := range c {
 		if a.Window == last {
-			next = (i + 1) % len(c)
+			start = i + 1
 		}
 	}
-	return c[next], true
+	for i := range c { // the focused pane stays in c, so last keeps its place in the rotation
+		if a := c[(start+i)%len(c)]; !a.Focused {
+			return a, true
+		}
+	}
+	return agents.Agent{}, false
 }

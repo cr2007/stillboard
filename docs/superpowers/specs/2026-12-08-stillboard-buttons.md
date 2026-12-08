@@ -146,7 +146,8 @@ Green, pane rule.
   `limit_reached` (the person can do nothing until it resets).
 - Target: the candidate after the last pane that the button went to, else the first. So each press goes to
   the next pane, and wraps around. The overlay agent is already first in board order.
-- One candidate that has the focus already counts as none.
+- A candidate that has the focus already is skipped, so each press moves the focus. It keeps its place in the
+  list, so the rotation after the last pane stays. One candidate that has the focus counts as none.
 - Call: `focus-window` with the agent's `session` and `window_id` on the tuios socket (a new
   `agents.Focus`, the same request form as `agents.List`). Add `Session` to `agents.Agent`.
 - Confirmation: the pane comes up on the machine at once. tuios then sends `window-focused`; the focused

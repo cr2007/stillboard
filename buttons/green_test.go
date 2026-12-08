@@ -24,6 +24,7 @@ func TestGreenTarget(t *testing.T) {
 	foc.Focused = true
 	sub := ag("s", "working")
 	sub.Subagents = 2
+	focused := func(a agents.Agent) agents.Agent { a.Focused = true; return a }
 
 	cases := []struct {
 		name string
@@ -40,7 +41,10 @@ func TestGreenTarget(t *testing.T) {
 		{"limit skipped", model(lim, a), "", "a"},
 		{"only limit", model(lim, w), "", ""},
 		{"lone focused", model(foc, w), "f", ""},
-		{"focused with others", model(a, foc), "a", "f"},
+		{"focused with others", model(a, foc), "a", "a"}, // f has the focus already: a press there changes nothing
+		{"first focused", model(focused(a), b, c), "", "b"},
+		{"next after the focus", model(a, focused(b), c), "b", "c"},
+		{"wraps past the focus", model(a, b, focused(c)), "c", "a"},
 		{"subagent row not a pane", model(sub, a), "a", "a"},
 	}
 	for _, tc := range cases {

@@ -210,4 +210,3 @@ func (v *View) notice() string {
 	}
 	return ""
 }
-

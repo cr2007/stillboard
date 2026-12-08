@@ -54,8 +54,12 @@ let cfg: Config = scene.config ?? {
   alerts: { chirp: true, gap_min: 5, volume: 10 },
   display: { mode: "per_update", refresh_gap_s: 30, full_after: 5, full_share: 0.2 },
   board: { mask_secrets: true },
+  app: { theme: "system" },
 };
 let login = false;
+// scheme shows the theme choice: the real app sets the window theme.
+const scheme = () => (document.documentElement.style.colorScheme = cfg.app.theme === "system" ? "light dark" : cfg.app.theme);
+scheme();
 let shown = 0;
 
 function set(p: Partial<Status>) {
@@ -97,6 +101,7 @@ function parse(c: Config) {
   if (c.display.refresh_gap_s < 0 || c.display.refresh_gap_s > 3600) throw new Error("config: display.refresh_gap_s must be 0 to 3600");
   if (c.display.full_after < 0 || c.display.full_after > 100) throw new Error("config: display.full_after must be 0 to 100");
   if (![1, 5, 10].includes(c.alerts.gap_min)) throw new Error("config: alerts.gap_min must be 1, 5 or 10");
+  if (!["light", "dark", "system"].includes(c.app.theme)) throw new Error("config: app.theme must be light, dark or system, got \"" + c.app.theme + "\"");
 }
 
 const service: Record<string, (...a: never[]) => unknown> = {
@@ -115,6 +120,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
     parse(c);
     if (scene.fail?.save) throw new Error(scene.fail.save);
     cfg = c;
+    scheme();
     set({ Mode: c.display.mode });
   },
   "Service.Quit": () => wait(scene.slowMs ?? 0),

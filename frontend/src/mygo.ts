@@ -10,6 +10,11 @@ export interface Alerts {
   volume: number;
 }
 
+export interface App {
+  /** light, dark or system */
+  theme: string;
+}
+
 export interface Board {
   mask_secrets: boolean;
 }
@@ -19,6 +24,7 @@ export interface Config {
   alerts: Alerts;
   display: Display;
   board: Board;
+  app: App;
 }
 
 export interface Display {
@@ -30,7 +36,7 @@ export interface Display {
 
 /** Frame is one board frame for the preview. */
 export interface Frame {
-  /** data URL of the 1-bit frame, at panel size */
+  /** data URL of the 1-bit frame as painted: the canvas size, turned as the person sees the display */
   PNG: string;
   W: number;
   H: number;

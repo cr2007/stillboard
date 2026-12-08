@@ -324,6 +324,7 @@ function fill() {
   $in("#gap-s").value = String(cfg.display.refresh_gap_s);
   $in("#full-after").value = String(cfg.display.full_after);
   $in("#mask").checked = cfg.board.mask_secrets;
+  document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((r) => (r.checked = r.value === cfg.app.theme));
 }
 
 // save writes the config with one change. Saves run one after another, and each reads the file again,
@@ -366,6 +367,7 @@ on('input[name="mode"]', (c, el) => (c.display.mode = el.value));
 on("#gap-s", (c, el) => (c.display.refresh_gap_s = el.valueAsNumber));
 on("#full-after", (c, el) => (c.display.full_after = el.valueAsNumber));
 on("#mask", (c, el) => (c.board.mask_secrets = el.checked));
+on('input[name="theme"]', (c, el) => (c.app.theme = el.value));
 
 // Volume restarts the display, so it waits for a yes.
 const vol = $in("#vol");

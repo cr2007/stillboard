@@ -144,7 +144,7 @@ func TestServeStops(t *testing.T) {
 	var stops atomic.Int32
 	e := newExits()
 	time.AfterFunc(10*time.Millisecond, cancel)
-	body := func() error { <-ctx.Done(); return nil } // like loop.Run after its stop frame
+	body := func() error { <-ctx.Done(); time.Sleep(5 * time.Millisecond); return nil } // like loop.Run while the stop frame goes out
 	if got := serve(ctx, func() { stops.Add(1) }, log.New(&buf, "", 0), 20*time.Millisecond, e.exit, body); got != 0 {
 		t.Fatalf("serve = %d, want 0", got)
 	}

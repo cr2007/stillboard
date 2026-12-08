@@ -79,6 +79,8 @@ export const Service = {
   applyVolume: bind<[number], void>("Service.ApplyVolume", (v: number) => [v]),
   /** Config gives the config file, or the last good config when the file is not valid. */
   config: bind<[], Config>("Service.Config", () => []),
+  /** ConfigError gives the error of the config file, or "" when the file is valid or missing. */
+  configError: bind<[], string>("Service.ConfigError", () => []),
   /** ConfigPath gives the path of the config file. */
   configPath: bind<[], string>("Service.ConfigPath", () => []),
   /** FullRefresh sends the board now with a full refresh. The result comes in a status event. */

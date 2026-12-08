@@ -200,3 +200,26 @@ func TestSaveRefusesBadFile(t *testing.T) {
 		t.Errorf("%d commands queued", len(s.cmds))
 	}
 }
+
+func TestConfigError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	s := newService(path, nil, display.DefaultSize)
+	if got := s.ConfigError(); got != "" {
+		t.Errorf("missing file: %q", got)
+	}
+	if err := os.WriteFile(path, []byte(`{"alerts":{"volume":99}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ConfigError(); got == "" || strings.HasPrefix(got, "config:") {
+		t.Errorf("bad file: %q", got)
+	}
+	if err := s.SaveConfig(config.Default()); err == nil || strings.Contains(err.Error(), "config: ") {
+		t.Errorf("SaveConfig = %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.ConfigError(); got != "" {
+		t.Errorf("good file: %q", got)
+	}
+}

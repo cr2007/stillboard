@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,6 +84,18 @@ func (s *Service) Config() config.Config {
 	return c
 }
 
+// ConfigError gives the error of the config file, or "" when the file is valid or missing.
+func (s *Service) ConfigError() string {
+	b, err := os.ReadFile(s.path)
+	if err != nil {
+		return ""
+	}
+	if _, err := config.Parse(b); err != nil {
+		return strings.TrimPrefix(err.Error(), "config: ")
+	}
+	return ""
+}
+
 // SaveConfig checks c, writes it to the config file and tells the loop to read it.
 func (s *Service) SaveConfig(c config.Config) error {
 	s.mu.Lock()
@@ -101,7 +114,7 @@ func (s *Service) SaveConfig(c config.Config) error {
 func (s *Service) save(c config.Config) error {
 	if b, err := os.ReadFile(s.path); err == nil { // a save would overwrite a file that the person must fix
 		if _, err := config.Parse(b); err != nil {
-			return fmt.Errorf("The settings file has an error: %w. Fix the file, then try again.", err)
+			return fmt.Errorf("The settings file has an error: %s. Fix the file, then try again.", strings.TrimPrefix(err.Error(), "config: "))
 		}
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
@@ -109,7 +122,7 @@ func (s *Service) save(c config.Config) error {
 		return err
 	}
 	if _, err := config.Parse(b); err != nil {
-		return err
+		return errors.New(strings.TrimPrefix(err.Error(), "config: "))
 	}
 	if err := writeFile(s.path, append(b, '\n')); err != nil {
 		return err

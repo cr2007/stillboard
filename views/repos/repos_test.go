@@ -1,0 +1,295 @@
+package repos
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+)
+
+var update = flag.Bool("update", false, "write the golden PNG files")
+var now = time.Date(2026, 12, 8, 14, 32, 0, 0, time.UTC)
+
+func node1(name, lang, state string, days, stars, issues, prs int) string {
+	roll := "null"
+	if state != "" {
+		roll = fmt.Sprintf(`{"state":%q}`, state)
+	}
+	return fmt.Sprintf(`{"name":%q,"isPrivate":false,"isFork":false,"isArchived":false,"stargazerCount":%d,"pushedAt":%q,
+"primaryLanguage":{"name":%q},"issues":{"totalCount":%d},"pullRequests":{"totalCount":%d},
+"defaultBranchRef":{"target":{"statusCheckRollup":%s}}}`,
+		name, stars, now.Add(-time.Duration(days)*24*time.Hour).Format(time.RFC3339), lang, issues, prs, roll)
+}
+
+func reply1(remaining int, nodes ...string) []byte {
+	return []byte(fmt.Sprintf(`{"data":{"rateLimit":{"remaining":%d,"resetAt":%q},"viewer":{"repositories":{"nodes":[%s]}}}}`,
+		remaining, now.Add(time.Hour).Format(time.RFC3339), strings.Join(nodes, ",")))
+}
+
+// invented data
+func sample() []string {
+	return []string{
+		node1("lantern-sync", "Go", "SUCCESS", 0, 12, 1, 2),
+		node1("tide-tables", "Python", "FAILURE", 1, 3, 0, 0),
+		node1("paper-clock", "TypeScript", "PENDING", 2, 41, 3, 1),
+		node1("moss-parser", "Rust", "SUCCESS", 5, 7, 0, 0),
+		node1("kite-notes", "Typst", "", 9, 0, 0, 0),
+		node1("brass-gauge", "Go", "SUCCESS", 20, 5, 0, 1),
+		node1("old-wharf", "C", "FAILURE", 90, 1, 0, 0), // too old
+	}
+}
+
+func fake(out []byte, err error) Runner {
+	return func(context.Context, ...string) ([]byte, error) { return out, err }
+}
+
+func fetched(t *testing.T, cfg Config) *View {
+	t.Helper()
+	v := New(cfg, fake(reply1(100, sample()...), nil))
+	if err := v.Fetch(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestFilter(t *testing.T) {
+	n := []node{
+		{Name: "ok", PushedAt: now.Add(-time.Hour)},
+		{Name: "fork", IsFork: true, PushedAt: now},
+		{Name: "arch", IsArchived: true, PushedAt: now},
+		{Name: "priv", IsPrivate: true, PushedAt: now},
+		{Name: "old", PushedAt: now.Add(-31 * 24 * time.Hour)},
+	}
+	names := func(cfg Config) (s []string) {
+		for _, r := range build(n, cfg, now) {
+			s = append(s, r.name)
+		}
+		return
+	}
+	if got := fmt.Sprint(names(Config{ActiveDays: 30})); got != "[ok]" {
+		t.Errorf("default: %s", got)
+	}
+	if got := fmt.Sprint(names(Config{ActiveDays: 30, Private: true})); got != "[priv ok]" {
+		t.Errorf("private: %s", got)
+	}
+	if got := fmt.Sprint(names(Config{ActiveDays: 365})); got != "[ok old]" {
+		t.Errorf("365 days: %s", got)
+	}
+	if v := New(Config{ActiveDays: 999}, nil); v.cfg.ActiveDays != 365 {
+		t.Errorf("limit: %d", v.cfg.ActiveDays)
+	}
+	if v := New(Config{}, nil); v.cfg.ActiveDays != 30 {
+		t.Errorf("default days: %d", v.cfg.ActiveDays)
+	}
+}
+
+func TestSortAndCI(t *testing.T) {
+	v := fetched(t, Config{})
+	var got []string
+	for _, r := range v.repos {
+		got = append(got, fmt.Sprintf("%s:%s", r.name, r.ci))
+	}
+	want := "[tide-tables:failing lantern-sync:passing paper-clock:running moss-parser:passing kite-notes:no CI brass-gauge:passing]"
+	if fmt.Sprint(got) != want {
+		t.Errorf("got %v\nwant %s", got, want)
+	}
+	if line, f, prs, issues, stars := topLine(v.repos); line != "1 repo failing, 1 running" || f != 1 || prs != 4 || issues != 4 || stars != 68 {
+		t.Errorf("top: %q %d %d %d %d", line, f, prs, issues, stars)
+	}
+}
+
+func TestAge(t *testing.T) {
+	for d, want := range map[int]string{0: "today", 1: "1d", 13: "13d", 14: "2w", 62: "8w", 63: "2mo", 200: "6mo"} {
+		if got := age(now.Add(-time.Duration(d)*24*time.Hour), now); got != want {
+			t.Errorf("%d days: %q, want %q", d, got, want)
+		}
+	}
+}
+
+func TestFailureStates(t *testing.T) {
+	v := fetched(t, Config{})
+	if _, in := v.Bar(now); in != "pushed in 30 days  |  updated 14:32" {
+		t.Errorf("ok: %q", in)
+	}
+	later := now.Add(time.Hour)
+	// each failure keeps the last good data
+	for _, c := range []struct {
+		err  error
+		inst string
+		st   state
+	}{
+		{errors.New("dial tcp: no route"), "offline, data 14:32", stOffline},
+		{errors.New("API rate limit exceeded"), "rate limit, data 14:32", stRate},
+		{exec.ErrNotFound, "", stNoGH},
+		{exitErr(t, 4), "", stNoAuth},
+	} {
+		v.run = fake(nil, c.err)
+		if v.Fetch(context.Background(), later) == nil {
+			t.Fatalf("%v: no error", c.err)
+		}
+		if v.st != c.st || len(v.repos) != 6 {
+			t.Errorf("%v: state %d, %d repos", c.err, v.st, len(v.repos))
+		}
+		if _, in := v.Bar(later); in != c.inst {
+			t.Errorf("%v: instance %q, want %q", c.err, in, c.inst)
+		}
+	}
+	v.run = fake(nil, errors.New("down"))
+	v.Fetch(context.Background(), now.Add(30*time.Hour))
+	if _, in := v.Bar(now.Add(30 * time.Hour)); in != "offline, data 8 Dec" {
+		t.Errorf("old data: %q", in)
+	}
+	// rate limit by the reply: next try after resetAt
+	v.run = fake(reply1(0, sample()...), nil)
+	if err := v.Fetch(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, in := v.Bar(now); in != "rate limit, data 14:32" || !v.Next(now).Equal(now.Add(time.Hour)) {
+		t.Errorf("reply limit: %q, next %v", in, v.Next(now))
+	}
+	// recovery
+	v.run = fake(reply1(100, sample()...), nil)
+	v.Fetch(context.Background(), now)
+	if v.st != stOK || !v.Next(now).Equal(now.Add(every)) {
+		t.Errorf("recovery: state %d, next %v", v.st, v.Next(now))
+	}
+}
+
+func TestNextMidnight(t *testing.T) {
+	v := fetched(t, Config{})
+	late := time.Date(2026, 12, 8, 23, 55, 0, 0, time.UTC)
+	v.tried = late
+	if got := v.Next(late); !got.Equal(time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("next: %v", got)
+	}
+}
+
+// exitErr makes a real *exec.ExitError with the given code.
+func exitErr(t *testing.T, code int) error {
+	t.Helper()
+	err := exec.Command("sh", "-c", fmt.Sprintf("exit %d", code)).Run()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		t.Fatal(err)
+	}
+	return err
+}
+
+func writePNG(t *testing.T, path string, c *screen.Canvas) {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, c.Paletted); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func golden(t *testing.T, c *screen.Canvas, name string) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
+	if *update {
+		writePNG(t, path, c)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	want, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want.Bounds() != c.Bounds() {
+		t.Fatalf("%s: size %v, want %v", name, c.Bounds(), want.Bounds())
+	}
+	diff := 0
+	for y := c.Rect.Min.Y; y < c.Rect.Max.Y; y++ {
+		for x := c.Rect.Min.X; x < c.Rect.Max.X; x++ {
+			if (color.GrayModel.Convert(want.At(x, y)).(color.Gray).Y < 128) != (c.ColorIndexAt(x, y) == 1) {
+				diff++
+			}
+		}
+	}
+	if diff > 0 {
+		got := filepath.Join(t.TempDir(), name)
+		writePNG(t, got, c)
+		t.Errorf("%s: %d pixels differ", name, diff)
+	}
+}
+
+// frame stands in for the shared title bar of the framework: it gives the layout box.
+func frame(c *screen.Canvas, title, inst string) image.Rectangle {
+	b := c.Bounds()
+	if b.Dy() < 200 || b.Dx() < 320 {
+		st := screen.TitleBarText
+		in := b.Inset(3)
+		bar := image.Rect(in.Min.X, in.Max.Y-22, in.Max.X, in.Max.Y)
+		c.Fill(bar, screen.Gray70, 8)
+		top := bar.Min.Y + 4
+		c.StrokedText(bar.Min.X+6, top, st, title)
+		if i := strings.Index(inst, "updated"); i >= 0 {
+			inst = inst[i:]
+		}
+		c.StrokedText(bar.Max.X-6-st.Width(inst), top, st, inst)
+		return image.Rect(in.Min.X, in.Min.Y, in.Max.X, bar.Min.Y-3)
+	}
+	return c.FullView(title, inst)
+}
+
+func TestGolden(t *testing.T) {
+	v := fetched(t, Config{})
+	for _, s := range []image.Point{{800, 480}, {480, 800}, {296, 128}} {
+		c := screen.NewSize(s.X, s.Y, false)
+		title, inst := v.Bar(now)
+		v.Paint(c, frame(c, title, inst), now)
+		golden(t, c, fmt.Sprintf("repos-%dx%d.png", s.X, s.Y))
+	}
+	// a mashup quadrant: 365 x 173 after its title bar
+	c := screen.NewSize(800, 480, false)
+	cells := c.Mashup2x2()
+	v.Paint(c, c.Quadrant(cells[2], "Repositories", "14:32"), now)
+	q := screen.NewSize(365, 173, false)
+	box := image.Rect(0, 0, 365, 173)
+	v.Paint(q, box, now)
+	golden(t, q, "repos-365x173.png")
+	golden(t, c, "repos-mashup-800x480.png")
+}
+
+func TestGoldenNotice(t *testing.T) {
+	v := New(Config{}, fake(nil, exec.ErrNotFound))
+	v.Fetch(context.Background(), now)
+	c := screen.NewSize(296, 128, false)
+	v.Paint(c, frame(c, "Repositories", ""), now)
+	golden(t, c, "repos-nogh-296x128.png")
+	v.st = stNoAuth
+	c = screen.NewSize(800, 480, false)
+	v.Paint(c, frame(c, "Repositories", ""), now)
+	golden(t, c, "repos-noauth-800x480.png")
+}
+
+func TestNoDataPaintsNothing(t *testing.T) {
+	c := screen.NewSize(296, 128, false)
+	New(Config{}, nil).Paint(c, c.Bounds(), now)
+	for y := 0; y < 128; y++ {
+		for x := 0; x < 296; x++ {
+			if c.ColorIndexAt(x, y) == 1 {
+				t.Fatal("ink before the first fetch")
+			}
+		}
+	}
+}

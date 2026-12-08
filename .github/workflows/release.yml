@@ -45,7 +45,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - { name: macos, os: macos-26, platform: "darwin/universal" }
+          # the oldest tested macOS image: the build tools of a newer one can raise the minimum macOS
+          - { name: macos, os: macos-15, platform: "darwin/universal" }
           # MyGo needs no cgo for Windows and Linux, so one Linux runner builds both.
           - { name: linux-windows, os: ubuntu-24.04, platform: "windows/amd64,windows/arm64,linux/amd64,linux/arm64" }
     env:
@@ -76,6 +77,8 @@ jobs:
         env:
           # CoreBluetooth needs cgo on macOS; the Linux runner cross-builds, so cgo stays off there
           CGO_ENABLED: ${{ runner.os == 'macOS' && '1' || '0' }}
+          # cgo code gets this minimum macOS; it matches LSMinimumSystemVersion (the MyGo default)
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
         run: go tool mygo build -platform "${{ matrix.platform }}" -version "$VERSION"
       - name: Make the AppImage files
         if: runner.os == 'Linux'

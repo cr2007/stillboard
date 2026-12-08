@@ -92,6 +92,21 @@ for k in CFBundleShortVersionString LSMinimumSystemVersion NSBluetoothAlwaysUsag
 	else pass "plist: $k is set ($val)"; fi
 done
 
+# Each slice must run on the oldest macOS that the plist claims. cgo code gets the build machine's version
+# unless MACOSX_DEPLOYMENT_TARGET is set.
+want=$(key LSMinimumSystemVersion)
+for a in x86_64 arm64; do
+	minos=$(lipo "$bin" -thin "$a" -output "$work/slice-$a" 2>/dev/null &&
+		otool -l "$work/slice-$a" | awk '/LC_BUILD_VERSION/ {f = 1} f && $1 == "minos" {print $2; exit}')
+	if [ -z "$minos" ]; then
+		fail "binary: no minos in the $a slice"
+	elif [ "$(printf '%s\n%s\n' "$minos" "$want" | sort -t. -k1,1n -k2,2n | head -n 1)" = "$minos" ]; then
+		pass "binary: the $a slice needs macOS $minos (the plist claims $want)"
+	else
+		fail "binary: the $a slice needs macOS $minos, newer than the $want that the plist claims"
+	fi
+done
+
 # 5. copy to ~/Applications
 mkdir -p "$HOME/Applications"
 rm -rf "$HOME/Applications/stillboard.app"

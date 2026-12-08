@@ -137,6 +137,14 @@ Reference frames: `docs/design/board.png` and `docs/design/overlay.png` (made-up
 - Top: "N of M agents working" in `ValueBase`.
 - Three counter tiles (NEEDS YOU, DONE, WORKING) in urgency order, each with its icon, label and count. Plain 1 px rounded border;
   the NEEDS YOU tile has a 3 px border. No grey fill under text.
+- Small panels (under 200 px high or under 320 px wide, for example 296x128, 250x122, 128x296, 300x400):
+  the compact board. Margin 3 px, a 22 px title bar (icon and "Agents", then "updated HH:MM"; under 200 px
+  wide only the icon and the time). No tiles. One top line in TRMNL16 Bold: "3 need you, 6 of 11 working",
+  shorter to "3 need you" or "6 of 11". Rows are 20 px apart with a 14 px icon and the 16 px TRMNL16 font
+  (TRMNL16 Bold for NEEDS YOU rows), so 296x128 shows at least 3 rows and 128x296 names get about 7
+  characters. The row order is the urgency order, so a strip shows who needs you first. The last row
+  says "N more agents". A limit row on a very narrow board drops its reset time when it is long.
+- Tiles also go when they would leave fewer than 3 rows and the "N more agents" row (for example 400x300).
 - Rows: state icon, pane name, last part of the folder name (never a full path), state word, time in
   state. NEEDS YOU rows in TRMNL21 Bold. Time in coarse steps: 1m to 59m, then 1h, 2h. A row with
   no folder gives the folder space to the name.
@@ -236,7 +244,7 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
   - The command in one line in a bordered box (TRMNL21 Bold), with the folder under it. A path keeps
     its start and its end, with "..." in the middle, because the file name is at the end. Other
     commands are cut at the end.
-  - The folder line "in <folder>", "+N more need you", and "Review it on the machine." Phase 5 adds
+  - The folder line "in <folder>", "N more agents need you", and "Review it on the machine." Phase 5 adds
     "Button 2: go to the pane."
   - When the box would be less than 150 px high (296x128 display), a one-line box shows the icon and
     "<label> needs you <age>". When that does not fit, "needs you" goes (the icon says it) and the
@@ -258,7 +266,7 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
   spaces and backslashes.
 - The text comes from the tuios `message` field. Not verified: whether it holds the full question or
   command. The end-to-end test checks it. If it does not, show what it holds.
-- Several agents in NEEDS YOU: show the one that waits longest and add "+N more need you".
+- Several agents in NEEDS YOU: show the one that waits longest and add "N more agents need you" ("1 more agent needs you"). When that does not fit, it says "N more need you", then "N more".
 - Shadow: before the overlay paints, 40% of the paper pixels of the whole frame turn to ink by an
   ordered 4x4 (Bayer) pattern. Ink stays ink. The overlay paints over it.
 - The overlay closes when no agent is in NEEDS YOU.

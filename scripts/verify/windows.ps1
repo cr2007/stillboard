@@ -111,7 +111,7 @@ Check 'install' {
     Start-Sleep 2
     $err = (Get-Content (Join-Path $work 'app.err') -Raw -ErrorAction SilentlyContinue) -replace '([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}', 'XX:XX:XX:XX:XX:XX' -replace [regex]::Escape($env:USERPROFILE), '~'
     Set-Content (Join-Path $Out 'app-stderr.txt') $err
-    if ($err -match '(?i)panic|fatal') { Fail 'app: panic or fatal in stderr (see app-stderr.txt)' } else { Pass 'app: no panic or fatal in stderr' }
+    if ($err -cmatch 'panic|fatal|Exception 0x|SIGSEGV') { Fail 'app: a crash line in stderr (see app-stderr.txt)' } else { Pass 'app: no crash line in stderr' }
 
     # 5. uninstall; _?= keeps the uninstaller in place, so -Wait waits for the real end
     $p = Start-Process (Join-Path $installDir 'Uninstall.exe') -ArgumentList '/S', "_?=$installDir" -Wait -PassThru

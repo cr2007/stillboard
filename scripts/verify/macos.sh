@@ -119,7 +119,7 @@ else
 	fail "app: it stopped early with status $? before 20 s"
 fi
 mask "$work/app.err" >"$OUT/app-stderr.txt"
-if grep -Eiq 'panic|fatal' "$OUT/app-stderr.txt"; then fail "app: panic or fatal in stderr (see app-stderr.txt)"; else pass "app: no panic or fatal in stderr"; fi
+if grep -Eq 'panic|fatal|SIGTRAP|SIGABRT|SIGSEGV|SIGBUS|ERROR \*\*' "$OUT/app-stderr.txt"; then fail "app: a crash line in stderr (see app-stderr.txt)"; else pass "app: no crash line in stderr"; fi
 
 # 7. Gatekeeper, information only: an ad hoc app is expected to be rejected
 ditto "$app" "$work/quarantined.app"

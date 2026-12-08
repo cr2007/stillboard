@@ -152,10 +152,29 @@ else
 				[ "$code" -eq 0 ] && pass "app: exit status 0 after SIGTERM" || fail "app: exit status $code after SIGTERM"
 			else
 				wait "$apid"
-				fail "app: it stopped early with status $? before 20 s"
+				code=$?
+				if grep -q 'setting up uid map: Permission denied' "$work/app.err"; then
+					# Ubuntu 24.04 restricts user namespaces and has no AppArmor profile for bwrap or stillboard.
+					fail "app: WebKitGTK cannot start its sandbox (bwrap has no user namespace here), status $code"
+					# information only: the same start with the WebKitGTK sandbox off
+					WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 /usr/bin/stillboard app >"$work/app2.out" 2>"$work/app2.err" &
+					apid=$!
+					sleep 20
+					if kill -0 "$apid" 2>/dev/null; then
+						skip "app: with the sandbox off it runs 20 s (information only)"
+						kill -TERM "$apid" 2>/dev/null
+						wait "$apid" 2>/dev/null
+					else
+						wait "$apid"
+						skip "app: with the sandbox off it also stopped, status $? (information only)"
+					fi
+					mask "$work/app2.err" >"$OUT/app-nosandbox-stderr.txt"
+				else
+					fail "app: it stopped early with status $code before 20 s"
+				fi
 			fi
 			mask "$work/app.err" >"$OUT/app-stderr.txt"
-			if grep -Eiq 'panic|fatal' "$OUT/app-stderr.txt"; then fail "app: panic or fatal in stderr (see app-stderr.txt)"; else pass "app: no panic or fatal in stderr"; fi
+			if grep -Eq 'panic|fatal|SIGTRAP|SIGABRT|SIGSEGV|SIGBUS|ERROR \*\*' "$OUT/app-stderr.txt"; then fail "app: a crash line in stderr (see app-stderr.txt)"; else pass "app: no crash line in stderr"; fi
 			[ -n "$dbuspid" ] && kill "$dbuspid" 2>/dev/null
 			kill "$xpid" 2>/dev/null
 			wait "$xpid" 2>/dev/null

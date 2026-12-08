@@ -496,11 +496,13 @@ func (l *loop) wake(now time.Time) time.Time {
 }
 
 // stop sends the stop frame once (again at a new size after ErrSize). It gives up after 45 s.
-func (l *loop) stop(ctx context.Context) {
+func (l *loop) stop(ctx context.Context) { l.stopAt(ctx, time.Now()) }
+
+// stopAt is stop with the time t on the frame.
+func (l *loop) stopAt(ctx context.Context, now time.Time) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), StopWait)
 	defer cancel()
 	line := func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "stillboard stopped at "+t.Format("15:04"), t) }
-	now := time.Now()
 	f, err := l.paint(line, now)
 	if err == nil {
 		_, _, err = l.resend(ctx, line, now, f, display.SendOptions{Mode: l.c.Display.Mode, Full: true, FullAfter: l.c.Display.FullAfter})

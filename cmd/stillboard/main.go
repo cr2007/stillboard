@@ -14,6 +14,7 @@ import (
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/app"
 	"github.com/cr2007/stillboard/board"
+	"github.com/cr2007/stillboard/watchdog"
 
 	// the data views register themselves for app and run
 	_ "github.com/cr2007/stillboard/views/contrib"
@@ -32,6 +33,8 @@ func main() {
 		os.Exit(render(os.Args[2:], os.Stderr))
 	case "run":
 		os.Exit(run(os.Args[2:], os.Stderr))
+	case "watchdog": // hidden: the app and run start it
+		os.Exit(watchdog.Main(os.Args[2:]))
 	case "app":
 		if len(os.Args) > 2 {
 			fmt.Fprintln(os.Stderr, "app: unexpected argument", os.Args[2])

@@ -18,6 +18,7 @@ import (
 	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/lock"
 	"github.com/cr2007/stillboard/loop"
+	"github.com/cr2007/stillboard/watchdog"
 	"github.com/egoist/mygo"
 )
 
@@ -55,6 +56,8 @@ func Run(stderr io.Writer) int {
 		stop    context.CancelFunc // ends the loop
 		again   bool               // a second start came while the loop stopped: the app starts again after it
 		release func()             // the instance lock; held until Run returns
+		guard   *watchdog.Guard    // the crash watchdog
+		logFile string             // the log file path, or "" before it opens
 		logger  = log.New(stderr, "", log.LstdFlags)
 	)
 	show := func() {
@@ -95,6 +98,7 @@ func Run(stderr io.Writer) int {
 	mygo.App.WhenReady(func() {
 		if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
 			if f, err := openLog(filepath.Join(dir, "stillboard.log")); err == nil {
+				logFile = filepath.Join(dir, "stillboard.log")
 				logger.SetOutput(io.MultiWriter(f, stderr)) // the file first: a GUI app on Windows has no stderr
 			}
 		}
@@ -112,6 +116,7 @@ func Run(stderr io.Writer) int {
 			return
 		}
 
+		guard = watchdog.Start(logger, logFile) // the child logs its crash line to the same file
 		ctx, stop = context.WithCancel(context.Background())
 		running = true
 		hook := &loop.Hook{Status: s.update, Commands: s.cmds}
@@ -156,6 +161,7 @@ func Run(stderr io.Writer) int {
 		}
 	})
 	err = mygo.App.Run()
+	guard.Done() // the loop sent the stop frame before Run returned
 	if release != nil {
 		release()
 	}

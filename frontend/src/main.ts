@@ -5,7 +5,11 @@ import { Panel } from "./panel";
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const $in = (s: string) => $<HTMLInputElement>(s);
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const H = 3_600_000;
 const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
+const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+// when gives the time, and the day too when it is not today.
+const when = (ms: number) => (new Date(ms).toDateString() === new Date().toDateString() ? hm(ms) : `${day.format(ms)} ${hm(ms)}`);
 
 const LINK: Record<string, string> = {
   idle: "Not connected",
@@ -25,12 +29,18 @@ function bar() {
   $("#st-conn").textContent = LINK[st.Link] ?? st.Link;
   // the page styles the state block from <html data-link>
   document.documentElement.dataset.link = st.Link in LINK ? st.Link : "idle";
-  $("#st-name").textContent = st.Name;
-  $("#st-who").hidden = !st.Name;
-  const batt = $("#st-batt"), v = (st.BatteryMV / 1000).toFixed(2) + " V";
+  // an advert can have no name: the address stays reachable while the link is up
+  const name = $("#st-name");
+  name.textContent = st.Name || "No name";
+  name.title = st.Name;
+  name.classList.toggle("sub", !st.Name);
+  $("#st-who").hidden = !st.Name && st.Link === "idle";
+  const batt = $("#st-batt"), age = Date.now() - st.BatteryAt;
+  // a reading older than 1 hour shows its age
+  const v = (st.BatteryMV / 1000).toFixed(2) + " V" + (st.BatteryAt && age > H ? `, ${Math.floor(age / H)} h ago` : "");
   if (!st.BatteryMV) batt.textContent = "No reading";
   else if (st.BatteryPct < 0) batt.textContent = v;
-  else batt.innerHTML = `${st.BatteryPct}% <span class="sub">${v}</span>`;
+  else batt.innerHTML = `${st.BatteryPct}%${st.BatteryPct < 10 ? ' <span class="low">Low</span>' : ""} <span class="sub">${v}</span>`;
   $("#st-mode").textContent = MODE[st.Mode] ?? st.Mode;
 }
 
@@ -52,24 +62,43 @@ function alertBox() {
   const text =
     callErr ||
     (st.Link === "not_found" ? "Display not found. Put it in range and wake it." : st.Link === "failed" ? st.Error || "The display failed." : "");
+  const box = $("#alert-text"), more = $("#details");
   $("#alert").hidden = !text;
-  $("#alert-text").textContent = text;
+  if (box.textContent !== text) {
+    box.textContent = text;
+    more.setAttribute("aria-expanded", "false");
+  }
+  // a long error (a reply dump) shows 2 lines; Details shows the rest
+  more.hidden = more.getAttribute("aria-expanded") === "false" && box.scrollHeight <= box.clientHeight;
   $("#retry").hidden = !!callErr || !!running;
 }
+$("#details").addEventListener("click", (e) => {
+  const b = e.currentTarget as HTMLButtonElement, open = b.getAttribute("aria-expanded") !== "true";
+  b.setAttribute("aria-expanded", String(open));
+  b.textContent = open ? "Less" : "Details";
+});
 $("#retry").addEventListener("click", () => act("send"));
 
 // ---- preview ----
 
 const canvas = $<HTMLCanvasElement>("#frame"), panelEl = $("#panel"), ov = $in("#ov");
 const panel = new Panel(canvas);
-let zoom = 1;
+let zoom = "1"; // "1", "2" or "fit"
 let sent = -1; // At of the last sent frame on the canvas
 
-// fit gives each panel pixel a whole number of device pixels.
+// fit gives each panel pixel a whole number of device pixels. "fit" scales a large panel down into the window.
 function fit() {
   const k = Math.max(1, Math.round(devicePixelRatio));
-  canvas.style.width = `${(canvas.width * zoom * k) / devicePixelRatio}px`;
+  const one = (canvas.width * k) / devicePixelRatio;
+  // CSS max-width keeps it inside the stage; the height stays under 70 % of the window
+  canvas.style.width = `${zoom === "fit" ? Math.min(one, (innerHeight * 0.7 * canvas.width) / canvas.height) : one * Number(zoom)}px`;
+  scaled();
 }
+function scaled() {
+  const one = (canvas.width * Math.max(1, Math.round(devicePixelRatio))) / devicePixelRatio;
+  $("#meta-scale").textContent = zoom === "fit" && !canvas.hidden && canvas.getBoundingClientRect().width < one - 0.5 ? "Scaled" : "";
+}
+new ResizeObserver(scaled).observe(canvas);
 function watchScale() {
   matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (fit(), watchScale()), { once: true });
 }
@@ -77,7 +106,7 @@ canvas.addEventListener("resize", fit);
 addEventListener("resize", fit); // a page zoom
 document.querySelectorAll<HTMLInputElement>('input[name="zoom"]').forEach((r) =>
   r.addEventListener("change", () => {
-    zoom = Number(r.value);
+    zoom = r.value;
     panelEl.dataset.zoom = r.value;
     fit();
   }),
@@ -89,7 +118,7 @@ function meta(f: Frame, preview: boolean) {
     partial: `Partial refresh, ${f.Secs.toFixed(1)} s`,
     unchanged: "No change",
   };
-  $("#meta-when").textContent = !f.PNG ? "No frame yet" : preview ? "Preview only, not sent" : `Since ${hm(f.At)}`;
+  $("#meta-when").textContent = !f.PNG ? "No frame yet" : preview ? "Preview only, not sent" : `Since ${when(f.At)}`;
   $("#meta-how").textContent = preview ? "" : (how[f.Refresh] ?? "");
   $("#meta-size").textContent = f.PNG ? `${f.W} x ${f.H}, 1 bit` : "";
 }
@@ -103,6 +132,9 @@ async function draw(refresh: string) {
   const preview = f !== st.Frame;
   canvas.setAttribute("aria-label", ov.checked ? "Preview of the needs you overlay" : preview ? "Preview of the board" : "The frame on the display");
   meta(f, preview);
+  // no frame and no preview: the bezel says so, in place of an empty canvas of the wrong size
+  canvas.hidden = !f.PNG;
+  $("#no-frame").hidden = !!f.PNG;
   if (f.PNG) await panel.show(f.PNG, refresh);
 }
 ov.addEventListener("change", () => draw("")); // a preview is not sent, so no refresh replay
@@ -160,6 +192,7 @@ function buttons() {
   const off = !!running || st.Link === "connecting" || st.Link === "not_found";
   for (const [b] of Object.values(BTN)) b.disabled = off;
   $<HTMLButtonElement>("#chirp").disabled = !!running;
+  $(".hint").textContent = running === "volume" ? "The display restarts with the new volume." : "The next frame goes out when an agent changes state.";
 }
 
 async function act(a: "send" | "full" | "chirp") {
@@ -171,7 +204,12 @@ async function act(a: "send" | "full" | "chirp") {
   try {
     await { send: Service.sendNow, full: Service.fullRefresh, chirp: Service.testChirp }[a]();
     // the loop never took the press (an error before the send): free the buttons after 30 s
-    setTimeout(() => running === a && !taken && finish(), 30_000);
+    setTimeout(() => {
+      if (running !== a || taken) return;
+      finish();
+      callErr = "The display did not start the command. Try again.";
+      alertBox();
+    }, 30_000);
   } catch (e) {
     callErr = msg(e);
     finish();
@@ -224,7 +262,7 @@ function fill() {
 
 // save writes the config with one change. A failure puts the controls back and says what broke.
 async function save(el: HTMLInputElement, change: (c: Config) => void) {
-  if (!el.checkValidity()) return mark(el, "Use a whole number, 0 or more.", true);
+  if (!el.checkValidity()) return mark(el, `Use a whole number from ${el.min} to ${el.max}.`, true);
   const next = structuredClone(cfg);
   change(next);
   try {
@@ -321,3 +359,15 @@ fill();
 fit();
 watchScale();
 onStatus(early ?? first);
+// the clamp of the alert is measured again once the fonts have loaded
+void document.fonts.ready.then(alertBox);
+
+// A switch the person turns leaves a short ghost of its old thumb, like a partial refresh.
+document.querySelectorAll<HTMLInputElement>(".switch input").forEach((i) =>
+  i.addEventListener("change", () => {
+    const t = i.nextElementSibling as HTMLElement;
+    t.removeAttribute("data-ghost");
+    void t.offsetWidth; // start the animation again on a fast second turn
+    t.setAttribute("data-ghost", "");
+  }),
+);

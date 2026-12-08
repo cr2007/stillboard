@@ -75,10 +75,11 @@ async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>
 const fake = { set, lost: false };
 (window as unknown as { fake: typeof fake }).fake = fake;
 
-// shortcut: the Go side decodes the call arguments into int; a JS number of 2^63 or more cannot fit. The real error text is not checked.
-function goInt(c: Config) {
-  for (const [k, v] of Object.entries({ "alerts.gap_min": c.alerts.gap_min, "display.refresh_gap_s": c.display.refresh_gap_s, "display.full_after": c.display.full_after }))
-    if (v >= 2 ** 63) throw new Error(`json: cannot unmarshal number ${v} into Go value of type int at ${k}`);
+// parse checks the limits config.Parse checks, with its error text.
+function parse(c: Config) {
+  if (c.display.refresh_gap_s < 0 || c.display.refresh_gap_s > 3600) throw new Error("config: display.refresh_gap_s must be 0 to 3600");
+  if (c.display.full_after < 0 || c.display.full_after > 100) throw new Error("config: display.full_after must be 0 to 100");
+  if (![1, 5, 10].includes(c.alerts.gap_min)) throw new Error("config: alerts.gap_min must be 1, 5 or 10");
 }
 
 const service: Record<string, (...a: never[]) => unknown> = {
@@ -92,9 +93,8 @@ const service: Record<string, (...a: never[]) => unknown> = {
     login = on;
   },
   "Service.SaveConfig": (c: Config) => {
-    goInt(c);
+    parse(c);
     if (scene.fail?.save) throw new Error(scene.fail.save);
-    if (c.display.refresh_gap_s < 0) throw new Error("config: display.refresh_gap_s must be 0 or more");
     cfg = c;
     set({ Mode: c.display.mode });
   },

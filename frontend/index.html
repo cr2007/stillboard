@@ -41,8 +41,11 @@
     <p class="hint">The next frame goes out when an agent changes state.</p>
   </div>
   <p class="alert" id="alert" role="alert" hidden>
-    <span id="alert-text"></span>
-    <button class="link" type="button" id="retry">Try again</button>
+    <span class="alert__text" id="alert-text"></span>
+    <span class="alert__acts">
+      <button class="link" type="button" id="details" aria-expanded="false" aria-controls="alert-text" hidden>Details</button>
+      <button class="link" type="button" id="retry">Try again</button>
+    </span>
   </p>
 </header>
 
@@ -58,15 +61,18 @@
       <span class="cells" role="radiogroup" aria-label="Preview size">
         <label><input type="radio" name="zoom" value="1" checked><span>1x</span></label>
         <label><input type="radio" name="zoom" value="2"><span>2x</span></label>
+        <label><input type="radio" name="zoom" value="fit"><span>Fit</span></label>
       </span>
     </div>
     <div class="panel__glass">
+      <p class="panel__empty" id="no-frame" hidden>No frame to show</p>
       <canvas id="frame" role="img" aria-label="The frame on the display" width="800" height="480"></canvas>
     </div>
     <figcaption class="panel__meta">
       <span id="meta-when"></span>
       <span id="meta-how"></span>
       <span id="meta-size"></span>
+      <span id="meta-scale"></span>
     </figcaption>
   </figure>
   <aside class="settings" aria-label="Settings">
@@ -122,11 +128,11 @@
       </fieldset>
       <div class="field">
         <label for="gap-s">Refresh gap</label>
-        <div class="unit"><input id="gap-s" type="number" min="0" step="1" required inputmode="numeric"><span>s</span></div>
+        <div class="unit"><input id="gap-s" type="number" min="0" max="3600" step="1" required inputmode="numeric"><span>s</span></div>
       </div>
       <div class="field">
         <label for="full-after">Full frame after</label>
-        <div class="unit"><input id="full-after" type="number" min="0" step="1" required inputmode="numeric"><span>partial</span></div>
+        <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric"><span>partial</span></div>
       </div>
       <label class="switch">
         <input type="checkbox" id="mask">

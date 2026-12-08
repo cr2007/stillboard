@@ -16,7 +16,6 @@ export type Scene = {
 };
 
 const H = 3_600_000;
-const INT64_MAX = 9223372036854775807; // Go int on 64-bit; JS keeps it as 2^63
 const longPath =
   "/home/aleksandra.wisniewska-kowalczyk/Dokumenty robocze/Projekty klienta 2026/Синхронизация настроек/設定ファイル/stillboard/config.json";
 
@@ -42,8 +41,8 @@ export const scenes: Record<string, Scene> = {
     preview: [1600, 1200],
     config: {
       views: [{ name: "agents", on: false }],
-      alerts: { chirp: true, gap_min: 0, volume: 50 },
-      display: { mode: "held", refresh_gap_s: INT64_MAX, full_after: INT64_MAX, full_share: 1 },
+      alerts: { chirp: true, gap_min: 10, volume: 50 },
+      display: { mode: "held", refresh_gap_s: 3600, full_after: 100, full_share: 1 },
       board: { mask_secrets: false },
     },
     path: longPath,

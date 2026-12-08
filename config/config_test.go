@@ -14,7 +14,8 @@ const specJSON = `{
   "views": [{ "name": "agents", "on": true }],
   "alerts": { "chirp": true, "gap_min": 5, "volume": 10 },
   "display": { "mode": "per_update", "refresh_gap_s": 30, "full_after": 5, "full_share": 0.2 },
-  "board": { "mask_secrets": true }
+  "board": { "mask_secrets": true },
+  "app": { "theme": "system" }
 }`
 
 func TestDefault(t *testing.T) {
@@ -49,6 +50,8 @@ func TestParseInvalid(t *testing.T) {
 		`{"display":{"refresh_gap_s":-1}}`:                  "refresh_gap_s",
 		`{"display":{"full_after":-1}}`:                     "full_after",
 		`{"alerts":{"gap_min":-1}}`:                         "gap_min",
+		`{"app":{"theme":"blue"}}`:                          "app.theme",
+		`{"app":{"theme":""}}`:                              "app.theme",
 		`{"alerts":{"gap_min":0}}`:                          "gap_min",
 		`{"alerts":{"gap_min":7}}`:                          "gap_min",
 		`{"display":{"refresh_gap_s":3601}}`:                "refresh_gap_s",
@@ -174,5 +177,17 @@ func TestFileGetModTimeOnly(t *testing.T) {
 	os.Chtimes(p, t1.Add(time.Minute), t1.Add(time.Minute))
 	if c, err := f.Get(); err != nil || c.Alerts.GapMin != 5 {
 		t.Fatalf("same size, new mod time: %+v %v", c, err)
+	}
+}
+
+func TestParseTheme(t *testing.T) {
+	for _, th := range []string{"light", "dark", "system"} {
+		c, err := Parse([]byte(`{"app":{"theme":"` + th + `"}}`))
+		if err != nil || c.App.Theme != th {
+			t.Fatalf("%s: got %q, %v", th, c.App.Theme, err)
+		}
+	}
+	if c, _ := Parse([]byte(`{}`)); c.App.Theme != "system" {
+		t.Fatalf("no app group: got %q", c.App.Theme)
 	}
 }

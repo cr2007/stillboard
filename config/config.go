@@ -16,6 +16,7 @@ type Config struct {
 	Alerts  Alerts  `json:"alerts"`
 	Display Display `json:"display"`
 	Board   Board   `json:"board"`
+	App     App     `json:"app"`
 }
 
 type View struct {
@@ -36,6 +37,10 @@ type Display struct {
 	FullShare   float64 `json:"full_share"`
 }
 
+type App struct {
+	Theme string `json:"theme"` // light, dark or system
+}
+
 type Board struct {
 	MaskSecrets bool `json:"mask_secrets"`
 }
@@ -47,6 +52,7 @@ func Default() Config {
 		Alerts:  Alerts{Chirp: true, GapMin: 5, Volume: 10},
 		Display: Display{Mode: "per_update", RefreshGapS: 30, FullAfter: 5, FullShare: 0.2},
 		Board:   Board{MaskSecrets: true},
+		App:     App{Theme: "system"},
 	}
 }
 
@@ -81,6 +87,8 @@ func Parse(b []byte) (Config, error) {
 		return Config{}, fmt.Errorf("config: alerts.gap_min must be 1, 5 or 10")
 	case c.Display.FullShare < 0 || c.Display.FullShare > 1:
 		return Config{}, fmt.Errorf("config: display.full_share must be 0 to 1")
+	case c.App.Theme != "light" && c.App.Theme != "dark" && c.App.Theme != "system":
+		return Config{}, fmt.Errorf("config: app.theme must be light, dark or system, got %q", c.App.Theme)
 	case c.Alerts.Volume < 1 || c.Alerts.Volume > 50:
 		return Config{}, fmt.Errorf("config: alerts.volume must be 1 to 50")
 	}

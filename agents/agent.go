@@ -14,6 +14,7 @@ type Ref struct {
 
 // Agent is one tuios window that runs an AI agent.
 type Agent struct {
+	Session        string     `json:"session"`
 	Window         string     `json:"window_id"`
 	Name           string     `json:"name"`
 	State          string     `json:"state"`

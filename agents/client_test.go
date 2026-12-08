@@ -85,3 +85,34 @@ func TestSocketPath(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestFocus(t *testing.T) {
+	path, got := fakeServer(t, `{"id":1,"result":{"type":"window_focused","focused_window_id":"w2"}}`)
+	if err := Focus(t.Context(), path, Agent{Window: "w2", Session: "work"}); err != nil {
+		t.Fatal(err)
+	}
+	req := <-got
+	params, _ := req["params"].(map[string]any)
+	if req["verb"] != "focus-window" || params["session"] != "work" || params["window"] != "w2" || len(params) != 2 {
+		t.Fatalf("bad request: %v", req)
+	}
+}
+
+func TestFocusNoSession(t *testing.T) {
+	path, got := fakeServer(t, `{"id":1,"error":{"code":"window_not_found","message":"no window w9"}}`)
+	err := Focus(t.Context(), path, Agent{Window: "w9"})
+	if err == nil || !strings.Contains(err.Error(), "window_not_found") {
+		t.Fatalf("err = %v", err)
+	}
+	if params, _ := (<-got)["params"].(map[string]any); len(params) != 1 || params["window"] != "w9" {
+		t.Fatalf("params %v, want the window only", params)
+	}
+}
+
+func TestListSession(t *testing.T) {
+	path, _ := fakeServer(t, `{"id":1,"result":{"agents":[{"session":"work","window_id":"w1"}]}}`)
+	list, err := List(t.Context(), path)
+	if err != nil || len(list) != 1 || list[0].Session != "work" {
+		t.Fatalf("list %+v, err %v", list, err)
+	}
+}

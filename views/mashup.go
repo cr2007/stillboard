@@ -1,0 +1,86 @@
+package views
+
+import (
+	"context"
+	"image"
+	"strings"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/board"
+)
+
+// Agents is the agent board as a view, for a mashup quadrant: the compact rows in the box. With Down set it paints
+// "tuios is not running" in their place.
+type Agents struct {
+	M    agents.Model
+	Down bool
+}
+
+func (Agents) Name() string                           { return "agents" }
+func (Agents) Fetch(context.Context, time.Time) error { return nil }
+func (Agents) Next(time.Time) time.Time               { return time.Time{} }
+func (Agents) Bar(now time.Time) (string, string)     { return "Agents", "updated " + now.Format("15:04") }
+
+func (a Agents) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
+	if a.Down {
+		board.NoticeIn(c, box, "tuios is not running")
+		return
+	}
+	board.PaintRows(c, box, a.M, now)
+}
+
+// Mashup paints 4 views in a 2x2 grid, row by row. Each quadrant has a dotted frame and the compact title bar of its
+// view; the view paints in the box above the bar. A part is nil when this program does not have that view.
+type Mashup struct {
+	Names [4]string
+	Parts [4]View
+}
+
+func (*Mashup) Name() string                           { return "mashup" }
+func (*Mashup) Fetch(context.Context, time.Time) error { return nil }
+func (*Mashup) Next(time.Time) time.Time               { return time.Time{} }
+func (*Mashup) Bar(time.Time) (string, string)         { return "", "" } // each quadrant has its own bar
+
+func (m *Mashup) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
+	for i, cell := range quadrants(box, m.Names) {
+		c.DottedFrame(cell)
+		r := cell.Inset(quadPad)
+		v := m.Parts[i]
+		if v == nil {
+			board.Cell(c, r, strings.ToUpper(m.Names[i][:1])+m.Names[i][1:], "not built")
+			continue
+		}
+		title, instance := v.Bar(now)
+		v.Paint(c, board.Cell(c, r, title, instance), now)
+	}
+}
+
+const (
+	quadGap = 8  // between the quadrants, and around them
+	quadPad = 10 // from the dotted frame to the title bar (board.Cell adds 3 px)
+)
+
+// weight is the share of a row that a view gets on a wide canvas. The stock lines and the month tiles want width.
+// At 9/20 of an 800 px row, the agent rows keep their state column (a box of 320 px or more).
+var weight = map[string]int{"agents": 9, "repos": 9, "contributions": 11, "stocks": 11}
+
+// quadrants gives the 4 cells of box, row by row. On a wide canvas each row splits by the weights of its two views;
+// on a tall one it splits in half.
+func quadrants(box image.Rectangle, names [4]string) [4]image.Rectangle {
+	in := box.Inset(quadGap)
+	h := (in.Dy() - quadGap) / 2
+	var out [4]image.Rectangle
+	for row := range 2 {
+		a, b := weight[names[2*row]], weight[names[2*row+1]]
+		if a == 0 || b == 0 || box.Dx() <= box.Dy() {
+			a, b = 1, 1
+		}
+		w := (in.Dx() - quadGap) * a / (a + b)
+		y := in.Min.Y + row*(h+quadGap)
+		out[2*row] = image.Rect(in.Min.X, y, in.Min.X+w, y+h)
+		out[2*row+1] = image.Rect(in.Min.X+w+quadGap, y, in.Max.X, y+h)
+	}
+	return out
+}

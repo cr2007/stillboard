@@ -1,0 +1,161 @@
+package views
+
+import (
+	"context"
+	"log"
+	"reflect"
+	"slices"
+	"sync/atomic"
+	"time"
+
+	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/config"
+)
+
+const (
+	fetchWait = 2 * time.Minute // a fetch that takes longer ends: a hung gh must not hold the first frame
+	minGap    = time.Minute     // at least this between two fetches of one view, also when its Next is in the past
+)
+
+// Set runs the data views that the config needs, one goroutine each. Only the loop goroutine calls its methods.
+type Set struct {
+	dir  string
+	trig chan<- string // the name of a view after each of its fetches
+	log  *log.Logger
+	runs map[string]*run
+	show []string // the quadrants of the mashup while it is on
+}
+
+type run struct {
+	cfg   config.View
+	v     View
+	stop  context.CancelFunc
+	ready atomic.Bool // the first fetch ended, good or not
+}
+
+// NewSet gives an empty set. dir is the folder of config.json. After each fetch, a runner sends the view name on trig.
+func NewSet(dir string, trig chan<- string, log *log.Logger) *Set {
+	return &Set{dir: dir, trig: trig, log: log, runs: map[string]*run{}}
+}
+
+// Sync starts a runner for each data view that is on, and for each data view that the mashup shows while the mashup
+// is on. It stops the other runners. A view whose config entry changed is made again. The runners end with ctx.
+func (s *Set) Sync(ctx context.Context, vs []config.View) {
+	need := map[string]config.View{}
+	s.show = nil
+	for _, v := range vs {
+		if v.On && v.Name == "mashup" {
+			s.show = v.Show
+		}
+	}
+	for _, v := range vs {
+		if makers[v.Name] != nil && (v.On || slices.Contains(s.show, v.Name)) {
+			need[v.Name] = v
+		}
+	}
+	for name, r := range s.runs {
+		if v, ok := need[name]; !ok || !reflect.DeepEqual(v, r.cfg) {
+			r.stop()
+			delete(s.runs, name)
+		}
+	}
+	for name, v := range need {
+		if s.runs[name] == nil {
+			s.runs[name] = s.start(ctx, v)
+		}
+	}
+}
+
+// Restart makes the running view name again, so it fetches at once: the app calls it after a new stock key.
+func (s *Set) Restart(ctx context.Context, name string) {
+	if r := s.runs[name]; r != nil {
+		r.stop()
+		s.runs[name] = s.start(ctx, r.cfg)
+	}
+}
+
+// View gives the view to paint for name: a for "agents", the mashup, or a running data view. It gives nil when name
+// has no view.
+func (s *Set) View(name string, a Agents) View {
+	switch {
+	case name == "agents":
+		return a
+	case name == "mashup" && s.show != nil:
+		m := &Mashup{}
+		for i, n := range s.show {
+			m.Names[i], m.Parts[i] = n, s.View(n, a)
+		}
+		return m
+	case s.runs[name] != nil:
+		return s.runs[name].v
+	}
+	return nil
+}
+
+// Ready reports whether name can paint: the first fetch of a data view ended. Agents is always ready, and the mashup
+// is ready when its data views are.
+func (s *Set) Ready(name string) bool {
+	switch {
+	case name == "agents":
+		return true
+	case name == "mashup":
+		if s.show == nil {
+			return false
+		}
+		for _, n := range s.show {
+			if r := s.runs[n]; r != nil && !r.ready.Load() {
+				return false
+			}
+		}
+		return true
+	}
+	r := s.runs[name]
+	return r != nil && r.ready.Load()
+}
+
+// Shows reports whether the view cur paints the view name: name itself, or a quadrant of the mashup.
+func (s *Set) Shows(cur, name string) bool {
+	return cur == name || cur == "mashup" && slices.Contains(s.show, name)
+}
+
+// start makes the view of v and runs it until ctx ends or the run stops.
+func (s *Set) start(ctx context.Context, v config.View) *run {
+	ctx, stop := context.WithCancel(ctx)
+	r := &run{cfg: v, v: makers[v.Name](v, s.dir), stop: stop}
+	go r.loop(ctx, s.trig, s.log)
+	return r
+}
+
+// loop waits for Next, fetches, and sends the view name to the loop, until ctx ends.
+func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
+	var last time.Time
+	for {
+		next := r.v.Next(time.Now())
+		if !last.IsZero() && next.Before(last.Add(minGap)) {
+			next = last.Add(minGap)
+		}
+		t := time.NewTimer(time.Until(next))
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+		fctx, cancel := context.WithTimeout(ctx, fetchWait)
+		err := r.v.Fetch(fctx, time.Now())
+		cancel()
+		last = time.Now()
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			log.Printf("%s: %s", r.cfg.Name, agents.Mask(err.Error())) // an error can hold a URL with the stock key
+		}
+		r.ready.Store(true)
+		select {
+		case trig <- r.cfg.Name:
+		case <-ctx.Done():
+			return
+		}
+	}
+}

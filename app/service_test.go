@@ -179,3 +179,24 @@ func TestSaveConfigSymlink(t *testing.T) {
 		t.Fatalf("target = %q, %v", b, err)
 	}
 }
+
+// A file that does not parse stays as it is: a save or a volume change would overwrite it.
+func TestSaveRefusesBadFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	const bad = `{"alerts": oops`
+	if err := os.WriteFile(path, []byte(bad), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := newService(path, nil, display.DefaultSize)
+	for name, err := range map[string]error{"SaveConfig": s.SaveConfig(config.Default()), "ApplyVolume": s.ApplyVolume(20)} {
+		if err == nil || !strings.HasPrefix(err.Error(), "The settings file has an error: ") || !strings.HasSuffix(err.Error(), ". Fix the file, then try again.") {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+	if b, _ := os.ReadFile(path); string(b) != bad {
+		t.Errorf("the file changed: %q", b)
+	}
+	if len(s.cmds) != 0 {
+		t.Errorf("%d commands queued", len(s.cmds))
+	}
+}

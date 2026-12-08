@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -98,6 +99,11 @@ func (s *Service) SaveConfig(c config.Config) error {
 
 // save checks c and writes it to the config file. The caller holds s.mu.
 func (s *Service) save(c config.Config) error {
+	if b, err := os.ReadFile(s.path); err == nil { // a save would overwrite a file that the person must fix
+		if _, err := config.Parse(b); err != nil {
+			return fmt.Errorf("The settings file has an error: %w. Fix the file, then try again.", err)
+		}
+	}
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
@@ -126,10 +132,10 @@ func (s *Service) TestChirp() error { return s.queue(loop.Command{Do: "chirp"}) 
 
 // ApplyVolume saves alerts.volume and writes it to the display, which restarts. The result comes in a status event.
 func (s *Service) ApplyVolume(v int) error {
-	c := s.Config()
-	c.Alerts.Volume = v
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	c, _ := s.file.Get() // under s.mu: a SaveConfig in between is not lost
+	c.Alerts.Volume = v
 	if len(s.cmds) == cap(s.cmds) { // else the file gets the volume and the display does not
 		return errFull
 	}
@@ -175,6 +181,9 @@ func (s *Service) Address() string {
 	defer s.mu.Unlock()
 	return s.addr
 }
+
+// Quit quits the app. Use it when the desktop has no tray icon.
+func (s *Service) Quit() { mygo.App.Quit() }
 
 // OpenAtLogin reports whether the app starts at login.
 func (s *Service) OpenAtLogin() bool { return mygo.App.OpenAtLogin() }

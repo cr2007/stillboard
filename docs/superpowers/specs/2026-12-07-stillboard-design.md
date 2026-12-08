@@ -466,10 +466,11 @@ refresh rule.
 ## Phases
 
 1. `stillboard render`: snapshot, model, board, icons, tree, overlay, shadow, any size. PNG only.
+   Done.
 2. `stillboard run`: event loop, send policy, library link, locks, alerts, battery, config. Then the
-   live tests.
-3. `stillboard app`: tray, window, start at login.
-4. Release builds.
+   live tests. Done; the 24 h battery runs are open (see Tests).
+3. `stillboard app`: tray, window, start at login. Done on 2026-12-08.
+4. Release builds. Done on 2026-12-08; no tag yet, so CI has not run.
 5. Buttons.
 6. Views.
 
@@ -492,6 +493,8 @@ refresh rule.
   - Battery: per update for 24 h, then held link for 24 h, same frame schedule. Read the battery at the
     start and end of each run. Check whether the display advertises while held, and whether partial
     refresh still works after a new connect.
+    Per update run: started 2026-12-08 15:35 with `stillboard app`, 4160 mV. A restart of the app
+    makes the run not clean (each restart sends two full frames).
   - Update rate: count tuios agent-state events per hour and the frames they cause. A 24 h event log
     started on 2026-12-07 (scratchpad, deleted after the count).
     Result, 2026-12-07 13:00 to 2026-12-08 08:00: 13 to 64 events an hour while the person worked,

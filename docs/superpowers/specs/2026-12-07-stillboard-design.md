@@ -480,8 +480,32 @@ The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes m
 | Linux, amd64 and arm64 | binary, `.tar.gz` with `install.sh`, `.deb`, `.rpm`, `PKGBUILD` | `mygo build` |
 | Linux, amd64 and arm64 | `.AppImage` | `appimagetool` on the `mygo build` output (MyGo makes no AppImage) |
 
-- One GitHub Actions workflow on a `v*` tag: a macOS job and a Linux job, then `mygo build -upload`
-  to a draft GitHub release. The person publishes the draft. Tags and pushes only when the person asks.
+- Changed on 2026-12-08 (the person asked for a gated desktop-app release): build once, test those exact
+  files, and publish the same bytes. `release.yml` on a `v*` tag runs these steps in order:
+  1. CI (`ci.yml`): vet, tests (race where cgo works), UI tests, gofmt, `go mod tidy -diff`, govulncheck,
+     actionlint. CI also runs on each pull request and each push to main.
+  2. Build each target once. `SHA256SUMS` and a build provenance attestation cover the files.
+  3. Check the built files on each system and CPU (`scripts/verify/`): package metadata and linters,
+     install, the render golden from the installed binary, an app start, uninstall.
+  4. Hardware gate (environment `hardware`, the person approves): a one-job self-hosted runner on the
+     person's machine (`scripts/hil-runner.sh`) sends a frame from the built files (`scripts/hil-check.sh`).
+  5. Release gate (environment `release`, the person approves): a draft release gets the same files.
+  The person publishes the draft. Tags and pushes only when the person asks. Pre-release tags
+  (`v0.0.1-rc.1`) make a pre-release; MyGo writes `0.0.1~rc.1` in the .deb and .rpm, so it sorts before
+  `0.0.1`.
+- The `.deb` and `.rpm` maintainer comes from the `PACKAGE_MAINTAINER` repository secret (the person keeps
+  the email out of the repo). Without it, MyGo writes `stillboard`.
+- Support matrix. "Tested" means CI runs the tests and the built-file checks there.
+
+  | System | CPU | Needs | Tested |
+  |---|---|---|---|
+  | Linux | x86_64, arm64 | GTK 4.14 or later, WebKitGTK 6.0 (Ubuntu 24.04, Debian 13, Fedora 40 or later) | Ubuntu 24.04 (both CPUs), Ubuntu 26.04, Fedora (the .rpm, in a container) |
+  | Windows 10, 11 | x64, arm64 | The WebView2 runtime (in Windows 11, and in Windows 10 through Edge) | Windows Server 2025 (x64), Windows 11 (arm64) |
+  | macOS | universal | macOS 12 or later (the MyGo default `LSMinimumSystemVersion`) | macOS 15 and 26 (Apple silicon), macOS 26 (Intel). 12 to 14 are not tested. |
+
+  Ubuntu 22.04 and Debian 12 cannot run the app: their GTK is older than 4.14.
+- Flatpak and Snap: not used (call by Claude). The sandbox blocks the tuios socket and the `gh` command
+  that the views run, and Bluetooth needs extra permissions.
 - Linux needs GTK 4.14 or later and WebKitGTK 6.0. The packages declare them. The AppImage uses the
   ones on the system and does not bundle them (call by Claude: a bundled WebKitGTK is large and breaks
   often).
@@ -495,7 +519,8 @@ The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes m
 - `fonts/LICENSES` ships with every artifact. The binary holds the fallback fonts. The SIL OFL 1.1
   (condition 2) requires the copyright notice and the licence with each copy.
 - Later (the person, 2026-12-08): install through package managers. A Homebrew cask for macOS, and
-  Scoop or Chocolatey for Windows. Not started.
+  Scoop or Chocolatey for Windows. Not started. Also possible: the AUR, from the PKGBUILD that MyGo writes
+  (its sources are local file names now; the AUR needs the release URLs).
 
 ## Buttons (phase 5)
 

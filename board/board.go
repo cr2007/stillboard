@@ -37,7 +37,7 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) {
 	for y := top; y+30 <= lay.Max.Y; y += 36 {
 		slots++
 	}
-	shown, more := fitRows(m.Rows, slots)
+	shown, more := agents.Fit(m.Rows, slots)
 	for i, r := range shown {
 		row(c, lay, m, r, top+36*i, now)
 	}
@@ -154,7 +154,10 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 			}
 		}
 	}
-	state := agents.StateWord(r.Agent, now.Location())
+	state := r.State
+	if state == "" {
+		state = agents.StateWord(r.Agent, now.Location())
+	}
 	switch {
 	case !narrow:
 		drawText(c, stateX, y, stateSt, stateText(stateSt, state, stateEnd-stateX))
@@ -270,18 +273,4 @@ func instance(m agents.Model, now time.Time) (label, rest string) {
 	}
 	at := time.Unix(0, m.Last.StateAt).In(now.Location()).Format("15:04")
 	return labelOf(m, *m.Last, titleBarText), fmt.Sprintf(" %s %s  |  %s", agents.WordOf(*m.Last), at, updated)
-}
-
-// fitRows picks the rows for slots. When they do not all fit, the last slot is for "+N more".
-func fitRows(rows []agents.Row, slots int) (shown []agents.Row, more int) {
-	if len(rows) <= slots {
-		return rows, 0
-	}
-	if slots < 1 {
-		return nil, 0
-	}
-	for _, r := range rows[slots-1:] {
-		more += 1 + r.More
-	}
-	return rows[:slots-1], more
 }

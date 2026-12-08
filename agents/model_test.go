@@ -83,10 +83,11 @@ func TestTreeCollapsesThreeOrMore(t *testing.T) {
 		child(ag("2", "A", "working", time.Minute), "1"), d,
 		child(ag("4", "B", "working", 3*time.Minute), "1"), child(ag("5", "I", "idle", 4*time.Minute), "1"),
 	}, now)
-	if got := names(m); !eq(got, []string{"L", "D"}) {
+	// the fold counts the child panes that are not idle; an idle child pane is a row of its own for Fit
+	if got := names(m); !eq(got, []string{"L", "D", "I"}) {
 		t.Fatalf("order %v", got)
 	}
-	if !m.Rows[1].Child || m.Rows[1].More != 3 {
+	if !m.Rows[1].Child || m.Rows[1].More != 2 || m.Rows[2].More != 0 {
 		t.Fatalf("row %+v", m.Rows[1])
 	}
 	if m.Counts != [3]int{0, 1, 3} {
@@ -285,112 +286,266 @@ func TestSubagentDecode(t *testing.T) {
 	}
 }
 
-func TestSubagentRows(t *testing.T) {
+// show gives the rows that Fit picks for slots, one string each: the name, ":" and the state text when the row
+// has one, and " +N" for More. The last string is "+N more" when rows do not fit.
+func show(m Model, slots int) []string {
+	rows, more := Fit(m.Rows, slots)
+	var out []string
+	for _, r := range rows {
+		s := r.Agent.Name
+		if r.State != "" {
+			s += ":" + r.State
+		}
+		if r.More > 0 {
+			s += fmt.Sprintf(" +%d", r.More)
+		}
+		out = append(out, s)
+	}
+	if more > 0 {
+		out = append(out, fmt.Sprintf("+%d more", more))
+	}
+	return out
+}
+
+func withSubs(a Agent, ages ...time.Duration) Agent {
+	for i, age := range ages {
+		a.SubagentList = append(a.SubagentList, sub(fmt.Sprint(a.Window, "s", i), fmt.Sprint(a.Name, i), "running", age))
+	}
+	a.SubagentList = append(a.SubagentList, sub(a.Window+"x", "finished", "done", time.Hour))
+	a.Subagents = len(ages)
+	return a
+}
+
+// subFixture: a needs-you pane, a read done lead with 3 subagents, an idle lead with 4, a working lead with 1,
+// and a read done lead with a child pane that has its own subagent.
+func subFixture() []Agent {
+	n := ag("1", "N", "needs_input", 25*time.Minute)
+	n.Focused = true
+	return []Agent{
+		n,
+		withSubs(ag("2", "R", "done", time.Hour), 12*time.Minute, 8*time.Minute, 5*time.Minute),
+		withSubs(ag("3", "D", "idle", 30*time.Minute), 19*time.Minute, 16*time.Minute, 14*time.Minute, 10*time.Minute),
+		withSubs(ag("4", "A", "working", 22*time.Minute), 3*time.Minute),
+		ag("5", "Q", "done", 40*time.Minute),
+		withSubs(child(ag("6", "K", "done", 6*time.Minute), "5"), time.Minute),
+	}
+}
+
+func TestSubagentShrinkOrder(t *testing.T) {
+	m := Build(subFixture(), now)
 	for _, tc := range []struct {
-		running int
-		names   []string
-		more    int
+		size  string
+		slots int
+		want  []string
 	}{
-		{1, []string{"L", "s0"}, 0},
-		{2, []string{"L", "s1", "s0"}, 0},
-		{4, []string{"L", "s3"}, 3},
+		{"480x800", 16, []string{"N", "R:working", "R0", "R1", "R2", "D:working", "D0", "D1", "D2", "D3",
+			"A", "A0", "Q", "K:1 subagent"}},
+		{"480x640", 12, []string{"N", "R:working", "R0", "R1", "R2", "D:working", "D0", "3 more subagents",
+			"A", "A0", "Q", "K:1 subagent"}},
+		{"800x480", 8, []string{"N", "R:working", "3 subagents", "D:4 subagents", "A", "A0", "Q", "K:1 subagent"}},
+		// no subagent row fits: no pane goes off the board for them, then "+N more" for the panes
+		{"128x296", 4, []string{"N", "R:3 subagents", "D:4 subagents", "+3 more"}},
+		{"296x128", 0, nil},
 	} {
-		l := ag("1", "L", "working", time.Minute)
-		for i := range tc.running {
-			l.SubagentList = append(l.SubagentList, sub(fmt.Sprint("a", i), fmt.Sprint("s", i), "running", time.Duration(i+1)*time.Minute))
+		if got := show(m, tc.slots); !eq(got, tc.want) {
+			t.Errorf("%s, %d slots: %v, want %v", tc.size, tc.slots, got, tc.want)
 		}
-		l.SubagentList = append(l.SubagentList, sub("x", "finished", "done", time.Hour))
-		m := Build([]Agent{l, ag("2", "W", "working", 10*time.Second)}, now)
-		got := names(m)
-		if !eq(got[:len(got)-1], tc.names) {
-			t.Errorf("%d running: rows %v, want %v then W", tc.running, got, tc.names)
-			continue
+	}
+	// a working lead with no subagent row: the count is its state word
+	if got := show(Build(subFixture()[3:4], now), 1); !eq(got, []string{"A:1 subagent"}) {
+		t.Errorf("working lead, 1 slot: %v", got)
+	}
+}
+
+// A quiet lead with running subagents is working: icon, state word and counts agree.
+func TestQuietLeadWithSubagentsIsWorking(t *testing.T) {
+	m := Build(subFixture(), now)
+	if m.Counts != [3]int{1, 0, 4} || m.Working != 4 || m.Active != 5 {
+		t.Errorf("counts %v working %d active %d, want [1 0 4], 4, 5", m.Counts, m.Working, m.Active)
+	}
+	for _, r := range m.Rows {
+		want := map[string]Word{"N": NeedsYou, "R": Working, "D": Working, "A": Working, "Q": Idle, "K": Working}[r.Agent.Name]
+		if r.Word != want {
+			t.Errorf("%s: word %v, want %v", r.Agent.Name, r.Word, want)
 		}
-		r := m.Rows[1]
-		if !r.Child || !r.Agent.Sub || r.More != tc.more || r.Word != Working {
-			t.Errorf("%d running: row %+v", tc.running, r)
+	}
+	// the row age is the time since its first subagent started; the last event keeps the pane time
+	if r := m.Rows[1]; r.Agent.StateAt != now.Add(-12*time.Minute).UnixNano() {
+		t.Errorf("R age from %v", time.Unix(0, r.Agent.StateAt))
+	}
+	if m.Last == nil || m.Last.Name != "K" || m.Last.StateAt != now.Add(-6*time.Minute).UnixNano() {
+		t.Errorf("last %+v", m.Last)
+	}
+}
+
+// A lead that needs the person, or that is done and unread, keeps its word. Its subagents show under it.
+func TestUrgentLeadKeepsWordWithSubagents(t *testing.T) {
+	for _, l := range []Agent{ag("1", "L", "needs_input", time.Hour), ag("1", "L", "done", time.Hour)} {
+		l.FinishedUnread = true
+		l = withSubs(l, 5*time.Minute, 2*time.Minute)
+		m := Build([]Agent{l}, now)
+		if w := WordOf(l); m.Rows[0].Word != w || m.Counts[w] != 1 || m.Working != 0 {
+			t.Errorf("%s: row %+v counts %v", l.State, m.Rows[0], m.Counts)
 		}
-		if m.Counts != [3]int{0, 0, 2} || m.Active != 2 || m.Working != 2 || m.Overlay != nil || m.Last == nil || m.Last.Window != "2" {
-			t.Errorf("%d running: counts %v active %d working %d overlay %v last %+v", tc.running, m.Counts, m.Active, m.Working, m.Overlay, m.Last)
+		if got := show(m, 3); !eq(got, []string{"L", "L0", "L1"}) {
+			t.Errorf("%s, 3 slots: %v", l.State, got)
 		}
+		// the word stays, and the smallest form of the subagents is one row, never "+N" after the name
+		if got := show(m, 2); !eq(got, []string{"L", "2 subagents"}) {
+			t.Errorf("%s, 2 slots: %v", l.State, got)
+		}
+		if got := show(m, 1); !eq(got, []string{"+3 more"}) {
+			t.Errorf("%s, 1 slot: %v", l.State, got)
+		}
+	}
+}
+
+// Child panes and subagents count apart: the fold of 3 or more child panes counts panes only.
+func TestChildPaneFoldWithSubagents(t *testing.T) {
+	l := withSubs(ag("1", "L", "working", time.Hour), 5*time.Minute, 2*time.Minute)
+	list := []Agent{l}
+	for i, name := range []string{"C1", "C2", "C3"} {
+		list = append(list, child(ag(fmt.Sprint(i+2), name, "working", time.Duration(i+1)*time.Minute), "1"))
+	}
+	m := Build(list, now)
+	if got := show(m, 10); !eq(got, []string{"L", "L0", "L1", "C3 +2"}) {
+		t.Errorf("10 slots: %v", got)
+	}
+	if got := show(m, 2); !eq(got, []string{"L:2 subagents", "C3 +2"}) {
+		t.Errorf("2 slots: %v", got)
+	}
+}
+
+// A subagent shows only under the pane that owns it. The subagents of a working child pane are the state word
+// of its row. A child pane with an urgent word keeps it, with no "+N".
+func TestChildPaneSubagentsStayOnItsRow(t *testing.T) {
+	l := ag("1", "L", "done", time.Hour)
+	c := withSubs(child(ag("2", "C", "idle", 2*time.Minute), "1"), 10*time.Minute)
+	if got := show(Build([]Agent{l, c}, now), 10); !eq(got, []string{"L", "C:1 subagent"}) {
+		t.Errorf("quiet child pane: %v", got)
+	}
+	c.State, c.FinishedUnread = "done", true
+	if got := show(Build([]Agent{l, c}, now), 10); !eq(got, []string{"L", "C"}) {
+		t.Errorf("unread done child pane: %v", got)
+	}
+	// a running count with no list still shows
+	c.State, c.Subagents, c.SubagentList = "working", 2, nil
+	if got := show(Build([]Agent{l, c}, now), 10); !eq(got, []string{"L", "C:2 subagents"}) {
+		t.Errorf("child count with no list: %v", got)
+	}
+}
+
+func TestSubagentsNotListed(t *testing.T) {
+	l := ag("1", "L", "working", time.Hour)
+	for i := range 16 {
+		l.SubagentList = append(l.SubagentList, sub(fmt.Sprint("a", i), fmt.Sprint("s", i), "running", time.Duration(20-i)*time.Minute))
+	}
+	l.Subagents = 20 // tuios lists at most 16
+	m := Build([]Agent{l}, now)
+	got := show(m, 30)
+	if len(got) != 18 || got[1] != "s0" || got[16] != "s15" || got[17] != "4 more subagents" {
+		t.Errorf("20 running, 16 listed, 30 slots: %v", got)
+	}
+	if got := show(m, 4); !eq(got, []string{"L", "s0", "s1", "18 more subagents"}) {
+		t.Errorf("20 running, 4 slots: %v", got)
+	}
+	l.Subagents = 17
+	if got := show(Build([]Agent{l}, now), 30); len(got) != 18 || got[17] != "1 more subagent" {
+		t.Errorf("17 running, 16 listed: %v", got)
+	}
+	// a count with no list: one row, then the state word
+	l.Subagents, l.SubagentList = 20, nil
+	if got := show(Build([]Agent{l}, now), 2); !eq(got, []string{"L", "20 subagents"}) {
+		t.Errorf("count only, 2 slots: %v", got)
+	}
+	if got := show(Build([]Agent{l}, now), 1); !eq(got, []string{"L:20 subagents"}) {
+		t.Errorf("count only, 1 slot: %v", got)
 	}
 }
 
 func TestSubagentAgent(t *testing.T) {
 	l := ag("1", "L", "idle", time.Hour)
 	l.SubagentList = []Subagent{sub("a", "run with API_KEY=abc123", "running", 5*time.Minute)}
-	m := Build([]Agent{l}, now)
-	if len(m.Rows) != 2 {
-		t.Fatalf("rows %+v", m.Rows)
+	rows, _ := Fit(Build([]Agent{l}, now).Rows, 5)
+	if len(rows) != 2 {
+		t.Fatalf("rows %+v", rows)
 	}
 	want := Agent{Window: "1/a", Name: "run with API_KEY=***", State: "working", StateAt: l.SubagentList[0].StartedAt, Root: &Ref{Window: "1"}, Sub: true}
-	if got := m.Rows[1].Agent; !reflect.DeepEqual(got, want) {
-		t.Errorf("agent %+v, want %+v", got, want)
-	}
-	if m.Counts != [3]int{} || m.Active != 0 || m.Last == nil || m.Last.Window != "1" {
-		t.Errorf("counts %v active %d last %+v", m.Counts, m.Active, m.Last)
+	if got := rows[1].Agent; !reflect.DeepEqual(got, want) || rows[1].Word != Working || !rows[1].Child {
+		t.Errorf("row %+v, want agent %+v", rows[1], want)
 	}
 	l.SubagentList[0].Description = " "
-	if got := Build([]Agent{l}, now).Rows[1].Agent.Name; got != "subagent" {
-		t.Errorf("empty description: name %q, want %q", got, "subagent")
+	if rows, _ := Fit(Build([]Agent{l}, now).Rows, 5); rows[1].Agent.Name != "subagent" {
+		t.Errorf("empty description: name %q, want %q", rows[1].Agent.Name, "subagent")
 	}
 }
 
-func TestSubagentsNextToChildPanes(t *testing.T) {
-	l := ag("1", "L", "working", time.Hour)
-	l.SubagentList = []Subagent{sub("a", "S", "running", 5*time.Minute)}
-	c := child(ag("2", "C", "working", 2*time.Minute), "1")
-	if got := names(Build([]Agent{l, c}, now)); !eq(got, []string{"L", "S", "C"}) {
-		t.Errorf("one pane, one subagent: %v", got)
+func TestFitPanes(t *testing.T) {
+	rows := make([]Row, 10)
+	if shown, more := Fit(rows, 4); len(shown) != 3 || more != 7 {
+		t.Errorf("10 rows, 4 slots: %d shown, more %d; want 3, 7", len(shown), more)
 	}
-	d := child(ag("3", "D", "needs_input", time.Minute), "1")
-	m := Build([]Agent{l, c, d}, now)
-	if got := names(m); !eq(got, []string{"L", "D"}) || m.Rows[1].More != 2 {
-		t.Errorf("two panes, one subagent: %v, more %d", got, m.Rows[1].More)
+	rows[9].More = 3
+	if shown, more := Fit(rows, 4); len(shown) != 3 || more != 10 {
+		t.Errorf("hidden row with More 3: %d shown, more %d; want 3, 10", len(shown), more)
 	}
-	// a subagent of a child pane sits in the same tree
-	l.SubagentList = nil
-	c.SubagentList = []Subagent{sub("b", "T", "running", 10*time.Minute)}
-	if got := names(Build([]Agent{l, c}, now)); !eq(got, []string{"L", "T", "C"}) {
-		t.Errorf("subagent of a child pane: %v", got)
+	if shown, more := Fit(rows[:3], 4); len(shown) != 3 || more != 0 {
+		t.Errorf("3 rows, 4 slots: %d shown, more %d; want 3, 0", len(shown), more)
+	}
+	if shown, more := Fit(rows, 0); len(shown) != 0 || more != 0 {
+		t.Errorf("no slots: %d shown, more %d; want 0, 0", len(shown), more)
 	}
 }
 
-func TestSubagentsNotListed(t *testing.T) {
-	l := ag("1", "L", "working", time.Hour)
-	l.Subagents = 20
-	for i := range 16 {
-		l.SubagentList = append(l.SubagentList, sub(fmt.Sprint("a", i), fmt.Sprint("s", i), "running", time.Duration(i+1)*time.Minute))
-	}
-	m := Build([]Agent{l}, now)
-	if got := names(m); !eq(got, []string{"L", "s15"}) || m.Rows[0].More != 0 || m.Rows[1].More != 19 {
-		t.Errorf("20 running, 16 listed: %v, more %d and %d, want [L s15], 0 and 19", got, m.Rows[0].More, m.Rows[1].More)
-	}
-	// the missing ones go on the last child row
-	l.Subagents, l.SubagentList = 3, l.SubagentList[:1]
-	m = Build([]Agent{l, child(ag("2", "C", "working", 30*time.Second), "1")}, now)
-	if got := names(m); !eq(got, []string{"L", "s0", "C"}) || m.Rows[1].More != 0 || m.Rows[2].More != 2 {
-		t.Errorf("3 running, 1 listed, 1 pane: %v, rows %+v", got, m.Rows)
-	}
-	// with no subagent row, the count goes after the lead name
-	for _, list := range [][]Subagent{nil, {sub("x", "finished", "done", time.Minute)}} {
-		l.Subagents, l.SubagentList = 2, list
-		if m := Build([]Agent{l}, now); len(m.Rows) != 1 || m.Rows[0].More != 2 {
-			t.Errorf("count 2, list %v: rows %+v", list, m.Rows)
+// The live case: an unread done lead with 3 running subagents and 2 idle child panes. Idle child panes fold
+// into one row before the last subagent row goes, then go to "+N more": running work outranks idle panes.
+func TestIdlePanesFoldBeforeSubagents(t *testing.T) {
+	x := withSubs(ag("3", "X", "done", 4*time.Minute), 48*time.Minute, 48*time.Minute, 44*time.Minute)
+	x.FinishedUnread = true
+	audit := ag("1", "audit", "done", 8*time.Minute)
+	audit.FinishedUnread = true
+	m := Build([]Agent{
+		audit, withSubs(child(ag("2", "brief", "done", 22*time.Minute), "1"), 20*time.Minute, 10*time.Minute),
+		x, child(ag("4", "I1", "idle", 42*time.Hour), "3"), child(ag("5", "I2", "idle", 42*time.Hour), "3"),
+		withSubs(ag("6", "ait", "idle", 6*time.Minute), 6*time.Minute),
+		withSubs(ag("7", "pg", "working", time.Minute), 7*time.Minute),
+	}, now)
+	for _, tc := range []struct {
+		slots int
+		want  []string
+	}{
+		{12, []string{"audit", "brief:2 subagents", "X", "X0", "X1", "X2", "I1", "I2", "ait:working", "ait0", "pg", "pg0"}},
+		{11, []string{"audit", "brief:2 subagents", "X", "X0", "X1", "X2", "2 idle panes:idle", "ait:working", "ait0", "pg", "pg0"}},
+		{8, []string{"audit", "brief:2 subagents", "X", "3 subagents", "2 idle panes:idle", "ait:1 subagent", "pg", "pg0"}},
+		// then the subagent row of an urgent lead goes before a pane does
+		{6, []string{"audit", "brief:2 subagents", "X", "ait:1 subagent", "pg:1 subagent", "+5 more"}},
+		{5, []string{"audit", "brief:2 subagents", "X", "ait:1 subagent", "+6 more"}},
+	} {
+		if got := show(m, tc.slots); !eq(got, tc.want) {
+			t.Errorf("%d slots: %v, want %v", tc.slots, got, tc.want)
 		}
 	}
+	// one idle child pane keeps its own row: a fold gives no room
+	m = Build([]Agent{x, child(ag("4", "I1", "idle", 42*time.Hour), "3")}, now)
+	if got := show(m, 3); !eq(got, []string{"X", "3 subagents", "I1"}) {
+		t.Errorf("one idle pane, 3 slots: %v", got)
+	}
 }
 
-func TestIdleLeadWithSubagentsCountsAsWorking(t *testing.T) {
-	l := ag("1", "L", "idle", time.Hour)
-	l.Subagents, l.SubagentList = 1, []Subagent{sub("a", "S", "running", time.Minute)}
-	d := ag("2", "D", "done", time.Hour)
-	d.Subagents, d.FinishedUnread = 1, true // the word done stays done
-	m := Build([]Agent{l, d}, now)
-	if m.Counts != [3]int{0, 1, 1} || m.Working != 1 || m.Active != 2 {
-		t.Errorf("counts %v working %d active %d, want [0 1 1], 1, 2", m.Counts, m.Working, m.Active)
-	}
-	if r := m.Rows[1]; r.Agent.Window != "1" || r.Word != Idle { // the done tree sorts first
-		t.Errorf("lead row %+v, want its own word idle", r)
+// The last subagent row of an urgent lead never pushes a pane off the board. An idle pane at the end goes first.
+func TestUrgentSubagentRowGivesWayToPanes(t *testing.T) {
+	l := withSubs(ag("1", "L", "needs_input", time.Hour), 5*time.Minute, 2*time.Minute)
+	m := Build([]Agent{l, ag("2", "W", "working", time.Minute), ag("3", "I", "idle", time.Hour)}, now)
+	for _, tc := range []struct {
+		slots int
+		want  []string
+	}{
+		{5, []string{"L", "L0", "L1", "W", "I"}},
+		{4, []string{"L", "2 subagents", "W", "I"}},
+		{3, []string{"L", "W", "+3 more"}},
+	} {
+		if got := show(m, tc.slots); !eq(got, tc.want) {
+			t.Errorf("%d slots: %v, want %v", tc.slots, got, tc.want)
+		}
 	}
 }

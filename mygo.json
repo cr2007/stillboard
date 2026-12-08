@@ -8,5 +8,15 @@
   "buildCommand": "bun run --bun --cwd frontend build",
   "frontendDist": "frontend/dist",
   "bindings": "frontend/src/mygo.ts",
-  "out": "build"
+  "out": "build",
+  "resources": ["fonts/LICENSES"],
+  "resourcesExclude": ["icon.png"],
+  "macos": {
+    "infoPlist": {
+      "NSBluetoothAlwaysUsageDescription": "stillboard uses Bluetooth to send the board to your e-paper display."
+    }
+  },
+  "linux": {
+    "comment": "Shows your tuios AI agents on an e-paper display."
+  }
 }

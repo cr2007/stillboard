@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>stillboard</title>
+<link rel="preload" href="/fonts/Inter.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="/fonts/Silkscreen-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="./src/app.css">
 </head>
 <body>
@@ -35,11 +37,6 @@
     <div><dt>Battery</dt><dd id="st-batt" class="num">No reading</dd></div>
     <div><dt>Mode</dt><dd id="st-mode"></dd></div>
   </dl>
-  <div class="actions">
-    <button class="btn btn--primary" type="button" id="send"><span class="btn__label">Send now</span></button>
-    <button class="btn" type="button" id="full"><span class="btn__label">Full refresh</span></button>
-    <p class="hint">The next frame goes out when an agent changes state.</p>
-  </div>
   <p class="alert" id="alert" role="alert" hidden>
     <span class="alert__text" id="alert-text"></span>
     <span class="alert__acts">
@@ -47,6 +44,11 @@
       <button class="link" type="button" id="retry">Try again</button>
     </span>
   </p>
+  <div class="actions">
+    <button class="btn btn--primary" type="button" id="send"><span class="btn__label">Send now</span></button>
+    <button class="btn" type="button" id="full"><span class="btn__label">Full refresh</span></button>
+    <p class="hint">The next frame goes out when an agent changes state.</p>
+  </div>
 </header>
 
 <main class="stage">

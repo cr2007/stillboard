@@ -135,6 +135,12 @@ async function draw(refresh: string) {
   // no frame and no preview: the bezel says so, in place of an empty canvas of the wrong size
   canvas.hidden = !f.PNG;
   $("#no-frame").hidden = !!f.PNG;
+  // the size is known from the frame before its PNG is decoded, so the panel does not jump
+  if (f.W && f.H && (canvas.width !== f.W || canvas.height !== f.H)) {
+    canvas.width = f.W;
+    canvas.height = f.H;
+    fit();
+  }
   if (f.PNG) await panel.show(f.PNG, refresh);
 }
 ov.addEventListener("change", () => draw("")); // a preview is not sent, so no refresh replay
@@ -192,7 +198,7 @@ function buttons() {
   const off = !!running || st.Link === "connecting" || st.Link === "not_found";
   for (const [b] of Object.values(BTN)) b.disabled = off;
   $<HTMLButtonElement>("#chirp").disabled = !!running;
-  $(".hint").textContent = running === "volume" ? "The display restarts with the new volume." : "The next frame goes out when an agent changes state.";
+  $(".hint").textContent = running === "volume" ? "The display restarts now." : "The next frame goes out when an agent changes state.";
 }
 
 async function act(a: "send" | "full" | "chirp") {

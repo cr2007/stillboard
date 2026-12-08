@@ -334,6 +334,8 @@ login.addEventListener("change", async () => {
   }
 });
 
+$("#quit").addEventListener("click", () => void Service.quit());
+
 let copyT = 0;
 $("#copy").addEventListener("click", async (e) => {
   const b = e.currentTarget as HTMLButtonElement;

@@ -87,6 +87,8 @@ export const Service = {
   openAtLogin: bind<[], boolean>("Service.OpenAtLogin", () => []),
   /** Preview paints the current board now. With overlay true and no agent that waits, it adds a sample overlay. */
   preview: bind<[boolean], Frame>("Service.Preview", (overlay: boolean) => [overlay]),
+  /** Quit quits the app. Use it when the desktop has no tray icon. */
+  quit: bind<[], void>("Service.Quit", () => []),
   /** SaveConfig checks c, writes it to the config file and tells the loop to read it. */
   saveConfig: bind<[Config], void>("Service.SaveConfig", (c: Config) => [c]),
   /** SendNow sends the board now. The result comes in a status event. */

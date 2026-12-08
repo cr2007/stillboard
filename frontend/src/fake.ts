@@ -98,6 +98,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
     cfg = c;
     set({ Mode: c.display.mode });
   },
+  "Service.Quit": () => {},
   "Service.SendNow": () => action("send", 2600, async () => ({ Frame: await frame((shown ^= 1), "partial", 2.6) })),
   "Service.FullRefresh": () => action("full", 3400, async () => ({ Frame: await frame(shown, "full", 3.4) })),
   "Service.TestChirp": () => action("chirp", 1200, async () => ({})),

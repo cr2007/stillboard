@@ -8,3 +8,21 @@
 
 ## Machine
 - Free RAM is often under 4 GiB. Run builds and tests through `~/.local/bin/capped -m 2G -f 2`.
+
+## Run and stop
+- Stop a running stillboard with SIGTERM. A copy that starts with `cmd &` from a non-interactive shell ignores SIGINT.
+- Start live copies as tracked background tasks. Do not use nohup.
+- The app window needs the binary from `go tool mygo build`. A plain `go build` gives an empty window.
+
+## Browser (PinchTab)
+- PinchTab may open only localhost.
+- Start its server in a capped scope. Close the tabs when done.
+- Run one browser at a time.
+- A crash can leave an orphan PinchTab Chromium. Its profile is `pinchtab-profiles`. Stop it.
+
+## Live display tests
+- A live display test needs the person. Say when to press.
+- Check `MemAvailable` first.
+
+## tuios focus
+- `tuios focus-window SESSION WINDOW` works from a pane with no grant.

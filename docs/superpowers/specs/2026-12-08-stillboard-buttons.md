@@ -82,6 +82,16 @@ Cost of the scan:
 - A bounce came 189 ms after a real press. Debounce stays 300 ms, counted from the last accepted press.
 - Seen from the front, left to right: first white button = id 2, second white = id 1, green = id 0.
 
+## Live tests T2 and T3 (2026-12-08)
+
+- T2, held link (3 min): while the link is open, the display sends no adverts. `ReadMSD` every 1 s showed
+  each press (ids 2, 1, 0) within about 1 s. A held link needs no library change.
+- T3, per update (4 min, 40 s scan, then 20 s link): the press counts 5 to 15 came with no gap, so no press
+  was lost. Presses during the link came over `ReadMSD`; a press made during the connect came 1 s after the
+  link opened. After a close, the next advert came 0.2 s to 1 s later (not the feared 60 s). One press came
+  over the link and again in an advert; the shared count per button gives one action.
+- Pass: all three tests. The design holds for idle, held link and per update.
+
 ## What each button does
 
 Code: package `buttons`. `Tracker` turns reports into actions. `Map` holds the id to action data;

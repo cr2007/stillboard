@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/cr2007/go-opendisplay/advert"
 )
 
 var t0 = time.Unix(1_800_000_000, 0)
@@ -15,6 +17,11 @@ func b(id, count int, down bool) byte {
 		v |= 0x80
 	}
 	return v
+}
+
+// v1 gives a v1 advert with the dynamic data data.
+func v1(data []byte) advert.Advertisement {
+	return advert.Advertisement{Format: advert.FormatV1, DynamicData: data}
 }
 
 type step struct {
@@ -29,7 +36,7 @@ func run(t *testing.T, tr *Tracker, steps []step) {
 	for i, s := range steps {
 		data := make([]byte, 11)
 		data[tr.Index] = s.byt
-		got := tr.Feed(Report{s.src, data, t0.Add(time.Duration(s.ms) * time.Millisecond)})
+		got := tr.Feed(Report{s.src, v1(data), t0.Add(time.Duration(s.ms) * time.Millisecond)})
 		if !slices.Equal(got, s.want) {
 			t.Errorf("step %d (byte %#02x at %d ms): got %v, want %v", i, s.byt, s.ms, got, s.want)
 		}
@@ -131,7 +138,14 @@ func TestIndexAndMap(t *testing.T) {
 		{Advert, b(5, 1, true), 1000, []Action{Green}},
 		{Advert, b(2, 1, true), 2000, nil}, // id not in the map
 	})
-	if got := tr.Feed(Report{Data: []byte{1, 2}}); got != nil {
+	if got := tr.Feed(Report{Advert: v1([]byte{1, 2})}); got != nil {
 		t.Fatalf("short data gave %v", got)
+	}
+	tr.Index = 0
+	if got := tr.Feed(Report{Advert: v1(make([]byte, 11))}); got != nil { // a restart: new baseline
+		t.Fatalf("restart gave %v", got)
+	}
+	if got := tr.Feed(Report{Advert: advert.Advertisement{Format: advert.FormatLegacy}, At: t0.Add(time.Hour)}); got != nil {
+		t.Fatalf("legacy advert gave %v", got)
 	}
 }

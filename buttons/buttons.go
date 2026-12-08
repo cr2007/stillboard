@@ -1,7 +1,11 @@
 // Package buttons turns the button byte of the display adverts into actions.
 package buttons
 
-import "time"
+import (
+	"time"
+
+	"github.com/cr2007/go-opendisplay/advert"
+)
 
 // Action is what a press does.
 type Action int
@@ -34,7 +38,7 @@ const (
 // Report is one reading of the advert data.
 type Report struct {
 	Source Source
-	Data   []byte // the dynamic data: byte i is dynamic byte i
+	Advert advert.Advertisement // from advert.Parse
 	At     time.Time
 }
 
@@ -52,16 +56,16 @@ type Tracker struct {
 
 // Feed gives the actions of one report.
 func (t *Tracker) Feed(r Report) []Action {
-	if t.Index < 0 || t.Index >= len(r.Data) {
+	e, ok := r.Advert.ButtonEvent(t.Index)
+	if !ok {
 		return nil
 	}
-	b := r.Data[t.Index]
-	if b == 0 { // the display restarted: new baseline
+	if e.Raw == 0 { // the display restarted: new baseline
 		t.started = true
 		t.count, t.acted = map[int]int{}, map[int]time.Time{}
 		return nil
 	}
-	id, n := int(b&7), int(b>>3&15)
+	id, n := e.ButtonID, e.PressCount
 	if !t.started { // the first report after the start: baseline, no action
 		t.started = true
 		t.count, t.acted = map[int]int{id: n}, map[int]time.Time{}

@@ -180,16 +180,15 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 @keyframes show { from { opacity: 0; } }
 @keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
 
-/* hover only with a mouse: a touch screen keeps hover after a tap. Hover is a dither. */
+/* hover only with a mouse: a touch screen keeps hover after a tap. Hover thickens the border with an inner ink
+   ring: no fill and no dither, so the label never changes. Focus keeps its own outline. */
 @media (hover: hover) and (pointer: fine) {
-  .eye:hover { color: var(--color-ink); border-color: var(--color-rule); }
-  /* the dither is a 4 px ring inside the border; the label stays on a solid plate, so it keeps its contrast */
-  .btn:not(.btn--primary):not(:disabled):not([data-state]):not([aria-disabled="true"]):hover,
-  .cells label:hover input:not(:checked) + span {
-    background: linear-gradient(var(--color-paper-3), var(--color-paper-3)) center / calc(100% - 8px) calc(100% - 8px) no-repeat,
-      var(--dither-25), var(--color-paper-3);
-  }
-  .switch:hover input:not(:checked) + .switch__track { background: var(--color-paper-2); }
+  .eye:hover { color: var(--color-ink); border-color: var(--color-ink); }
+  .btn:not(:disabled):not([data-state]):not([aria-disabled="true"]):hover,
+  .cells label:hover input:not(:checked) + span { box-shadow: inset 0 0 0 2px var(--color-ink); }
+  /* on the ink fill of the main button the ring is paper, so it shows */
+  .btn--primary:not(:disabled):not([data-state]):not([aria-disabled="true"]):hover { box-shadow: inset 0 0 0 2px var(--color-paper); }
+  .switch:hover input:not(:checked) + .switch__track { box-shadow: inset 0 0 0 2px var(--color-ink); }
 }
 
 @media (max-width: 70rem) {

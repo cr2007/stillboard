@@ -909,3 +909,30 @@ func TestTickOnlyForWork(t *testing.T) {
 		r.wantTimes(t, 0, 11*time.Minute, 15*time.Minute)
 	})
 }
+
+// With no agent working or waiting there is no tick and no timer, but a command from the app still runs
+// and the status callback still fires.
+func TestHookCommandsWithoutWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.list = []agents.Agent{ag("a", "done", time.Minute)}
+		r.hooked()
+		r.run(t)
+		r.at(11 * time.Minute)
+		r.wantTimes(t, 0) // no tick
+		n := len(r.statuses())
+		r.do(Command{Do: "send"})
+		r.at(12 * time.Minute)
+		r.do(Command{Do: "full"})
+		r.do(Command{Do: "chirp"})
+		r.wantTimes(t, 0, 11*time.Minute, 12*time.Minute)
+		if s := r.sends(); s[1].o.Full || !s[2].o.Full {
+			t.Fatalf("sends %+v, want Full only for the full refresh", s)
+		}
+		s := r.last(t)
+		if len(r.statuses()) <= n || !r.sawBusy("send") || !r.sawBusy("full") || !r.sawBusy("chirp") || s.Busy != "" ||
+			s.Link != "connected" || s.Frame == nil || !s.FrameAt.Equal(r.d.t0.Add(12*time.Minute)) {
+			t.Fatalf("%d statuses before the commands, status %+v", n, s)
+		}
+	})
+}

@@ -1,0 +1,259 @@
+package stocks
+
+import (
+	"fmt"
+	"image"
+	"math"
+	"time"
+
+	"github.com/cr2007/go-opendisplay/screen"
+)
+
+var (
+	bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
+	text16 = screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}
+)
+
+func ink(c *screen.Canvas, x, y int) { c.SetColorIndex(x, y, 1) }
+
+func comma(n int) string {
+	s := fmt.Sprint(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+func price(v float64) string {
+	whole := int(v)
+	return fmt.Sprintf("%s.%02d", comma(whole), int(math.Round((v-float64(whole))*100))%100)
+}
+
+// change gives the move of the last close against the one before, and its percent.
+func (t tick) change() (chg, pct float64) {
+	n := len(t.closes)
+	if n < 2 {
+		return 0, 0
+	}
+	chg = t.closes[n-1] - t.closes[n-2]
+	return chg, chg / t.closes[n-2] * 100
+}
+
+func (t tick) hasData() bool { return len(t.closes) > 0 }
+
+func (t tick) last() string { return price(t.closes[len(t.closes)-1]) }
+
+func pctText(t tick) string { _, p := t.change(); return fmt.Sprintf("%+.2f%%", p) }
+
+// fit cuts s until it is not wider than w.
+func fit(st screen.Style, s string, w int) string {
+	for len(s) > 1 && st.Width(s) > w {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// tri paints an n px triangle at (x, y): up for a rise, down for a fall.
+func tri(c *screen.Canvas, x, y, n int, up bool) {
+	h := (n + 1) / 2
+	for i := range h {
+		row := y + i
+		if !up {
+			row = y + h - 1 - i
+		}
+		for dx := h - 1 - i; dx <= h-1+i && dx < n; dx++ {
+			ink(c, x+dx, row+(n-h)/2)
+		}
+	}
+}
+
+// lineY gives the y of the line at x: the closes scale to the full height of r.
+func lineY(r image.Rectangle, v []float64, x int) int {
+	lo, hi := v[0], v[0]
+	for _, p := range v {
+		lo, hi = math.Min(lo, p), math.Max(hi, p)
+	}
+	if hi == lo {
+		hi = lo + 1
+	}
+	t := float64(x-r.Min.X) / float64(max(r.Dx()-1, 1)) * float64(len(v)-1)
+	i := max(min(int(t), len(v)-2), 0)
+	f := v[i] + (v[i+1]-v[i])*(t-float64(i))
+	return r.Max.Y - 2 - int(math.Round((f-lo)/(hi-lo)*float64(r.Dy()-4)))
+}
+
+// spark paints the closes as a 2 px line in r with a dot on the last close. fill puts light grey under it.
+func spark(c *screen.Canvas, r image.Rectangle, v []float64, fill bool) {
+	if len(v) < 2 {
+		return
+	}
+	prev := lineY(r, v, r.Min.X)
+	for x := r.Min.X; x < r.Max.X; x++ {
+		y := lineY(r, v, x)
+		if fill {
+			for yy := y + 2; yy < r.Max.Y; yy++ {
+				if screen.Gray70.Ink(x-r.Min.X, yy-r.Min.Y) {
+					ink(c, x, yy)
+				}
+			}
+		}
+		for yy := min(prev, y); yy <= max(prev, y)+1; yy++ {
+			ink(c, x, yy)
+		}
+		prev = y
+	}
+	ly := lineY(r, v, r.Max.X-1)
+	c.Fill(image.Rect(r.Max.X-3, ly-2, r.Max.X+2, ly+3), screen.Black, 2)
+}
+
+func small(b image.Rectangle) bool { return b.Dy() < 180 || b.Dx() < 300 }
+
+// Paint draws the tiles in box. A small box gets the compact layout.
+func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
+	v.mu.Lock()
+	ts := append([]tick(nil), v.ticks...)
+	note := v.notice()
+	v.mu.Unlock()
+	if note != "" {
+		paintNotice(c, box, note)
+		return
+	}
+	if len(ts) == 0 {
+		return
+	}
+	switch {
+	case !small(box):
+		paintTiles(c, box, ts)
+	case box.Dx() >= 340:
+		paintCells(c, box, ts)
+	default:
+		paintStrip(c, box, ts)
+	}
+}
+
+func paintNotice(c *screen.Canvas, box image.Rectangle, s string) {
+	st := bold21
+	if st.Width(s) > box.Dx() {
+		st = screen.TitleBarText
+	}
+	c.Text(box.Min.X+(box.Dx()-st.Width(s))/2, box.Min.Y+(box.Dy()-st.LineHeight)/2, st, s)
+}
+
+// head paints the symbol at the left and the change at the right, with a triangle.
+func head(c *screen.Canvas, in image.Rectangle, st screen.Style, t tick) {
+	if !t.hasData() {
+		c.Text(in.Min.X, in.Min.Y, st, fit(st, t.sym, in.Dx()))
+		return
+	}
+	chg, _ := t.change()
+	p := pctText(t)
+	tn := st.Size * 3 / 4
+	px := in.Max.X - st.Width(p)
+	c.Text(px, in.Min.Y, st, p)
+	tri(c, px-tn-4, in.Min.Y+(st.LineHeight-tn)/2, tn, chg >= 0)
+	c.Text(in.Min.X, in.Min.Y, st, fit(st, t.sym, px-tn-10-in.Min.X))
+}
+
+// paintTiles is layout B at full size: 3 x 2 wide, 2 x 3 tall.
+func paintTiles(c *screen.Canvas, box image.Rectangle, ts []tick) {
+	cols, rows := 3, 2
+	if box.Dx() < box.Dy() {
+		cols, rows = 2, 3
+	}
+	gap := screen.GapMedium
+	colR := screen.Columns(box, cols, gap)
+	th := (box.Dy() - (rows-1)*gap) / rows
+	n := min(len(ts), cols*rows)
+	vs := bold21
+	for _, st := range []screen.Style{screen.ValueLarge, screen.ValueBase, screen.ValueSmall, bold21} {
+		vs = st
+		fits := true
+		for _, t := range ts[:n] {
+			fits = fits && (!t.hasData() || st.Width(t.last()) <= colR[0].Dx()-24)
+		}
+		if fits {
+			break
+		}
+	}
+	lab := screen.LabelBase
+	for i, t := range ts[:n] {
+		col := colR[i%cols]
+		y := box.Min.Y + i/cols*(th+gap)
+		r := image.Rect(col.Min.X, y, col.Max.X, y+th)
+		c.StrokeRounded(r, 10)
+		in := r.Inset(12)
+		head(c, in, lab, t)
+		py := in.Min.Y + lab.LineHeight + 4
+		if !t.hasData() {
+			c.Text(in.Min.X, py, vs, "no data")
+			continue
+		}
+		c.Text(in.Min.X, py, vs, t.last())
+		if sy := py + vs.LineHeight + 6; sy+12 <= in.Max.Y {
+			spark(c, image.Rect(in.Min.X, sy, in.Max.X-3, in.Max.Y), t.closes, true)
+		}
+	}
+}
+
+// paintCells is the compact layout for a mashup quadrant (365 x 173): text at the left, a tall filled line at
+// the right. Up to 3 tickers use one column, more use two.
+func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
+	cols := 2
+	if len(ts) <= 3 {
+		cols = 1
+	}
+	n := min(len(ts), 6)
+	rows := (n + cols - 1) / cols
+	const gap = 4
+	colR := screen.Columns(box, cols, gap)
+	ch := (box.Dy() - (rows-1)*gap) / rows
+	leftW := 84
+	if cols == 1 {
+		leftW = 140
+	}
+	for i, t := range ts[:n] {
+		col := colR[i%cols]
+		y := box.Min.Y + i/cols*(ch+gap)
+		r := image.Rect(col.Min.X, y, col.Max.X, y+ch)
+		c.StrokeRounded(r, 6)
+		in := r.Inset(5)
+		x := in.Min.X
+		c.Text(x, in.Min.Y, screen.TitleBarText, fit(screen.TitleBarText, t.sym, leftW))
+		if !t.hasData() {
+			c.Text(x, in.Min.Y+17, text16, "no data")
+			continue
+		}
+		chg, _ := t.change()
+		c.Text(x, in.Min.Y+16, text16, fit(text16, t.last(), leftW))
+		lab := screen.LabelSmall
+		tn := lab.Size * 3 / 4
+		c.Text(x+tn+4, in.Min.Y+32, lab, pctText(t))
+		tri(c, x, in.Min.Y+32+(lab.LineHeight-tn)/2, tn, chg >= 0)
+		spark(c, image.Rect(x+leftW+4, in.Min.Y, in.Max.X-3, in.Max.Y), t.closes, true)
+	}
+}
+
+// paintStrip is the compact layout for a 296 x 128 strip: 3 narrow tiles.
+func paintStrip(c *screen.Canvas, box image.Rectangle, ts []tick) {
+	const gap = 6
+	colR := screen.Columns(box, 3, gap)
+	for i, t := range ts[:min(len(ts), 3)] {
+		r := image.Rect(colR[i].Min.X, box.Min.Y, colR[i].Max.X, box.Max.Y)
+		c.StrokeRounded(r, 10)
+		in := r.Inset(6)
+		c.Text(in.Min.X, in.Min.Y, screen.TitleBarText, fit(screen.TitleBarText, t.sym, in.Dx()))
+		if !t.hasData() {
+			c.Text(in.Min.X, in.Min.Y+17, text16, "no data")
+			continue
+		}
+		chg, _ := t.change()
+		c.Text(in.Min.X, in.Min.Y+17, text16, fit(text16, t.last(), in.Dx()))
+		lab := screen.LabelSmall
+		tn := lab.Size * 3 / 4
+		tri(c, in.Min.X, in.Min.Y+34+(lab.LineHeight-tn)/2, tn, chg >= 0)
+		c.Text(in.Min.X+tn+4, in.Min.Y+34, lab, pctText(t))
+		if sy := in.Min.Y + 34 + lab.LineHeight + 4; sy+12 <= in.Max.Y {
+			spark(c, image.Rect(in.Min.X, sy, in.Max.X-3, in.Max.Y), t.closes, true)
+		}
+	}
+}

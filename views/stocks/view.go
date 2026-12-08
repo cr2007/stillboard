@@ -1,0 +1,212 @@
+// Package stocks is the stock prices view: end of day prices from Alpha Vantage.
+// It has the method set of views.View. Privacy: symbols, prices and changes only.
+package stocks
+
+import (
+	"context"
+	"net/http"
+	"sync"
+	"time"
+)
+
+const defaultBase = "https://www.alphavantage.co/query"
+
+// Config holds the options of the view.
+type Config struct {
+	Tickers []string // 1 to 6 symbols in the form of the source, such as RELIANCE.BSE
+	FetchAt string   // "HH:MM" local time of the daily fetch, default "06:00"
+}
+
+type state int
+
+const (
+	stOK state = iota
+	stNoKey
+	stLimit
+	stOffline
+)
+
+type tick struct {
+	sym string
+	series
+	missing bool // the source has no series for the symbol
+}
+
+// View is the stock prices view.
+type View struct {
+	BaseURL string // the API endpoint, changed by tests
+
+	cfg    Config
+	dir    string
+	client *http.Client
+
+	mu     sync.Mutex
+	ticks  []tick
+	st     state
+	last   time.Time // time of the last attempt, zero before the first
+	goodAt time.Time // time of the last fetch that gave data
+}
+
+// New makes a view. dir holds stocks.key. A nil client gets a client with a 20 s timeout.
+func New(cfg Config, dir string, client *http.Client) *View {
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	if len(cfg.Tickers) > 6 {
+		cfg.Tickers = cfg.Tickers[:6]
+	}
+	v := &View{BaseURL: defaultBase, cfg: cfg, dir: dir, client: client}
+	for _, s := range cfg.Tickers {
+		v.ticks = append(v.ticks, tick{sym: s, missing: true})
+	}
+	return v
+}
+
+func (v *View) Name() string { return "stocks" }
+
+// Fetch gets one daily series per ticker. On an error it keeps the last good data and sets the state.
+func (v *View) Fetch(ctx context.Context, now time.Time) error {
+	key, err := LoadKey(v.dir)
+	if err != nil {
+		v.setState(now, stNoKey)
+		return err
+	}
+	var failure error
+	st := stOK
+	got := make(map[int]tick)
+	for i, t := range v.snapshot() {
+		body, err := v.get(ctx, key, t.sym)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			st, failure = stOffline, err
+			break
+		}
+		s, oc, perr := parse(body)
+		switch oc {
+		case okData:
+			got[i] = tick{sym: t.sym, series: s}
+			continue
+		case errKey:
+			st, failure = stNoKey, perr
+		case errLimit:
+			st, failure = stLimit, perr
+		case errUnknown:
+			got[i] = tick{sym: t.sym, missing: true}
+			continue
+		}
+		break
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for i, t := range got {
+		if t.missing && len(v.ticks[i].closes) > 0 {
+			continue // keep the old data on a bad answer
+		}
+		v.ticks[i] = t
+	}
+	v.last, v.st = now, st
+	if len(got) > 0 && st == stOK {
+		v.goodAt = now
+	}
+	return failure
+}
+
+func (v *View) snapshot() []tick {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return append([]tick(nil), v.ticks...)
+}
+
+func (v *View) setState(now time.Time, s state) {
+	v.mu.Lock()
+	v.last, v.st = now, s
+	v.mu.Unlock()
+}
+
+// Next gives the next fetch: at start now, then each day at FetchAt. An offline or key error retries in 30 min.
+// A weekend or holiday fetch gives the old close, so the frame does not change.
+func (v *View) Next(now time.Time) time.Time {
+	v.mu.Lock()
+	last, st := v.last, v.st
+	v.mu.Unlock()
+	if last.IsZero() {
+		return now
+	}
+	if st == stOffline || st == stNoKey {
+		return last.Add(30 * time.Minute)
+	}
+	h, m := v.fetchAt()
+	n := time.Date(last.Year(), last.Month(), last.Day(), h, m, 0, 0, last.Location())
+	if !n.After(last) {
+		n = n.AddDate(0, 0, 1)
+	}
+	return n
+}
+
+func (v *View) fetchAt() (int, int) {
+	var h, m int
+	s := v.cfg.FetchAt
+	if len(s) == 5 && s[2] == ':' {
+		h, m = atoi(s[:2]), atoi(s[3:])
+		if h >= 0 && h < 24 && m >= 0 && m < 60 {
+			return h, m
+		}
+	}
+	return 6, 0
+}
+
+func atoi(s string) int {
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return -1
+		}
+		n = n*10 + int(r-'0')
+	}
+	return n
+}
+
+// Bar gives the title and the instance text of the title bar.
+func (v *View) Bar(now time.Time) (string, string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	newest := ""
+	for _, t := range v.ticks {
+		if n := len(t.dates); n > 0 && t.dates[n-1] > newest {
+			newest = t.dates[n-1]
+		}
+	}
+	nt, _ := time.ParseInLocation("2006-01-02", newest, now.Location())
+	switch v.st {
+	case stNoKey:
+		return "Stocks", "no key"
+	case stOffline, stLimit:
+		word := "offline"
+		if v.st == stLimit {
+			word = "limit"
+		}
+		at := v.goodAt
+		if at.IsZero() {
+			return "Stocks", word
+		}
+		w := at.Format("15:04")
+		if v.st == stLimit || now.Sub(at) > 24*time.Hour || at.Day() != now.Day() {
+			w = at.Format("2 Jan")
+		}
+		return "Stocks", word + ", data " + w
+	}
+	if newest == "" {
+		return "Stocks", ""
+	}
+	return "Stocks", "close " + nt.Format("Mon 2 Jan")
+}
+
+// notice gives the notice text for the frame, or "" when the view can paint data.
+func (v *View) notice() string {
+	if v.st == stNoKey {
+		return "Set the stock key in the app"
+	}
+	return ""
+}

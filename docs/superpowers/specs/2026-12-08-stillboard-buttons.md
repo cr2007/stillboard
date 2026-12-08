@@ -1,6 +1,7 @@
 # stillboard: buttons (phase 5)
 
-Date: 2026-12-08. Status: design for the person. Not built. The live test comes first.
+Date: 2026-12-08. Status: built on 2026-12-08, after the live tests T1 to T3. The end-to-end test on the display
+is open. The section "As built" says where the code differs from the design below.
 Extends the main spec (`2026-12-07-stillboard-design.md`, section "Buttons (phase 5)").
 
 Sources: go-opendisplay v0.7.0 (`advert`, `transport/ble`, `Device.ReadMSD`, `docs/research.md` 4.10),
@@ -32,7 +33,35 @@ from that source, so the live test checks every fact marked (fw).
 - On Linux, `ble.Scan` reports each property change of the device (RSSI too) with the full advert data.
   One press shows in many reports.
 - tuios `focus-window` takes `session` and `window` and switches to that workspace. `list-agents` gives
-  `session` for each agent. `agents.Agent` does not read it yet.
+  `session` for each agent; `agents.Agent` reads it.
+
+## As built (2026-12-08)
+
+Code: `buttons` (the tracker), `display/link.go` (the scan and the link reads), `loop/buttons.go` (the actions),
+`agents.Focus`, `agents.Page`.
+
+- One channel, `Link.Buttons`, gives each new advert data (`buttons.Report`) from the scan and from the link. The
+  loop owns the `Tracker` and feeds it on its goroutine. `Link` and `Device` are not safe for concurrent use: the
+  scan runs on its own goroutine, and the link reads run on the loop goroutine.
+- The scan starts only after a connect, because it reports only the display of that connect (its address).
+  Before the first connect, `ble.Open` finds the display as before. So the scan needs no check for several
+  displays.
+- A connect stops the scan and waits for its end. It connects from the last scan report (`ble.Connect`, then
+  `opendisplay.OpenKeyFile`) when that report is less than 1 min old, else with `ble.Open`. After the close, the
+  scan starts again.
+- The loop calls `Link.Poll` every 1 s. Held link: one `ReadMSD` (T2 showed each press within 1 s at this rate).
+  A failed read closes the link; the scan runs until the next send connects again. No link: it starts the scan
+  when none runs, and gives the error of a scan that ended by itself (the loop logs each new error once).
+- Per update: `Send` calls `ReadMSD` once after the upload, before the close.
+- The button byte: `binary_inputs[0].button_data_byte_index` from the device config at each connect, 0 when there
+  is no input block. No other new config field is read.
+- Presses that wait during a send join: the loop reads all waiting reports, runs their actions, then makes one
+  pass. A view switch is a full refresh at once. A page is a send at once.
+- The green focus sends no frame itself. tuios sends `window-focused`; a frame within 10 s after a focus press
+  skips the gap. No other sign of a press (no chirp: question 3 is open).
+- A green press with no pane to focus pages the board only on the agents view. On another view, and when all rows
+  fit, it gives a log line only. The title of page 2 and later is "Agents, page K of N".
+- Each action gives a log line (`button: ...`). The log has no pane names.
 
 ## How presses are read
 
@@ -61,7 +90,7 @@ Per update mode:
    The ESP32 advert can show them up to 60 s late.
 4. Restart the scan after the close.
 
-Held mode: the live test decides.
+Held mode (as built: the second case, at 1 s).
 - Adverts arrive while held: the scan runs all the time.
 - No adverts while held (the firmware says so): `Link` calls `ReadMSD` every 2 s between sends. A send
   holds the link, so a press during a send acts after it.
@@ -102,8 +131,7 @@ Presses during a send join: at most one more send after it.
 
 Map (the person, 2026-12-08):
 - First white (id 2): previous view.
-- Second white (id 1): next view. Phase 6 adds views. Until then, it sends the board now with a full refresh.
-  The overlay stays on top of each view.
+- Second white (id 1): next view. The overlay stays on top of each view. With one view on: no action.
 - Green (id 0): when a pane needs the person, focus the next such pane. When none does, show the next page.
 
 Tracker rules: the first report is a baseline. A byte of 0 is a restart: new baseline, no action. The press
@@ -141,10 +169,10 @@ Green, page rule (no candidate).
 - Keep the voltage of the last 5 publishes seen 2 minutes or more after the last upload (an upload
   makes the voltage sag). The reading is their median, about 5 minutes of data.
 - It joins `display.Battery` as a second source. The rule stays: a reading at start (the connect advert,
-  as now, because the scan has no 5 publishes yet), then a new reading when the old one is 6 h old
-  (question 7 asks for 1 h), never within 2 minutes after an upload. The chemistry still comes from the
-  config at connect.
-- This also fixes the held mode: today it reads the battery only at a connect, so its reading grows old.
+  as now, because the scan has no 5 publishes yet), then a new reading when the old one is 1 h old
+  (question 7; built), never within 2 minutes after an upload. The chemistry still comes from the
+  config at connect. The publishes come from the scan and from `ReadMSD` (`display.Publishes`).
+- This also fixes the held mode: before, it read the battery only at a connect, so its reading grew old.
 
 ## Library
 
@@ -170,22 +198,25 @@ No change is needed for the design above: `ble.Scan`, `ble.Connect`, `opendispla
 ## Questions for the person
 
 1. Button 1 until phase 6: a full refresh now, or no action? Recommendation: full refresh now.
+   Closed: phase 6 is built, so the button is next view.
 2. Button 2: each press goes to the next pane that needs you, wraps around, and skips `limit_reached`.
-   With none: no action. Recommendation: yes.
+   With none: no action. Recommendation: yes. Built so, with the page rule for none (the map of the person).
 3. An instant sign of a press: turn on the firmware press chirp (a device config flag; the write restarts
    the display), or wait for the next frame? Recommendation: the live test notes whether the display
-   chirps now; turn the chirp on only if it does not and you want it.
-4. Button 3: back to page 1 after 2 minutes, and at once on a new NEEDS YOU. Recommendation: yes.
+   chirps now; turn the chirp on only if it does not and you want it. Open. T1: the display gave no beep.
+   Built: no sign.
+4. Button 3: back to page 1 after 2 minutes, and at once on a new NEEDS YOU. Recommendation: yes. Built so.
 5. Read three more fields of the device config: `binary_inputs` input type, used pins and button byte.
    The constraints allow only the size, the upload fields and the battery field. Recommendation: allow
-   them; they hold no personal data, and a fixed byte breaks on another display.
+   them; they hold no personal data, and a fixed byte breaks on another display. Built by the call of the
+   lead: the button byte only. The main spec constraints list it.
 6. Answered by T1: the map is in "What each button does". It is data in package `buttons`, no config.
 7. Battery refresh: readings from the scan cost nothing. Recommendation: a new reading every 1 h, not 6 h,
-   so the age shows only when the scan fails.
+   so the age shows only when the scan fails. Built: 1 h.
 8. Held mode with no adverts: `ReadMSD` every 2 s gives link traffic all the time; its battery cost is not
-   measured. Recommendation: yes, and measure it in the held battery run.
+   measured. Recommendation: yes, and measure it in the held battery run. Built at 1 s (T2). The cost is open.
 9. When to run the live test. It stops the app and breaks the clean per update battery run (started
-   2026-12-08 15:35). Recommendation: after that run ends, before the held run.
+   2026-12-08 15:35). Recommendation: after that run ends, before the held run. Done: T1 to T3 ran on 2026-12-08.
 10. Scan cost: run the 24 h per update battery test again with the scan on. Recommendation: yes, after
     phase 5 is built; compare with the run without the scan.
 

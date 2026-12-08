@@ -40,7 +40,8 @@ the GitHub contribution graph, GitHub repositories and stock prices.
   It needs v0.7.0: the library helpers below, and `screen.NewSize` (since v0.5.0). Bun for the frontend. uv for any Python.
 - Never read, print or store the device key. Never log or store the MAC address, device name or
   board model. From the device config, read only the display size, the upload fields (transmission
-  modes, partial update support, session timeout) and the battery field `power.capacity_estimator`.
+  modes, partial update support, session timeout), the battery field `power.capacity_estimator` and the
+  button byte `binary_inputs[0].button_data_byte_index`.
 - Builds and heavy runs go through `~/.local/bin/capped`. One browser-heavy process at a time.
 - The device lock `opendisplay-device.lock` (`flock`) while stillboard holds a link: in
   `$XDG_RUNTIME_DIR` on Linux, in the user temp folder on macOS. Windows: no lock in v1 (no other
@@ -329,8 +330,9 @@ Both modes, chosen by data. Config `display.mode`: `per_update` or `held` (call 
 
 ## Battery
 
-- Voltage: the advert seen at each connect (`advert` package). Read at start and every
-  6 hours, never within 2 minutes after an upload.
+- Voltage: the advert seen at each connect (`advert` package), and the median of the last 5 advert
+  publishes from the button scan or the link (see Buttons). Read at start and every 1 hour, never within
+  2 minutes after an upload.
 - Percent: `advert.VoltageToPercent(mv, chemistry)`. The chemistry is the device config field
   `power.capacity_estimator`. The app reads it in-process at each connect and keeps it in memory
   (5 on this display). For 0 or an unknown value, show only the voltage.
@@ -467,10 +469,16 @@ The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes m
 
 ## Buttons (phase 5)
 
-- 1 = next view, 2 = move the tuios focus to the NEEDS YOU pane (`tuios focus-window`), 3 = next page.
-- Press events come only in the BLE advert. stillboard scans adverts with `ble.Scan`.
-  Not tested: adverts while a link is held. The phase starts with that test.
-- The same scan gives the battery voltage without a connect; then use the median of several adverts.
+Design, live tests and the as-built notes: `2026-12-08-stillboard-buttons.md`. Built on 2026-12-08.
+
+- Seen from the front: first white = previous view, second white = next view, green = move the tuios focus
+  (`focus-window`) to the next pane that needs the person, in board order, round; with none, the next page of
+  the board. The board goes back to page 1 after 2 minutes with no green press, and at once on a new NEEDS YOU.
+- The press byte is in the advert data. While no link is open, stillboard scans the adverts (`ble.Scan`) and
+  connects from the last scan report. While a link is held, the display sends no adverts: stillboard reads the
+  same data over the link (`ReadMSD`) every 1 s. Per update, it reads it once before each close.
+- A press acts at once, past the gap. Presses during a send give one more send after it.
+- The same data gives the battery voltage without a connect: the median of 5 publishes.
 
 ## Views (phase 6)
 
@@ -496,7 +504,7 @@ Design: `2026-12-08-stillboard-views.md`. The person chose the layouts on 2026-1
    live tests. Done; the 24 h battery runs are open (see Tests).
 3. `stillboard app`: tray, window, start at login. Done on 2026-12-08.
 4. Release builds. Done on 2026-12-08; no tag yet, so CI has not run.
-5. Buttons.
+5. Buttons. Built on 2026-12-08; the end-to-end test on the display is open.
 6. Views. The framework, the 2x2 mashup, the config and the app settings are built (2026-12-08); the three data
    views come from their own branches.
 

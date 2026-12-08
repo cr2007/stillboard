@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "fake": "vite --mode fake --port 5174",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit"
   },

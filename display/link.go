@@ -44,9 +44,9 @@ type device interface {
 type Link struct {
 	dir, lockPath string
 	size          Size
-	open          func(ctx context.Context) (device, ble.Found, error) // ble.Open: a 5 s scan, then a connect
-	dial          func(f ble.Found) (device, error)                    // a connect from a scan report
-	scan          func(ctx context.Context, fn func(ble.Found)) error  // ble.Scan
+	open          func(ctx context.Context, target string) (device, ble.Found, error) // ble.Open: a 5 s scan, then a connect
+	dial          func(f ble.Found) (device, error)                                   // a connect from a scan report
+	scan          func(ctx context.Context, fn func(ble.Found)) error                 // ble.Scan
 
 	dev      device
 	unlock   func()
@@ -71,8 +71,8 @@ type Link struct {
 func NewLink(dir, lockPath string) *Link {
 	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(filepath.Join(dir, "display.json")),
 		scan: ble.Scan, reports: make(chan buttons.Report, 64)}
-	l.open = func(ctx context.Context) (device, ble.Found, error) {
-		d, f, err := ble.Open(ctx, "", "")
+	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
+		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
 		if err != nil {
 			return nil, f, err // not a nil *Device in a non-nil interface
 		}
@@ -308,11 +308,18 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		l.unlock = unlock
 	}
 	var dev device
+	pin := l.Address() // after the first connect of the run, only that display
 	found, err := l.found, error(nil)
 	if found.Address != "" && time.Since(l.foundAt) < foundFor {
 		dev, err = l.dial(found)
 	} else {
-		dev, found, err = l.open(ctx)
+		dev, found, err = l.open(ctx, pin)
+	}
+	if pin != "" && found.Address != "" && !strings.EqualFold(found.Address, pin) { // ble.Open also matches a name
+		if err == nil {
+			_ = dev.Close()
+		}
+		return errors.New("another display answered; restart stillboard to use it")
 	}
 	if found.Address != "" {
 		// the key file name holds the address with no colons

@@ -30,6 +30,7 @@ type linkFake struct {
 	buzzErr    error
 
 	opens   int
+	targets []string // the target of each open
 	calls   []string // "update", "buzzer", "write", "reboot", "close"
 	opts    []opendisplay.UploadOptions
 	sawLast []bool // state.Last() != nil at each Update
@@ -142,8 +143,9 @@ func linkNew(t *testing.T) (*Link, *linkFake, string) {
 	lockPath := filepath.Join(dir, "run", "opendisplay-device.lock")
 	d := &linkFake{cfg: linkConfig(t, 800, 480), found: ble.Found{MSD: linkAdvert(0x01)}, adverts: make(chan ble.Found, 8)}
 	l := NewLink(dir, lockPath)
-	l.open = func(context.Context) (device, ble.Found, error) {
+	l.open = func(_ context.Context, target string) (device, ble.Found, error) {
 		d.opens++
+		d.targets = append(d.targets, target)
 		if d.openErr != nil {
 			return nil, d.found, d.openErr
 		}

@@ -151,13 +151,19 @@ func TestIndexAndMap(t *testing.T) {
 }
 
 // The baseline byte holds one button only. The first report of another button keeps its count, which can be 9
-// or more from before the start: a press acts, a release does not.
+// or more from before the start: a press acts. A release acts for a view button (the scan after a send often sees
+// only the release), but not for Green, where an older stored advert would move the tuios focus.
 func TestUnknownButtonHighCount(t *testing.T) {
 	run(t, &Tracker{}, []step{
 		{Advert, b(0, 3, false), 0, nil}, // baseline: the green button
 		{Advert, b(2, 10, true), 5000, []Action{PrevView}},
 		{Advert, b(2, 11, true), 9000, []Action{PrevView}},
-		{Advert, b(1, 12, false), 12_000, nil}, // a release: its press is lost
+		{Advert, b(1, 12, false), 12_000, []Action{NextView}}, // a release of a view button: its press counts
 		{Advert, b(1, 13, true), 15_000, []Action{NextView}},
+	})
+	run(t, &Tracker{}, []step{
+		{Advert, b(2, 4, false), 0, nil},    // baseline: the prev button
+		{Advert, b(0, 9, false), 5000, nil}, // a first release of Green: no action
+		{Advert, b(0, 10, true), 9000, []Action{Green}},
 	})
 }

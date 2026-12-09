@@ -66,20 +66,6 @@ func (t *Tracker) Feed(r Report) []Action {
 		return nil
 	}
 	id, n := e.ButtonID, e.PressCount
-	if !t.started { // the first report after the start: baseline, no action
-		t.started = true
-		t.count, t.acted = map[int]int{id: n}, map[int]time.Time{}
-		return nil
-	}
-	if old, seen := t.count[id]; !seen { // the first report of a button: its count can be from before the start
-		t.count[id] = n
-		if !e.Pressed {
-			return nil
-		}
-	} else if d := (n - old) & 15; d == 0 || d > 8 { // same press or release; d > 8 is an older byte (shortcut: 16 counts cannot tell)
-		return nil
-	}
-	t.count[id] = n
 	m, gap := t.Map, t.Debounce
 	if m == nil {
 		m = DefaultMap()
@@ -87,6 +73,22 @@ func (t *Tracker) Feed(r Report) []Action {
 	if gap == 0 {
 		gap = Debounce
 	}
+	if !t.started { // the first report after the start: baseline, no action
+		t.started = true
+		t.count, t.acted = map[int]int{id: n}, map[int]time.Time{}
+		return nil
+	}
+	if old, seen := t.count[id]; !seen { // the first report of a button: its count can be from before the start
+		t.count[id] = n
+		// After a send the scan often sees only the release, so a release acts too, but not for Green: an older
+		// stored advert could give a press that never happened. A view switch is easy to undo; a focus move is not.
+		if !e.Pressed && m[id] == Green {
+			return nil
+		}
+	} else if d := (n - old) & 15; d == 0 || d > 8 { // same press or release; d > 8 is an older byte (shortcut: 16 counts cannot tell)
+		return nil
+	}
+	t.count[id] = n
 	a, ok := m[id]
 	if at, seen := t.acted[id]; !ok || seen && r.At.Sub(at) < gap {
 		return nil

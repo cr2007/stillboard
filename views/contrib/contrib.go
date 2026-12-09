@@ -102,6 +102,9 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	}
 	v.days, v.got, v.fail = days, now, ok
 	v.next = now.Add(refresh)
+	if mid := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location()); mid.Before(v.next) {
+		v.next = mid // the today ring moves at 00:00, and only a fetch makes the runner repaint
+	}
 	if !reset.IsZero() && reset.After(v.next) {
 		v.next = reset
 	}
@@ -166,16 +169,12 @@ func parse(out []byte) ([]day, time.Time, error) {
 	return days, reset, nil
 }
 
-// Next is the next fetch, or the next midnight when that is sooner (the today ring moves).
+// Next is the next fetch. Fetch sets it no later than the next midnight.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	mid := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
 	if v.next.IsZero() || v.next.Before(now) {
 		return now
-	}
-	if mid.Before(v.next) {
-		return mid
 	}
 	return v.next
 }

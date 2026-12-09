@@ -194,15 +194,6 @@ func TestSameDataSameFrame(t *testing.T) {
 	}
 }
 
-func TestNextMidnight(t *testing.T) {
-	v := fetched(t, Config{})
-	late := time.Date(2026, 12, 8, 23, 55, 0, 0, time.UTC)
-	v.tried = late
-	if got := v.Next(late); !got.Equal(time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)) {
-		t.Errorf("next: %v", got)
-	}
-}
-
 // exitErr makes a real *exec.ExitError with the given code.
 func exitErr(t *testing.T, code int) error {
 	t.Helper()

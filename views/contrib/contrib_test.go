@@ -109,6 +109,21 @@ func TestMonthLayout(t *testing.T) {
 	}
 }
 
+// A fetch late in the day comes back at midnight, so the today ring moves then.
+func TestNextFetchAtMidnight(t *testing.T) {
+	v := New(ok200)
+	late := time.Date(2026, 12, 8, 23, 30, 0, 0, time.UTC)
+	if err := v.Fetch(context.Background(), late); err != nil {
+		t.Fatal(err)
+	}
+	mid := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	for _, at := range []time.Time{late, mid} { // at 00:00 the fetch is due, not 00:30
+		if got := v.Next(at); !got.Equal(mid) {
+			t.Errorf("Next(%v) = %v", at, got)
+		}
+	}
+}
+
 func TestFailureStates(t *testing.T) {
 	ctx := context.Background()
 	v := New(ok200)

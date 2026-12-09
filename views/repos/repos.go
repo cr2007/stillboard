@@ -242,17 +242,12 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	return title, fmt.Sprintf("pushed in %d days  |  updated %s", v.cfg.ActiveDays, views.Stamp(v.changed, now)) // board.Layout keeps the last part on a narrow bar
 }
 
-// Next gives the time of the next fetch, or the next midnight when that comes first (the ages change then).
+// Next gives the time of the next fetch. Each fetch repaints, so the ages move within 15 minutes of midnight.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	next := v.tried.Add(every)
 	if !v.retryAt.IsZero() {
-		next = v.retryAt
+		return v.retryAt
 	}
-	y, m, d := now.Date()
-	if mid := time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()); mid.Before(next) {
-		next = mid
-	}
-	return next
+	return v.tried.Add(every)
 }

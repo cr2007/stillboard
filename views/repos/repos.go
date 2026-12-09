@@ -215,7 +215,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	}
 	v.repos, v.have, v.dataAt, v.st = rs, true, now, stOK
 	if r.Data.RateLimit.Remaining == 0 && !r.Data.RateLimit.ResetAt.IsZero() {
-		v.st, v.retryAt = stRate, r.Data.RateLimit.ResetAt
+		v.st, v.retryAt = stRate, views.ResetBy(r.Data.RateLimit.ResetAt, now)
 	}
 	return nil
 }

@@ -107,7 +107,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		v.next = mid // the today ring moves at 00:00, and only a fetch makes the runner repaint
 	}
 	if !reset.IsZero() && reset.After(v.next) {
-		v.next = reset
+		v.next = views.ResetBy(reset, now)
 	}
 	return nil
 }

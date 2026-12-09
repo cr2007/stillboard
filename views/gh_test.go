@@ -5,7 +5,18 @@ import (
 	"fmt"
 	"os/exec"
 	"testing"
+	"time"
 )
+
+func TestResetBy(t *testing.T) {
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	if got := ResetBy(now.Add(20*time.Minute), now); !got.Equal(now.Add(20 * time.Minute)) {
+		t.Errorf("a near reset changed: %v", got)
+	}
+	if got := ResetBy(now.AddDate(1, 0, 0), now); !got.Equal(now.Add(time.Hour)) {
+		t.Errorf("a far reset: %v", got)
+	}
+}
 
 func TestGHFailure(t *testing.T) {
 	run := func(script string) error {

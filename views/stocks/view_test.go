@@ -160,6 +160,39 @@ func TestStaleFetchesAllNow(t *testing.T) {
 	}
 }
 
+// A restart reads the last answers from the cache: the tiles show at once, and a fresh symbol asks for nothing.
+func TestCacheKeepsDataOverRestart(t *testing.T) {
+	asked := 0
+	v, dir := newTest(t, func(w http.ResponseWriter, r *http.Request) { asked++; okHandler(w, r) }, "AAA", "BBB")
+	v.Cache = filepath.Join(t.TempDir(), "stillboard", "stocks.json")
+	if err := v.Fetch(context.Background(), fri); err != nil || asked != 2 {
+		t.Fatal(err, asked)
+	}
+	if fi, err := os.Stat(v.Cache); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+		t.Fatalf("cache file: %v %v", fi, err)
+	}
+	again := New(Config{Tickers: []string{"BBB", "AAA", "CCC"}, FetchAt: "06:00"}, dir, v.client)
+	again.BaseURL, again.Cache = v.BaseURL, v.Cache
+	again.load()
+	if len(again.ticks[0].closes) == 0 || again.ticks[0].sym != "BBB" || len(again.ticks[2].closes) != 0 {
+		t.Fatalf("loaded ticks: %+v", again.ticks)
+	}
+	later := fri.Add(time.Minute)
+	if err := again.Fetch(context.Background(), later); err != nil || asked != 3 {
+		t.Fatal("after a restart only the new symbol asks:", err, asked)
+	}
+	// a broken file gives empty tiles, not a crash
+	if err := os.WriteFile(v.Cache, []byte(`{"ticks":[{"sym":"AAA","dates":["x"],"closes":[1,2]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bad := New(Config{Tickers: []string{"AAA"}}, dir, v.client)
+	bad.Cache = v.Cache
+	bad.load()
+	if len(bad.ticks[0].closes) != 0 {
+		t.Fatal("a cache entry with unequal dates and closes was loaded")
+	}
+}
+
 func TestParseKeepsNewest30Sorted(t *testing.T) {
 	days, cl := walk(2, 50, 40, fri)
 	s, _, _ := parse([]byte(body("X", days, cl)))

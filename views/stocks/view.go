@@ -4,8 +4,11 @@ package stocks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -15,7 +18,12 @@ import (
 
 func init() {
 	views.Register("stocks", func(cfg config.View, dir string) views.View {
-		return New(Config{Tickers: cfg.Tickers, FetchAt: cfg.FetchAt}, dir, nil)
+		v := New(Config{Tickers: cfg.Tickers, FetchAt: cfg.FetchAt}, dir, nil)
+		if d, err := os.UserCacheDir(); err == nil {
+			v.Cache = filepath.Join(d, "stillboard", "stocks.json")
+			v.load()
+		}
+		return v
 	})
 }
 
@@ -49,6 +57,7 @@ var callGap = 1200 * time.Millisecond
 
 type View struct {
 	BaseURL string // the API endpoint, changed by tests
+	Cache   string // the file that keeps the last answers over a restart; "" keeps none (tests)
 
 	cfg    Config
 	dir    string
@@ -138,7 +147,65 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	if len(got) > 0 && st == stOK {
 		v.goodAt = now
 	}
+	if len(got) > 0 {
+		v.save()
+	}
 	return failure
+}
+
+// cacheFile is the form of the Cache file. It holds public prices only, never the key.
+type cacheFile struct {
+	GoodAt time.Time    `json:"good_at"`
+	Ticks  []cachedTick `json:"ticks"`
+}
+
+type cachedTick struct {
+	Sym     string    `json:"sym"`
+	At      time.Time `json:"at"`
+	Dates   []string  `json:"dates"`
+	Closes  []float64 `json:"closes"`
+	Missing bool      `json:"missing,omitempty"`
+}
+
+// save writes the answers to Cache, so a restart shows them at once and asks only for what is due. Call it with v.mu
+// held. A failed write only costs requests after the next restart.
+func (v *View) save() {
+	if v.Cache == "" {
+		return
+	}
+	f := cacheFile{GoodAt: v.goodAt}
+	for _, t := range v.ticks {
+		f.Ticks = append(f.Ticks, cachedTick{t.sym, t.at, t.dates, t.closes, t.missing})
+	}
+	if b, err := json.Marshal(f); err == nil {
+		_ = config.WriteFile(v.Cache, b)
+	}
+}
+
+// load fills the ticks from Cache. A symbol that the file does not hold, or holds with bad data, stays empty.
+func (v *View) load() {
+	b, err := os.ReadFile(v.Cache)
+	if err != nil || len(b) > 1<<20 {
+		return
+	}
+	var f cacheFile
+	if json.Unmarshal(b, &f) != nil {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for _, c := range f.Ticks {
+		ok := len(c.Dates) == len(c.Closes) && len(c.Closes) <= 30
+		for _, p := range c.Closes {
+			ok = ok && p > 0 && p < 1e12 // the same rule as parse
+		}
+		for i := range v.ticks {
+			if ok && v.ticks[i].sym == c.Sym {
+				v.ticks[i] = tick{sym: c.Sym, at: c.At, missing: c.Missing, series: series{dates: c.Dates, closes: c.Closes}}
+				v.goodAt = f.GoodAt
+			}
+		}
+	}
 }
 
 // Carry takes the data of the view that v replaces after a config edit. A kept symbol keeps its series, so the edit

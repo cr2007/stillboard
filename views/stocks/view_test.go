@@ -414,6 +414,9 @@ func TestLimitKinds(t *testing.T) {
 		"Please consider spreading out your free API requests (1 request per second).": "rate limit (per second)",
 		"Thank you for using Alpha Vantage! This is a premium endpoint.":               "premium only",
 		"Something new.": "rate limit",
+		// the full texts of the free key name the premium plans too: the limit kind comes first
+		"We have detected your API key as DEMO and our standard API rate limit is 25 requests per day. Please subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly remove all daily rate limits.":                                               "rate limit (per day)",
+		"Thank you for using Alpha Vantage! Please consider spreading out your free API requests more sparingly (1 request per second). You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to lift the free key rate limit (25 requests per day).": "rate limit (per second)",
 	} {
 		if got := limitKind(in).Error(); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)

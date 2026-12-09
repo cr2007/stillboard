@@ -141,13 +141,13 @@ var (
 // limitKind names a Note or Information answer. Its raw text can hold the key, so only the kind leaves this function.
 func limitKind(s string) error {
 	l := strings.ToLower(s)
-	switch {
-	case strings.Contains(l, "premium"):
-		return errPremium
+	switch { // the limit texts of the free key also name the premium plans, so they come first
 	case strings.Contains(l, "per second"), strings.Contains(l, "spreading out"), strings.Contains(l, "sparingly"):
 		return errBurst
 	case strings.Contains(l, "per day"):
 		return errDay
+	case strings.Contains(l, "premium"):
+		return errPremium
 	}
 	return errors.New("rate limit")
 }

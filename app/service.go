@@ -223,6 +223,10 @@ func (s *Service) ShowView(name string) error { return s.queue(loop.Command{Do: 
 // BuiltViews gives the names of the views that this program can show, in the default order.
 func (s *Service) BuiltViews() []string { return views.Built() }
 
+// FetchStocks makes the stocks view ask for every ticker now, one request each. The display keeps the old data until
+// the answers come. The result shows on the display and in the status.
+func (s *Service) FetchStocks() error { return s.queue(loop.Command{Do: "fetch", View: "stocks"}) }
+
 // stockKey is the form of a stock API key: printable ASCII, no space.
 var stockKey = regexp.MustCompile(`^[!-~]{1,128}$`)
 

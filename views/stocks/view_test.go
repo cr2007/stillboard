@@ -140,6 +140,26 @@ func TestParseRefusesBadCloses(t *testing.T) {
 	}
 }
 
+// Fetch now: Stale keeps the data and makes the next fetch, due at once, ask for every symbol.
+func TestStaleFetchesAllNow(t *testing.T) {
+	asked := 0
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) { asked++; okHandler(w, r) }, "AAA", "BBB")
+	if err := v.Fetch(context.Background(), fri); err != nil || asked != 2 {
+		t.Fatal(err, asked)
+	}
+	later := fri.Add(time.Hour)
+	v.Stale()
+	if len(v.ticks[0].closes) == 0 {
+		t.Fatal("Stale dropped the data")
+	}
+	if next := v.Next(later); !next.Equal(later) {
+		t.Fatalf("next %v, want now", next)
+	}
+	if err := v.Fetch(context.Background(), later); err != nil || asked != 4 {
+		t.Fatal("a fetch after Stale:", err, asked)
+	}
+}
+
 func TestParseKeepsNewest30Sorted(t *testing.T) {
 	days, cl := walk(2, 50, 40, fri)
 	s, _, _ := parse([]byte(body("X", days, cl)))

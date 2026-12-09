@@ -174,6 +174,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
     if (name !== st.View) action("full", 3400, async () => ({ View: name, Frame: await frame((shown ^= 1), "full", 4.8) }));
   },
   "Service.StockKeySet": () => keySet,
+  "Service.FetchStocks": () => {},
   "Service.SetStockKey": (key: string) => {
     if (/\s/.test(key.trim())) throw new Error("the key has a space or a character that is not in a key");
     keySet = !!key.trim();

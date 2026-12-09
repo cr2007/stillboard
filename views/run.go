@@ -71,24 +71,24 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 			delete(s.runs, name)
 		case !reflect.DeepEqual(v, old):
 			r.stop()
-			s.runs[name] = s.start(ctx, v, true, r.v)
+			s.runs[name] = s.start(ctx, v, true, r.v, false)
 		}
 	}
 	for name, v := range need {
 		if s.runs[name] == nil {
-			s.runs[name] = s.start(ctx, v, false, nil)
+			s.runs[name] = s.start(ctx, v, false, nil, false)
 		}
 	}
 }
 
-// Restart makes the running view name again, so it fetches at once: the app calls it after a new stock key. The new
-// view is ready at once, as in Sync.
+// Restart makes the running view name again, so it fetches all its data at once: the app calls it after a new stock
+// key and for "Fetch now". A view with Carry and Stale methods keeps its data on the display until the answers come.
 func (s *Set) Restart(ctx context.Context, name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r := s.runs[name]; r != nil {
 		r.stop()
-		s.runs[name] = s.start(ctx, r.cfg, true, nil)
+		s.runs[name] = s.start(ctx, r.cfg, true, r.v, true)
 	}
 }
 
@@ -149,12 +149,15 @@ func (s *Set) Shows(cur, name string) bool {
 }
 
 // start makes the view of v and runs it until ctx ends or the run stops. ready marks a view made again. old is the
-// view that the new one replaces, or nil.
-func (s *Set) start(ctx context.Context, v config.View, ready bool, old View) *run {
+// view that the new one replaces, or nil. stale makes the new view fetch all its data at once.
+func (s *Set) start(ctx context.Context, v config.View, ready bool, old View, stale bool) *run {
 	ctx, stop := context.WithCancel(ctx)
 	nv := makers[v.Name](v, s.dir)
 	if c, ok := nv.(interface{ Carry(View) }); ok && old != nil {
 		c.Carry(old) // a config edit must not fetch all the data again (the free stock key allows 25 requests a day)
+	}
+	if f, ok := nv.(interface{ Stale() }); ok && stale {
+		f.Stale() // before the runner starts, so its first Next gives now
 	}
 	r := &run{cfg: v, v: nv, stop: stop}
 	r.ready.Store(ready)

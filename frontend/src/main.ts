@@ -451,6 +451,7 @@ function renderViews() {
   renderTickers(stocks?.tickers ?? []);
   $("#key-state").textContent = keySet ? "Key set" : "No key";
   $("#key-clear").hidden = !keySet;
+  fetchBtn.disabled = !keySet || Date.now() < fetchLock;
 }
 
 const view = (c: Config, name: string) => c.views.find((x) => x.name === name)!;
@@ -573,6 +574,19 @@ $("#key-save").addEventListener("click", (e) => {
   void setKey(e.currentTarget as HTMLButtonElement, keyIn.value);
 });
 $("#key-clear").addEventListener("click", (e) => void setKey(e.currentTarget as HTMLButtonElement, ""));
+
+// Fetch now: each press asks once per ticker, so the button rests for a minute after a press.
+const fetchBtn = $<HTMLButtonElement>("#stocks-fetch");
+let fetchLock = 0;
+fetchBtn.addEventListener("click", () => {
+  fetchLock = Date.now() + 60_000;
+  fetchBtn.disabled = true;
+  setTimeout(() => (fetchBtn.disabled = !keySet), 60_000);
+  Service.fetchStocks().then(
+    () => mark(fetchBtn, "Fetching"),
+    (e) => mark(fetchBtn, msg(e), true),
+  );
+});
 
 on("#chirp-on", (c, el) => (c.alerts.chirp = el.checked));
 on('input[name="gap"]', (c, el) => (c.alerts.gap_min = Number(el.value)));

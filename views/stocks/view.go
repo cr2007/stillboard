@@ -165,6 +165,17 @@ func (v *View) Carry(old views.View) {
 	v.last, v.st, v.goodAt, v.burst = last, st, goodAt, burst
 }
 
+// Stale makes the next fetch ask for every symbol at once ("Fetch now", a new key). The data stays on the display
+// until the answers come.
+func (v *View) Stale() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for i := range v.ticks {
+		v.ticks[i].at = time.Time{}
+	}
+	v.last = time.Time{}
+}
+
 // slot gives the last fetch_at time at or before now.
 func (v *View) slot(now time.Time) time.Time {
 	h, m := v.fetchAt()

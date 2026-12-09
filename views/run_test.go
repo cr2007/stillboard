@@ -28,9 +28,12 @@ type fake struct {
 	last    time.Time
 	dead    bool // the fetch context had no deadline
 	carried View // the view that Carry took data from
+	stale   bool // Stale was called
 }
 
 func (f *fake) Carry(old View) { f.carried = old }
+
+func (f *fake) Stale() { f.stale = true }
 
 func (f *fake) Name() string { return f.name }
 
@@ -343,7 +346,7 @@ func TestRestart(t *testing.T) {
 		r.set.Restart(ctx, "stocks")
 		r.set.Restart(ctx, "repos") // not running: nothing to do
 		synctest.Wait()
-		if v := r.view("stocks"); v == old || v.count() != 1 || r.view("repos") != nil {
+		if v := r.view("stocks"); v == old || v.count() != 1 || r.view("repos") != nil || v.carried != old || !v.stale {
 			t.Fatalf("restart: %+v", v)
 		}
 	})

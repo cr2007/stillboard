@@ -12,6 +12,8 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/cr2007/stillboard/lock"
@@ -28,7 +30,7 @@ type Guard struct{ in io.WriteCloser }
 
 // Start runs the child. logPath is the log file that the child appends to, or "" for stderr only. It returns nil, and logs, when the child does not start: the parent runs on with no guard.
 func Start(logger *log.Logger, logPath string) *Guard {
-	exe, err := childPath(os.Getenv("APPIMAGE"), os.Executable)
+	exe, err := childPath(os.Getenv("APPIMAGE"), os.Getenv("APPDIR"), os.Executable)
 	if err != nil {
 		logger.Printf("watchdog: %v", err)
 		return nil
@@ -48,13 +50,18 @@ func Start(logger *log.Logger, logPath string) *Guard {
 	return &Guard{in}
 }
 
-// childPath gives the program of the child: appImage (the APPIMAGE variable) when set, else exe. In an AppImage, exe
-// is in the mount of the image, which can end when the parent dies.
-func childPath(appImage string, exe func() (string, error)) (string, error) {
-	if appImage != "" {
+// childPath gives the program of the child: appImage (the APPIMAGE variable) when exe is in appDir (APPDIR, the
+// mount of that image), else exe. In an AppImage, exe is in the mount, which can end when the parent dies. Another
+// AppImage passes its own APPIMAGE to its child processes, so a deb or tar.gz stillboard must not run it.
+func childPath(appImage, appDir string, exe func() (string, error)) (string, error) {
+	p, err := exe()
+	if err != nil {
+		return "", err
+	}
+	if appImage != "" && appDir != "" && strings.HasPrefix(p, filepath.Clean(appDir)+string(filepath.Separator)) {
 		return appImage, nil
 	}
-	return exe()
+	return p, nil
 }
 
 // Done tells the child that the quit was clean. Call it after the stop frame went out or failed.

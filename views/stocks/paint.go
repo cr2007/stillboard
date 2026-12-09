@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/views"
 )
 
 var (
@@ -18,14 +19,6 @@ var (
 
 func ink(c *screen.Canvas, x, y int) { c.SetColorIndex(x, y, 1) }
 
-func comma(n int) string {
-	s := fmt.Sprint(n)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
-}
-
 // price rounds once, so 1.999 gives "2.00", not "1.00".
 func price(v float64) string {
 	s := strconv.FormatFloat(v, 'f', 2, 64)
@@ -34,7 +27,7 @@ func price(v float64) string {
 	if !ok || err != nil {
 		return s
 	}
-	return comma(n) + "." + frac
+	return views.Comma(n) + "." + frac
 }
 
 // change gives the move of the last close against the one before, and its percent.

@@ -217,27 +217,13 @@ func (v *View) Next(now time.Time) time.Time {
 	return n
 }
 
+// fetchAt gives the hour and minute of FetchAt. Config checks the form; another value gives 06:00.
 func (v *View) fetchAt() (int, int) {
-	var h, m int
-	s := v.cfg.FetchAt
-	if len(s) == 5 && s[2] == ':' {
-		h, m = atoi(s[:2]), atoi(s[3:])
-		if h >= 0 && h < 24 && m >= 0 && m < 60 {
-			return h, m
-		}
+	t, err := time.Parse("15:04", v.cfg.FetchAt)
+	if err != nil {
+		return 6, 0
 	}
-	return 6, 0
-}
-
-func atoi(s string) int {
-	n := 0
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return -1
-		}
-		n = n*10 + int(r-'0')
-	}
-	return n
+	return t.Hour(), t.Minute()
 }
 
 // Bar gives the title and the instance text of the title bar.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
@@ -53,6 +54,15 @@ func Built() []string {
 		}
 	}
 	return out
+}
+
+// Comma gives n with a comma between each group of three digits: 1234567 gives "1,234,567". n is 0 or more.
+func Comma(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 // Stamp gives at for a title bar instance: "15:04" on the day of now, else "2 Jan". It changes only at a day step, so

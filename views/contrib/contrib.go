@@ -221,14 +221,6 @@ func notice(c *screen.Canvas, box image.Rectangle, line string) {
 // small reports whether a box gets the compact layout (strip panels and mashup quadrants).
 func small(b image.Rectangle) bool { return b.Dy() < 180 || b.Dx() < 300 }
 
-func comma(n int) string {
-	s := fmt.Sprint(n)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
-}
-
 // thresholds are the quartiles of the days with contributions. GitHub's own levels follow the maximum, so one
 // busy day puts most days in level 1. Quartiles spread the four greys.
 func thresholds(days []day) [3]int {
@@ -369,7 +361,7 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	}
 	y := box.Min.Y
 	if sm {
-		st, year, run := screen.TitleBarText, comma(total(days))+" in a year", fmt.Sprintf("%d day streak", streak(idx, now))
+		st, year, run := screen.TitleBarText, views.Comma(total(days))+" in a year", fmt.Sprintf("%d day streak", streak(idx, now))
 		lines := []string{year + ", " + run}
 		if st.Width(lines[0]) > box.Dx()-4 && box.Dy() > box.Dx() { // a tall box has room for two lines: no cut
 			lines = []string{year, run}
@@ -379,7 +371,7 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 			y += 22
 		}
 	} else {
-		left := comma(total(days)) + " contributions"
+		left := views.Comma(total(days)) + " contributions"
 		vs := screen.ValueBase
 		right := fmt.Sprintf("%d day streak", streak(idx, now))
 		if vs.Width(left)+screen.LabelBase.Width(right)+20 > box.Dx() {
@@ -409,7 +401,7 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 		x := area.Min.X + i%cols*(tw+gapX)
 		ty := oy + i/cols*(th6+gapY)
 		c.Text(x, ty, lab, m.Format("Jan"))
-		tot := comma(monthTotal(idx, m))
+		tot := views.Comma(monthTotal(idx, m))
 		c.Text(x+tw-g-lab.Width(tot), ty, lab, tot)
 		off := int(m.Weekday())
 		for d := m; d.Month() == m.Month(); d = d.AddDate(0, 0, 1) {

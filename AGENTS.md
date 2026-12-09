@@ -33,6 +33,7 @@
 
 ## Git
 - tuios keeps checkpoint commits under `refs/tuios/`. They hold conversation text. Push only `main`. Never use `git push --all` or `--mirror`.
+- Merge a branch locally with a signed merge commit (`git merge --no-ff`), then push. A merge on GitHub is signed with the GitHub key, not the person's.
 
 ## Goldens
 - The stocks goldens update with `UPDATE=1 go test ./views/stocks`. The other packages use the `-update` flag.
@@ -44,3 +45,11 @@
 - macOS WebKit moves Tab only between text fields. Tests press Option+Tab there.
 - Ubuntu 24.04 blocks the user namespace of the WebKitGTK sandbox. The .deb ships an AppArmor profile (`scripts/deb-apparmor.sh`); other installs print the fixes.
 - The fake page takes `?startms=N` to delay the first status, as the real app does at start.
+- A job cancelled with "The job was not acquired by Runner of type hosted" is a GitHub capacity fault (often `macos-26` arm64). Re-run it with `gh run rerun ID --failed`; the person allows this.
+- `gh run view --log` refuses until the whole run ends. Read one job: `gh api --allow-escape-sequences repos/cr2007/stillboard/actions/jobs/JOB_ID/logs`.
+
+## Icons
+- MyGo makes the Windows `.ico` (16 to 256 px) itself from `resources/icon.png` (1024 px) with a box average. The master must read well after that shrink.
+- Hand-fitted small sizes ship only through `macos.icon` (an `.icns`) and by adding PNGs to the Linux packages. The `.deb` gets only 256 and 512 px from MyGo.
+- `Tray.SetIcon(png, template)` changes the tray icon at run time, so the tray can show the state.
+- The icon concept lab is outside the repo: `~/.local/share/stillboard-design/icon-lab`.

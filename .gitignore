@@ -26,8 +26,12 @@ profile.cov
 go.work
 go.work.sum
 
-# env file
+# env file and local secrets: a copied key or config must not reach git objects (tuios checkpoints keep
+# untracked files too)
 .env
+.env.*
+*.key
+/config.json
 
 # Editor/IDE
 # .idea/

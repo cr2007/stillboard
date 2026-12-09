@@ -23,18 +23,22 @@ var ErrNoKey = errors.New("stock key missing")
 
 // LoadKey reads the key file views.KeyFile in dir. It refuses a file that other users can read (not on Windows).
 func LoadKey(dir string) (string, error) {
-	p := filepath.Join(dir, views.KeyFile)
-	fi, err := os.Stat(p)
+	f, err := os.Open(filepath.Join(dir, views.KeyFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", ErrNoKey
 	}
 	if err != nil {
 		return "", err
 	}
+	defer f.Close()
+	fi, err := f.Stat() // the mode of the file that is read, not of a path that can change in between
+	if err != nil {
+		return "", err
+	}
 	if err := wideMode(runtime.GOOS, fi.Mode()); err != nil {
 		return "", err
 	}
-	b, err := os.ReadFile(p)
+	b, err := io.ReadAll(io.LimitReader(f, 4096)) // a key has at most 128 characters
 	if err != nil {
 		return "", err
 	}

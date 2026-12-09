@@ -32,7 +32,7 @@
 - Never log the raw text of an API error. The Alpha Vantage limit messages contain the key. Log only the kind of error.
 
 ## Git
-- tuios keeps checkpoint commits under `refs/tuios/`. They hold conversation text. Push only `main`. Never use `git push --all` or `--mirror`.
+- tuios keeps checkpoint commits under `refs/tuios/`. They hold conversation text. Push only `main` and the release tags the person asks for. Never use `git push --all`, `--mirror` or `--tags`.
 - Merge a branch locally with a signed merge commit (`git merge --no-ff`), then push. A merge on GitHub is signed with the GitHub key, not the person's.
 
 ## Goldens

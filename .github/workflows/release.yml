@@ -66,8 +66,14 @@ jobs:
         env:
           MAINTAINER: ${{ secrets.PACKAGE_MAINTAINER }}
         run: |
-          if [ -n "$MAINTAINER" ]; then
-            jq --arg m "$MAINTAINER" '.linux.maintainer = $m' mygo.json >mygo.json.new
+          # a secret set from a file can end with a newline; the package field must be one line
+          m=$(printf '%s' "$MAINTAINER" | tr -d '\r\n')
+          if [ -n "$m" ]; then
+            if ! printf '%s' "$m" | grep -Eq '^[^<>]+ <[^<>@ ]+@[^<> ]+>$'; then
+              echo "::error::PACKAGE_MAINTAINER must be one line: Name <email>"
+              exit 1
+            fi
+            jq --arg m "$m" '.linux.maintainer = $m' mygo.json >mygo.json.new
             mv mygo.json.new mygo.json
             echo "The maintainer comes from the PACKAGE_MAINTAINER secret."
           else

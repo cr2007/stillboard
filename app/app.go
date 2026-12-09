@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -29,6 +30,9 @@ var trayIcon []byte
 // Run runs the app until it quits and returns the exit code: the loop in a goroutine, one window and a tray icon.
 // A second start shows the window of the first. stderr gets the errors before the log file opens, and the log.
 func Run(stderr io.Writer) int {
+	if runtime.GOOS == "linux" {
+		runtimeDir("/run/user/" + strconv.Itoa(os.Getuid()))
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return 0 // the running app shows its window
 	}
@@ -210,4 +214,16 @@ func private(cfgDir, logs string) {
 		f.Close()
 	}
 	_ = os.Chmod(crash, 0o600)
+}
+
+// runtimeDir sets XDG_RUNTIME_DIR to dir when the session did not set it and dir is a private folder. MyGo keeps its
+// single-instance socket in XDG_RUNTIME_DIR, else in the shared temp folder, where another account can make the
+// socket first: each start then hands over to it and quits. The tuios client and the device lock use dir too.
+func runtimeDir(dir string) {
+	if os.Getenv("XDG_RUNTIME_DIR") != "" {
+		return
+	}
+	if fi, err := os.Stat(dir); err == nil && fi.IsDir() && fi.Mode().Perm() == 0o700 {
+		_ = os.Setenv("XDG_RUNTIME_DIR", dir)
+	}
 }

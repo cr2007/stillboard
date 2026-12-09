@@ -61,9 +61,11 @@ func DrawGlyph(c *screen.Canvas, x, y, n int, g Glyph) {
 		line(c, x, y, n, 0.75, 0.8-ry, 0.75, 0.12, w, true)
 		line(c, x, y, n, 0.75, 0.12, 0.58, 0.29, w, true) // an up head: it reads better than the Octicon bend at 14 px
 		line(c, x, y, n, 0.75, 0.12, 0.92, 0.29, w, true)
-	case Issue: // a ring with a dot
-		disc(c, x, y, f/2, f/2, f/2, float64(w))
-		disc(c, x, y, f/2, f/2, f*0.15+0.5, 0)
+	case Issue: // a ring with a small dot, as the Octicon
+		// f/2-0.25 gives a top and bottom run of 4 px at 14 to 18 px: the full f/2 gave flat sides of 6 px. The dot is
+		// about a tenth of the box, a 4 x 4 disc with no corners at 16 and 18 px.
+		disc(c, x, y, f/2, f/2, f/2-0.25, float64(w))
+		disc(c, x, y, f/2, f/2, f*0.08+0.45, 0)
 	case Star: // a filled five point star
 		var p [][2]float64
 		for i := range 10 {

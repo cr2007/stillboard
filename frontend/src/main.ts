@@ -387,6 +387,9 @@ function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, 
   });
 }
 
+// keyRow gives the row part of a data-key: "BRK-B-up" gives "BRK-B" (a ticker can hold a hyphen).
+const keyRow = (key: string) => key.slice(0, key.lastIndexOf("-"));
+
 // renderViews shows the views in their config order: on or off, Show, and Up and Down to set the order.
 function renderViews() {
   const key = (document.activeElement as HTMLElement | null)?.dataset.key; // the focus stays on its control
@@ -394,14 +397,19 @@ function renderViews() {
     ...cfg.views.map((v, i) => {
       const li = document.createElement("li");
       const name = NAMES[v.name] ?? v.name, has = built.includes(v.name), shown = st?.View === v.name;
-      li.innerHTML = `<label class="check"><input type="checkbox" data-key="${v.name}-on"><span></span></label>
+      // static markup only: names go in through dataset and textContent, never through HTML
+      li.innerHTML = `<label class="check"><input type="checkbox"><span></span></label>
         <span class="views__acts">
-          <button class="link" type="button" data-key="${v.name}-show">Show</button>
-          <button class="link" type="button" data-key="${v.name}-up">Up</button>
-          <button class="link" type="button" data-key="${v.name}-down">Down</button>
+          <button class="link" type="button">Show</button>
+          <button class="link" type="button">Up</button>
+          <button class="link" type="button">Down</button>
         </span>
         <span class="views__note"></span>`;
       const box = li.querySelector("input")!, [show, up, down] = li.querySelectorAll("button");
+      box.dataset.key = `${v.name}-on`;
+      show!.dataset.key = `${v.name}-show`;
+      up!.dataset.key = `${v.name}-up`;
+      down!.dataset.key = `${v.name}-down`;
       li.querySelector(".check span")!.textContent = name;
       li.querySelector(".views__note")!.textContent = !has ? "Not built yet" : shown ? "On the display" : "";
       box.checked = v.on && has;
@@ -424,8 +432,8 @@ function renderViews() {
     }),
   );
   if (key) {
-    const el = viewList.querySelector<HTMLElement>(`[data-key="${key}"]`);
-    (el && !(el as HTMLButtonElement).disabled ? el : viewList.querySelector<HTMLElement>(`[data-key^="${key.split("-")[0]}-"]:not(:disabled)`))?.focus();
+    const el = viewList.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+    (el && !(el as HTMLButtonElement).disabled ? el : viewList.querySelector<HTMLElement>(`[data-key^="${CSS.escape(keyRow(key))}-"]:not(:disabled)`))?.focus();
   }
   const stocks = cfg.views.find((v) => v.name === "stocks");
   $("#stocks").hidden = !built.includes("stocks");
@@ -476,12 +484,15 @@ function renderTickers(list: string[]) {
       li.dataset.sym = s;
       li.innerHTML = `<span class="tickers__sym"></span>
         <span class="views__acts">
-          <button class="link" type="button" data-key="${s}-up">Up</button>
-          <button class="link" type="button" data-key="${s}-down">Down</button>
-          <button class="link" type="button" data-key="${s}-rm">Remove</button>
+          <button class="link" type="button">Up</button>
+          <button class="link" type="button">Down</button>
+          <button class="link" type="button">Remove</button>
         </span>`;
       li.querySelector(".tickers__sym")!.textContent = s;
       const [up, down, rm] = li.querySelectorAll("button");
+      up!.dataset.key = `${s}-up`;
+      down!.dataset.key = `${s}-down`;
+      rm!.dataset.key = `${s}-rm`;
       up!.setAttribute("aria-label", `Move ${s} up`);
       down!.setAttribute("aria-label", `Move ${s} down`);
       rm!.setAttribute("aria-label", `Remove ${s}`);
@@ -498,7 +509,7 @@ function renderTickers(list: string[]) {
       return li;
     }),
   );
-  if (key) (tickerList.querySelector<HTMLElement>(`[data-key="${key}"]:not(:disabled)`) ?? tickerList.querySelector<HTMLElement>(`[data-key^="${key.split("-")[0]}-"]:not(:disabled)`) ?? (key.endsWith("-rm") ? tickerIn : null))?.focus();
+  if (key) (tickerList.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:not(:disabled)`) ?? tickerList.querySelector<HTMLElement>(`[data-key^="${CSS.escape(keyRow(key))}-"]:not(:disabled)`) ?? (key.endsWith("-rm") ? tickerIn : null))?.focus();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   for (const li of tickerList.children as HTMLCollectionOf<HTMLElement>) {
     const dy = (before.get(li.dataset.sym) ?? li.getBoundingClientRect().top) - li.getBoundingClientRect().top;

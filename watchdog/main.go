@@ -27,7 +27,7 @@ func Main(args []string) int {
 		return 2
 	}
 	if logPath != "" {
-		if f, err := openLog(logPath); err == nil {
+		if f, err := OpenLog(logPath); err == nil {
 			defer f.Close()
 			logger.SetOutput(io.MultiWriter(f, os.Stderr))
 		}

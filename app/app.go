@@ -97,7 +97,7 @@ func Run(stderr io.Writer) int {
 	}
 	mygo.App.WhenReady(func() {
 		if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
-			if f, err := openLog(filepath.Join(dir, "stillboard.log")); err == nil {
+			if f, err := watchdog.OpenLog(filepath.Join(dir, "stillboard.log")); err == nil {
 				logFile = filepath.Join(dir, "stillboard.log")
 				logger.SetOutput(io.MultiWriter(f, stderr)) // the file first: a GUI app on Windows has no stderr
 			}
@@ -189,13 +189,4 @@ func quitOnHangup(quit func()) {
 		signal.Ignore(syscall.SIGHUP)
 		quit()
 	}()
-}
-
-// openLog opens the log file to append. A file over 1 MB starts again, as the MyGo crash log does.
-func openLog(path string) (*os.File, error) {
-	// Truncate before the open: on Windows an O_APPEND handle has no write access, so f.Truncate fails there.
-	if st, err := os.Stat(path); err == nil && st.Size() > 1<<20 {
-		_ = os.Truncate(path, 0)
-	}
-	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 }

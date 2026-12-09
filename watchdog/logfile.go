@@ -24,8 +24,8 @@ func parseArgs(args []string) (string, error) {
 	return *p, err
 }
 
-// openLog opens the log file to append, as the app does: mode 0600, and a file over 1 MB starts again.
-func openLog(path string) (*os.File, error) {
+// OpenLog opens a log file of the app or the watchdog to append: mode 0600, and a file over 1 MB starts again.
+func OpenLog(path string) (*os.File, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}

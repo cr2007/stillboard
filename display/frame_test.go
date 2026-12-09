@@ -20,7 +20,7 @@ func TestCanvas(t *testing.T) {
 
 func TestSizeFile(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "stillboard", "display.json") // writeFile makes the folder
+	path := filepath.Join(dir, "stillboard", "display.json") // WriteFile makes the folder
 	if got := LoadSize(path); got != DefaultSize {
 		t.Errorf("missing file: %+v, want DefaultSize", got)
 	}

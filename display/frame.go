@@ -6,12 +6,12 @@ import (
 	"errors"
 	"image"
 	"os"
-	"path/filepath"
 	"time"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/config"
 	"github.com/cr2007/go-opendisplay/dither"
+	stillconfig "github.com/cr2007/stillboard/config"
 )
 
 // Size is what stillboard keeps of the device config, in display.json.
@@ -56,19 +56,7 @@ func SaveSize(path string, s Size) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(path, b)
-}
-
-// writeFile makes the folder, writes path+".tmp", then renames it to path, so a reader never sees half a file.
-func writeFile(path string, b []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return stillconfig.WriteFile(path, b)
 }
 
 // Frame is one board frame, ready for the panel.

@@ -131,7 +131,7 @@ func (s *Service) save(c config.Config) error {
 	if _, err := config.Parse(b); err != nil {
 		return errors.New(strings.TrimPrefix(err.Error(), "config: "))
 	}
-	if err := writeFile(s.path, append(b, '\n')); err != nil {
+	if err := config.WriteFile(s.path, append(b, '\n')); err != nil {
 		return err
 	}
 	s.file.Stale() // a write with the same size in the same mod time tick is not missed
@@ -237,7 +237,7 @@ func (s *Service) SetStockKey(key string) error {
 		}
 	} else if !stockKey.MatchString(key) {
 		return errors.New("the key has a space or a character that is not in a key")
-	} else if err := writeFile(path, []byte(key)); err != nil { // writeFile makes the file 0600
+	} else if err := config.WriteFile(path, []byte(key)); err != nil { // WriteFile makes the file 0600
 		return err
 	}
 	_ = s.queue(loop.Command{Do: "fetch", View: "stocks"}) // a full queue only delays it: the view fetches at its next time
@@ -317,30 +317,4 @@ func frameOf(p *image.Paletted, at time.Time, refresh string, secs float64) Fram
 	}
 	return Frame{PNG: "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes()),
 		W: p.Rect.Dx(), H: p.Rect.Dy(), At: at.UnixMilli(), Refresh: refresh, Secs: secs}
-}
-
-// writeFile writes b to a temp file in the folder of path, then renames it to path, so a reader never sees half a file.
-// When path is a symlink, the file it points to gets b, and the symlink stays.
-func writeFile(path string, b []byte) error {
-	if p, err := filepath.EvalSymlinks(path); err == nil {
-		path = p
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), "config-*.tmp")
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(b)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), path)
-	}
-	if err != nil {
-		os.Remove(f.Name())
-	}
-	return err
 }

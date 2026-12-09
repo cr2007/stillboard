@@ -282,3 +282,30 @@ func (f *File) lastGood() Config {
 	}
 	return f.good
 }
+
+// WriteFile writes b to a temp file in the folder of path, then renames it to path, so a reader never sees half a file. The file
+// has mode 0600.
+// When path is a symlink, the file it points to gets b, and the symlink stays.
+func WriteFile(path string, b []byte) error {
+	if p, err := filepath.EvalSymlinks(path); err == nil {
+		path = p
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+"-*.tmp")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
+}

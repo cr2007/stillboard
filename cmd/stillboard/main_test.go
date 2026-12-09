@@ -41,7 +41,7 @@ func TestRenderBadSize(t *testing.T) {
 }
 
 func TestRenderNoTuios(t *testing.T) {
-	t.Setenv("TUIOS_SOCKET", filepath.Join(t.TempDir(), "none.sock"))
+	t.Setenv("TUIOS_SOCKET", filepath.Join(t.TempDir(), "none", "none.sock")) // a missing folder: no daemon
 	out := filepath.Join(t.TempDir(), "x.png")
 	var buf bytes.Buffer
 	if got := render([]string{"-o", out}, &buf); got != 1 {

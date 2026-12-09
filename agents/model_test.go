@@ -657,3 +657,22 @@ func page(rows []Row, slots, k int) ([]string, int) {
 	}
 	return out, pages
 }
+
+// A long Root chain costs linear time. rootOf used to scan the whole list for each step: 1000 agents took about 3 s.
+func TestBuildLongChain(t *testing.T) {
+	list := make([]Agent, 5000)
+	for i := range list {
+		list[i] = ag(fmt.Sprint("w", i), "", "working", time.Minute)
+		if i > 0 {
+			list[i].Root = &Ref{Window: fmt.Sprint("w", i-1)}
+		}
+	}
+	start := time.Now()
+	m := Build(list, now)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("Build took %v", d)
+	}
+	if len(m.Rows) == 0 || m.Rows[0].Agent.Window != "w0" {
+		t.Fatalf("the chain does not sit under w0: %d rows", len(m.Rows))
+	}
+}

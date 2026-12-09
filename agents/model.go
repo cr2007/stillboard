@@ -126,9 +126,12 @@ func count(n int, noun string) string {
 func Build(list []Agent, now time.Time) Model {
 	var m Model
 	present := map[string]bool{}
+	roots := map[string]*Ref{} // the last entry of a window wins, as in the list scan before
 	for _, a := range list {
 		present[a.Window] = true
+		roots[a.Window] = a.Root
 	}
+	memo := map[string]string{}
 	var trees []*tree
 	byLead := map[string]*tree{}
 	var kids []Agent
@@ -144,7 +147,7 @@ func Build(list []Agent, now time.Time) Model {
 	for _, a := range kids {
 		t := byLead[a.Root.Window]
 		if t == nil { // the root is itself a child: sit flat under its own root
-			t = byLead[rootOf(list, a.Root.Window)]
+			t = byLead[rootOf(roots, memo, len(list), a.Root.Window)]
 		}
 		if t == nil { // root cycle: show as a lead
 			trees = append(trees, &tree{lead: a})
@@ -444,19 +447,24 @@ func (r Row) withSubs(k int) []Row {
 	return out
 }
 
-// rootOf follows Root links from a window to the top lead.
-func rootOf(list []Agent, win string) string {
-	for range list {
-		var next *Ref
-		for _, a := range list {
-			if a.Window == win {
-				next = a.Root
-			}
+// rootOf follows Root links from a window to the top lead, at most n steps (a cycle). memo keeps the top lead of
+// each window on the way, so a long chain costs linear time, not cubic.
+func rootOf(roots map[string]*Ref, memo map[string]string, n int, win string) string {
+	var path []string
+	for range n {
+		if top, ok := memo[win]; ok {
+			win = top
+			break
 		}
+		next := roots[win]
 		if next == nil || next.Window == win {
-			return win
+			break
 		}
+		path = append(path, win)
 		win = next.Window
+	}
+	for _, p := range path {
+		memo[p] = win
 	}
 	return win
 }

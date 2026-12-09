@@ -34,7 +34,7 @@ func TestRunSecondInstance(t *testing.T) {
 	// run must stop at the lock: if it does not, it finds no tuios and no device lock of the person.
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	t.Setenv("TUIOS_SOCKET", filepath.Join(t.TempDir(), "none.sock"))
+	t.Setenv("TUIOS_SOCKET", filepath.Join(t.TempDir(), "none", "none.sock")) // a missing folder: no daemon
 	p, err := lock.InstancePath()
 	if err != nil {
 		t.Fatal(err)

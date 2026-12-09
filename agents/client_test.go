@@ -68,7 +68,7 @@ func TestListError(t *testing.T) {
 }
 
 func TestListNoDaemon(t *testing.T) {
-	_, err := List(t.Context(), filepath.Join(t.TempDir(), "none.sock"))
+	_, err := List(t.Context(), filepath.Join(t.TempDir(), "none", "none.sock"))
 	if err == nil || !strings.Contains(err.Error(), "tuios is not running") {
 		t.Fatalf("err = %v", err)
 	}
@@ -114,5 +114,12 @@ func TestListSession(t *testing.T) {
 	list, err := List(t.Context(), path)
 	if err != nil || len(list) != 1 || list[0].Session != "work" {
 		t.Fatalf("list %+v, err %v", list, err)
+	}
+}
+
+func TestListRefusesLongLine(t *testing.T) {
+	path, _ := fakeServer(t, `{"id":1,"result":{"agents":[{"name":"`+strings.Repeat("a", maxLine)+`"}]}}`)
+	if _, err := List(t.Context(), path); err == nil || !strings.Contains(err.Error(), "over 4 MiB") {
+		t.Fatalf("err %v", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -67,7 +68,7 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 	if _, err := conn.Write(append(req, '\n')); err != nil {
 		return fmt.Errorf("tuios request: %w", err)
 	}
-	line, err := bufio.NewReader(conn).ReadBytes('\n')
+	line, err := readLine(bufio.NewReader(conn))
 	if err != nil {
 		return fmt.Errorf("tuios reply: %w", err)
 	}
@@ -93,12 +94,33 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 	return nil
 }
 
+// maxLine caps one reply or event line of tuios. A list of a few hundred agents is far below it.
+const maxLine = 4 << 20
+
+// readLine reads one line of at most maxLine bytes, so a wrong peer cannot fill the memory.
+func readLine(r *bufio.Reader) ([]byte, error) {
+	var line []byte
+	for {
+		chunk, err := r.ReadSlice('\n')
+		line = append(line, chunk...)
+		if len(line) > maxLine {
+			return nil, errors.New("line over 4 MiB")
+		}
+		if err != bufio.ErrBufferFull {
+			return line, err
+		}
+	}
+}
+
 // dial connects to the tuios socket. It gives up after 5 s when ctx has no deadline.
 func dial(ctx context.Context, path string) (net.Conn, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
+	}
+	if err := privateDir(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("tuios socket folder %s: %w", filepath.Dir(path), err)
 	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", path)

@@ -52,7 +52,7 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 		return end(from, fmt.Errorf("tuios request: %w", err))
 	}
 	r := bufio.NewReader(conn)
-	line, err := r.ReadBytes('\n')
+	line, err := readLine(r)
 	if err != nil {
 		return end(from, fmt.Errorf("tuios reply: %w", err))
 	}
@@ -76,7 +76,7 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 	conn.SetDeadline(time.Time{})
 	fn()
 	for {
-		line, err := r.ReadBytes('\n')
+		line, err := readLine(r)
 		if err != nil {
 			return end(cur, fmt.Errorf("tuios stream: %w", err))
 		}

@@ -504,6 +504,10 @@ The person asked for installable builds on 2026-12-07. MyGo `mygo build` makes m
   | macOS | universal | macOS 12 or later (the MyGo default `LSMinimumSystemVersion`) | macOS 15 and 26 (Apple silicon), macOS 26 (Intel). 12 to 14 are not tested. |
 
   Ubuntu 22.04 and Debian 12 cannot run the app: their GTK is older than 4.14.
+  Ubuntu 24.04 blocks the user namespace that the WebKitGTK sandbox (bwrap) needs; Ubuntu 24.10 and later
+  allow it for bwrap. The .deb ships an AppArmor profile that grants `userns` to /opt/stillboard/stillboard only,
+  in the form of Ubuntu's GNOME Web profile (the person approved it on 2026-12-09). Other installs check before
+  the window starts and print the fixes.
 - Flatpak and Snap: not used (call by Claude). The sandbox blocks the tuios socket and the `gh` command
   that the views run, and Bluetooth needs extra permissions.
 - Linux needs GTK 4.14 or later and WebKitGTK 6.0. The packages declare them. The AppImage uses the

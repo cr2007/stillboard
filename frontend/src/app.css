@@ -129,19 +129,13 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 @keyframes ghost { from { opacity: 0.45; } to { opacity: 0; } }
 .switch:has(input:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 4px; }
 
-/* settings: one sheet of one, two or four columns, from the width it gets */
-.settings { display: grid; grid-template-columns: minmax(0, 1fr); border-top: var(--rule-bar) solid var(--color-ink); max-width: 1080px; }
-.group { padding: var(--space-md) var(--space-md) var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; }
+/* settings: one, two or four columns from the width it gets. The groups flow down the columns, so a long group does
+   not leave a hole beside it as a grid row would. */
+.settings { border-top: var(--rule-bar) solid var(--color-ink); max-width: 1080px; column-gap: calc(var(--space-md) * 2); column-rule: var(--rule-hair) solid var(--color-rule); }
+.group { padding: var(--space-md) var(--space-md) var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; break-inside: avoid; }
 .group + .group { border-top: var(--rule-hair) solid var(--color-rule); }
-@container side (min-width: 30rem) {
-  .settings { grid-template-columns: 1fr 1fr; }
-  .group:nth-child(even) { border-left: var(--rule-hair) solid var(--color-rule); padding-left: var(--space-md); }
-  .group:nth-child(2) { border-top: 0; }
-}
-@container side (min-width: 64rem) {
-  .settings { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .group + .group { border-top: 0; border-left: var(--rule-hair) solid var(--color-rule); padding-left: var(--space-md); }
-}
+@container side (min-width: 30rem) { .settings { columns: 2; } .group { padding-right: 0; } }
+@container side (min-width: 64rem) { .settings { columns: 4; } }
 .group__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
 .saved { font: 600 var(--text-xs)/1.2 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 6px; background: var(--color-ink); color: var(--color-paper); opacity: 0; transition: opacity 140ms var(--ease-out); }
 .saved[data-on] { opacity: 1; transition-duration: 220ms; }

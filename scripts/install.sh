@@ -1,5 +1,6 @@
 #!/bin/sh
-# Installs stillboard on Linux or macOS. No telemetry. Files come from GitHub, and each hash is checked.
+# Installs stillboard on Linux or macOS. No telemetry. Files come from GitHub. Each hash is checked against
+# SHA256SUMS of the same release: that finds a broken download. gh attestation verify proves the origin.
 #   curl -fsSL https://github.com/cr2007/stillboard/releases/latest/download/install.sh | sh
 #   curl -fsSL .../install.sh | sh -s -- --uninstall
 # Options:   --uninstall   remove stillboard

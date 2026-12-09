@@ -51,5 +51,6 @@ func sandboxProblem() string {
 Fix it in one of these ways:
   1. Install the .deb package. It adds an AppArmor profile.
   2. Add an AppArmor profile with "userns," for this file: %s
-  3. Start with WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1. This turns the sandbox off.`, exe)
+  3. Start with WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1. This turns the sandbox off: a bug in the page can
+     then run code with your rights. Use it only for a test.`, exe)
 }

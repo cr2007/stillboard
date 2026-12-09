@@ -70,8 +70,9 @@ The `arm64` files work the same way.
 
 Each release has `SHA256SUMS`. In the folder with your files, run
 `sha256sum -c SHA256SUMS --ignore-missing` (macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`).
-Each file also has a build provenance attestation. It shows that GitHub Actions built the file from this repository:
-`gh attestation verify FILE --repo cr2007/stillboard`.
+Each file also has a build provenance attestation. It shows that the release workflow of this repository built the
+file: `gh attestation verify FILE --repo cr2007/stillboard --signer-workflow cr2007/stillboard/.github/workflows/release.yml`.
+`SHA256SUMS` comes from the same release as the files, so it finds a broken download, not a changed release.
 
 ### GNOME
 

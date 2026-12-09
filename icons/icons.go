@@ -66,8 +66,17 @@ func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
 		line(c, x, y, n, 0.29, 0.52, 0.44, 0.67, w, true)
 		line(c, x, y, n, 0.44, 0.67, 0.72, 0.35, w, true)
 	case agents.Working: // three dots
-		for _, fx := range []float64{0.3, 0.5, 0.7} {
-			line(c, x, y, n, fx, 0.5, fx, 0.5, w+1, true)
+		// An even n puts the centre between pixels, where a square dot of odd width cannot sit: discs on the centre at a
+		// whole-pixel pitch get one shape each and stay centred (round 4 px dots at 24, 2 px dots at 20 and 14).
+		pitch, rd := n/4, float64(n)/13
+		for py := 0; py < n; py++ {
+			for px := 0; px < n; px++ {
+				for k := -1; k <= 1; k++ {
+					if math.Hypot(float64(px)-cx-float64(k*pitch), float64(py)-cy) <= rd {
+						set(c, x+px, y+py, true)
+					}
+				}
+			}
 		}
 	}
 }

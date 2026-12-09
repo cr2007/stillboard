@@ -325,23 +325,22 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	}
 
 	// a frame that waits for a real change does not go when that change goes back, unless a tick made it wait
+	// The checks compare painted canvases with the canvas of the last sent frame (set with l.last): the same canvas
+	// gives the same panel frame, so only a frame that goes out costs a Prepare.
 	if force == "" && !tick && l.last != nil && (!l.waiting || !l.tickWait) {
-		f, err := l.paint(draw, l.shownAt)
-		if err != nil {
-			return err
-		}
-		if display.Changed(l.last, f.Idx) == 0 { // only time values changed: they wait for the tick
+		if display.Same(l.st.Frame, l.canvas(draw, l.shownAt)) { // only time values changed: they wait for the tick
 			l.settle()
 			return nil
 		}
 	}
-	f, err := l.paint(draw, now)
-	if err != nil {
-		return err
-	}
-	if force == "" && display.Changed(l.last, f.Idx) == 0 {
+	cv := l.canvas(draw, now)
+	if force == "" && l.last != nil && display.Same(l.st.Frame, cv) {
 		l.settle()
 		return nil
+	}
+	f, err := l.prepare(cv)
+	if err != nil {
+		return err
 	}
 	l.waiting, l.tickWait = true, l.tickWait || tick
 	// A focused pane gives no overlay but its wait is open: Decide must keep an unknown-start entry then.
@@ -505,12 +504,21 @@ func (l *loop) resend(ctx context.Context, draw func(*screen.Canvas, time.Time),
 
 // paint draws at t on a canvas of the display size and prepares the frame.
 func (l *loop) paint(draw func(*screen.Canvas, time.Time), t time.Time) (display.Frame, error) {
-	s := l.d.Size()
-	w, h := s.Canvas()
+	return l.prepare(l.canvas(draw, t))
+}
+
+// canvas paints draw at t on a new canvas of the display size, as the person sees it on the desk.
+func (l *loop) canvas(draw func(*screen.Canvas, time.Time), t time.Time) *image.Paletted {
+	w, h := l.d.Size().Canvas()
 	cv := screen.NewSize(w, h, false)
 	draw(cv, t)
-	f, err := display.Prepare(cv.Paletted, s)
-	f.Canvas = cv.Paletted
+	return cv.Paletted
+}
+
+// prepare makes the panel frame of cv.
+func (l *loop) prepare(cv *image.Paletted) (display.Frame, error) {
+	f, err := display.Prepare(cv, l.d.Size())
+	f.Canvas = cv
 	return f, err
 }
 

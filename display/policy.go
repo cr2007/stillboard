@@ -1,6 +1,7 @@
 package display
 
 import (
+	"bytes"
 	"image"
 	"time"
 
@@ -15,6 +16,20 @@ type Policy struct {
 
 // Changed returns the share of pixels with another index. It returns 1 when
 // a or b is nil or the bounds differ.
+// Same reports whether a and b hold the same pixels: the fast form of Changed(a, b) == 0. A nil frame is never the same.
+func Same(a, b *image.Paletted) bool {
+	if a == nil || b == nil || a.Rect != b.Rect {
+		return false
+	}
+	for y := a.Rect.Min.Y; y < a.Rect.Max.Y; y++ {
+		ia, ib := a.PixOffset(a.Rect.Min.X, y), b.PixOffset(b.Rect.Min.X, y)
+		if !bytes.Equal(a.Pix[ia:ia+a.Rect.Dx()], b.Pix[ib:ib+b.Rect.Dx()]) {
+			return false
+		}
+	}
+	return true
+}
+
 func Changed(a, b *image.Paletted) float64 {
 	if a == nil || b == nil || a.Bounds() != b.Bounds() {
 		return 1

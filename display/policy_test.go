@@ -159,3 +159,22 @@ func TestRetryEdges(t *testing.T) {
 		t.Error("Ready after failures without Trigger")
 	}
 }
+
+func TestSame(t *testing.T) {
+	pal := color.Palette{color.White, color.Black}
+	a := image.NewPaletted(image.Rect(0, 0, 8, 4), pal)
+	b := image.NewPaletted(image.Rect(0, 0, 8, 4), pal)
+	if !Same(a, b) || Same(a, nil) || Same(nil, nil) {
+		t.Fatal("equal or nil frames")
+	}
+	b.SetColorIndex(7, 3, 1)
+	if Same(a, b) {
+		t.Fatal("a frame with one other pixel is the same")
+	}
+	if Same(a, image.NewPaletted(image.Rect(0, 0, 4, 8), pal)) {
+		t.Fatal("frames of other bounds are the same")
+	}
+	if !Same(b.SubImage(image.Rect(0, 0, 4, 2)).(*image.Paletted), a.SubImage(image.Rect(0, 0, 4, 2)).(*image.Paletted)) {
+		t.Fatal("equal parts of wider frames differ")
+	}
+}

@@ -260,13 +260,14 @@ async function act(a: "send" | "full" | "chirp") {
   taken = false;
   start(a);
   alertBox();
-  // the loop never took the press (an error before the send): free the buttons after 30 s
+  // the loop never took the press (an error before the send): free the buttons after 100 s.
+  // The loop reads a press only between passes, and one pass can hold a send of up to about 48 s.
   const guard = setTimeout(() => {
     if (press !== n || running !== a || taken) return;
     finish(false);
     callErr = "The display did not start the command. Try again.";
     alertBox();
-  }, 30_000);
+  }, 100_000);
   try {
     await { send: Service.sendNow, full: Service.fullRefresh, chirp: Service.testChirp }[a]();
   } catch (e) {

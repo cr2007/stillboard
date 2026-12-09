@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -112,17 +111,12 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 }
 
 func classify(err error, out []byte) failure {
-	var ee *exec.ExitError
-	text := strings.ToLower(string(out) + err.Error())
-	if errors.As(err, &ee) {
-		text += strings.ToLower(string(ee.Stderr))
-	}
-	switch {
-	case errors.Is(err, exec.ErrNotFound):
+	switch views.GHFailure(err, out) {
+	case views.GHMissing:
 		return noGH
-	case errors.As(err, &ee) && ee.ExitCode() == 4:
+	case views.GHNoLogin:
 		return noLogin
-	case strings.Contains(text, "rate limit"):
+	case views.GHRateLimit:
 		return rateLimit
 	}
 	return offline

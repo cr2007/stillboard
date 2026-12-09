@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -195,14 +194,12 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		}
 	}
 	if err != nil {
-		var ee *exec.ExitError
-		text := strings.ToLower(err.Error() + string(out))
-		switch {
-		case errors.Is(err, exec.ErrNotFound):
+		switch views.GHFailure(err, out) {
+		case views.GHMissing:
 			v.st = stNoGH
-		case errors.As(err, &ee) && ee.ExitCode() == 4:
+		case views.GHNoLogin:
 			v.st = stNoAuth
-		case strings.Contains(text, "rate limit") || strings.Contains(text, "rate_limited"):
+		case views.GHRateLimit:
 			v.st = stRate
 			v.retryAt = now.Add(every) // the reset time is not known here
 		default:

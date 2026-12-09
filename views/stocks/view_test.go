@@ -131,6 +131,15 @@ func TestEditFetchesOnlyNewSymbols(t *testing.T) {
 	}
 }
 
+func TestParseRefusesBadCloses(t *testing.T) {
+	for _, c := range []string{"NaN", "Inf", "-Inf", "0", "-3.5", "1e300", "x"} {
+		b := `{"Time Series (Daily)": {"2026-12-04": {"4. close": "` + c + `"}, "2026-12-03": {"4. close": "10.0"}}}`
+		if _, oc, err := parse([]byte(b)); oc != errUnknown || err == nil {
+			t.Errorf("close %q: outcome %v, err %v", c, oc, err)
+		}
+	}
+}
+
 func TestParseKeepsNewest30Sorted(t *testing.T) {
 	days, cl := walk(2, 50, 40, fri)
 	s, _, _ := parse([]byte(body("X", days, cl)))

@@ -98,7 +98,7 @@ func parse(body []byte) (series, outcome, error) {
 	}
 	for _, d := range s.dates {
 		v, err := strconv.ParseFloat(r.Series[d]["4. close"], 64)
-		if err != nil {
+		if err != nil || !(v > 0 && v < 1e12) { // ParseFloat takes "NaN" and "Inf"; one would break the spark scale
 			return series{}, errUnknown, errors.New("bad close")
 		}
 		s.closes = append(s.closes, v)

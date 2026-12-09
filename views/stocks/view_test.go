@@ -85,8 +85,10 @@ func TestChangeAndPercent(t *testing.T) {
 	if got := pctText(tick{series: s}); got != "-5.00%" {
 		t.Fatal(got)
 	}
-	if got := price(1342.4449); got != "1,342.44" {
-		t.Fatal(got)
+	for v, want := range map[float64]string{1342.4449: "1,342.44", 0.996: "1.00", 1.999: "2.00", 999.999: "1,000.00", 12: "12.00"} {
+		if got := price(v); got != want {
+			t.Errorf("price(%v) = %q, want %q", v, got, want)
+		}
 	}
 }
 

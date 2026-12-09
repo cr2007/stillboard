@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,9 +26,15 @@ func comma(n int) string {
 	return s
 }
 
+// price rounds once, so 1.999 gives "2.00", not "1.00".
 func price(v float64) string {
-	whole := int(v)
-	return fmt.Sprintf("%s.%02d", comma(whole), int(math.Round((v-float64(whole))*100))%100)
+	s := strconv.FormatFloat(v, 'f', 2, 64)
+	whole, frac, ok := strings.Cut(s, ".")
+	n, err := strconv.Atoi(whole)
+	if !ok || err != nil {
+		return s
+	}
+	return comma(n) + "." + frac
 }
 
 // change gives the move of the last close against the one before, and its percent.

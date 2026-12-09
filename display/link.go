@@ -73,6 +73,9 @@ func NewLink(dir, lockPath string) *Link {
 		scan: ble.Scan, reports: make(chan buttons.Report, 64)}
 	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
 		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
+		if err == nil {
+			err = keyInUse(d)
+		}
 		if err != nil {
 			return nil, f, err // not a nil *Device in a non-nil interface
 		}
@@ -84,6 +87,9 @@ func NewLink(dir, lockPath string) *Link {
 			return nil, err
 		}
 		d, _, err := opendisplay.OpenKeyFile(conn, "", f.Address)
+		if err == nil {
+			err = keyInUse(d)
+		}
 		if err != nil {
 			_ = conn.Close()
 			return nil, err
@@ -91,6 +97,16 @@ func NewLink(dir, lockPath string) *Link {
 		return d, nil
 	}
 	return l
+}
+
+// keyInUse closes d and refuses it when the display has a key file but answers as unclaimed: the frame would go with
+// no encryption, and another device can answer so with the address of the display.
+func keyInUse(d *opendisplay.Device) error {
+	if !d.Unclaimed() {
+		return nil
+	}
+	_ = d.Close()
+	return errors.New(`the display says it is not claimed, but it has a key file: run "opendisplay claim", or delete its key file`)
 }
 
 // Buttons gives the advert data of the display for a buttons.Tracker: from the scan while no link is open, and

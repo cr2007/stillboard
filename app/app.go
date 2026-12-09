@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -167,6 +168,9 @@ func Run(stderr io.Writer) int {
 			logger.Printf("tray: %v", err)
 		}
 	})
+	if logs, err := mygo.App.Path(mygo.PathLogs); err == nil {
+		private(filepath.Dir(cfgPath), logs)
+	}
 	err = mygo.App.Run()
 	guard.Done() // the loop sent the stop frame before Run returned
 	if release != nil {
@@ -189,4 +193,21 @@ func quitOnHangup(quit func()) {
 		signal.Ignore(syscall.SIGHUP)
 		quit()
 	}()
+}
+
+// private makes the config and log folders 0700 and the MyGo crash log 0600. MyGo makes them 0755 and 0644, so other
+// accounts could list the files and read a crash. Windows has no such modes.
+func private(cfgDir, logs string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	for _, d := range []string{cfgDir, logs} {
+		_ = os.MkdirAll(d, 0o700)
+		_ = os.Chmod(d, 0o700)
+	}
+	crash := filepath.Join(logs, "crash.log") // MyGo opens it in App.Run and keeps the mode of a file that exists
+	if f, err := os.OpenFile(crash, os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+		f.Close()
+	}
+	_ = os.Chmod(crash, 0o600)
 }

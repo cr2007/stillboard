@@ -566,7 +566,7 @@ Design: `2026-12-08-stillboard-views.md`. The person chose the layouts on 2026-1
 2. `stillboard run`: event loop, send policy, library link, locks, alerts, battery, config. Then the
    live tests. Done; the 24 h battery runs are open (see Tests).
 3. `stillboard app`: tray, window, start at login. Done on 2026-12-08.
-4. Release builds. Done on 2026-12-08; no tag yet, so CI has not run.
+4. Release builds. Done on 2026-12-08. Gated release added on 2026-12-09: `v0.0.1-rc.1` passed 26 jobs and waits at the hardware gate.
 5. Buttons. Built on 2026-12-08; the end-to-end test on the display is open.
 6. Views. The framework, the 2x2 mashup, the config, the app settings and the three data views are built and
    wired (2026-12-08). Not yet run against the display or the real `gh` and stock services.

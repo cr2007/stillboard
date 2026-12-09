@@ -36,3 +36,11 @@
 
 ## Goldens
 - The stocks goldens update with `UPDATE=1 go test ./views/stocks`. The other packages use the `-update` flag.
+
+## CI and release
+- A release dry run (build and the file checks, no gates): `gh workflow run release.yml --ref BRANCH`. Push a `v*` tag only when the person asks.
+- The packaged binary renders a fixed frame: `stillboard render -agents board/testdata/agents.json -at 2026-12-07T14:32:00Z -o X.png`. It must match `cmd/stillboard/testdata/render-800x480.png` byte for byte. After a wanted board change, run `go test ./cmd/stillboard -update`.
+- Windows: file modes are only read-only or not, so skip 0600 checks there. An `O_APPEND` handle cannot truncate.
+- macOS WebKit moves Tab only between text fields. Tests press Option+Tab there.
+- Ubuntu 24.04 blocks the user namespace of the WebKitGTK sandbox. The .deb ships an AppArmor profile (`scripts/deb-apparmor.sh`); other installs print the fixes.
+- The fake page takes `?startms=N` to delay the first status, as the real app does at start.

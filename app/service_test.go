@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -328,7 +329,8 @@ func TestStockKey(t *testing.T) {
 	}
 	keyPath := filepath.Join(dir, "stillboard", "stocks.key")
 	st, err := os.Stat(keyPath)
-	if err != nil || st.Mode().Perm() != 0o600 || !s.StockKeySet() {
+	// Windows reports 0666 for any file; its ACL protects the key there.
+	if err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) || !s.StockKeySet() {
 		t.Fatalf("key file %v %v", st, err)
 	}
 	if b, _ := os.ReadFile(keyPath); string(b) != "DEMO1234KEY5678" {

@@ -80,6 +80,8 @@ document.addEventListener("visibilitychange", () => document.hidden && hideAddr(
 let callErr = ""; // a call that failed in this window, until the next status
 
 function alertBox() {
+  // the ResizeObserver can call this before the first status; onStatus calls it again
+  if (!st) return;
   const text =
     callErr ||
     (st.Link === "not_found" ? "Display not found. Put it in range and wake it." : st.Link === "failed" ? st.Error || "The display failed." : "");

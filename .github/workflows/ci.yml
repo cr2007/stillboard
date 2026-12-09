@@ -1,0 +1,113 @@
+# Tests on each push to main and each pull request. The release workflow calls it before it builds.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest and the newest supported image of each system, on each CPU type GitHub has.
+        os:
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+          - ubuntu-26.04
+          - windows-2025
+          - windows-11-arm
+          - macos-15
+          - macos-26
+          - macos-26-intel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - name: Test
+        shell: bash
+        # The race detector needs cgo. The Windows images have no C compiler set up for it.
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            go test -count=1 -timeout 20m ./...
+          else
+            go test -race -count=1 -timeout 20m ./...
+          fi
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "Not formatted:"; echo "$out"; exit 1; fi
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: Workflow files
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --cwd frontend --frozen-lockfile
+      - run: bun run --cwd frontend typecheck
+      - name: Build the fake-mode page
+        working-directory: frontend
+        run: bunx --bun vite build --mode fake --outDir dist-fake
+
+  ui:
+    # The page tests run in the engine each system ships: WebKitGTK, WKWebView or WebView2.
+    name: ui (${{ matrix.os }}, ${{ matrix.engine }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, engine: webkit }
+          - { os: ubuntu-24.04, engine: chromium }
+          - { os: macos-26, engine: webkit }
+          - { os: windows-2025, engine: chromium }
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - name: Install the browser engine
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            bunx --bun playwright install --with-deps "${{ matrix.engine }}"
+          else
+            bunx --bun playwright install "${{ matrix.engine }}"
+          fi
+      - run: bun run e2e
+        env:
+          E2E_BROWSER: ${{ matrix.engine }}

@@ -81,7 +81,7 @@ func TestSocketPath(t *testing.T) {
 	}
 	t.Setenv("TUIOS_SOCKET", "")
 	t.Setenv("XDG_RUNTIME_DIR", "/r")
-	if got := SocketPath(); got != "/r/tuios/tuios.sock" {
+	if got := SocketPath(); got != filepath.Join("/r", "tuios", "tuios.sock") {
 		t.Fatalf("got %q", got)
 	}
 }

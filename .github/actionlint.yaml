@@ -1,0 +1,6 @@
+# Runner labels that this actionlint version does not know yet, and the self-hosted display runner.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm
+    - display

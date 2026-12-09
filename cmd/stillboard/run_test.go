@@ -210,6 +210,7 @@ func TestServeTwoHangups(t *testing.T) {
 	if os.Getenv("STILLBOARD_HUP_CHILD") == "1" {
 		ctx, stop := signal.NotifyContext(context.Background(), quitSignals...)
 		defer stop()
+		os.Stdout.WriteString("ready\n") // the parent sends the signals only now
 		os.Exit(serve(ctx, stop, log.New(os.Stderr, "", 0), 10*time.Second, os.Exit, func() error {
 			<-ctx.Done()
 			time.Sleep(300 * time.Millisecond) // the stop frame
@@ -222,19 +223,35 @@ func TestServeTwoHangups(t *testing.T) {
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestServeTwoHangups$")
 	cmd.Env = append(os.Environ(), "STILLBOARD_HUP_CHILD=1")
-	var out bytes.Buffer
+	var out syncBuf
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(500 * time.Millisecond) // the child sets up its signals
+	// A fixed sleep is not enough on a slow runner: a SIGHUP that comes before the child calls Notify is lost
+	// where the parent ignores SIGHUP (the CI runners do), and the child then waits for ever.
+	for deadline := time.Now().Add(30 * time.Second); !strings.Contains(out.String(), "ready"); {
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			t.Fatalf("the child is not ready after 30 s; output %q", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	for range 2 {
 		if err := cmd.Process.Signal(syscall.SIGHUP); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if err := cmd.Wait(); err != nil || !strings.Contains(out.String(), "stop frame sent") {
-		t.Fatalf("exit %v, output %q; want exit 0 and the stop frame", err, out.String())
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil || !strings.Contains(out.String(), "stop frame sent") {
+			t.Fatalf("exit %v, output %q; want exit 0 and the stop frame", err, out.String())
+		}
+	case <-time.After(30 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatalf("the child did not stop 30 s after the two SIGHUPs; output %q", out.String())
 	}
 }

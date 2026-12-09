@@ -6,12 +6,15 @@
     "dev": "vite",
     "fake": "vite --mode fake --port 5174",
     "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e": "bun test e2e --timeout 30000"
   },
   "dependencies": {
     "mygo-runtime": "1.0.0-beta.6"
   },
   "devDependencies": {
+    "@types/bun": "1.4.5",
+    "playwright": "1.65.2",
     "typescript": "^7",
     "vite": "^8"
   }

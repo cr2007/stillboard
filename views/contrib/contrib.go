@@ -28,7 +28,9 @@ type Runner func(ctx context.Context, name string, args ...string) ([]byte, erro
 
 // ExecRunner runs the real command. The error of a failed run keeps the stderr text.
 func ExecRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, name, args...).Output()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 5 * time.Second // a child of gh that keeps the pipe open cannot hold the fetch after ctx ends
+	return cmd.Output()
 }
 
 const query = `query { viewer { contributionsCollection { contributionCalendar { weeks { contributionDays { date contributionCount } } } } } rateLimit { remaining resetAt } }`

@@ -33,7 +33,9 @@ type Runner func(ctx context.Context, args ...string) ([]byte, error)
 
 // ExecRunner runs the real gh binary. gh keeps the token: stillboard never reads it.
 func ExecRunner(ctx context.Context, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, "gh", args...).Output()
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.WaitDelay = 5 * time.Second // a child of gh that keeps the pipe open cannot hold the fetch after ctx ends
+	return cmd.Output()
 }
 
 type ci int

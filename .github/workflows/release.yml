@@ -148,6 +148,10 @@ jobs:
   checksums:
     needs: build
     runs-on: ubuntu-24.04
+    outputs:
+      # The hash of SHA256SUMS. Later jobs check the dist artifact against it: a job output cannot change later, an
+      # artifact can.
+      sums: ${{ steps.sums.outputs.sha256 }}
     permissions:
       contents: read
       id-token: write # the provenance attestation
@@ -159,11 +163,13 @@ jobs:
           merge-multiple: true
           path: dist
       - name: SHA256SUMS
+        id: sums
         working-directory: dist
         run: |
           sha256sum -- * >../SHA256SUMS
           mv ../SHA256SUMS .
           cat SHA256SUMS
+          echo "sha256=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - name: Provenance attestation
         if: github.ref_type == 'tag'
         uses: actions/attest-build-provenance@v4
@@ -193,6 +199,10 @@ jobs:
         with:
           name: dist
           path: dist
+      - name: The files are the hashed files
+        env:
+          SUMS: ${{ needs.checksums.outputs.sums }}
+        run: echo "$SUMS  dist/SHA256SUMS" | sha256sum -c -
       - name: Check the built files
         env:
           GH_TOKEN: ${{ github.token }}
@@ -259,20 +269,26 @@ jobs:
           if-no-files-found: ignore
 
   hardware:
-    # Only a tag push in this repo, never a pull request: the runner is on the person's machine.
+    # Only a tag push in this repo, never a pull request: the runner is on the person's machine. The label names this
+    # run only, so a queued job of another workflow or pull request cannot name it and take the runner.
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'cr2007/stillboard'
-    needs: [verify-linux, verify-macos, verify-windows]
-    runs-on: [self-hosted, display]
+    needs: [checksums, verify-linux, verify-macos, verify-windows]
+    runs-on: display-${{ github.run_id }}
     environment: hardware
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # no token stays on the person's disk
       - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist
       - name: Send a frame from the built files
+        env:
+          SUMS: ${{ needs.checksums.outputs.sums }}
         run: |
+          echo "$SUMS  dist/SHA256SUMS" | sha256sum -c -
           f="stillboard-${GITHUB_REF_NAME#v}-linux-amd64.tar.gz"
           (cd dist && grep "  $f\$" SHA256SUMS | sha256sum -c -)
           mkdir -p "$RUNNER_TEMP/app"
@@ -281,7 +297,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [version, hardware]
+    needs: [version, checksums, hardware]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -293,7 +309,11 @@ jobs:
           path: dist
       - name: The files are the tested files
         working-directory: dist
-        run: sha256sum -c SHA256SUMS
+        env:
+          SUMS: ${{ needs.checksums.outputs.sums }}
+        run: |
+          echo "$SUMS  SHA256SUMS" | sha256sum -c -
+          sha256sum -c SHA256SUMS
       - name: Draft release with the tested files
         env:
           GH_TOKEN: ${{ github.token }}

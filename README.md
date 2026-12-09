@@ -226,7 +226,9 @@ these steps in order. A step starts only when the steps before it pass.
 3. Checks of those exact files on each system: package checks, install, a render from the installed app that must
    match the golden image, an app start, and uninstall.
 4. The hardware gate. Approve the `hardware` environment when you are at the display. Stop the live app, then run
-   `scripts/hil-runner.sh`. The built app sends a frame to the display.
-5. The release gate. Approve the `release` environment. A draft release gets the same files. Publish it by hand.
+   `scripts/hil-runner.sh`. The runner takes only the hardware job of that run. The built app sends a frame to the
+   display.
+5. The release gate. Approve the `release` environment. A draft release gets the same files: each later job checks
+   them against the `SHA256SUMS` hash of step 2. Publish the draft by hand.
 
 A manual run of the workflow (Actions, Release, Run workflow) does steps 1 to 3 only. It makes no release.

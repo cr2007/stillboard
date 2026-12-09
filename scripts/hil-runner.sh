@@ -1,7 +1,8 @@
 #!/bin/sh
 # Start a one-job GitHub Actions runner on this machine for the release hardware gate.
-# Run it at the display, after you stop the live app. It takes one job with the label "display", then
-# removes itself. Ctrl+C before a job also removes it. It needs gh with admin rights on the repo.
+# Run it at the display, after you stop the live app, while a tag run waits at the hardware gate. It takes
+# only the hardware job of that run, then removes itself. Ctrl+C before a job also removes it. It needs gh
+# with admin rights on the repo.
 # Usage: scripts/hil-runner.sh
 set -eu
 
@@ -42,14 +43,38 @@ if [ ! -x ./run.sh ] || [ "$(cat .version 2>/dev/null)" != "$ver" ]; then
 fi
 
 remove() {
-	t=$(gh api -X POST "repos/$repo/actions/runners/remove-token" --jq .token)
-	./config.sh remove --token "$t" >/dev/null 2>&1 || true
+	ACTIONS_RUNNER_INPUT_TOKEN=$(gh api -X POST "repos/$repo/actions/runners/remove-token" --jq .token)
+	export ACTIONS_RUNNER_INPUT_TOKEN
+	./config.sh remove >/dev/null 2>&1 || true
 }
 trap remove INT TERM
 
-token=$(gh api -X POST "repos/$repo/actions/runners/registration-token" --jq .token)
-./config.sh --unattended --replace --ephemeral --url "https://github.com/$repo" --token "$token" \
-	--name stillboard-display --labels display --work _work >/dev/null
-unset token
+# The labels of the waiting hardware job. A run asks for display-RUNID, a label that no pull request job can
+# name in advance; the runner gets that label only. A run of an older tag asks for the shared label display.
+run=$(gh run list --repo "$repo" --workflow release.yml --event push --limit 5 --json databaseId,status \
+	--jq '[.[] | select(.status != "completed")][0].databaseId // empty')
+labels=""
+if [ -n "$run" ]; then
+	labels=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
+		--jq '[.jobs[] | select(.name == "hardware" and .status != "completed")][0].labels // [] | join(",")')
+fi
+case ",$labels," in
+*,display-"$run",*) set -- --no-default-labels --labels "display-$run" ;;
+*,display,*)
+	echo "Run $run asks for the shared label display: a queued job of another run could take this runner." >&2
+	set -- --labels display
+	;;
+*)
+	echo "No tag run waits at the hardware gate; push the tag first." >&2
+	exit 1
+	;;
+esac
+
+# The token goes in the environment, not on the command line, where other local users could read it.
+ACTIONS_RUNNER_INPUT_TOKEN=$(gh api -X POST "repos/$repo/actions/runners/registration-token" --jq .token)
+export ACTIONS_RUNNER_INPUT_TOKEN
+./config.sh --unattended --replace --ephemeral --url "https://github.com/$repo" \
+	--name stillboard-display "$@" --work _work >/dev/null
+unset ACTIONS_RUNNER_INPUT_TOKEN
 echo "Runner ready. Approve the hardware gate in the release run now."
 ./run.sh

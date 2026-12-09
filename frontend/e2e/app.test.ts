@@ -137,7 +137,7 @@ test("Fetch now asks the backend and then rests", async () => {
   }
   await eventually(async () => expect(await fetch.isEnabled()).toBe(true));
   await fetch.click();
-  const resting = stocks.getByRole("button", { name: "Asked, wait a minute" });
+  const resting = stocks.getByRole("button", { name: "Asked, wait 1 min" });
   await resting.waitFor();
   expect(await resting.isDisabled()).toBe(true); // one press a minute: each press asks once per ticker
   await ctx.close();

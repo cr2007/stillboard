@@ -577,14 +577,14 @@ $("#key-clear").addEventListener("click", (e) => void setKey(e.currentTarget as 
 
 // Fetch now: each press asks once per ticker, so the button rests for a minute after a press. The button itself says
 // so: a badge in the group head is too far from the press to see.
-const fetchBtn = $<HTMLButtonElement>("#stocks-fetch");
+const fetchBtn = $<HTMLButtonElement>("#stocks-fetch"), fetchLabel = fetchBtn.querySelector(".btn__label")!;
 let fetchLock = 0;
 fetchBtn.addEventListener("click", () => {
   fetchLock = Date.now() + 60_000;
   fetchBtn.disabled = true;
-  fetchBtn.textContent = "Asked, wait a minute";
+  fetchLabel.textContent = "Asked, wait 1 min";
   setTimeout(() => {
-    fetchBtn.textContent = "Fetch now";
+    fetchLabel.textContent = "Fetch now";
     fetchBtn.disabled = !keySet;
   }, 60_000);
   Service.fetchStocks().catch((e) => mark(fetchBtn, msg(e), true));

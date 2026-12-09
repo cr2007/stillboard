@@ -77,6 +77,7 @@
     </figcaption>
   </figure>
   <aside class="side" aria-label="Settings"><div class="settings">
+    <div class="settings__col">
     <section class="group" aria-labelledby="g-views">
       <div class="group__head"><h2 id="g-views">Views</h2><span class="saved" aria-live="polite"></span></div>
       <ol class="views" id="views"></ol>
@@ -100,10 +101,31 @@
         </div>
         <p class="field__help">Each view shows once. Pick a view that shows elsewhere and the two swap.</p>
       </fieldset>
-      </div>
     </section>
 
-    <section class="group" id="stocks" aria-labelledby="g-stocks" hidden>
+    <section class="group" aria-labelledby="g-app">
+      <div class="group__head"><h2 id="g-app">App</h2><span class="saved" aria-live="polite"></span></div>
+      <label class="switch">
+        <input type="checkbox" id="login">
+        <span class="switch__track" aria-hidden="true"></span>
+        <span>Start at login</span>
+      </label>
+      <fieldset class="field">
+        <legend>Theme</legend>
+        <div class="cells">
+          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+          <label><input type="radio" name="theme" value="system"><span>System</span></label>
+        </div>
+      </fieldset>
+      <div class="row">
+        <span class="field__help">Closing the window keeps stillboard in the tray.</span>
+        <button class="btn btn--small" type="button" id="quit"><span class="btn__label">Quit</span></button>
+      </div>
+    </section>
+    </div>
+    <div class="settings__col">
+    <section class="group" id="stocks" aria-labelledby="g-stocks">
       <div class="group__head"><h2 id="g-stocks">Stocks</h2><span class="saved" aria-live="polite"></span></div>
       <div class="field">
         <span class="field__label" id="tickers-label">Tickers</span>
@@ -184,27 +206,7 @@
         <span>Hide secrets in commands</span>
       </label>
     </section>
-
-    <section class="group" aria-labelledby="g-app">
-      <div class="group__head"><h2 id="g-app">App</h2><span class="saved" aria-live="polite"></span></div>
-      <label class="switch">
-        <input type="checkbox" id="login">
-        <span class="switch__track" aria-hidden="true"></span>
-        <span>Start at login</span>
-      </label>
-      <fieldset class="field">
-        <legend>Theme</legend>
-        <div class="cells">
-          <label><input type="radio" name="theme" value="light"><span>Light</span></label>
-          <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
-          <label><input type="radio" name="theme" value="system"><span>System</span></label>
-        </div>
-      </fieldset>
-      <div class="row">
-        <span class="field__help">Closing the window keeps stillboard in the tray.</span>
-        <button class="btn btn--small" type="button" id="quit"><span class="btn__label">Quit</span></button>
-      </div>
-    </section>
+    </div>
     <div class="file">
       <span>Settings file</span>
       <code id="path"></code>

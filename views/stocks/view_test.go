@@ -92,6 +92,45 @@ func TestChangeAndPercent(t *testing.T) {
 	}
 }
 
+// A config edit makes the view again. A reorder asks for nothing, and an added symbol asks only for that symbol.
+func TestEditFetchesOnlyNewSymbols(t *testing.T) {
+	var asked []string
+	v, dir := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Query().Get("symbol"))
+		okHandler(w, r)
+	}, "AAA", "BBB")
+	if err := v.Fetch(context.Background(), fri); err != nil || len(asked) != 2 {
+		t.Fatal(err, asked)
+	}
+	edit := func(old *View, tickers ...string) *View {
+		n := New(Config{Tickers: tickers, FetchAt: "06:00"}, dir, old.client)
+		n.BaseURL = old.BaseURL
+		n.Carry(old)
+		return n
+	}
+	later := fri.Add(time.Minute)
+	moved := edit(v, "BBB", "AAA")
+	if next := moved.Next(later); !next.After(later) {
+		t.Errorf("a reorder fetches at %v", next)
+	}
+	if err := moved.Fetch(context.Background(), later); err != nil || len(asked) != 2 {
+		t.Fatal("a reorder asked again:", err, asked)
+	}
+	if moved.ticks[0].sym != "BBB" || len(moved.ticks[0].closes) == 0 {
+		t.Fatalf("the moved tile lost its data: %+v", moved.ticks[0].sym)
+	}
+	added := edit(moved, "BBB", "AAA", "CCC")
+	if next := added.Next(later); !next.Equal(later) {
+		t.Errorf("an added symbol waits until %v", next)
+	}
+	if err := added.Fetch(context.Background(), later); err != nil || len(asked) != 3 || asked[2] != "CCC" {
+		t.Fatal("an added symbol:", err, asked)
+	}
+	if next := added.Next(later); !next.After(later) {
+		t.Errorf("after the fetch the next one is %v", next)
+	}
+}
+
 func TestParseKeepsNewest30Sorted(t *testing.T) {
 	days, cl := walk(2, 50, 40, fri)
 	s, _, _ := parse([]byte(body("X", days, cl)))
@@ -221,14 +260,14 @@ func TestUnknownTicker(t *testing.T) {
 
 func TestOfflineKeepsDataAndHidesKey(t *testing.T) {
 	v, _ := newTest(t, okHandler, "AAPL")
-	v.Fetch(context.Background(), fri)
+	v.Fetch(context.Background(), fri.Add(-7*time.Hour)) // 05:00, before fetch_at: the fetch at 15:00 is due
 	v.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, fmt.Errorf("dial tcp") })
 	now := fri.Add(3 * time.Hour)
 	err := v.Fetch(context.Background(), now)
 	if err == nil || strings.Contains(err.Error(), "secretkey") || strings.Contains(err.Error(), "http") {
 		t.Fatal(err)
 	}
-	if _, in := v.Bar(now); in != "offline, data 12:00" {
+	if _, in := v.Bar(now); in != "offline, data 05:00" {
 		t.Fatal(in)
 	}
 	if _, in := v.Bar(now.AddDate(0, 0, 2)); in != "offline, data 4 Dec" {

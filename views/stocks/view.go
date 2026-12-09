@@ -38,6 +38,7 @@ const (
 
 type tick struct {
 	sym string
+	at  time.Time // when the source last answered for sym, zero before that
 	series
 	missing bool // the source has no series for the symbol
 }
@@ -88,8 +89,12 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	var failure error
 	st := stOK
 	got := make(map[int]tick)
+	due, asked := v.slot(now), 0
 	for i, t := range v.snapshot() {
-		if i > 0 && callGap > 0 { // the free key allows about one request a second
+		if !t.at.IsZero() && !t.at.Before(due) {
+			continue // fetched since the last fetch_at, for example before a reorder
+		}
+		if asked++; asked > 1 && callGap > 0 { // the free key allows about one request a second
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -107,14 +112,14 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		s, oc, perr := parse(body)
 		switch oc {
 		case okData:
-			got[i] = tick{sym: t.sym, series: s}
+			got[i] = tick{sym: t.sym, at: now, series: s}
 			continue
 		case errKey:
 			st, failure = stNoKey, perr
 		case errLimit:
 			st, failure = stLimit, perr
 		case errUnknown:
-			got[i] = tick{sym: t.sym, missing: true}
+			got[i] = tick{sym: t.sym, at: now, missing: true}
 			continue
 		}
 		break
@@ -123,7 +128,8 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	defer v.mu.Unlock()
 	for i, t := range got {
 		if t.missing && len(v.ticks[i].closes) > 0 {
-			continue // keep the old data on a bad answer
+			v.ticks[i].at = t.at // keep the old data on a bad answer
+			continue
 		}
 		v.ticks[i] = t
 	}
@@ -133,6 +139,40 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		v.goodAt = now
 	}
 	return failure
+}
+
+// Carry takes the data of the view that v replaces after a config edit. A kept symbol keeps its series, so the edit
+// fetches only new symbols.
+func (v *View) Carry(old views.View) {
+	o, ok := old.(*View)
+	if !ok {
+		return
+	}
+	o.mu.Lock()
+	had := map[string]tick{}
+	for _, t := range o.ticks {
+		had[t.sym] = t
+	}
+	last, st, goodAt, burst := o.last, o.st, o.goodAt, o.burst
+	o.mu.Unlock()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for i, t := range v.ticks {
+		if h, ok := had[t.sym]; ok {
+			v.ticks[i] = h
+		}
+	}
+	v.last, v.st, v.goodAt, v.burst = last, st, goodAt, burst
+}
+
+// slot gives the last fetch_at time at or before now.
+func (v *View) slot(now time.Time) time.Time {
+	h, m := v.fetchAt()
+	s := time.Date(now.Year(), now.Month(), now.Day(), h, m, 0, 0, now.Location())
+	if s.After(now) {
+		s = s.AddDate(0, 0, -1)
+	}
+	return s
 }
 
 func (v *View) snapshot() []tick {
@@ -147,11 +187,15 @@ func (v *View) setState(now time.Time, s state) {
 	v.mu.Unlock()
 }
 
-// Next gives the next fetch: at start now, then each day at FetchAt. An offline or key error retries in 30 min.
+// Next gives the next fetch: at start now, then each day at FetchAt, and now when an edit added a symbol. An offline or key error retries in 30 min.
 // A weekend or holiday fetch gives the old close, so the frame does not change.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
 	last, st, burst := v.last, v.st, v.burst
+	added := false // a symbol that the source never answered for: an edit added it
+	for _, t := range v.ticks {
+		added = added || t.at.IsZero()
+	}
 	v.mu.Unlock()
 	if last.IsZero() {
 		return now
@@ -161,6 +205,9 @@ func (v *View) Next(now time.Time) time.Time {
 	}
 	if st == stOffline || st == stNoKey {
 		return last.Add(30 * time.Minute)
+	}
+	if added && st == stOK {
+		return now
 	}
 	h, m := v.fetchAt()
 	n := time.Date(last.Year(), last.Month(), last.Day(), h, m, 0, 0, last.Location())

@@ -43,9 +43,9 @@ func NewSet(dir string, trig chan<- string, log *log.Logger) *Set {
 }
 
 // Sync starts a runner for each data view that is on, and for each data view that the mashup shows while the mashup
-// is on. It stops the other runners. A view whose config entry changed (not only "on") is made again; it is ready at
-// once and paints with no data until its first fetch, so it holds no frame (the NEEDS YOU overlay). The runners end
-// with ctx.
+// is on. It stops the other runners. A view whose config entry changed (not only "on") is made again and is ready at
+// once, so it holds no frame (the NEEDS YOU overlay). A view with a Carry method takes the data of the view it
+// replaces; another view paints with no data until its first fetch. The runners end with ctx.
 func (s *Set) Sync(ctx context.Context, vs []config.View) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -71,12 +71,12 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 			delete(s.runs, name)
 		case !reflect.DeepEqual(v, old):
 			r.stop()
-			s.runs[name] = s.start(ctx, v, true)
+			s.runs[name] = s.start(ctx, v, true, r.v)
 		}
 	}
 	for name, v := range need {
 		if s.runs[name] == nil {
-			s.runs[name] = s.start(ctx, v, false)
+			s.runs[name] = s.start(ctx, v, false, nil)
 		}
 	}
 }
@@ -88,7 +88,7 @@ func (s *Set) Restart(ctx context.Context, name string) {
 	defer s.mu.Unlock()
 	if r := s.runs[name]; r != nil {
 		r.stop()
-		s.runs[name] = s.start(ctx, r.cfg, true)
+		s.runs[name] = s.start(ctx, r.cfg, true, nil)
 	}
 }
 
@@ -148,10 +148,15 @@ func (s *Set) Shows(cur, name string) bool {
 	return cur == name || cur == "mashup" && slices.Contains(s.show, name)
 }
 
-// start makes the view of v and runs it until ctx ends or the run stops. ready marks a view made again.
-func (s *Set) start(ctx context.Context, v config.View, ready bool) *run {
+// start makes the view of v and runs it until ctx ends or the run stops. ready marks a view made again. old is the
+// view that the new one replaces, or nil.
+func (s *Set) start(ctx context.Context, v config.View, ready bool, old View) *run {
 	ctx, stop := context.WithCancel(ctx)
-	r := &run{cfg: v, v: makers[v.Name](v, s.dir), stop: stop}
+	nv := makers[v.Name](v, s.dir)
+	if c, ok := nv.(interface{ Carry(View) }); ok && old != nil {
+		c.Carry(old) // a config edit must not fetch all the data again (the free stock key allows 25 requests a day)
+	}
+	r := &run{cfg: v, v: nv, stop: stop}
 	r.ready.Store(ready)
 	go r.loop(ctx, s.trig, s.log)
 	return r

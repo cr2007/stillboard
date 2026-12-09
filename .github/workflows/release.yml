@@ -314,6 +314,11 @@ jobs:
         run: |
           echo "$SUMS  SHA256SUMS" | sha256sum -c -
           sha256sum -c SHA256SUMS
+      - name: The tag is still the built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The environments wait for approval; a tag moved in that time must not get the tested files.
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
       - name: Draft release with the tested files
         env:
           GH_TOKEN: ${{ github.token }}

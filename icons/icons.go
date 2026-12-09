@@ -58,13 +58,13 @@ func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
 	case agents.NeedsYou: // "!" cut out of the filled circle
 		bw := w
 		if n >= 24 {
-			bw = w + 1
+			bw = w + 2 // an even bar sits on the centre of an even n
 		}
-		line(c, x, y, n, 0.5, 0.22, 0.5, 0.52, bw, false)
+		line(c, x, y, n, 0.5, 0.23, 0.5, 0.52, bw, false) // 0.23: equal top and bottom margins
 		line(c, x, y, n, 0.5, 0.74, 0.5, 0.75, bw, false)
-	case agents.Done: // check mark
-		line(c, x, y, n, 0.29, 0.52, 0.44, 0.67, w, true)
-		line(c, x, y, n, 0.44, 0.67, 0.72, 0.35, w, true)
+	case agents.Done: // check mark, set 0.025 up so that its ink centre is on the ring centre
+		line(c, x, y, n, 0.29, 0.495, 0.44, 0.645, w, true)
+		line(c, x, y, n, 0.44, 0.645, 0.72, 0.325, w, true)
 	case agents.Working: // three dots
 		// An even n puts the centre between pixels, where a square dot of odd width cannot sit: discs on the centre at a
 		// whole-pixel pitch get one shape each and stay centred (round 4 px dots at 24, 2 px dots at 20 and 14).

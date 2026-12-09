@@ -74,7 +74,7 @@ func DrawGlyph(c *screen.Canvas, x, y, n int, g Glyph) {
 			if i%2 == 1 {
 				r = 0.22
 			}
-			p = append(p, [2]float64{0.5 + r*math.Cos(a), 0.54 + r*1.02*math.Sin(a)})
+			p = append(p, [2]float64{0.5 + r*math.Cos(a), 0.5 + r*1.02*math.Sin(a)})
 		}
 		for py := 0; py < n; py++ {
 			for px := 0; px < n; px++ {

@@ -13,6 +13,7 @@ import (
 	"time"
 )
 
+// Config is the content of config.json.
 type Config struct {
 	Views   []View  `json:"views"`
 	Alerts  Alerts  `json:"alerts"`
@@ -21,6 +22,7 @@ type Config struct {
 	App     App     `json:"app"`
 }
 
+// View is one board view and its settings. A field is only for the view in its comment.
 type View struct {
 	Name       string   `json:"name"` // agents, contributions, repos, stocks or mashup
 	On         bool     `json:"on"`
@@ -34,23 +36,27 @@ type View struct {
 // ViewNames are the known view names in their default order.
 var ViewNames = []string{"agents", "contributions", "repos", "stocks", "mashup"}
 
+// Alerts holds the chirp settings.
 type Alerts struct {
 	Chirp  bool `json:"chirp"`
-	GapMin int  `json:"gap_min"`
-	Volume int  `json:"volume"`
+	GapMin int  `json:"gap_min"` // the shortest time between two chirps in minutes: 1, 5 or 10
+	Volume int  `json:"volume"`  // 1 to 50
 }
 
+// Display holds the send and refresh settings of the display.
 type Display struct {
-	Mode        string  `json:"mode"`
-	RefreshGapS int     `json:"refresh_gap_s"`
-	FullAfter   int     `json:"full_after"`
-	FullShare   float64 `json:"full_share"`
+	Mode        string  `json:"mode"`          // per_update (a link for each send) or held (one link)
+	RefreshGapS int     `json:"refresh_gap_s"` // the shortest time between two sends in seconds, 0 to 3600
+	FullAfter   int     `json:"full_after"`    // a full refresh after this many partial ones, 0 to 100 (0: never)
+	FullShare   float64 `json:"full_share"`    // a change of more than this share of pixels gets a full refresh
 }
 
+// App holds the settings of the desktop app.
 type App struct {
 	Theme string `json:"theme"` // light, dark or system
 }
 
+// Board holds the settings of the agent board.
 type Board struct {
 	MaskSecrets bool `json:"mask_secrets"`
 }
@@ -100,6 +106,7 @@ var ticker = regexp.MustCompile(`^[A-Z0-9][A-Z0-9.-]{0,19}$`)
 // checkViews gives vs with the defaults filled and the missing views added at the end, off. When no view is on,
 // agents is on. A field that is not for its view is an error.
 func checkViews(vs []View) ([]View, error) {
+	// Step 1: check each view and fill its defaults.
 	var out []View
 	seen := map[string]bool{}
 	for _, v := range vs {
@@ -132,18 +139,21 @@ func checkViews(vs []View) ([]View, error) {
 		}
 		out = append(out, withDefaults(v))
 	}
+	// Step 2: add the missing views, off.
 	for _, d := range defaultViews() {
 		if !seen[d.Name] {
 			d.On = false
 			out = append(out, d)
 		}
 	}
+	// Step 3: make sure that one view is on.
 	if !slices.ContainsFunc(out, func(v View) bool { return v.On }) {
 		out[slices.IndexFunc(out, func(v View) bool { return v.Name == "agents" })].On = true
 	}
 	return out, nil
 }
 
+// checkStocks checks the tickers and fetch_at of v.
 func checkStocks(v View) error {
 	if len(v.Tickers) > 6 {
 		return fmt.Errorf("views: stocks can have at most 6 tickers")
@@ -162,6 +172,7 @@ func checkStocks(v View) error {
 	return nil
 }
 
+// checkShow checks the mashup list: nil, or 4 different views that are not mashup.
 func checkShow(show []string) error {
 	if show == nil {
 		return nil
@@ -191,6 +202,7 @@ func Path() (string, error) {
 
 // Parse decodes b over Default(). Unknown fields and bad values are errors.
 func Parse(b []byte) (Config, error) {
+	// Step 1: decode one JSON value over the defaults.
 	c := Default()
 	c.Views = nil // json decodes into the old elements of a slice: the defaults of one view would stay on another
 	dec := json.NewDecoder(bytes.NewReader(b))
@@ -201,6 +213,7 @@ func Parse(b []byte) (Config, error) {
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		return Config{}, fmt.Errorf("config: data after the JSON value")
 	}
+	// Step 2: check the value ranges.
 	switch {
 	case c.Display.Mode != "per_update" && c.Display.Mode != "held":
 		return Config{}, fmt.Errorf("config: display.mode must be per_update or held, got %q", c.Display.Mode)
@@ -217,6 +230,7 @@ func Parse(b []byte) (Config, error) {
 	case c.Alerts.Volume < 1 || c.Alerts.Volume > 50:
 		return Config{}, fmt.Errorf("config: alerts.volume must be 1 to 50")
 	}
+	// Step 3: check the views and fill their defaults.
 	vs, err := checkViews(c.Views)
 	if err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
@@ -276,6 +290,7 @@ func (f *File) Get() (Config, error) {
 // Stale makes the next Get read the file again.
 func (f *File) Stale() { f.read = false }
 
+// lastGood gives the last good config, or Default() when there is none.
 func (f *File) lastGood() Config {
 	if !f.have {
 		f.good, f.have = Default(), true
@@ -283,9 +298,8 @@ func (f *File) lastGood() Config {
 	return f.good
 }
 
-// WriteFile writes b to a temp file in the folder of path, then renames it to path, so a reader never sees half a file. The file
-// has mode 0600.
-// When path is a symlink, the file it points to gets b, and the symlink stays.
+// WriteFile writes b to a temp file in the folder of path, then renames it to path, so a reader never sees half a
+// file. The file has mode 0600. When path is a symlink, the file it points to gets b, and the symlink stays.
 func WriteFile(path string, b []byte) error {
 	if p, err := filepath.EvalSymlinks(path); err == nil {
 		path = p

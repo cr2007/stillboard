@@ -80,3 +80,15 @@ func TestRebootThenStale(t *testing.T) {
 		{Advert, 2, true, 0x12, []Action{PrevView}},
 	})
 }
+
+// TLC counterexample pt2m: a press before the start, then a cached advert of it comes twice. With the advert as the
+// baseline, the first ReadMSD showed green count 1, an unknown count, and it acted. The baseline now comes from the
+// first ReadMSD, so the cached advert does nothing and only the next real press acts.
+func TestCachedAdvertIsNoBaseline(t *testing.T) {
+	runLoops(t, []stepLoop{
+		{Advert, 0, false, 0x72, nil}, // id 2 count 14: cached, from before the start
+		{Advert, 0, false, 0x72, nil}, // the same replay again
+		{Link, 1, false, 0x08, nil},   // the first ReadMSD: green count 1 is the baseline, not a press
+		{Advert, 2, false, 0x90, []Action{Green}},
+	})
+}

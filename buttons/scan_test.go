@@ -31,8 +31,12 @@ var liveScan = []scanReport{
 }
 
 // feedScan feeds each report twice, as Link gives a new scan report (see Link.listen), and gives all the actions.
+// The first report comes first as the ReadMSD of the first send, which gives Tracker its baseline.
 func feedScan(tr *Tracker, rs []scanReport) []Action {
 	var got []Action
+	if len(rs) > 0 {
+		got = append(got, feedByte(tr, Link, rs[0].loop, false, rs[0].byt, rs[0].ms)...)
+	}
 	for _, r := range rs {
 		for range 2 {
 			got = append(got, feedByte(tr, Advert, r.loop, false, r.byt, r.ms)...)

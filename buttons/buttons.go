@@ -56,6 +56,7 @@ type Tracker struct {
 
 	presses *advert.PressTracker // for index
 	index   int
+	based   bool              // the first ReadMSD gave the baseline
 	acted   map[int]time.Time // the last accepted press of each button id
 }
 
@@ -63,7 +64,18 @@ type Tracker struct {
 func (t *Tracker) Feed(r Report) []Action {
 	// Step 1: find the press. A new button byte starts a new baseline.
 	if t.presses == nil || t.index != t.Index {
-		t.presses, t.index, t.acted = advert.NewPressTracker(t.Index), t.Index, map[int]time.Time{}
+		t.presses, t.index, t.acted, t.based = advert.NewPressTracker(t.Index), t.Index, map[int]time.Time{}, false
+	}
+	// The baseline comes from the first ReadMSD: BlueZ replays a cached advert of any age at a scan start and after
+	// each disconnect, so an advert before it can hold a press from before the start (spec/tla rule pt2mr).
+	if !t.based {
+		if r.Source != Link {
+			return nil
+		}
+		t.presses.Feed(r.Advert) // the library takes a report that comes twice as the baseline
+		t.presses.Feed(r.Advert)
+		t.based = true
+		return nil
 	}
 	ps := t.presses.Feed(r.Advert)
 	if len(ps) == 0 {

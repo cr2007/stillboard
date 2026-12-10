@@ -77,15 +77,18 @@ func (r *btnRig) run(t *testing.T) {
 	r.stop = sync.OnceValue(func() error { cancel(); return <-done })
 	t.Cleanup(func() { r.stop() })
 	synctest.Wait()
-	r.give(0, 0, 0) // byte 0: the baseline is the first report that comes twice
-	r.give(0, 0, 0)
+	r.giveFrom(buttons.Link, 0, 0, 0) // the ReadMSD of the first send: the baseline (byte 0)
 }
 
-// give queues a report with byte b at dynamic byte 0, the voltage mv and the loop counter n, and waits until Run blocks.
-func (r *btnRig) give(b byte, mv, n int) {
+// give queues an advert with byte b at dynamic byte 0, the voltage mv and the loop counter n, and waits until Run
+// blocks.
+func (r *btnRig) give(b byte, mv, n int) { r.giveFrom(buttons.Advert, b, mv, n) }
+
+// giveFrom is give with the source of the report.
+func (r *btnRig) giveFrom(src buttons.Source, b byte, mv, n int) {
 	data := make([]byte, 11)
 	data[0] = b
-	r.b.ch <- buttons.Report{Source: buttons.Advert, At: time.Now(),
+	r.b.ch <- buttons.Report{Source: src, At: time.Now(),
 		Advert: advert.Advertisement{Format: advert.FormatV1, DynamicData: data, BatteryMV: mv, LoopCounter: n}}
 	synctest.Wait()
 }

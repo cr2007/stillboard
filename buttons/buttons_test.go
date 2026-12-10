@@ -43,8 +43,8 @@ func feedByte(tr *Tracker, src Source, loop int, reboot bool, b byte, ms int) []
 // the baseline is the first report that comes twice.
 func run(t *testing.T, tr *Tracker, steps []step) {
 	t.Helper()
-	if len(steps) > 0 {
-		feedByte(tr, steps[0].src, 0, false, steps[0].byt, steps[0].ms)
+	if len(steps) > 0 { // the baseline: the first ReadMSD, as Tracker needs
+		feedByte(tr, Link, 0, false, steps[0].byt, steps[0].ms)
 	}
 	for i, s := range steps {
 		got := feedByte(tr, s.src, 0, false, s.byt, s.ms)

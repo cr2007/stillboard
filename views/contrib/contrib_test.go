@@ -142,11 +142,12 @@ func TestFailureStates(t *testing.T) {
 		err  error
 		want failure
 		inst string
+		wait time.Duration // to the next try
 	}{
-		{"offline", errors.New("dial tcp: no route"), offline, "offline, data 10:00"},
-		{"rate limit", errors.New("API rate limit exceeded"), rateLimit, "rate limit, data 10:00"},
-		{"no gh", &exec.Error{Name: "gh", Err: exec.ErrNotFound}, noGH, "updated 10:00"},
-		{"no login", fakeExit(t, 4), noLogin, "updated 10:00"},
+		{"offline", errors.New("dial tcp: no route"), offline, "offline, data 10:00", retry},
+		{"rate limit", errors.New("API rate limit exceeded"), rateLimit, "rate limit, data 10:00", 30 * time.Minute},
+		{"no gh", &exec.Error{Name: "gh", Err: exec.ErrNotFound}, noGH, "updated 10:00", retry},
+		{"no login", fakeExit(t, 4), noLogin, "updated 10:00", retry},
 	} {
 		v.run = fail(c.err)
 		if err := v.Fetch(ctx, later); err == nil {
@@ -160,6 +161,9 @@ func TestFailureStates(t *testing.T) {
 		}
 		if len(v.days) == 0 {
 			t.Errorf("%s: last good data lost", c.name)
+		}
+		if n := v.Next(later); !n.Equal(later.Add(c.wait)) {
+			t.Errorf("%s: next try %v, want %v", c.name, n, later.Add(c.wait))
 		}
 	}
 	// a day later the offline sign shows the date

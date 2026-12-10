@@ -1,0 +1,3 @@
+go test fuzz v1
+string("م\x1e")
+string("10")

@@ -12,9 +12,13 @@ import (
 	"github.com/cr2007/stillboard/icons"
 )
 
-var bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
-var text16 = screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}
+// bold21 is the name style of a failing row; text16 is the row style of the compact layout.
+var (
+	bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
+	text16 = screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}
+)
 
+// word gives the agent state whose icon shows the CI state.
 func (c ci) word() agents.Word {
 	switch c {
 	case ciFail:
@@ -27,6 +31,7 @@ func (c ci) word() agents.Word {
 	return agents.Idle
 }
 
+// String gives the CI word of the wide layout.
 func (c ci) String() string {
 	return [...]string{"no CI", "passing", "running", "failing"}[c]
 }
@@ -47,6 +52,7 @@ func age(pushed, now time.Time) string {
 	return fmt.Sprintf("%dmo", days/30)
 }
 
+// plural gives n with the word one or many: "1 repo", "2 repos".
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
@@ -97,7 +103,7 @@ func drawCounts(c *screen.Canvas, x, y int, st screen.Style, isz int, cs []count
 	return x
 }
 
-// topLine gives the summary: failures first, then runs.
+// topLine gives the summary line (failures first, then runs) and the sums of the open PRs, issues and stars.
 func topLine(rs []repo) (line string, prs, issues, stars int) {
 	failing, running := 0, 0
 	for _, r := range rs {
@@ -162,17 +168,20 @@ func notice(c *screen.Canvas, box image.Rectangle, s string) {
 	}
 }
 
+// compact paints the summary on one line, then a short row per repository: icon, name, open PRs, age.
 func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
+	// Step 1: paint the summary. The last parts go first when the line is too wide.
 	line, prs, _, _ := topLine(rs)
 	parts := strings.Split(line, ", ")
 	if prs > 0 {
 		parts = append(parts, plural(prs, "open PR", "open PRs"))
 	}
-	for len(parts) > 1 && screen.TitleBarText.Width(strings.Join(parts, ", ")) > box.Dx()-4 { // the last parts go first
+	for len(parts) > 1 && screen.TitleBarText.Width(strings.Join(parts, ", ")) > box.Dx()-4 {
 		parts = parts[:len(parts)-1]
 	}
 	line = strings.Join(parts, ", ")
 	c.Text(box.Min.X+2, box.Min.Y+1, screen.TitleBarText, board.Fit(screen.TitleBarText, line, box.Dx()-4))
+	// Step 2: paint the rows that fit.
 	y := box.Min.Y + 20
 	for _, r := range rs {
 		if y+16 > box.Max.Y {
@@ -202,7 +211,9 @@ func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 	}
 }
 
+// full paints the summary line, three count tiles, and a row per repository.
 func full(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
+	// Step 1: paint the summary line.
 	line, prs, issues, stars := topLine(rs)
 	y := box.Min.Y
 	vs := screen.ValueBase
@@ -211,6 +222,7 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 	}
 	c.Text(box.Min.X, y, vs, line)
 	y += vs.LineHeight + 10
+	// Step 2: paint the tiles of the open PRs, issues and stars.
 	tiles := screen.Columns(image.Rect(box.Min.X, y, box.Max.X, y+58), 3, screen.GapMedium)
 	for i, t := range []struct {
 		l string
@@ -228,6 +240,7 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 		icons.DrawGlyph(c, r.Min.X+12, r.Min.Y+(r.Dy()-18)/2, 18, t.g)
 		c.Text(r.Min.X+12+18+6, r.Min.Y+21, screen.LabelBase, l)
 	}
+	// Step 3: paint the rows that fit.
 	y += 58 + 16
 	narrow := box.Dx() < 600
 	// wide: name, language, open, stars, CI word, age. Narrow: name, open, age (the icon shows the CI state).

@@ -38,6 +38,7 @@ func ExecRunner(ctx context.Context, args ...string) ([]byte, error) {
 	return cmd.Output()
 }
 
+// ci is the CI state of the default branch.
 type ci int
 
 const (
@@ -47,6 +48,7 @@ const (
 	ciFail
 )
 
+// repo is one row of the view.
 type repo struct {
 	name, lang string
 	ci         ci
@@ -56,6 +58,7 @@ type repo struct {
 	pushed     time.Time
 }
 
+// state is the state of the last fetch.
 type state int
 
 const (
@@ -67,7 +70,7 @@ const (
 )
 
 const (
-	every = 15 * time.Minute
+	every = 15 * time.Minute // the time between two fetches
 	query = `query {
   rateLimit { remaining resetAt }
   viewer {
@@ -112,8 +115,10 @@ func New(cfg Config, run Runner) *View {
 	return &View{cfg: cfg, run: run}
 }
 
+// Name gives "repos".
 func (v *View) Name() string { return "repos" }
 
+// node is one repository in the GraphQL answer.
 type node struct {
 	Name            string
 	IsPrivate       bool
@@ -131,6 +136,7 @@ type node struct {
 	} `json:"defaultBranchRef"`
 }
 
+// reply is the GraphQL answer.
 type reply struct {
 	Data struct {
 		RateLimit struct {
@@ -144,6 +150,7 @@ type reply struct {
 	Errors []struct{ Type, Message string }
 }
 
+// ciOf gives the CI state of a statusCheckRollup state.
 func ciOf(s string) ci {
 	switch s {
 	case "SUCCESS":
@@ -184,6 +191,7 @@ func build(nodes []node, cfg Config, now time.Time) []repo {
 
 // Fetch gets new data. On an error it keeps the last good data and sets the failure state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {
+	// Step 1: run gh and read the answer. A GraphQL error counts as a failed run.
 	out, err := v.run(ctx, "api", "graphql", "--hostname", "github.com", "-f", "query="+query)
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -195,6 +203,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 			err = errors.New(r.Errors[0].Message)
 		}
 	}
+	// Step 2: on an error, keep the data and set the state.
 	if err != nil {
 		switch views.GHFailure(err, out) {
 		case views.GHMissing:
@@ -209,6 +218,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		}
 		return err
 	}
+	// Step 3: keep the new data. A spent rate limit waits for its reset.
 	rs := build(r.Data.Viewer.Repositories.Nodes, v.cfg, now)
 	if !v.have || !slices.Equal(rs, v.repos) {
 		v.changed = now

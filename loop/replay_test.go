@@ -32,6 +32,8 @@ import (
 var (
 	traceFile   = flag.String("replay", "", "replay this agent trace (JSON lines) through Run and log the panel cost per hour")
 	traceConfig = flag.String("replay-config", "", "the config.json for -replay; default: the built-in config")
+	traceStart  = flag.Int64("replay-start", 0, "the Unix time in s at which Run starts, before the first line of -replay, "+
+		"with its agents, as the live app did; default: the time of the first line")
 )
 
 // traceLine is one line of an agent trace: the tuios agent list from time T (Unix nanoseconds) on.
@@ -226,15 +228,18 @@ func readTrace(t testing.TB, path string) []traceLine {
 // pollSlack is the time from a whole minute after the first trace line within which a line is a tracerec poll.
 const pollSlack = 250 * time.Millisecond
 
-// replay runs [Run] on the trace lines in a synctest bubble with the config cfg ("" for the built-in config) and
-// gives the panel sends until 1 min after the last line. The bubble clock starts on the same weekday and local time
-// as the first line, so the clock text has the same shape.
-func replay(t *testing.T, lines []traceLine, cfg string) []panelSend {
+// replay runs [Run] from start (zero: the time of the first line) on the trace lines in a synctest bubble with the
+// config cfg ("" for the built-in config) and gives the panel sends until 1 min after the last line. The bubble clock
+// starts on the same weekday and local time as start, so the clock text has the same shape.
+func replay(t *testing.T, lines []traceLine, cfg string, start time.Time) []panelSend {
 	var sends []panelSend
 	synctest.Test(t, func(t *testing.T) {
-		// Step 1: move the bubble clock to the time of the first line, less whole weeks.
+		// Step 1: move the bubble clock to the start, less whole weeks.
 		const week = 7 * 24 * time.Hour
 		first := time.Unix(0, lines[0].T)
+		if !start.IsZero() && start.Before(first) {
+			first = start
+		}
 		shift := first.Sub(time.Now()) / week * week
 		time.Sleep(time.Until(first.Add(-shift)))
 		at := func(l traceLine) time.Time { return time.Unix(0, l.T).Add(-shift) }
@@ -374,7 +379,11 @@ func TestReplayTrace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sends := replay(t, readTrace(t, *traceFile), string(cfg))
+	var start time.Time
+	if *traceStart != 0 {
+		start = time.Unix(*traceStart, 0)
+	}
+	sends := replay(t, readTrace(t, *traceFile), string(cfg), start)
 	t.Logf("\n%s", costTable(sends))
 	for _, s := range sends {
 		t.Logf("%s sent %s frame, %d bytes, %d px changed, region %v, cause %s", s.At.Format("15:04:05"), s.Refresh,
@@ -390,7 +399,7 @@ func TestReplayDay(t *testing.T) {
 	local := time.Local
 	time.Local = time.UTC // the clock text, and so the bytes, must not depend on the zone of the machine
 	t.Cleanup(func() { time.Local = local })
-	got := costTable(replay(t, readTrace(t, filepath.Join("testdata", "replay-day.jsonl.gz")), ""))
+	got := costTable(replay(t, readTrace(t, filepath.Join("testdata", "replay-day.jsonl.gz")), "", time.Time{}))
 	const want = `
 hour           sends    full   partial chirps    bytes region
 2026-01-05 09h   30       8        22     3   269676     72%

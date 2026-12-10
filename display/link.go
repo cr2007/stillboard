@@ -443,7 +443,8 @@ func (l *Link) scrub(err error) error {
 	// a short name is a common word: scrub a whole word of 4 or more characters only
 	if utf8.RuneCountInString(l.name) >= 4 {
 		// the edges need no word character; run twice so two names with one space between both go
-		re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(l.name) + `($|[^\p{L}\p{N}_])`)
+		// the advert name is raw bytes: each invalid byte goes as U+FFFD, which matches that byte in the text
+		re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(string([]rune(l.name))) + `($|[^\p{L}\p{N}_])`)
 		for range 2 {
 			s = re.ReplaceAllString(s, "${1}<display>${2}")
 		}

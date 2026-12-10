@@ -31,12 +31,23 @@ type step struct {
 	want []Action
 }
 
+// feedByte feeds a v1 report with byte b at the button byte, loop counter loop and the reboot flag reboot.
+func feedByte(tr *Tracker, src Source, loop int, reboot bool, b byte, ms int) []Action {
+	data := make([]byte, 11)
+	data[tr.Index] = b
+	a := advert.Advertisement{Format: advert.FormatV1, LoopCounter: loop & 15, RebootFlag: reboot, DynamicData: data}
+	return tr.Feed(Report{src, a, t0.Add(time.Duration(ms) * time.Millisecond)})
+}
+
+// run feeds steps with loop counter 0. The first step comes twice: the panel sends each publish in many adverts, and
+// the baseline is the first report that comes twice.
 func run(t *testing.T, tr *Tracker, steps []step) {
 	t.Helper()
+	if len(steps) > 0 {
+		feedByte(tr, steps[0].src, 0, false, steps[0].byt, steps[0].ms)
+	}
 	for i, s := range steps {
-		data := make([]byte, 11)
-		data[tr.Index] = s.byt
-		got := tr.Feed(Report{s.src, v1(data), t0.Add(time.Duration(s.ms) * time.Millisecond)})
+		got := feedByte(tr, s.src, 0, false, s.byt, s.ms)
 		if !slices.Equal(got, s.want) {
 			t.Errorf("step %d (byte %#02x at %d ms): got %v, want %v", i, s.byt, s.ms, got, s.want)
 		}
@@ -151,13 +162,13 @@ func TestIndexAndMap(t *testing.T) {
 }
 
 // The baseline byte holds one button only. The first report of another button keeps its count, which can be 9
-// or more from before the start: a press acts, a release does not.
+// or more from before the start: a press acts, and a release acts too (the scan can miss the press).
 func TestUnknownButtonHighCount(t *testing.T) {
 	run(t, &Tracker{}, []step{
 		{Advert, b(0, 3, false), 0, nil}, // baseline: the green button
 		{Advert, b(2, 10, true), 5000, []Action{PrevView}},
 		{Advert, b(2, 11, true), 9000, []Action{PrevView}},
-		{Advert, b(1, 12, false), 12_000, nil}, // a release: its press is lost
+		{Advert, b(1, 12, false), 12_000, []Action{NextView}}, // only the release of the press came
 		{Advert, b(1, 13, true), 15_000, []Action{NextView}},
 	})
 }

@@ -3,9 +3,6 @@ package buttons
 import (
 	"slices"
 	"testing"
-	"time"
-
-	"github.com/cr2007/go-opendisplay/advert"
 )
 
 // scanReport is one advert of the live scan: the time, the loop counter and the button byte.
@@ -33,14 +30,13 @@ var liveScan = []scanReport{
 	{109150, 1, 0x19}, {167140, 2, 0x19},
 }
 
-// feedScan feeds the reports as adverts and gives all the actions.
+// feedScan feeds each report twice, as Link gives a new scan report (see Link.listen), and gives all the actions.
 func feedScan(tr *Tracker, rs []scanReport) []Action {
 	var got []Action
 	for _, r := range rs {
-		data := make([]byte, 11)
-		data[tr.Index] = r.byt
-		a := advert.Advertisement{Format: advert.FormatV1, DynamicData: data, LoopCounter: r.loop}
-		got = append(got, tr.Feed(Report{Advert, a, t0.Add(time.Duration(r.ms) * time.Millisecond)})...)
+		for range 2 {
+			got = append(got, feedByte(tr, Advert, r.loop, false, r.byt, r.ms)...)
+		}
 	}
 	return got
 }
@@ -55,10 +51,8 @@ func TestLiveScan(t *testing.T) {
 
 // The live fault: after an app restart the baseline holds id 1, and the scan sees only the releases (a quick tap
 // shows down for 50 to 220 ms). The first release of id 0 and of id 2 must act. The first-press rule of
-// Tracker.Feed drops them: it fails with Green and the first PrevView lost.
+// Tracker.Feed dropped them: it failed with Green and the first PrevView lost.
 func TestLiveScanReleasesOnly(t *testing.T) {
-	t.Skip("needs go-opendisplay: advert.PressTracker (not released; v0.10.0 has none), which counts the first " +
-		"release of a new id; stillboard must add rules A and B of docs/spec/loop.md (Buttons_ptr.cfg)")
 	rs := []scanReport{{44690, 7, 0x11}} // the baseline after the restart
 	for _, r := range liveScan[13:] {
 		if r.byt&0x80 == 0 {

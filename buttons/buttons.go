@@ -44,47 +44,31 @@ type Report struct {
 	At     time.Time
 }
 
-// Tracker turns reports into actions. The press count of each button is the state, so a press that shows
-// in many reports, or in both sources, gives one action.
+// Tracker turns reports into actions. [advert.PressTracker] finds the presses from the press count of each
+// button: it takes the baseline, drops stale reports, and counts a press that shows in many reports, or in both
+// sources, once. Tracker adds one action per report and a debounce per button, because the firmware counts each
+// edge, also a bounce.
 type Tracker struct {
 	Index    int           // the button byte: binary_inputs[].button_data_byte_index (0 when the config has none)
 	Map      Map           // nil: DefaultMap
 	Debounce time.Duration // 0: the package Debounce
 
-	started bool
-	count   map[int]int       // the last press count seen for each button id
+	presses *advert.PressTracker // for index
+	index   int
 	acted   map[int]time.Time // the last accepted press of each button id
 }
 
-// Feed gives the actions of one report.
+// Feed gives the actions of one report: one at most, also when the count shows more than one press.
 func (t *Tracker) Feed(r Report) []Action {
-	// Step 1: read the button byte, and set the baseline after a start or a restart.
-	e, ok := r.Advert.ButtonEvent(t.Index)
-	if !ok {
+	// Step 1: find the press. A new button byte starts a new baseline.
+	if t.presses == nil || t.index != t.Index {
+		t.presses, t.index, t.acted = advert.NewPressTracker(t.Index), t.Index, map[int]time.Time{}
+	}
+	ps := t.presses.Feed(r.Advert)
+	if len(ps) == 0 {
 		return nil
 	}
-	if e.Raw == 0 { // the display restarted: new baseline
-		t.started = true
-		t.count, t.acted = map[int]int{}, map[int]time.Time{}
-		return nil
-	}
-	id, n := e.ButtonID, e.PressCount
-	if !t.started { // the first report after the start: baseline, no action
-		t.started = true
-		t.count, t.acted = map[int]int{id: n}, map[int]time.Time{}
-		return nil
-	}
-	// Step 2: find a new press from the change of the press count.
-	if old, seen := t.count[id]; !seen { // the first report of a button: its count can be from before the start
-		t.count[id] = n
-		if !e.Pressed {
-			return nil
-		}
-	} else if d := (n - old) & 15; d == 0 || d > 8 { // same press or release; d > 8 is an older byte (shortcut: 16 counts cannot tell)
-		return nil
-	}
-	// Step 3: map the button to its action and drop a bounce.
-	t.count[id] = n
+	// Step 2: map the press to its action and drop a bounce.
 	m, gap := t.Map, t.Debounce
 	if m == nil {
 		m = DefaultMap()
@@ -92,6 +76,7 @@ func (t *Tracker) Feed(r Report) []Action {
 	if gap == 0 {
 		gap = Debounce
 	}
+	id := ps[0].ButtonID // one button byte: one press
 	a, ok := m[id]
 	if at, seen := t.acted[id]; !ok || seen && r.At.Sub(at) < gap {
 		return nil

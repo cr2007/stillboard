@@ -74,14 +74,18 @@ func TestNoScanBeforeConnect(t *testing.T) {
 	}
 }
 
-// The scan gives each new advert data of the display once. Other displays and RSSI changes give nothing.
+// The scan gives each new advert data of the display twice. Other displays and more RSSI changes give nothing.
 func TestScanReports(t *testing.T) {
 	l, d, _ := linkKnown(t)
 	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -60}
 	if r := next(t, l); r.Source != buttons.Advert || r.Advert.DynamicData[0] != 0x09 || r.At.IsZero() {
 		t.Fatalf("report %+v", r)
 	}
-	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -70} // the same data
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -70} // the same data: once again
+	if r := next(t, l); r.Advert.DynamicData[0] != 0x09 {
+		t.Fatalf("report %+v, want byte 0x09 again", r)
+	}
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -80} // the same data: no more
 	d.adverts <- ble.Found{Address: "11:22:33:44:55:66", MSD: pressAdvert(0x0a)} // another display
 	d.adverts <- ble.Found{Address: linkAddr, MSD: []byte{1, 2}}                 // not readable
 	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x89)}

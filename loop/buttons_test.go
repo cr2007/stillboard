@@ -77,7 +77,8 @@ func (r *btnRig) run(t *testing.T) {
 	r.stop = sync.OnceValue(func() error { cancel(); return <-done })
 	t.Cleanup(func() { r.stop() })
 	synctest.Wait()
-	r.give(0, 0, 0) // byte 0: the baseline
+	r.give(0, 0, 0) // byte 0: the baseline is the first report that comes twice
+	r.give(0, 0, 0)
 }
 
 // give queues a report with byte b at dynamic byte 0, the voltage mv and the loop counter n, and waits until Run blocks.

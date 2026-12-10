@@ -177,13 +177,19 @@ func (l *Link) listen() error {
 	go func() {
 		defer close(done)
 		var last []byte
+		again := false
 		l.scanErr = l.scan(ctx, func(f ble.Found) {
 			if f.Address != addr { // another display
 				return
 			}
 			l.found, l.foundAt = f, time.Now()
-			if !bytes.Equal(f.MSD, last) { // the same data comes again with each RSSI change
-				last = f.MSD
+			// the same data comes again with each RSSI change: give new data twice, because the press tracker
+			// takes its baseline from a report that comes twice (a single report can be a BlueZ cache replay)
+			if !bytes.Equal(f.MSD, last) {
+				last, again = f.MSD, true
+				l.report(buttons.Advert, f.MSD)
+			} else if again {
+				again = false
 				l.report(buttons.Advert, f.MSD)
 			}
 		})

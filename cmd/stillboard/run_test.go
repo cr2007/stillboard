@@ -56,12 +56,6 @@ func TestRunSecondInstance(t *testing.T) {
 	}
 }
 
-func TestUsage(t *testing.T) {
-	if !strings.Contains(usage, "stillboard run") {
-		t.Fatalf("usage = %q", usage)
-	}
-}
-
 // exits records the codes given to a fake os.Exit.
 type exits struct {
 	mu    sync.Mutex

@@ -20,23 +20,20 @@ func TestBuiltViews(t *testing.T) {
 	}
 }
 
-func TestRenderNeedsOut(t *testing.T) {
-	var buf bytes.Buffer
-	if got := render(nil, &buf); got != 2 {
-		t.Fatalf("exit = %d, want 2", got)
-	}
-	if !strings.Contains(buf.String(), "-o FILE.png is needed") {
-		t.Fatalf("stderr = %q", buf.String())
-	}
-}
-
-func TestRenderBadSize(t *testing.T) {
-	var buf bytes.Buffer
-	if got := render([]string{"-o", "x.png", "-w", "50"}, &buf); got != 2 {
-		t.Fatalf("exit = %d, want 2", got)
-	}
-	if !strings.Contains(buf.String(), "100 to 4000") {
-		t.Fatalf("stderr = %q", buf.String())
+// Bad arguments give exit code 2 and say what is wrong.
+func TestRenderArgs(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "-o FILE.png is needed"},
+		{[]string{"-o", "x.png", "-w", "50"}, "100 to 4000"},
+		{[]string{"-o", "x.png", "junk"}, "render: unexpected argument junk"},
+	} {
+		var buf bytes.Buffer
+		if got := render(c.args, &buf); got != 2 || !strings.Contains(buf.String(), c.want) {
+			t.Errorf("%v: exit %d, stderr %q; want 2 and %q", c.args, got, buf.String(), c.want)
+		}
 	}
 }
 
@@ -52,16 +49,6 @@ func TestRenderNoTuios(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Fatal("file was written")
-	}
-}
-
-func TestRenderExtraArg(t *testing.T) {
-	var buf bytes.Buffer
-	if got := render([]string{"-o", "x.png", "junk"}, &buf); got != 2 {
-		t.Fatalf("exit = %d, want 2", got)
-	}
-	if !strings.Contains(buf.String(), "render: unexpected argument junk") {
-		t.Fatalf("stderr = %q", buf.String())
 	}
 }
 

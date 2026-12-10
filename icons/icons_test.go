@@ -67,7 +67,7 @@ var glyphs = []Glyph{PullRequest, Issue, Star}
 
 // Each count icon has ink, stays in its box and differs from the others, at every size the views use.
 func TestGlyphSizes(t *testing.T) {
-	for _, n := range []int{14, 16, 20} {
+	for _, n := range []int{12, 14, 16, 18, 20} {
 		seen := map[string]Glyph{}
 		for _, g := range glyphs {
 			c := screen.NewSize(64, 64, false)

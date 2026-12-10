@@ -628,3 +628,37 @@ func TestBoardPages(t *testing.T) {
 		}
 	}
 }
+
+// On a board under 320 px wide a limit row has no state column: it shows its reset time at the right end.
+func TestNarrowLimitRow(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		w, h    int
+		resets  string
+		st      screen.Style
+		compact bool
+	}{
+		{"compact", 296, 128, "", text16, true}, // the tiny row: only a short state goes before the name
+		{"regular", 330, 480, "2026-12-07T15:00:00Z", titleBase, false},
+	} {
+		c := screen.NewSize(tc.w, tc.h, false)
+		a := agents.Agent{Window: "w1", Name: "api", State: "limit_reached", LimitResets: tc.resets}
+		m := agents.Build([]agents.Agent{a}, now)
+		right := tc.w
+		if tc.compact {
+			PaintRows(c, c.Bounds(), m, now)
+		} else {
+			Paint(c, m, now)
+			right -= screen.Gap
+		}
+		s := agents.StateWord(a, now.Location())
+		x := right - textWidth(tc.st, s)
+		found := false
+		for y := 0; y+tc.st.LineHeight <= tc.h && !found; y++ {
+			found = inkIn(c, image.Rect(x, y, right, y+tc.st.LineHeight)) > 0 && shows(c, x, y, right, tc.st, s)
+		}
+		if !found {
+			t.Errorf("%s: no %q at the right end", tc.name, s)
+		}
+	}
+}

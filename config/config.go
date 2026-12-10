@@ -137,6 +137,9 @@ func checkViews(vs []View) ([]View, error) {
 		if err := checkShow(v.Show); err != nil {
 			return nil, err
 		}
+		if len(v.Tickers) == 0 {
+			v.Tickers = nil // "tickers": [] is no tickers: a save omits it, and views.Set.Sync must not see a change
+		}
 		out = append(out, withDefaults(v))
 	}
 	// Step 2: add the missing views, off.

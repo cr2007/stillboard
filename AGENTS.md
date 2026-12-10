@@ -5,6 +5,8 @@
 - `tuios close-window TARGET`: the target is positional.
 - `tuios set-agent-state` on another pane needs the respond grant. Do not work around this; tell the person.
 - For a live e2e test, run a dry probe of every tuios command first. A wrong flag fails silently in a script.
+- stillboard finds the tuios socket with the tuios v0.13.3 rule (`agents.SocketPath`): `TUIOS_SOCKET`, then `%LOCALAPPDATA%\tuios` on Windows, else `$XDG_RUNTIME_DIR/tuios`, a private `/run/user/UID/tuios` (not macOS), `/tmp/tuios-UID`. A dial refuses a folder with group or other bits. Change it only together with the tuios source.
+- `tuios ask-agent` refuses a pane that waits on a question. Do not type at it: send mail, and tell the person.
 
 ## Machine
 - Free RAM is often under 4 GiB. Run builds and tests through `~/.local/bin/capped -m 2G -f 4` (a 4 GiB floor since the 2026-12-08 memory crash).
@@ -23,6 +25,12 @@
 ## Live display tests
 - A live display test needs the person. Say when to press.
 - Check `MemAvailable` first.
+- The live log gives each send as `sent X frame in N s, B bytes` and the battery as `battery N mV, P%`. Compare battery runs only from the same level.
+- The go-opendisplay agent (tuios mail) asks for the display before its hardware tests. Stop the live copy, reply OK, and start it again when it says so.
+
+## Performance
+- `docs/performance.md` holds the numbers. Bench with `go test -bench . -count 10` and compare with `benchstat` (`~/go/bin/benchstat`) on a quiet machine: no other build or test at the same time.
+- A send is about 9 s of radio and refresh; a pass is about 30 ms of CPU. Measure before a layout change for speed.
 
 ## tuios focus
 - `tuios focus-window SESSION WINDOW` works from a pane with no grant.
@@ -30,10 +38,17 @@
 ## Config and secrets
 - Stop the app before you edit `config.json` by hand. A running older build reads it strictly and refuses new fields.
 - Never log the raw text of an API error. The Alpha Vantage limit messages contain the key. Log only the kind of error.
+- A US ticker (no exchange suffix) is fetched only after a new New York close (16:30 on a weekday). A test with a US symbol and fetch times before that close asks for nothing: use a symbol with a suffix there.
 
 ## Git
 - tuios keeps checkpoint commits under `refs/tuios/`. They hold conversation text. Push only `main` and the release tags the person asks for. Never use `git push --all`, `--mirror` or `--tags`.
 - Merge a branch locally with a signed merge commit (`git merge --no-ff`), then push. A merge on GitHub is signed with the GitHub key, not the person's.
+
+## Code style
+- GoDoc on each exported name and each non-trivial function: 1 to 3 lines that start with the name, with doc links ([Name], [pkg.Name]). TypeScript uses a short TSDoc block with {@link name}.
+- A function with several phases marks them with one-line `// Step 1: ...` and `// Step 1.1: ...` comments. Short functions get none.
+- No em dashes, no emoji, no comment that repeats the code. Keep the "why" comments.
+- Before a test is removed, check that another test has each of its assertions. Keep every regression test of a fix commit. Coverage per package must not drop.
 
 ## Goldens
 - The stocks goldens update with `UPDATE=1 go test ./views/stocks`. The other packages use the `-update` flag.
@@ -46,9 +61,12 @@
 - Ubuntu 24.04 blocks the user namespace of the WebKitGTK sandbox. The .deb ships an AppArmor profile (`scripts/deb-apparmor.sh`); other installs print the fixes.
 - The fake page takes `?startms=N` to delay the first status, as the real app does at start.
 - A job cancelled with "The job was not acquired by Runner of type hosted" is a GitHub capacity fault (often `macos-26` arm64). Re-run it with `gh run rerun ID --failed`; the person allows this.
+- The release job pins appimagetool and the AppImage runtimes by SHA-256. To update one, take the digest from `gh release view TAG -R AppImage/... --json assets` and change the URL and the hash together.
+- The page has a Content-Security-Policy (`frontend/index.html`), and the window refuses navigation off its origin (`app.sameOrigin`). A new image, font or fetch source needs a CSP change; the e2e console check fails on a CSP report.
 - `gh run view --log` refuses until the whole run ends. Read one job: `gh api --allow-escape-sequences repos/cr2007/stillboard/actions/jobs/JOB_ID/logs`.
 
 ## Icons
+- Centre an icon on whole pixels: even widths on an even size. `icons.TestMarksCentred` keeps each mark within half a pixel; a change to an icon shape must pass it, then update the goldens.
 - MyGo makes the Windows `.ico` (16 to 256 px) itself from `resources/icon.png` (1024 px) with a box average. The master must read well after that shrink.
 - Hand-fitted small sizes ship only through `macos.icon` (an `.icns`) and by adding PNGs to the Linux packages. The `.deb` gets only 256 and 512 px from MyGo.
 - `Tray.SetIcon(png, template)` changes the tray icon at run time, so the tray can show the state.

@@ -90,17 +90,21 @@ func (t *Tracker) Feed(r Report) []Action {
 		gap = Debounce
 	}
 	id, n := ps[0].ButtonID, ps[0].Count // one button byte: one button
+	if n > 8 {
+		return nil // 9 to 15 on in 4 bits is 7 to 1 back: an older byte, not new presses
+	}
 	a, ok := m[id]
 	if at, seen := t.acted[id]; !ok || seen && r.At.Sub(at) < gap {
 		return nil
 	}
 	t.acted[id] = r.At
 	if n < 2 || n > maxStep {
-		n = 1 // a step over maxStep comes from an old advert
+		n = 1 // a step of 5 to 8 comes from an old advert
 	}
 	return slices.Repeat([]Action{a}, n)
 }
 
 // maxStep is the largest press-count step that counts as that many presses: presses during one send (about 10 s)
-// give a step of 2 to 4. A larger step comes from an advert 5 or more publishes old (docs/spec/loop.md).
+// give a step of 2 to 4. A step of 5 to 8 comes from an advert 5 or more publishes old (docs/spec/loop.md); it gives
+// one action. A step of 9 to 15 is a step back, so it gives none.
 const maxStep = 4

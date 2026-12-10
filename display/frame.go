@@ -106,4 +106,5 @@ type Sent struct {
 	Seen      time.Time // when that advert was seen
 	Chemistry int       // power.capacity_estimator of that connect, for Battery.Text; 0 with MV 0
 	ChirpErr  error     // a failed chirp does not fail the send
+	Bytes     int       // bytes written to the link for the frame, after encryption
 }

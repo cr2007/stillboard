@@ -466,7 +466,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	if sent.Refresh == opendisplay.Unchanged {
 		l.log.Print("frame unchanged on the display")
 	} else {
-		l.log.Printf("sent %s frame in %.1f s", sent.Refresh, time.Since(begin).Seconds())
+		l.log.Printf("sent %s frame in %.1f s, %d bytes", sent.Refresh, time.Since(begin).Seconds(), sent.Bytes)
 	}
 	switch {
 	case sent.ChirpErr != nil:

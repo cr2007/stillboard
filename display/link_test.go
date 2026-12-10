@@ -34,6 +34,7 @@ type linkFake struct {
 	calls   []string // "update", "buzzer", "write", "reboot", "close"
 	opts    []opendisplay.UploadOptions
 	sawLast []bool // state.Last() != nil at each Update
+	bytes   uint64 // BytesSent: each Update adds 100
 	buzz    []byte // the instance of each Buzzer call
 	written []byte // the config of the last SetBuzzerVolume
 
@@ -67,6 +68,7 @@ func (d *linkFake) scan(ctx context.Context, fn func(ble.Found)) error {
 
 func (d *linkFake) ReadConfig() ([]byte, error)     { return d.cfg, nil }
 func (d *linkFake) SetSessionTimeout(time.Duration) {}
+func (d *linkFake) BytesSent() uint64               { return d.bytes }
 func (d *linkFake) Close() error                    { d.calls = append(d.calls, "close"); return nil }
 
 // SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
@@ -85,6 +87,7 @@ func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
 
 func (d *linkFake) Update(p *image.Paletted, _ opendisplay.Frame, s *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error) {
 	d.calls = append(d.calls, "update")
+	d.bytes += 100
 	d.opts = append(d.opts, o)
 	d.sawLast = append(d.sawLast, s.Last() != nil)
 	if len(d.updateErrs) > 0 {
@@ -256,8 +259,12 @@ func TestLostLink(t *testing.T) {
 	for _, lost := range []error{opendisplay.ErrDisconnected, opendisplay.ErrSessionLost} {
 		l, d, lockPath := linkNew(t)
 		d.updateErrs = []error{lost}
-		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		sent, err := l.Send(t.Context(), linkFrame(), linkPer)
+		if err != nil {
 			t.Fatalf("%v: Send = %v, want nil", lost, err)
+		}
+		if sent.Bytes != 200 { // the fake adds 100 per Update: the lost try and the retry
+			t.Errorf("%v: %d bytes, want 200", lost, sent.Bytes)
 		}
 		if want := []string{"update", "close", "update", "msd", "close"}; d.opens != 2 || !slices.Equal(d.calls, want) {
 			t.Errorf("%v: %d opens, calls %v, want 2, %v", lost, d.opens, d.calls, want)

@@ -37,6 +37,7 @@ type device interface {
 	Buzzer(instance byte, cfg payload.BuzzerActivateConfig) error
 	SetBuzzerVolume(c *config.Config, percent int) error
 	Close() error
+	BytesSent() uint64
 }
 
 // Link drives the display and reads its buttons. It is not safe for concurrent use. Its scan runs on a goroutine
@@ -289,7 +290,9 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 		if l.compress {
 			of.Compressed = imaging.Compress(f.Data)
 		}
-		sent.Refresh, err = l.dev.Update(f.Idx, of, &l.state, uo)
+		dev, before := l.dev, l.dev.BytesSent()
+		sent.Refresh, err = dev.Update(f.Idx, of, &l.state, uo)
+		sent.Bytes += int(dev.BytesSent() - before) // a retry adds its own bytes
 		if try > 0 || !errors.Is(err, opendisplay.ErrDisconnected) && !errors.Is(err, opendisplay.ErrSessionLost) {
 			break
 		}

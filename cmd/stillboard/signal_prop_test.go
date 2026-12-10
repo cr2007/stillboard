@@ -27,7 +27,8 @@ func TestSignalSequences(t *testing.T) {
 		os.Stdout.WriteString("ready\n")
 		os.Exit(serve(ctx, stop, log.New(os.Stderr, "", 0), 10*time.Second, os.Exit, func() error {
 			<-ctx.Done()
-			time.Sleep(500 * time.Millisecond) // the stop frame
+			// The stop frame. A loaded CI runner can start the stop hook late, so the frame must outlast that delay.
+			time.Sleep(3 * time.Second)
 			os.Stdout.WriteString("stop frame sent\n")
 			return nil
 		}))

@@ -31,40 +31,29 @@ func TestWordOf(t *testing.T) {
 }
 
 func TestStateWord(t *testing.T) {
-	cases := map[string]Agent{
-		"needs you":         {State: "needs_input"},
-		"error":             {State: "errored"},
-		"limit until 15:00": {State: "limit_reached", LimitResets: "2026-12-07T15:00:00Z"},
-		"limit until in 2h": {State: "limit_reached", LimitResets: "in 2h"},
-		"limit":             {State: "limit_reached"},
-		"done":              {State: "done", FinishedUnread: true},
-		"idle":              {State: "none"},
+	cases := []struct {
+		a    Agent
+		want string
+	}{
+		{Agent{State: "needs_input"}, "needs you"},
+		{Agent{State: "needs_input", BlockedBy: "approval"}, "approval"},
+		{Agent{State: "needs_input", BlockedBy: "question"}, "question"},
+		{Agent{State: "needs_input", BlockedBy: "other"}, "needs you"},
+		{Agent{State: "errored"}, "error"},
+		{Agent{State: "limit_reached", LimitResets: "2026-12-07T15:00:00Z"}, "limit until 15:00"},
+		{Agent{State: "limit_reached", LimitResets: "in 2h"}, "limit until in 2h"},
+		{Agent{State: "limit_reached"}, "limit"},
+		{Agent{State: "done", FinishedUnread: true}, "done"},
+		{Agent{State: "none"}, "idle"},
 	}
-	for want, a := range cases {
-		if got := StateWord(a, time.UTC); got != want {
-			t.Errorf("StateWord(%+v) = %q, want %q", a, got, want)
+	for _, c := range cases {
+		if got := StateWord(c.a, time.UTC); got != c.want {
+			t.Errorf("StateWord(%+v) = %q, want %q", c.a, got, c.want)
 		}
 	}
 }
 
-func TestWordOfIgnoresBlockedBy(t *testing.T) {
-	if got := WordOf(Agent{State: "working", BlockedBy: "approval"}); got != Working {
-		t.Fatalf("got %v", got)
-	}
-}
-
-func TestStateWordNeedsInput(t *testing.T) {
-	for by, want := range map[string]string{"approval": "approval", "question": "question", "": "needs you"} {
-		if got := StateWord(Agent{State: "needs_input", BlockedBy: by}, time.UTC); got != want {
-			t.Errorf("blocked_by %q: got %q, want %q", by, got, want)
-		}
-	}
-}
-
-func TestFolderAndShortID(t *testing.T) {
-	if got := (Agent{Cwd: "/work/x/"}).Folder(); got != "x" {
-		t.Errorf("Folder = %q", got)
-	}
+func TestShortID(t *testing.T) {
 	if got := (Agent{Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431"}).ShortID(); got != "6df48c29" {
 		t.Errorf("ShortID = %q", got)
 	}

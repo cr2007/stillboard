@@ -1,47 +1,18 @@
 package agents
 
 import (
-	"bufio"
-	"encoding/json"
-	"net"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// fakeServer answers one request with reply and sends the request to the channel.
+// fakeServer answers each request with reply and sends the request to the channel.
 func fakeServer(t *testing.T, reply string) (string, chan map[string]any) {
-	t.Helper()
-	dir, err := os.MkdirTemp("", "sb")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	path := filepath.Join(dir, "s.sock")
-	ln, err := net.Listen("unix", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { ln.Close() })
-	got := make(chan map[string]any, 1)
-	go func() {
-		c, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		defer c.Close()
-		line, _ := bufio.NewReader(c).ReadBytes('\n')
-		var req map[string]any
-		json.Unmarshal(line, &req)
-		got <- req
-		c.Write([]byte(reply + "\n"))
-	}()
-	return path, got
+	return streamServer(t, []string{reply}, false)
 }
 
 func TestListReply(t *testing.T) {
-	path, got := fakeServer(t, `{"id":1,"result":{"type":"agent_list","agents":[{"name":"a","state":"working"},{"name":"b","root":{"session":"s","window":"w1"}}],"total":2}}`)
+	path, got := fakeServer(t, `{"id":1,"result":{"type":"agent_list","agents":[{"name":"a","state":"working"},{"name":"b","session":"work","root":{"session":"s","window":"w1"}}],"total":2}}`)
 	list, err := List(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
@@ -54,8 +25,8 @@ func TestListReply(t *testing.T) {
 	if len(list) != 2 || list[0].Name != "a" || list[1].Name != "b" {
 		t.Fatalf("bad list: %+v", list)
 	}
-	if list[1].Root == nil || list[1].Root.Window != "w1" {
-		t.Fatalf("bad root: %+v", list[1].Root)
+	if list[1].Root == nil || list[1].Root.Window != "w1" || list[1].Session != "work" {
+		t.Fatalf("bad root or session: %+v", list[1])
 	}
 }
 
@@ -133,14 +104,6 @@ func TestFocusNoSession(t *testing.T) {
 	}
 	if params, _ := (<-got)["params"].(map[string]any); len(params) != 1 || params["window"] != "w9" {
 		t.Fatalf("params %v, want the window only", params)
-	}
-}
-
-func TestListSession(t *testing.T) {
-	path, _ := fakeServer(t, `{"id":1,"result":{"agents":[{"session":"work","window_id":"w1"}]}}`)
-	list, err := List(t.Context(), path)
-	if err != nil || len(list) != 1 || list[0].Session != "work" {
-		t.Fatalf("list %+v, err %v", list, err)
 	}
 }
 

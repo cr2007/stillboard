@@ -336,7 +336,6 @@ func (v *View) Bar(now time.Time) (string, string) {
 			newest = t.dates[n-1]
 		}
 	}
-	nt, _ := time.ParseInLocation("2006-01-02", newest, now.Location())
 	switch v.st {
 	case stNoKey:
 		return "Stocks", "no key"
@@ -358,6 +357,7 @@ func (v *View) Bar(now time.Time) (string, string) {
 	if newest == "" {
 		return "Stocks", ""
 	}
+	nt, _ := time.ParseInLocation("2006-01-02", newest, now.Location())
 	return "Stocks", "close " + nt.Format("Mon 2 Jan")
 }
 

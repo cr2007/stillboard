@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/cr2007/go-opendisplay/advert"
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/board"
@@ -19,7 +20,7 @@ const (
 // presses is the state of the display buttons in the loop.
 type presses struct {
 	track   buttons.Tracker
-	pubs    display.Publishes
+	pubs    advert.BatteryFilter
 	chem    int       // the battery chemistry of the last connect
 	last    string    // the window of the last focus press
 	focusAt time.Time // the time of the last focus press
@@ -101,7 +102,7 @@ func (l *loop) advertBattery(r buttons.Report) {
 	if r.Advert.BatteryMV == 0 {
 		return
 	}
-	l.btn.pubs.Add(r.Advert.BatteryMV, r.Advert.LoopCounter, r.At, l.lastSent)
+	l.btn.pubs.Add(r.Advert, r.At, l.lastSent)
 	if mv, ok := l.btn.pubs.Median(); ok && l.battery.Take(r.At, l.lastSent) {
 		l.battery = display.Battery{MV: mv, At: r.At}
 		l.st.Battery, l.st.BatteryPct = l.battery, l.battery.Percent(l.btn.chem)

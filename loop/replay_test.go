@@ -223,6 +223,9 @@ func readTrace(t testing.TB, path string) []traceLine {
 	return lines
 }
 
+// pollSlack is the time from a whole minute after the first trace line within which a line is a tracerec poll.
+const pollSlack = 250 * time.Millisecond
+
 // replay runs [Run] on the trace lines in a synctest bubble with the config cfg ("" for the built-in config) and
 // gives the panel sends until 1 min after the last line. The bubble clock starts on the same weekday and local time
 // as the first line, so the clock text has the same shape.
@@ -264,13 +267,17 @@ func replay(t *testing.T, lines []traceLine, cfg string) []panelSend {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func() { done <- Run(ctx, f, tu.List, nil, trig, d, log.New(io.Discard, "", 0), nil) }()
-		// Step 3: give each line at its time with a trigger, as agents.Triggers does.
+		// Step 3: give each line at its time with a trigger, as agents.Triggers does. tracerec also lists the agents
+		// each minute from its first line: a change that it finds so came with no tuios event, so it gives no
+		// trigger, and the loop sees it at its next pass.
 		for _, l := range lines[1:] {
 			time.Sleep(time.Until(at(l)))
 			tu.edit(func([]agents.Agent) []agents.Agent { return moved(l) })
-			select {
-			case trig <- struct{}{}:
-			default:
+			if d := time.Duration(l.T-lines[0].T) % time.Minute; d > pollSlack && d < time.Minute-pollSlack {
+				select {
+				case trig <- struct{}{}:
+				default:
+				}
 			}
 		}
 		time.Sleep(time.Until(at(lines[len(lines)-1]).Add(time.Minute)))
@@ -375,9 +382,10 @@ func TestReplayTrace(t *testing.T) {
 	}
 }
 
-// TestReplayDay replays a synthetic day (made-up panes, the shape of a recorded one: 30 min, the last 10 min with one
-// long worker) through Run and checks the panel cost, so the replay harness keeps working. A wanted change of the
-// board or the send rules changes this table: check the new table, then copy it here.
+// TestReplayDay replays a synthetic day (made-up panes in the shape of a recorded day: 30 min, state times that move
+// only at the minute polls, the last 10 min with one long worker) through Run and checks the panel cost, so the replay
+// harness keeps working. A wanted change of the board or the send rules changes this table: check the new table, then
+// copy it here.
 func TestReplayDay(t *testing.T) {
 	local := time.Local
 	time.Local = time.UTC // the clock text, and so the bytes, must not depend on the zone of the machine
@@ -385,17 +393,16 @@ func TestReplayDay(t *testing.T) {
 	got := costTable(replay(t, readTrace(t, filepath.Join("testdata", "replay-day.jsonl.gz")), ""))
 	const want = `
 hour           sends    full   partial chirps    bytes region
-2026-01-05 09h   30       7        23     1   245825     64%
-all              30       7        23     1   245825     64%
+2026-01-05 09h   30       8        22     3   269676     72%
+all              30       8        22     3   269676     72%
 
 cause          sends    full   partial chirps    bytes region
 start             1       1         0     0     5728      0%
-overlay           3       3         0     1    20672      0%
-state            16       2        14     0   181592     90%
-subagents         4       1         3     0    17662     25%
-state time        2       0         2     0    12518     44%
-message           1       0         1     0      765      3%
-time              3       0         3     0     6888     15%
+overlay           9       6         3     3    78406     90%
+state            10       1         9     0   112531     86%
+subagents         7       0         7     0    54733     58%
+state time        2       0         2     0    16017     60%
+time              1       0         1     0     2261     19%
 `
 	if got != want[1:] {
 		t.Errorf("the panel cost changed; got\n%s\nwant\n%s", got, want[1:])

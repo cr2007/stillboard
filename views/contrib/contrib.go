@@ -33,9 +33,10 @@ func ExecRunner(ctx context.Context, name string, args ...string) ([]byte, error
 	return cmd.Output()
 }
 
+// query asks for the calendar of the gh user and the rate limit.
 const query = `query { viewer { contributionsCollection { contributionCalendar { weeks { contributionDays { date contributionCount } } } } } rateLimit { remaining resetAt } }`
 
-// Failure states. Only the two notices replace the graph.
+// failure is the state of the last fetch. Only noGH and noLogin replace the graph with a notice.
 type failure int
 
 const (
@@ -51,6 +52,7 @@ const (
 	retry   = 10 * time.Minute
 )
 
+// day is the contribution count of one calendar day.
 type day struct {
 	date string // 2006-01-02
 	n    int
@@ -77,10 +79,12 @@ func New(run Runner) *View {
 	return &View{run: run}
 }
 
+// Name gives "contributions".
 func (v *View) Name() string { return "contributions" }
 
 // Fetch gets the calendar. On error it keeps the last good data and sets the failure state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {
+	// Step 1: run gh and read the answer.
 	out, err := v.run(ctx, "gh", "api", "graphql", "--hostname", "github.com", "-f", "query="+query)
 	var days []day
 	var reset time.Time
@@ -90,6 +94,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.fresh = true
+	// Step 2: on an error, keep the data and retry later.
 	if err != nil {
 		v.fail = classify(err, out)
 		v.next = now.Add(retry)
@@ -98,6 +103,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		}
 		return err
 	}
+	// Step 3: keep the new data, then set the next fetch.
 	if !slices.Equal(days, v.days) {
 		v.upd = now
 	}
@@ -112,6 +118,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	return nil
 }
 
+// classify gives the failure state of a failed gh run. See [views.GHFailure].
 func classify(err error, out []byte) failure {
 	switch views.GHFailure(err, out) {
 	case views.GHMissing:
@@ -208,6 +215,7 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	}
 }
 
+// notice paints line in the center of box.
 func notice(c *screen.Canvas, box image.Rectangle, line string) {
 	st := screen.TitleBase
 	line = board.Fit(st, line, box.Dx())
@@ -233,6 +241,7 @@ func thresholds(days []day) [3]int {
 	return [3]int{nz[len(nz)/4], nz[len(nz)/2], nz[len(nz)*3/4]}
 }
 
+// level gives the grey level 0 to 4 of a day with n contributions.
 func level(n int, th [3]int) int {
 	switch {
 	case n <= 0:
@@ -247,6 +256,7 @@ func level(n int, th [3]int) int {
 	return 4
 }
 
+// greys are the fills of the levels.
 var greys = [5]screen.Gray{screen.White, screen.Gray60, screen.Gray45, screen.Gray25, screen.Black}
 
 // cell paints one day. n < 0 is a day with no data (the future): nothing. An empty day is a small dot, so the
@@ -279,6 +289,7 @@ func cell(c *screen.Canvas, r image.Rectangle, n int, th [3]int, today bool) {
 	}
 }
 
+// index maps each date of days to its count.
 func index(days []day) map[string]int {
 	m := map[string]int{}
 	for _, d := range days {
@@ -287,6 +298,7 @@ func index(days []day) map[string]int {
 	return m
 }
 
+// count gives the count of the day of t, or -1 when idx has no data for it.
 func count(idx map[string]int, t time.Time) int {
 	n, ok := idx[t.Format("2006-01-02")]
 	if !ok {
@@ -295,6 +307,7 @@ func count(idx map[string]int, t time.Time) int {
 	return n
 }
 
+// total gives the sum of all counts.
 func total(days []day) (n int) {
 	for _, d := range days {
 		n += d.n
@@ -314,6 +327,7 @@ func streak(idx map[string]int, now time.Time) (n int) {
 	return
 }
 
+// lastMonths gives the first days of the last n months, oldest first, with the month of now last.
 func lastMonths(now time.Time, n int) []time.Time {
 	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	out := make([]time.Time, n)
@@ -323,6 +337,7 @@ func lastMonths(now time.Time, n int) []time.Time {
 	return out
 }
 
+// monthTotal gives the contributions of the month that starts at m.
 func monthTotal(idx map[string]int, m time.Time) (t int) {
 	for d := m; d.Month() == m.Month(); d = d.AddDate(0, 0, 1) {
 		t += max(0, count(idx, d))
@@ -349,12 +364,14 @@ func layout(area image.Rectangle, nm, labH, gapX, gapY int) (cols, p int) {
 
 // paint: month tiles as wall-calendar grids (weeks are rows, Sunday first), the month total above each tile.
 func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
+	// Step 1: get the counts and the level thresholds.
 	sm := small(box)
 	idx, th := index(days), thresholds(days)
 	nm := 12
 	if sm {
 		nm = 4
 	}
+	// Step 2: paint the year total and the streak above the tiles.
 	y := box.Min.Y
 	if sm {
 		st, year, run := screen.TitleBarText, views.Comma(total(days))+" in a year", fmt.Sprintf("%d day streak", streak(idx, now))
@@ -377,6 +394,7 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 		c.Text(box.Max.X-screen.LabelBase.Width(right), y+vs.LineHeight-screen.LabelBase.LineHeight-2, screen.LabelBase, right)
 		y += vs.LineHeight + screen.GapMedium
 	}
+	// Step 3: find the tile grid that gives the largest day cell.
 	area := image.Rect(box.Min.X, y, box.Max.X, box.Max.Y)
 	lab, labH, gapX, gapY := screen.LabelBase, 22, screen.GapMedium, screen.GapMedium
 	if sm {
@@ -393,6 +411,7 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	if p < 8 {
 		g = 1
 	}
+	// Step 4: paint each month tile: the name, the total, then the day cells.
 	for i, m := range lastMonths(now, nm) {
 		x := area.Min.X + i%cols*(tw+gapX)
 		ty := oy + i/cols*(th6+gapY)

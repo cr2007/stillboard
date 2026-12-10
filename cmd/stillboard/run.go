@@ -37,6 +37,7 @@ func run(args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "run: unexpected argument", args[0])
 		return 2
 	}
+	// Step 1: take the instance lock and find the config.
 	path, err := lock.InstancePath()
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -58,6 +59,7 @@ func run(args []string, stderr io.Writer) int {
 		return 1
 	}
 
+	// Step 2: run the loop until a quit signal, with the watchdog.
 	ctx, stop := signal.NotifyContext(context.Background(), signals()...)
 	defer stop()
 	logger := log.New(stderr, "", log.LstdFlags) // the battery line gets its time from these flags
@@ -74,8 +76,8 @@ func run(args []string, stderr io.Writer) int {
 }
 
 // serve runs body and gives the exit code. When ctx ends, serve calls stop, so that a second Ctrl-C or SIGTERM
-// quits at once; SIGHUP stays caught. When body has not returned wait after ctx ends, serve logs and calls exit(1): the library Update ignores
-// ctx, so only this ends a send that was in progress at the signal.
+// quits at once; SIGHUP stays caught. When body has not returned wait after ctx ends, serve logs and calls exit(1):
+// the library Update ignores ctx, so only this ends a send that was in progress at the signal.
 func serve(ctx context.Context, stop func(), log *log.Logger, wait time.Duration, exit func(int), body func() error) int {
 	done := make(chan struct{})
 	defer close(done)

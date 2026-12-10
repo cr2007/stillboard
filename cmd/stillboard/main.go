@@ -23,8 +23,10 @@ import (
 	_ "github.com/cr2007/stillboard/views/stocks"
 )
 
+// usage is the command line help, printed for an unknown command.
 const usage = "usage: stillboard render -o FILE.png [-w W -h H] [-agents FILE.json -at TIME] | stillboard run | stillboard [app]"
 
+// main starts the app with no command, else runs the command in os.Args[1].
 func main() {
 	if len(os.Args) < 2 { // the packaged apps start it so
 		os.Exit(app.Run(os.Stderr))
@@ -49,6 +51,7 @@ func main() {
 
 // render paints the live board to a PNG file and returns the exit code.
 func render(args []string, stderr io.Writer) int {
+	// Step 1: read and check the flags.
 	fs := flag.NewFlagSet("render", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	out := fs.String("o", "", "output PNG file")
@@ -81,6 +84,7 @@ func render(args []string, stderr io.Writer) int {
 		}
 		now = t
 	}
+	// Step 2: get the agents and paint the board.
 	list, err := agentList(*file)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -88,6 +92,7 @@ func render(args []string, stderr io.Writer) int {
 	}
 	c := screen.NewSize(*w, *h, false)
 	board.Frame(c, agents.Build(list, now), now, true)
+	// Step 3: write the PNG. A failed write removes the file.
 	f, err := os.Create(*out)
 	if err != nil {
 		fmt.Fprintln(stderr, err)

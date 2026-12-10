@@ -69,10 +69,19 @@ func TestSignalSequences(t *testing.T) {
 			}
 			quitNow := false
 			for i, s := range seq {
-				if err := cmd.Process.Signal(s); err != nil {
+				if err := cmd.Process.Signal(s); err != nil && !errors.Is(err, os.ErrProcessDone) {
 					t.Fatal(err)
 				}
 				quitNow = quitNow || i > 0 && s != syscall.SIGHUP
+				if i == 0 { // Unix merges two pending signals of one kind: the next goes only after the child took this one
+					for deadline := time.Now().Add(30 * time.Second); !strings.Contains(out.String(), "stopping"); {
+						if time.Now().After(deadline) {
+							_ = cmd.Process.Kill()
+							t.Fatalf("the child did not start the stop frame after 30 s; output %q", out.String())
+						}
+						time.Sleep(5 * time.Millisecond)
+					}
+				}
 				time.Sleep(80 * time.Millisecond)
 			}
 			done := make(chan error, 1)

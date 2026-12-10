@@ -67,10 +67,9 @@ func (d *linkFake) scan(ctx context.Context, fn func(ble.Found)) error {
 	}
 }
 
-func (d *linkFake) ReadConfig() ([]byte, error)     { return d.cfg, nil }
-func (d *linkFake) SetSessionTimeout(time.Duration) {}
-func (d *linkFake) BytesSent() uint64               { return d.bytes }
-func (d *linkFake) Close() error                    { d.calls = append(d.calls, "close"); return nil }
+func (d *linkFake) ReadConfig() ([]byte, error) { return d.cfg, nil }
+func (d *linkFake) BytesSent() uint64           { return d.bytes }
+func (d *linkFake) Close() error                { d.calls = append(d.calls, "close"); return nil }
 
 // SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
 func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {

@@ -20,7 +20,6 @@ import (
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/advert"
-	"github.com/cr2007/go-opendisplay/config"
 	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/lock"
 )
@@ -187,12 +186,8 @@ func (p *printer) open() (*opendisplay.Device, error) {
 	if err != nil {
 		return nil, err
 	}
-	// as stillboard does: renew the session before the display ends it. The raw config stays in memory.
-	if raw, err := dev.ReadConfig(); err == nil {
-		if c, err := config.Parse(raw, false); err == nil && c.Security != nil {
-			dev.SetSessionTimeout(time.Duration(c.Security.SessionTimeoutSeconds) * time.Second)
-		}
-	}
+	// as stillboard does: ReadConfig sets the session timeout, so the session renews before the display ends it
+	_, _ = dev.ReadConfig()
 	return dev, nil
 }
 

@@ -32,7 +32,6 @@ const foundFor = time.Minute
 type device interface {
 	ReadConfig() ([]byte, error)
 	ReadMSD() ([]byte, error)
-	SetSessionTimeout(t time.Duration)
 	Update(p *image.Paletted, f opendisplay.Frame, state *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error)
 	Buzzer(instance byte, cfg payload.BuzzerActivateConfig) error
 	SetBuzzerVolume(c *config.Config, percent int) error
@@ -355,7 +354,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if aerr == nil {
 		sent.MV, sent.Seen = a.BatteryMV, time.Now()
 	}
-	// Step 4: read the device config and set the upload options from it.
+	// Step 4: read the device config and set the upload options from it. ReadConfig also sets the session timeout.
 	raw, err := dev.ReadConfig()
 	if err != nil {
 		return err
@@ -367,9 +366,6 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	caps, err := cfg.Capabilities()
 	if err != nil {
 		return err
-	}
-	if cfg.Security != nil {
-		dev.SetSessionTimeout(time.Duration(cfg.Security.SessionTimeoutSeconds) * time.Second)
 	}
 	if cfg.Power != nil && sent.MV != 0 {
 		sent.Chemistry = int(cfg.Power.CapacityEstimator)

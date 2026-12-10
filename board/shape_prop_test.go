@@ -12,11 +12,12 @@ import (
 
 // Class: right-to-left text that shows wrong (see docs/bug-classes.md).
 // Rule: shape only reorders the runes and swaps a letter for a presentation form of it: the text stays the same under
-// NFKC, a letter that does not join keeps its form, and a number keeps its digits and separators in reading order.
+// NFKD, a letter that does not join keeps its form, and a number keeps its digits and separators in reading order.
 
-// shapeRunes gives the runes of s after NFKC, sorted, with a bracket as its opening form: a right-to-left run mirrors brackets.
+// shapeRunes gives the runes of s after NFKD, sorted, with a bracket as its opening form: a right-to-left run mirrors brackets.
+// NFKD, not NFKC: a reorder can put a mark next to a new letter, and NFKC would then compose them.
 func shapeRunes(s string) []rune {
-	rs := []rune(norm.NFKC.String(s))
+	rs := []rune(norm.NFKD.String(s))
 	for i, r := range rs {
 		if p, _ := bidi.LookupRune(r); p.IsBracket() && !p.IsOpeningBracket() {
 			rs[i] = []rune(bidi.ReverseString(string(r)))[0]

@@ -53,14 +53,7 @@ func TestLayout(t *testing.T) {
 // When the title and the instance do not fit, the title is cut first: the instance keeps the data time or the error.
 // An instance that does not fit alone takes the whole bar, cut.
 func TestBarCutsTitleFirst(t *testing.T) {
-	same := func(a, b *screen.Canvas) bool {
-		for i := range a.Pix {
-			if a.Pix[i] != b.Pix[i] {
-				return false
-			}
-		}
-		return true
-	}
+	same := func(a, b *screen.Canvas) bool { return slices.Equal(a.Pix, b.Pix) }
 	r := image.Rect(0, 0, 220, 60) // a mashup quadrant on a tall panel
 	inst := "offline, data 14:05"
 	room := 220 - 6 - compactBar.pad - compactBar.right

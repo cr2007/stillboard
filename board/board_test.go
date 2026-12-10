@@ -113,26 +113,40 @@ func TestBoardEmpty(t *testing.T) {
 }
 
 func TestTopLine(t *testing.T) {
-	if got := topLine(agents.Model{}, 800); got != "No agents working" {
-		t.Errorf("empty: %q", got)
-	}
-	if got := topLine(agents.Model{Working: 5, Active: 11}, 800); got != "5 of 11 agents working" {
-		t.Errorf("5 of 11: %q", got)
-	}
-	if got := topLine(agents.Model{Working: 5, Active: 11}, 108); got != "5 of 11" {
-		t.Errorf("5 of 11 in 108 px: %q", got)
-	}
-	if got := topLine(agents.Model{}, 108); got != "No agents" {
-		t.Errorf("empty in 108 px: %q", got)
+	for _, tc := range []struct {
+		m    agents.Model
+		w    int
+		want string
+	}{
+		{agents.Model{}, 800, "No agents working"},
+		{agents.Model{Working: 5, Active: 11}, 800, "5 of 11 agents working"},
+		{agents.Model{Working: 5, Active: 11}, 108, "5 of 11"},
+		{agents.Model{}, 108, "No agents"},
+		{agents.Model{Working: 0, Active: 1}, 800, "0 of 1 agent working"},
+	} {
+		if got := topLine(tc.m, tc.w); got != tc.want {
+			t.Errorf("%d of %d in %d px: %q, want %q", tc.m.Working, tc.m.Active, tc.w, got, tc.want)
+		}
 	}
 }
 
 func TestInstance(t *testing.T) {
-	if l, r := instance(fixture(t), now); l != "audit fixes" || r != " done 14:31  |  updated 14:32" {
-		t.Errorf("fixture: %q, %q", l, r)
-	}
-	if l, r := instance(agents.Model{}, now); l != "" || r != "updated 14:32" {
-		t.Errorf("empty: %q, %q", l, r)
+	limit := agents.Model{Last: &agents.Agent{
+		Name: "billing sync", State: "limit_reached", LimitResets: "2026-12-07T15:00:00Z",
+		StateAt: time.Date(2026, 12, 7, 13, 52, 0, 0, time.UTC).UnixNano(),
+	}}
+	for _, tc := range []struct {
+		name        string
+		m           agents.Model
+		label, rest string
+	}{
+		{"fixture", fixture(t), "audit fixes", " done 14:31  |  updated 14:32"},
+		{"empty", agents.Model{}, "", "updated 14:32"},
+		{"limit", limit, "billing sync", " needs you 13:52  |  updated 14:32"},
+	} {
+		if l, r := instance(tc.m, now); l != tc.label || r != tc.rest {
+			t.Errorf("%s: %q, %q, want %q, %q", tc.name, l, r, tc.label, tc.rest)
+		}
 	}
 }
 
@@ -157,12 +171,6 @@ func TestTopStyle(t *testing.T) {
 	}
 }
 
-func TestTopLineOne(t *testing.T) {
-	if got := topLine(agents.Model{Working: 0, Active: 1}, 800); got != "0 of 1 agent working" {
-		t.Errorf("0 of 1: %q", got)
-	}
-}
-
 func TestBoardLongRow(t *testing.T) {
 	var rows []agents.Agent
 	for _, a := range fixture(t).Rows {
@@ -184,16 +192,6 @@ func TestPaintClears(t *testing.T) {
 	Paint(c, fixture(t), now)
 	if c.ColorIndexAt(780, 20) != 0 {
 		t.Error("pixel (780, 20) is ink: Paint did not clear the canvas")
-	}
-}
-
-func TestInstanceLimit(t *testing.T) {
-	m := agents.Model{Last: &agents.Agent{
-		Name: "billing sync", State: "limit_reached", LimitResets: "2026-12-07T15:00:00Z",
-		StateAt: time.Date(2026, 12, 7, 13, 52, 0, 0, time.UTC).UnixNano(),
-	}}
-	if l, r := instance(m, now); l+r != "billing sync needs you 13:52  |  updated 14:32" {
-		t.Errorf("limit: %q, %q", l, r)
 	}
 }
 

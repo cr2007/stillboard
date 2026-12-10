@@ -278,8 +278,10 @@ func (p *printer) line(at time.Time, src, s string) {
 // macLike is a MAC address with separators, or 12 hex digits in a row (the key file name).
 var macLike = regexp.MustCompile(`(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}|[0-9a-f]{12}`)
 
-// scrub gives s with the name and every MAC address as "<display>". Hold p.mu.
+// scrub gives s with the name, the address of the display and every MAC address as "<display>". Hold p.mu.
 func (p *printer) scrub(s string) string {
+	// ble.Redact hides the address in a form that is no MAC, as the UUID of macOS; the rules below hide more
+	s = ble.Redact(errors.New(s), ble.Found{Address: p.addr}).Error()
 	if p.name != "" {
 		// invalid bytes of the name can join a byte next to them into one rune, which the pattern misses: a raw copy first
 		if !utf8.ValidString(p.name) {

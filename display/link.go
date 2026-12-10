@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"image"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/advert"
@@ -50,7 +48,7 @@ type Link struct {
 
 	dev      device
 	unlock   func()
-	known    []string // the address of the last connect, in two forms, in memory only, for scrub
+	known    []string // the address of the last connect, in two forms, in memory only
 	name     string   // the device name of the last connect, in memory only, for scrub
 	upload   opendisplay.UploadOptions
 	compress bool
@@ -416,33 +414,9 @@ func (l *Link) release() error {
 	return err
 }
 
-// linkAddress matches a MAC address with ":", "_" or "-" between the bytes.
-var linkAddress = regexp.MustCompile(`(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}`)
-
-// scrub gives err with the known address and name, and every MAC address, as "<display>".
+// scrub gives err with the known address (also in its key file form), the name (4 or more characters) and every
+// MAC address as "<display>", by [ble.Redact]. The result wraps err.
 func (l *Link) scrub(err error) error {
-	if err == nil {
-		return nil
-	}
-	orig := err.Error()
-	s := orig
-	for _, k := range l.known {
-		if k != "" {
-			s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(k)).ReplaceAllLiteralString(s, "<display>")
-		}
-	}
-	// a short name is a common word: scrub a whole word of 4 or more characters only
-	if utf8.RuneCountInString(l.name) >= 4 {
-		// the edges need no word character; run twice so two names with one space between both go
-		// the advert name is raw bytes: each invalid byte goes as U+FFFD, which matches that byte in the text
-		re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(string([]rune(l.name))) + `($|[^\p{L}\p{N}_])`)
-		for range 2 {
-			s = re.ReplaceAllString(s, "${1}<display>${2}")
-		}
-	}
-	s = linkAddress.ReplaceAllLiteralString(s, "<display>")
-	if s == orig {
-		return err // nothing to scrub: keep the chain for errors.Is
-	}
-	return errors.New(s)
+	// Redact matches the name as runes and also as raw bytes, so a name with invalid UTF-8 goes raw
+	return ble.Redact(err, ble.Found{Address: l.Address(), Name: l.name})
 }

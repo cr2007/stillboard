@@ -88,6 +88,7 @@ type Status struct {
 // keeps the last board with no notice.
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
 	focus func(context.Context, agents.Agent) error, triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
+	// Step 1: set up the loop state, the view runners and the timers.
 	ctx, cancel := context.WithCancel(ctx) // the view runners end when Run returns, also with ErrNotMono
 	defer cancel()
 	defer d.Close()
@@ -102,6 +103,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	timer := time.NewTimer(time.Hour)
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
+	// Step 2: run a pass, then wait for the next event.
 	force := ""
 	for trig, shown := true, false; ; {
 		now := time.Now()
@@ -146,6 +148,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 
 // command runs c. It gives "send" or "full" for the next pass to send at once, else "".
 func (l *loop) command(ctx context.Context, c Command) string {
+	// Step 1: the commands that only set state for the next pass.
 	if ctx.Err() != nil { // a quit: the stop frame comes next
 		return ""
 	}
@@ -166,6 +169,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		l.views.Restart(ctx, c.View)
 		return ""
 	}
+	// Step 2: the commands that use the display now.
 	l.st.Busy = c.Do
 	l.connecting()
 	var err error
@@ -223,6 +227,7 @@ func (l *loop) report() {
 	}
 }
 
+// loop is the state of one [Run]. Only the loop goroutine uses it.
 type loop struct {
 	cfg  *config.File
 	list func(context.Context) ([]agents.Agent, error)
@@ -263,6 +268,7 @@ type loop struct {
 // past the gap and the change checks. Its only error is from display.Prepare.
 func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force string) error {
 	// a fetch of the shown view is a tick: its new data or time values do not wait for the agent tick
+	// Step 1: find the triggers and read the config, the view and the agents.
 	agentTick := l.ticks() && !now.Before(l.nextTick)
 	tick := agentTick || shown
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
@@ -296,6 +302,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		}
 		l.m = l.paged(agents.Build(list, now), view, now)
 	}
+	// Step 2: choose what to draw for the view, or settle with no frame.
 	l.logOverlay()
 	m := l.m
 	at := now // the paint time of the agent rows in the mashup
@@ -324,6 +331,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		}
 	}
 
+	// Step 3: drop a frame that is the same as the last sent frame.
 	// a frame that waits for a real change does not go when that change goes back, unless a tick made it wait
 	// The checks compare painted canvases with the canvas of the last sent frame (set with l.last): the same canvas
 	// gives the same panel frame, so only a frame that goes out costs a Prepare.
@@ -342,6 +350,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	if err != nil {
 		return err
 	}
+	// Step 4: decide the chirp and the send time, then send when it is time.
 	l.waiting, l.tickWait = true, l.tickWait || tick
 	// A focused pane gives no overlay but its wait is open: Decide must keep an unknown-start entry then.
 	open := map[string]bool{}
@@ -442,6 +451,7 @@ func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
 // is ErrNotMono from a paint at a new size.
 func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t, at time.Time,
 	f display.Frame, full bool) error {
+	// Step 1: send, and count a failed try.
 	l.connecting()
 	begin := time.Now()
 	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}
@@ -458,6 +468,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 		}
 		return nil
 	}
+	// Step 2: record the sent frame and log the result.
 	prev := l.lastSent
 	l.retry.Sent()
 	l.last, l.lastSent, l.shownAt, l.agentsAt, l.shown = f.Idx, l.lastTry, t, at, l.m
@@ -474,6 +485,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	case o.Chirp:
 		l.log.Print("chirp played")
 	}
+	// Step 3: take the battery reading of a new connect.
 	if sent.MV > 0 { // a new connect: a battery test needs each reading; the shown value keeps the 1 h rule
 		b := display.Battery{MV: sent.MV, At: sent.Seen}
 		l.btn.chem = sent.Chemistry // for a reading from the adverts

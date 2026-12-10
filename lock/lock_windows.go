@@ -8,6 +8,7 @@ import (
 // errSharingViolation is ERROR_SHARING_VIOLATION; package syscall does not export it.
 const errSharingViolation = syscall.Errno(32)
 
+// tryLock opens path with no sharing. A file that another handle has open gives [ErrBusy].
 func tryLock(path string) (func(), error) {
 	p, err := syscall.UTF16PtrFromString(path)
 	if err != nil {

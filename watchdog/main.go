@@ -20,6 +20,7 @@ import (
 func Main(args []string) int {
 	// A terminal close or Ctrl-C goes to the process group of the terminal: the parent quits alone.
 	signal.Ignore(syscall.SIGHUP, os.Interrupt)
+	// Step 1: read the arguments and open the log.
 	logger := log.New(os.Stderr, "", log.LstdFlags)
 	logPath, err := parseArgs(args)
 	if err != nil {
@@ -32,6 +33,7 @@ func Main(args []string) int {
 			logger.SetOutput(io.MultiWriter(f, os.Stderr))
 		}
 	}
+	// Step 2: find the instance lock and the config.
 	path, err := lock.InstancePath()
 	if err != nil {
 		logger.Printf("watchdog: %v", err)
@@ -42,6 +44,7 @@ func Main(args []string) int {
 		logger.Printf("watchdog: %v", err)
 		return 1
 	}
+	// Step 3: watch stdin with the real lock and display.
 	cfg := &config.File{Path: cfgPath}
 	d := Deps{
 		Lock: func() (func(), error) { return lock.Try(path) },

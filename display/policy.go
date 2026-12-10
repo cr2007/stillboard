@@ -14,9 +14,8 @@ type Policy struct {
 	FullShare float64       // display.full_share
 }
 
-// Changed returns the share of pixels with another index. It returns 1 when
-// a or b is nil or the bounds differ.
-// Same reports whether a and b hold the same pixels: the fast form of Changed(a, b) == 0. A nil frame is never the same.
+// Same reports whether a and b hold the same pixels: the fast form of [Changed](a, b) == 0.
+// A nil frame is never the same.
 func Same(a, b *image.Paletted) bool {
 	if a == nil || b == nil || a.Rect != b.Rect {
 		return false
@@ -30,6 +29,8 @@ func Same(a, b *image.Paletted) bool {
 	return true
 }
 
+// Changed returns the share of pixels with another index. It returns 1 when
+// a or b is nil or the bounds differ.
 func Changed(a, b *image.Paletted) float64 {
 	if a == nil || b == nil || a.Bounds() != b.Bounds() {
 		return 1

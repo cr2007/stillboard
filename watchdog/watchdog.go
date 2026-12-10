@@ -28,7 +28,8 @@ const sendTries = 3
 // Guard is the parent side of the pipe. A nil Guard does nothing.
 type Guard struct{ in io.WriteCloser }
 
-// Start runs the child. logPath is the log file that the child appends to, or "" for stderr only. It returns nil, and logs, when the child does not start: the parent runs on with no guard.
+// Start runs the child. logPath is the log file that the child appends to, or "" for stderr only.
+// It returns nil, and logs, when the child does not start: the parent runs on with no guard.
 func Start(logger *log.Logger, logPath string) *Guard {
 	exe, err := childPath(os.Getenv("APPIMAGE"), os.Getenv("APPDIR"), os.Executable)
 	if err != nil {
@@ -85,6 +86,7 @@ type Deps struct {
 
 // Watch reads in until it ends and returns the exit code. It sends the stop frame only when in ends with no "ok".
 func Watch(in io.Reader, d Deps) int {
+	// Step 1: wait for the end of in. "ok" is a clean quit.
 	b, _ := io.ReadAll(io.LimitReader(in, 16))
 	if string(b) == "ok" {
 		return 0
@@ -93,6 +95,7 @@ func Watch(in io.Reader, d Deps) int {
 	if d.OnCrash != nil {
 		d.OnCrash()
 	}
+	// Step 2: wait for the instance lock until Wait ends.
 	end := time.Now().Add(d.Wait)
 	for {
 		release, err := d.Lock()
@@ -110,6 +113,7 @@ func Watch(in io.Reader, d Deps) int {
 		}
 		time.Sleep(d.Poll)
 	}
+	// Step 3: send the stop frame, at most sendTries times within Wait.
 	var err error
 	for try := 1; try <= sendTries; try++ {
 		if err = d.Send(at); err == nil {

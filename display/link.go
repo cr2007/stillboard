@@ -276,6 +276,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 			err = l.scrub(err)
 		}
 	}()
+	// Step 1: send the frame. A lost link gets one retry on a new link.
 	if o.Full {
 		l.state.Invalidate()
 	}
@@ -302,6 +303,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	if err != nil {
 		return sent, err
 	}
+	// Step 2: play the chirp. Its error does not fail the send.
 	l.rebooted = false
 	if o.Chirp {
 		sent.ChirpErr = l.scrub(l.buzz())
@@ -312,6 +314,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 // connect takes the device lock, opens the display and reads its config. It fills the battery fields of sent.
 // It connects from the last scan report when that is less than 1 min old, else with ble.Open.
 func (l *Link) connect(ctx context.Context, sent *Sent) error {
+	// Step 1: stop the scan and take the device lock.
 	l.stopScan()
 	if l.lockPath != "" {
 		unlock, err := lock.Try(l.lockPath)
@@ -323,6 +326,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		}
 		l.unlock = unlock
 	}
+	// Step 2: connect, and refuse a display that is not the saved one.
 	var dev device
 	pin := l.Address() // after the first connect of the run, only that display
 	found, err := l.found, error(nil)
@@ -347,12 +351,14 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if err != nil {
 		return err
 	}
+	// Step 3: read the advert of the connect for the reboot flag and the battery.
 	l.dev = dev
 	a, aerr := advert.Parse(found.MSD)
 	l.rebooted = aerr == nil && a.RebootFlag
 	if aerr == nil {
 		sent.MV, sent.Seen = a.BatteryMV, time.Now()
 	}
+	// Step 4: read the device config and set the upload options from it.
 	raw, err := dev.ReadConfig()
 	if err != nil {
 		return err
@@ -381,6 +387,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		Partial: imaging.PartialUpdateSupport(d.PartialUpdateSupport), Scheme: imaging.ColorScheme(caps.ColorScheme),
 	}
 	l.compress = d.SupportsZip() || d.SupportsStreamingDecompression()
+	// Step 5: check the size. A new size gives ErrSize, so the caller paints again.
 	s := Size{Width: int(caps.Width), Height: int(caps.Height), Rotation: caps.Rotation, Scheme: int(caps.ColorScheme)}
 	if !s.valid() {
 		return fmt.Errorf("the display reports a size of %d x %d px; stillboard supports 1 to 4000 px", s.Width, s.Height)
@@ -415,6 +422,7 @@ func (l *Link) release() error {
 	return err
 }
 
+// linkAddress matches a MAC address with ":", "_" or "-" between the bytes.
 var linkAddress = regexp.MustCompile(`(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}`)
 
 // scrub gives err with the known address and name, and every MAC address, as "<display>".

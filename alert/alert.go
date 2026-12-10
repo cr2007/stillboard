@@ -24,6 +24,7 @@ type Chirps struct {
 // is recorded, also when the answer is false. A chirp that the gap blocks is dropped.
 // open holds the windows that still need input, focused or not.
 func (c *Chirps) Decide(r Rule, overlay *agents.Agent, open map[string]bool, now time.Time) bool {
+	// Step 1: drop the unknown-start entries of waits that ended.
 	// An unknown-start entry lives while its window is the overlay or still needs input.
 	for w, at := range c.seen {
 		if at == 0 && !open[w] && (overlay == nil || w != overlay.Window) {
@@ -33,6 +34,7 @@ func (c *Chirps) Decide(r Rule, overlay *agents.Agent, open map[string]bool, now
 	if overlay == nil {
 		return false
 	}
+	// Step 2: record the agent, and stop when its wait is not new.
 	prev, ok := c.seen[overlay.Window]
 	if ok && prev == overlay.StateAt {
 		return false
@@ -45,6 +47,7 @@ func (c *Chirps) Decide(r Rule, overlay *agents.Agent, open map[string]bool, now
 		c.seen = map[string]int64{}
 	}
 	c.seen[overlay.Window] = overlay.StateAt
+	// Step 3: chirp when the rule is on and the gap since the last chirp passed.
 	if !r.On || (!c.last.IsZero() && now.Sub(c.last) < r.Gap) {
 		return false
 	}

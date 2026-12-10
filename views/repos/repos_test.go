@@ -107,8 +107,8 @@ func TestSortAndCI(t *testing.T) {
 	if fmt.Sprint(got) != want {
 		t.Errorf("got %v\nwant %s", got, want)
 	}
-	if line, f, prs, issues, stars := topLine(v.repos); line != "1 repo failing, 1 running" || f != 1 || prs != 4 || issues != 4 || stars != 68 {
-		t.Errorf("top: %q %d %d %d %d", line, f, prs, issues, stars)
+	if line, prs, issues, stars := topLine(v.repos); line != "1 repo failing, 1 running" || prs != 4 || issues != 4 || stars != 68 {
+		t.Errorf("top: %q %d %d %d", line, prs, issues, stars)
 	}
 }
 
@@ -194,15 +194,6 @@ func TestSameDataSameFrame(t *testing.T) {
 	}
 }
 
-func TestNextMidnight(t *testing.T) {
-	v := fetched(t, Config{})
-	late := time.Date(2026, 12, 8, 23, 55, 0, 0, time.UTC)
-	v.tried = late
-	if got := v.Next(late); !got.Equal(time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)) {
-		t.Errorf("next: %v", got)
-	}
-}
-
 // exitErr makes a real *exec.ExitError with the given code.
 func exitErr(t *testing.T, code int) error {
 	t.Helper()
@@ -253,8 +244,6 @@ func golden(t *testing.T, c *screen.Canvas, name string) {
 		}
 	}
 	if diff > 0 {
-		got := filepath.Join(t.TempDir(), name)
-		writePNG(t, got, c)
 		t.Errorf("%s: %d pixels differ", name, diff)
 	}
 }
@@ -309,5 +298,26 @@ func TestFirstFetchFails(t *testing.T) {
 		if _, in := v.Bar(now); in != c.inst {
 			t.Errorf("%v: instance %q, want %q", c.err, in, c.inst)
 		}
+	}
+}
+
+func TestCIOf(t *testing.T) {
+	for s, want := range map[string]ci{"SUCCESS": ciPass, "FAILURE": ciFail, "ERROR": ciFail, "PENDING": ciRun, "EXPECTED": ciRun, "": ciNone, "NEW": ciNone} {
+		if got := ciOf(s); got != want {
+			t.Errorf("ciOf(%q) = %v, want %v", s, got, want)
+		}
+	}
+}
+
+// gh can exit 0 with a GraphQL error in the answer. It is a failed fetch: the view keeps its data.
+func TestGraphQLError(t *testing.T) {
+	v := fetched(t, Config{})
+	later := now.Add(time.Hour)
+	v.run = fake([]byte(`{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for user"}]}`), nil)
+	if err := v.Fetch(context.Background(), later); err == nil {
+		t.Fatal("no error")
+	}
+	if v.st != stRate || len(v.repos) != 6 || !v.Next(later).Equal(later.Add(every)) {
+		t.Errorf("state %d, %d repos, next %v", v.st, len(v.repos), v.Next(later))
 	}
 }

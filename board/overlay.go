@@ -10,21 +10,22 @@ import (
 	"github.com/cr2007/stillboard/icons"
 )
 
-// Frame paints the board, then the NEEDS YOU overlay when m has one (see PaintOverlay).
-func Frame(c *screen.Canvas, m agents.Model, now time.Time, mask bool) {
+// Frame paints the board, then the NEEDS YOU overlay when m has one (see [PaintOverlay]).
+func Frame(c *screen.Canvas, m agents.Model, now time.Time, mask, buttons bool) {
 	Paint(c, m, now)
-	PaintOverlay(c, m, now, mask)
+	PaintOverlay(c, m, now, mask, buttons)
 }
 
 // PaintOverlay paints the NEEDS YOU overlay over a 40% shadow when m has one, over any view. mask true masks secrets
-// in the overlay text.
-func PaintOverlay(c *screen.Canvas, m agents.Model, now time.Time, mask bool) {
+// in the overlay text. buttons true tells that the green button goes to the pane (see [Overlay]).
+func PaintOverlay(c *screen.Canvas, m agents.Model, now time.Time, mask, buttons bool) {
 	if m.Overlay != nil {
 		Shade(c, 0.40)
-		Overlay(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now, mask)
+		Overlay(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now, mask, buttons)
 	}
 }
 
+// bayer is the 4x4 ordered dither matrix that Shade uses.
 var bayer = [4][4]float64{{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}
 
 // Shade turns about share of the paper pixels to ink with an ordered 4x4 Bayer pattern. Ink stays ink.
@@ -40,8 +41,10 @@ func Shade(c *screen.Canvas, share float64) {
 }
 
 // Overlay paints the NEEDS YOU box for a in the centre of c. label is the name to show for a. more is the count
-// of other agents that need you. When the box would be under 150 px high, it paints a one-line box.
-func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.Time, mask bool) {
+// of other agents that need you. buttons true puts the green button in the last line: it goes to the pane of a (buttons.GreenTarget).
+// When the box would be under 150 px high, it paints a one-line box.
+func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.Time, mask, buttons bool) {
+	// Step 1: the box size and place.
 	b := c.Bounds()
 	w, h := min(620, b.Dx()-min(40, b.Dx()/6)), min(260, b.Dy()-40)
 	small := h < 150
@@ -57,6 +60,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	cut := r.Dx() - 2*p
 	hx := r.Min.X + p + 32 // the head text, right of the icon
 
+	// Step 2: the box, the icon and the head line.
 	c.Fill(r, screen.White, 12)
 	for i := range 3 {
 		c.StrokeRounded(r.Inset(i), 12-i)
@@ -85,6 +89,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	drawText(c, nx, r.Min.Y+17, bold21, rest)
 	c.Fill(image.Rect(r.Min.X+3, r.Min.Y+50, r.Max.X-3, r.Min.Y+52), screen.Black, 0)
 
+	// Step 3: the parts under the head, each only when it fits under the one before it.
 	// low is the bottom of the last part shown. A part shows only when it is below low and above r.Max.Y-8.
 	low := r.Min.Y + 52
 	show := func(top, bottom int) bool {
@@ -140,10 +145,25 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		c.Text(x, r.Min.Y+180, screen.LabelBase, moreNeedText(more, cut))
 	}
 
-	// Phase 5 (buttons) adds "Button 2: go to the pane."
 	if show(r.Max.Y-40, r.Max.Y-40+screen.LabelBase.LineHeight) {
-		c.Text(x, r.Max.Y-40, screen.LabelBase, Fit(screen.LabelBase, "Review it on the machine.", cut))
+		c.Text(x, r.Max.Y-40, screen.LabelBase, actText(buttons, cut))
 	}
+}
+
+// actText is the last line of the overlay: what the person can do, cut to w px. With buttons it names the green
+// button, in the longest form that fits.
+func actText(buttons bool, w int) string {
+	forms := []string{"Review it on the machine."}
+	if buttons {
+		forms = []string{"Press green to go to the pane, or review it on the machine.", "Press green to go to the pane.",
+			"Green: go to the pane."}
+	}
+	for _, s := range forms[:len(forms)-1] {
+		if screen.LabelBase.Width(s) <= w {
+			return s
+		}
+	}
+	return Fit(screen.LabelBase, forms[len(forms)-1], w)
 }
 
 // headText gives the head text right of the icon in room px: the words "NEEDS YOU", the label, and the age after it.

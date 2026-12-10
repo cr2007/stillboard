@@ -12,6 +12,8 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/cr2007/stillboard/lock"
@@ -26,9 +28,10 @@ const sendTries = 3
 // Guard is the parent side of the pipe. A nil Guard does nothing.
 type Guard struct{ in io.WriteCloser }
 
-// Start runs the child. logPath is the log file that the child appends to, or "" for stderr only. It returns nil, and logs, when the child does not start: the parent runs on with no guard.
+// Start runs the child. logPath is the log file that the child appends to, or "" for stderr only.
+// It returns nil, and logs, when the child does not start: the parent runs on with no guard.
 func Start(logger *log.Logger, logPath string) *Guard {
-	exe, err := childPath(os.Getenv("APPIMAGE"), os.Executable)
+	exe, err := childPath(os.Getenv("APPIMAGE"), os.Getenv("APPDIR"), os.Executable)
 	if err != nil {
 		logger.Printf("watchdog: %v", err)
 		return nil
@@ -48,13 +51,18 @@ func Start(logger *log.Logger, logPath string) *Guard {
 	return &Guard{in}
 }
 
-// childPath gives the program of the child: appImage (the APPIMAGE variable) when set, else exe. In an AppImage, exe
-// is in the mount of the image, which can end when the parent dies.
-func childPath(appImage string, exe func() (string, error)) (string, error) {
-	if appImage != "" {
+// childPath gives the program of the child: appImage (the APPIMAGE variable) when exe is in appDir (APPDIR, the
+// mount of that image), else exe. In an AppImage, exe is in the mount, which can end when the parent dies. Another
+// AppImage passes its own APPIMAGE to its child processes, so a deb or tar.gz stillboard must not run it.
+func childPath(appImage, appDir string, exe func() (string, error)) (string, error) {
+	p, err := exe()
+	if err != nil {
+		return "", err
+	}
+	if appImage != "" && appDir != "" && strings.HasPrefix(p, filepath.Clean(appDir)+string(filepath.Separator)) {
 		return appImage, nil
 	}
-	return exe()
+	return p, nil
 }
 
 // Done tells the child that the quit was clean. Call it after the stop frame went out or failed.
@@ -78,6 +86,7 @@ type Deps struct {
 
 // Watch reads in until it ends and returns the exit code. It sends the stop frame only when in ends with no "ok".
 func Watch(in io.Reader, d Deps) int {
+	// Step 1: wait for the end of in. "ok" is a clean quit.
 	b, _ := io.ReadAll(io.LimitReader(in, 16))
 	if string(b) == "ok" {
 		return 0
@@ -86,6 +95,7 @@ func Watch(in io.Reader, d Deps) int {
 	if d.OnCrash != nil {
 		d.OnCrash()
 	}
+	// Step 2: wait for the instance lock until Wait ends.
 	end := time.Now().Add(d.Wait)
 	for {
 		release, err := d.Lock()
@@ -103,6 +113,7 @@ func Watch(in io.Reader, d Deps) int {
 		}
 		time.Sleep(d.Poll)
 	}
+	// Step 3: send the stop frame, at most sendTries times within Wait.
 	var err error
 	for try := 1; try <= sendTries; try++ {
 		if err = d.Send(at); err == nil {

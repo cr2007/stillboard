@@ -37,6 +37,8 @@ type Model struct {
 	dup map[string]int // how many agents use each label
 }
 
+// less orders agents for the board: by [word], then needs_input before other urgent states, then the oldest
+// known StateAt first (an unknown time last), then by window.
 func less(a, b Agent) bool {
 	wa, wb := word(a), word(b)
 	if wa != wb {
@@ -56,6 +58,7 @@ func less(a, b Agent) bool {
 	return a.Window < b.Window
 }
 
+// tree is a lead pane and its child panes.
 type tree struct {
 	lead     Agent
 	children []Agent // child panes
@@ -115,6 +118,7 @@ func rowOf(a Agent, child bool) Row {
 	return r
 }
 
+// count gives "1 noun" or "N nouns".
 func count(n int, noun string) string {
 	if n == 1 {
 		return "1 " + noun
@@ -125,10 +129,14 @@ func count(n int, noun string) string {
 // Build sorts the agents into rows and counts them.
 func Build(list []Agent, now time.Time) Model {
 	var m Model
+	// Step 1: put each agent in a tree. An agent whose root window is in the list is a child pane.
 	present := map[string]bool{}
+	roots := map[string]*Ref{} // the last entry of a window wins, as in the list scan before
 	for _, a := range list {
 		present[a.Window] = true
+		roots[a.Window] = a.Root
 	}
+	memo := map[string]string{}
 	var trees []*tree
 	byLead := map[string]*tree{}
 	var kids []Agent
@@ -144,7 +152,7 @@ func Build(list []Agent, now time.Time) Model {
 	for _, a := range kids {
 		t := byLead[a.Root.Window]
 		if t == nil { // the root is itself a child: sit flat under its own root
-			t = byLead[rootOf(list, a.Root.Window)]
+			t = byLead[rootOf(roots, memo, len(list), a.Root.Window)]
 		}
 		if t == nil { // root cycle: show as a lead
 			trees = append(trees, &tree{lead: a})
@@ -152,6 +160,7 @@ func Build(list []Agent, now time.Time) Model {
 		}
 		t.children = append(t.children, a)
 	}
+	// Step 2: sort the children in each tree, and the trees by their most urgent member. Then make the rows.
 	for _, t := range trees {
 		sort.SliceStable(t.children, func(i, j int) bool { return less(t.children[i], t.children[j]) })
 	}
@@ -169,6 +178,7 @@ func Build(list []Agent, now time.Time) Model {
 		m.Rows = append(m.Rows, idle...)
 	}
 
+	// Step 3: count the agents and pick the overlay agent, Last and NextHold.
 	m.dup = map[string]int{}
 	var unknown *Agent // an eligible needs_input agent with no time, used only when no known one passes
 	eligible := 0
@@ -240,6 +250,7 @@ type fitTree struct {
 	cut         bool  // the tree is off the board
 }
 
+// rows gives the board rows of t: 0 when it is cut.
 func (t *fitTree) rows() int {
 	if t.cut {
 		return 0
@@ -292,6 +303,7 @@ func fit(rows []Row, slots int) (shown []Row, more int, cut []Row) {
 	if slots < 1 {
 		return nil, 0, nil
 	}
+	// Step 1: group the rows into trees.
 	var ts []*fitTree
 	for _, r := range rows {
 		switch {
@@ -307,6 +319,7 @@ func fit(rows []Row, slots int) (shown []Row, more int, cut []Row) {
 			ts[len(ts)-1].busy = append(ts[len(ts)-1].busy, r)
 		}
 	}
+	// Step 2: start with every row, then shrink the trees in the order of the Fit rules 1 to 4.
 	total := 0
 	for _, t := range ts {
 		t.kb, t.keep = len(t.busy), len(t.idle)
@@ -341,6 +354,7 @@ func fit(rows []Row, slots int) (shown []Row, more int, cut []Row) {
 	shrink(subRows, func(t *fitTree) bool { return t.k > 1 }, func(t *fitTree) { t.k-- })
 	shrink(subRows, func(t *fitTree) bool { return t.k == 1 && t.lead.Word == Working }, func(t *fitTree) { t.k = 0 })
 	shrink(keep, func(t *fitTree) bool { return t.keep > 0 }, func(t *fitTree) { more += len(t.idle); t.keep = 0 })
+	// Step 3: Fit rule 5.
 	for total > limit() {
 		var last, urgent, panes *fitTree
 		for _, t := range ts {
@@ -374,6 +388,7 @@ func fit(rows []Row, slots int) (shown []Row, more int, cut []Row) {
 		}
 		last.cut = true
 	}
+	// Step 4: make the rows of the trees that stay, with the fold rows.
 	for _, t := range ts {
 		if t.cut {
 			cut = append(append(append(cut, t.lead), t.busy...), t.idle...)
@@ -444,19 +459,24 @@ func (r Row) withSubs(k int) []Row {
 	return out
 }
 
-// rootOf follows Root links from a window to the top lead.
-func rootOf(list []Agent, win string) string {
-	for range list {
-		var next *Ref
-		for _, a := range list {
-			if a.Window == win {
-				next = a.Root
-			}
+// rootOf follows Root links from a window to the top lead, at most n steps (a cycle). memo keeps the top lead of
+// each window on the way, so a long chain costs linear time, not cubic.
+func rootOf(roots map[string]*Ref, memo map[string]string, n int, win string) string {
+	var path []string
+	for range n {
+		if top, ok := memo[win]; ok {
+			win = top
+			break
 		}
+		next := roots[win]
 		if next == nil || next.Window == win {
-			return win
+			break
 		}
+		path = append(path, win)
 		win = next.Window
+	}
+	for _, p := range path {
+		memo[p] = win
 	}
 	return win
 }

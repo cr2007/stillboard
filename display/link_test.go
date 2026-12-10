@@ -30,9 +30,11 @@ type linkFake struct {
 	buzzErr    error
 
 	opens   int
+	targets []string // the target of each open
 	calls   []string // "update", "buzzer", "write", "reboot", "close"
 	opts    []opendisplay.UploadOptions
 	sawLast []bool // state.Last() != nil at each Update
+	bytes   uint64 // BytesSent: each Update adds 100
 	buzz    []byte // the instance of each Buzzer call
 	written []byte // the config of the last SetBuzzerVolume
 
@@ -66,6 +68,7 @@ func (d *linkFake) scan(ctx context.Context, fn func(ble.Found)) error {
 
 func (d *linkFake) ReadConfig() ([]byte, error)     { return d.cfg, nil }
 func (d *linkFake) SetSessionTimeout(time.Duration) {}
+func (d *linkFake) BytesSent() uint64               { return d.bytes }
 func (d *linkFake) Close() error                    { d.calls = append(d.calls, "close"); return nil }
 
 // SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
@@ -84,6 +87,7 @@ func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
 
 func (d *linkFake) Update(p *image.Paletted, _ opendisplay.Frame, s *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error) {
 	d.calls = append(d.calls, "update")
+	d.bytes += 100
 	d.opts = append(d.opts, o)
 	d.sawLast = append(d.sawLast, s.Last() != nil)
 	if len(d.updateErrs) > 0 {
@@ -142,8 +146,9 @@ func linkNew(t *testing.T) (*Link, *linkFake, string) {
 	lockPath := filepath.Join(dir, "run", "opendisplay-device.lock")
 	d := &linkFake{cfg: linkConfig(t, 800, 480), found: ble.Found{MSD: linkAdvert(0x01)}, adverts: make(chan ble.Found, 8)}
 	l := NewLink(dir, lockPath)
-	l.open = func(context.Context) (device, ble.Found, error) {
+	l.open = func(_ context.Context, target string) (device, ble.Found, error) {
 		d.opens++
+		d.targets = append(d.targets, target)
 		if d.openErr != nil {
 			return nil, d.found, d.openErr
 		}
@@ -254,8 +259,12 @@ func TestLostLink(t *testing.T) {
 	for _, lost := range []error{opendisplay.ErrDisconnected, opendisplay.ErrSessionLost} {
 		l, d, lockPath := linkNew(t)
 		d.updateErrs = []error{lost}
-		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		sent, err := l.Send(t.Context(), linkFrame(), linkPer)
+		if err != nil {
 			t.Fatalf("%v: Send = %v, want nil", lost, err)
+		}
+		if sent.Bytes != 200 { // the fake adds 100 per Update: the lost try and the retry
+			t.Errorf("%v: %d bytes, want 200", lost, sent.Bytes)
 		}
 		if want := []string{"update", "close", "update", "msd", "close"}; d.opens != 2 || !slices.Equal(d.calls, want) {
 			t.Errorf("%v: %d opens, calls %v, want 2, %v", lost, d.opens, d.calls, want)
@@ -446,38 +455,23 @@ func TestChemistryNeedsAdvert(t *testing.T) {
 func TestScrubName(t *testing.T) {
 	l, _, _ := linkNew(t)
 	l.known = []string{"AA:BB:CC:DD:EE:FF", "AABBCCDDEEFF"}
-	l.name = "Board"
-	for in, want := range map[string]string{
-		"write Board failed":           "write <display> failed",
-		"write board failed":           "write <display> failed",
-		"the Dashboard is gone":        "the Dashboard is gone",
-		"key AABBCCDDEEFF.key missing": "key <display>.key missing",
+	for _, c := range []struct{ name, in, want string }{
+		{"Board", "write Board failed", "write <display> failed"},
+		{"Board", "write board failed", "write <display> failed"},
+		{"Board", "the Dashboard is gone", "the Dashboard is gone"},
+		{"Board", "key AABBCCDDEEFF.key missing", "key <display>.key missing"},
+		{"Board", "xBoard", "xBoard"},
+		{"Board", "Dashboard", "Dashboard"},
+		{"Board", "Board Board", "<display> <display>"},
+		{"Disp+", "dev Disp+ gone", "dev <display> gone"},
+		{"(Desk)", "dev (Desk) gone", "dev <display> gone"},
+		{"\u00c9co1", "\u00c9co1 gone", "<display> gone"},
+		{"Tag", "a Tag here", "a Tag here"}, // under 4 characters: not scrubbed
 	} {
-		if got := l.scrub(errors.New(in)).Error(); got != want {
-			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
+		l.name = c.name
+		if got := l.scrub(errors.New(c.in)).Error(); got != c.want {
+			t.Errorf("name %q: scrub(%q) = %q, want %q", c.name, c.in, got, c.want)
 		}
-	}
-	for in, want := range map[string]string{
-		"dev Disp+ gone": "dev <display> gone", "dev (Desk) gone": "dev <display> gone",
-		"\u00c9co1 gone": "<display> gone", "xBoard": "xBoard", "Dashboard": "Dashboard",
-		"Board Board": "<display> <display>",
-	} {
-		l.name = map[bool]string{true: "Board", false: ""}[strings.Contains(in, "oard")]
-		switch {
-		case strings.Contains(in, "Disp"):
-			l.name = "Disp+"
-		case strings.Contains(in, "Desk"):
-			l.name = "(Desk)"
-		case strings.Contains(in, "co1"):
-			l.name = "\u00c9co1"
-		}
-		if got := l.scrub(errors.New(in)).Error(); got != want {
-			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
-		}
-	}
-	l.name = "Tag" // under 4 characters: not scrubbed
-	if got := l.scrub(errors.New("a Tag here")).Error(); got != "a Tag here" {
-		t.Errorf("short name: %q", got)
 	}
 }
 

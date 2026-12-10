@@ -2,6 +2,7 @@ package icons
 
 import (
 	"image"
+	"math"
 	"testing"
 
 	"github.com/cr2007/go-opendisplay/screen"
@@ -66,7 +67,7 @@ var glyphs = []Glyph{PullRequest, Issue, Star}
 
 // Each count icon has ink, stays in its box and differs from the others, at every size the views use.
 func TestGlyphSizes(t *testing.T) {
-	for _, n := range []int{14, 16, 20} {
+	for _, n := range []int{12, 14, 16, 18, 20} {
 		seen := map[string]Glyph{}
 		for _, g := range glyphs {
 			c := screen.NewSize(64, 64, false)
@@ -83,6 +84,36 @@ func TestGlyphSizes(t *testing.T) {
 				t.Errorf("n %d: glyph %d looks like glyph %d", n, g, o)
 			}
 			seen[key] = g
+		}
+	}
+}
+
+// TestMarksCentred checks the mark inside the ring of each state: its box centre and its ink centre are both
+// within half a pixel of the icon centre, the closest whole pixels allow. The "!" is measured as the paper it cuts.
+func TestMarksCentred(t *testing.T) {
+	for _, n := range []int{24, 20, 14} {
+		for _, w := range []agents.Word{agents.NeedsYou, agents.Done, agents.Working} {
+			c := screen.NewSize(n, n, false)
+			Draw(c, 0, 0, n, w)
+			mid, in := float64(n-1)/2, float64(n)/2-2.3 // inside the ring
+			var sx, sy, k float64
+			l, top, r, b := n, n, -1, -1
+			for y := 0; y < n; y++ {
+				for x := 0; x < n; x++ {
+					ink := c.ColorIndexAt(x, y) == 1
+					if math.Hypot(float64(x)-mid, float64(y)-mid) >= in || ink == (w == agents.NeedsYou) {
+						continue
+					}
+					sx, sy, k = sx+float64(x), sy+float64(y), k+1
+					l, top, r, b = min(l, x), min(top, y), max(r, x), max(b, y)
+				}
+			}
+			for _, d := range []float64{float64(l+r)/2 - mid, float64(top+b)/2 - mid, sx/k - mid, sy/k - mid} {
+				if math.Abs(d) > 0.5 {
+					t.Errorf("%s at %d px: box %d,%d..%d,%d, ink centre %+.2f,%+.2f off the centre", w, n, l, top, r, b, sx/k-mid, sy/k-mid)
+					break
+				}
+			}
 		}
 	}
 }

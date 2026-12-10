@@ -17,6 +17,7 @@ type Cursor struct {
 // retry is the wait before Triggers tries again.
 var retry = 10 * time.Second
 
+// subscribeTypes are the event types that can change the board.
 const subscribeTypes = `["agent-state","window-closed","agent-seen","window-focused","agent-activity"]`
 
 // Watch subscribes at path to the event types agent-state, window-closed, agent-seen,
@@ -34,6 +35,7 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 		}
 		return cur, err
 	}
+	// Step 1: connect. A ctx end closes the connection, so a blocked read returns.
 	conn, err := dial(ctx, path)
 	if err != nil {
 		return end(from, err)
@@ -41,6 +43,7 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
+	// Step 2: subscribe, from the cursor when there is one.
 	req := `{"id":1,"verb":"subscribe","params":{"types":` + subscribeTypes
 	if from != (Cursor{}) {
 		b, _ := json.Marshal(from.BootID)
@@ -51,8 +54,9 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 	if _, err := conn.Write([]byte(req)); err != nil {
 		return end(from, fmt.Errorf("tuios request: %w", err))
 	}
+	// Step 3: read the reply. A refused resume starts again from no cursor.
 	r := bufio.NewReader(conn)
-	line, err := r.ReadBytes('\n')
+	line, err := readLine(r)
 	if err != nil {
 		return end(from, fmt.Errorf("tuios reply: %w", err))
 	}
@@ -61,22 +65,20 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 			Seq    uint64 `json:"seq"`
 			BootID string `json:"boot_id"`
 		} `json:"result"`
-		Error *struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
+		Error *rpcError `json:"error"`
 	}
 	if err := json.Unmarshal(line, &rep); err != nil {
 		return from, fmt.Errorf("tuios reply: %w", err)
 	}
 	if rep.Error != nil {
-		return Cursor{}, fmt.Errorf("tuios %s: %s", rep.Error.Code, rep.Error.Message)
+		return Cursor{}, rep.Error
 	}
+	// Step 4: read the events until the stream ends.
 	cur := Cursor{rep.Result.Seq, rep.Result.BootID}
 	conn.SetDeadline(time.Time{})
 	fn()
 	for {
-		line, err := r.ReadBytes('\n')
+		line, err := readLine(r)
 		if err != nil {
 			return end(cur, fmt.Errorf("tuios stream: %w", err))
 		}

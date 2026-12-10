@@ -27,7 +27,13 @@ type fake struct {
 	fetches []time.Time
 	last    time.Time
 	dead    bool // the fetch context had no deadline
+	carried View // the view that Carry took data from
+	stale   bool // Stale was called
 }
+
+func (f *fake) Carry(old View) { f.carried = old }
+
+func (f *fake) Stale() { f.stale = true }
 
 func (f *fake) Name() string { return f.name }
 
@@ -205,7 +211,7 @@ func TestSyncStopsAndRemakes(t *testing.T) {
 		if r.set.View("repos", Agents{}) != nil || r.set.Ready("repos") {
 			t.Fatal("repos is off but still there")
 		}
-		if v := r.view("stocks"); v == stocks || len(v.cfg.Tickers) != 1 || v.count() != 1 {
+		if v := r.view("stocks"); v == stocks || v.carried != stocks || len(v.cfg.Tickers) != 1 || v.count() != 1 {
 			t.Fatalf("stocks with new tickers: %+v", v)
 		}
 		time.Sleep(time.Hour)
@@ -340,7 +346,7 @@ func TestRestart(t *testing.T) {
 		r.set.Restart(ctx, "stocks")
 		r.set.Restart(ctx, "repos") // not running: nothing to do
 		synctest.Wait()
-		if v := r.view("stocks"); v == old || v.count() != 1 || r.view("repos") != nil {
+		if v := r.view("stocks"); v == old || v.count() != 1 || r.view("repos") != nil || v.carried != old || !v.stale {
 			t.Fatalf("restart: %+v", v)
 		}
 	})

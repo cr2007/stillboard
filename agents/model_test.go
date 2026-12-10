@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,18 +22,6 @@ func names(m Model) []string {
 		out = append(out, r.Agent.Name)
 	}
 	return out
-}
-
-func eq(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func TestCounts(t *testing.T) {
@@ -57,7 +46,7 @@ func TestOrder(t *testing.T) {
 		ag("1", "a", "working", 18*time.Minute), ag("2", "b", "working", 2*time.Minute),
 		ag("3", "c", "needs_input", 4*time.Minute), ag("4", "d", "idle", time.Hour), e,
 	}, now)
-	if got := names(m); !eq(got, []string{"c", "e", "a", "b", "d"}) {
+	if got := names(m); !slices.Equal(got, []string{"c", "e", "a", "b", "d"}) {
 		t.Fatalf("order %v", got)
 	}
 }
@@ -68,7 +57,7 @@ func TestTreeShowsTwoChildren(t *testing.T) {
 	c1 := child(ag("2", "C1", "working", time.Minute), "1")
 	c2 := child(ag("3", "C2", "working", 3*time.Minute), "1")
 	m := Build([]Agent{ag("4", "W", "working", 30*time.Minute), ag("1", "L", "working", 10*time.Minute), c2, c1}, now)
-	if got := names(m); !eq(got, []string{"W", "L", "C2", "C1"}) {
+	if got := names(m); !slices.Equal(got, []string{"W", "L", "C2", "C1"}) {
 		t.Fatalf("order %v", got)
 	}
 	if m.Rows[0].Child || m.Rows[1].Child || !m.Rows[2].Child || !m.Rows[3].Child {
@@ -85,10 +74,10 @@ func TestTreeShowsEveryChild(t *testing.T) {
 		child(ag("2", "A", "working", time.Minute), "1"), d,
 		child(ag("4", "B", "working", 3*time.Minute), "1"), child(ag("5", "I", "idle", 4*time.Minute), "1"),
 	}, now)
-	if got := names(m); !eq(got, []string{"L", "D", "B", "A", "I"}) {
+	if got := names(m); !slices.Equal(got, []string{"L", "D", "B", "A", "I"}) {
 		t.Fatalf("order %v", got)
 	}
-	if got := show(m, 30); !eq(got, []string{"L", "D", "B", "A", "I"}) {
+	if got := show(m, 30); !slices.Equal(got, []string{"L", "D", "B", "A", "I"}) {
 		t.Errorf("30 slots: %v", got)
 	}
 	if m.Counts != [3]int{0, 1, 3} {
@@ -116,7 +105,7 @@ func TestChildPanesFoldIntoTheirOwnRow(t *testing.T) {
 		{2, []string{"L", "5 panes:needs you"}},
 		{1, []string{"6 more agents"}},
 	} {
-		if got := show(m, tc.slots); !eq(got, tc.want) {
+		if got := show(m, tc.slots); !slices.Equal(got, tc.want) {
 			t.Errorf("%d slots: %v, want %v", tc.slots, got, tc.want)
 		}
 	}
@@ -168,7 +157,7 @@ func TestOrderNeedsInputFirst(t *testing.T) {
 		ag("1", "limit", "limit_reached", 2*time.Hour), ag("2", "err", "errored", 7*time.Minute),
 		ag("3", "needs3m", "needs_input", 3*time.Minute), ag("4", "needs90s", "needs_input", 90*time.Second),
 	}, now)
-	if got := names(m); !eq(got, []string{"needs3m", "needs90s", "limit", "err"}) {
+	if got := names(m); !slices.Equal(got, []string{"needs3m", "needs90s", "limit", "err"}) {
 		t.Fatalf("order %v", got)
 	}
 }
@@ -176,7 +165,7 @@ func TestOrderNeedsInputFirst(t *testing.T) {
 func TestUnknownTime(t *testing.T) {
 	unk := Agent{Window: "1", Name: "unk", State: "working"}
 	m := Build([]Agent{unk, ag("2", "known", "working", 5*time.Minute)}, now)
-	if got := names(m); !eq(got, []string{"known", "unk"}) {
+	if got := names(m); !slices.Equal(got, []string{"known", "unk"}) {
 		t.Fatalf("order %v", got)
 	}
 	if Build([]Agent{unk, {Window: "3", State: "idle"}}, now).Last != nil {
@@ -261,13 +250,6 @@ func TestUnknownTimeOverlayByWindow(t *testing.T) {
 		if m := Build(list, now); m.Overlay.Name != "first" || m.MoreNeedYou != 1 {
 			t.Errorf("order %s%s: overlay %q more %d", list[0].Window, list[1].Window, m.Overlay.Name, m.MoreNeedYou)
 		}
-	}
-}
-
-func TestStateWordUnknownBlockedBy(t *testing.T) {
-	a := Agent{State: "needs_input", BlockedBy: "other"}
-	if got := StateWord(a, time.UTC); got != "needs you" {
-		t.Errorf("StateWord = %q, want %q", got, "needs you")
 	}
 }
 
@@ -387,12 +369,12 @@ func TestSubagentShrinkOrder(t *testing.T) {
 		{"128x296", 4, []string{"N", "R:3 subagents", "D:4 subagents", "3 more agents"}},
 		{"296x128", 0, nil},
 	} {
-		if got := show(m, tc.slots); !eq(got, tc.want) {
+		if got := show(m, tc.slots); !slices.Equal(got, tc.want) {
 			t.Errorf("%s, %d slots: %v, want %v", tc.size, tc.slots, got, tc.want)
 		}
 	}
 	// a working lead with no subagent row: the count is its state word
-	if got := show(Build(subFixture()[3:4], now), 1); !eq(got, []string{"A:1 subagent"}) {
+	if got := show(Build(subFixture()[3:4], now), 1); !slices.Equal(got, []string{"A:1 subagent"}) {
 		t.Errorf("working lead, 1 slot: %v", got)
 	}
 }
@@ -427,14 +409,14 @@ func TestUrgentLeadKeepsWordWithSubagents(t *testing.T) {
 		if w := WordOf(l); m.Rows[0].Word != w || m.Counts[w] != 1 || m.Working != 0 {
 			t.Errorf("%s: row %+v counts %v", l.State, m.Rows[0], m.Counts)
 		}
-		if got := show(m, 3); !eq(got, []string{"L", "L0", "L1"}) {
+		if got := show(m, 3); !slices.Equal(got, []string{"L", "L0", "L1"}) {
 			t.Errorf("%s, 3 slots: %v", l.State, got)
 		}
 		// the word stays, and the smallest form of the subagents is one row, never "+N" after the name
-		if got := show(m, 2); !eq(got, []string{"L", "2 subagents"}) {
+		if got := show(m, 2); !slices.Equal(got, []string{"L", "2 subagents"}) {
 			t.Errorf("%s, 2 slots: %v", l.State, got)
 		}
-		if got := show(m, 1); !eq(got, []string{"L"}) { // the pane stays; its subagent row gives way
+		if got := show(m, 1); !slices.Equal(got, []string{"L"}) { // the pane stays; its subagent row gives way
 			t.Errorf("%s, 1 slot: %v", l.State, got)
 		}
 	}
@@ -448,14 +430,14 @@ func TestChildPaneFoldWithSubagents(t *testing.T) {
 		list = append(list, child(ag(fmt.Sprint(i+2), name, "working", time.Duration(i+1)*time.Minute), "1"))
 	}
 	m := Build(list, now)
-	if got := show(m, 10); !eq(got, []string{"L", "L0", "L1", "C3", "C2", "C1"}) {
+	if got := show(m, 10); !slices.Equal(got, []string{"L", "L0", "L1", "C3", "C2", "C1"}) {
 		t.Errorf("10 slots: %v", got)
 	}
 	// subagent rows give way first, then the child panes fold
-	if got := show(m, 4); !eq(got, []string{"L:2 subagents", "C3", "C2", "C1"}) {
+	if got := show(m, 4); !slices.Equal(got, []string{"L:2 subagents", "C3", "C2", "C1"}) {
 		t.Errorf("4 slots: %v", got)
 	}
-	if got := show(m, 2); !eq(got, []string{"L:2 subagents", "3 panes:working"}) {
+	if got := show(m, 2); !slices.Equal(got, []string{"L:2 subagents", "3 panes:working"}) {
 		t.Errorf("2 slots: %v", got)
 	}
 }
@@ -465,16 +447,16 @@ func TestChildPaneFoldWithSubagents(t *testing.T) {
 func TestChildPaneSubagentsStayOnItsRow(t *testing.T) {
 	l := ag("1", "L", "done", time.Hour)
 	c := withSubs(child(ag("2", "C", "idle", 2*time.Minute), "1"), 10*time.Minute)
-	if got := show(Build([]Agent{l, c}, now), 10); !eq(got, []string{"L", "C:1 subagent"}) {
+	if got := show(Build([]Agent{l, c}, now), 10); !slices.Equal(got, []string{"L", "C:1 subagent"}) {
 		t.Errorf("quiet child pane: %v", got)
 	}
 	c.State, c.FinishedUnread = "done", true
-	if got := show(Build([]Agent{l, c}, now), 10); !eq(got, []string{"L", "C"}) {
+	if got := show(Build([]Agent{l, c}, now), 10); !slices.Equal(got, []string{"L", "C"}) {
 		t.Errorf("unread done child pane: %v", got)
 	}
 	// a running count with no list still shows
 	c.State, c.Subagents, c.SubagentList = "working", 2, nil
-	if got := show(Build([]Agent{l, c}, now), 10); !eq(got, []string{"L", "C:2 subagents"}) {
+	if got := show(Build([]Agent{l, c}, now), 10); !slices.Equal(got, []string{"L", "C:2 subagents"}) {
 		t.Errorf("child count with no list: %v", got)
 	}
 }
@@ -490,7 +472,7 @@ func TestSubagentsNotListed(t *testing.T) {
 	if len(got) != 18 || got[1] != "s0" || got[16] != "s15" || got[17] != "4 more subagents" {
 		t.Errorf("20 running, 16 listed, 30 slots: %v", got)
 	}
-	if got := show(m, 4); !eq(got, []string{"L", "s0", "s1", "18 more subagents"}) {
+	if got := show(m, 4); !slices.Equal(got, []string{"L", "s0", "s1", "18 more subagents"}) {
 		t.Errorf("20 running, 4 slots: %v", got)
 	}
 	l.Subagents = 17
@@ -499,10 +481,10 @@ func TestSubagentsNotListed(t *testing.T) {
 	}
 	// a count with no list: one row, then the state word
 	l.Subagents, l.SubagentList = 20, nil
-	if got := show(Build([]Agent{l}, now), 2); !eq(got, []string{"L", "20 subagents"}) {
+	if got := show(Build([]Agent{l}, now), 2); !slices.Equal(got, []string{"L", "20 subagents"}) {
 		t.Errorf("count only, 2 slots: %v", got)
 	}
-	if got := show(Build([]Agent{l}, now), 1); !eq(got, []string{"L:20 subagents"}) {
+	if got := show(Build([]Agent{l}, now), 1); !slices.Equal(got, []string{"L:20 subagents"}) {
 		t.Errorf("count only, 1 slot: %v", got)
 	}
 }
@@ -565,13 +547,13 @@ func TestIdlePanesFoldBeforeSubagents(t *testing.T) {
 		{6, []string{"audit", "brief:2 subagents", "X", "ait:1 subagent", "pg:1 subagent", "2 more agents"}},
 		{5, []string{"audit", "brief:2 subagents", "X", "ait:1 subagent", "3 more agents"}},
 	} {
-		if got := show(m, tc.slots); !eq(got, tc.want) {
+		if got := show(m, tc.slots); !slices.Equal(got, tc.want) {
 			t.Errorf("%d slots: %v, want %v", tc.slots, got, tc.want)
 		}
 	}
 	// one idle child pane keeps its own row: a fold gives no room
 	m = Build([]Agent{x, child(ag("4", "I1", "idle", 42*time.Hour), "3")}, now)
-	if got := show(m, 3); !eq(got, []string{"X", "3 subagents", "I1"}) {
+	if got := show(m, 3); !slices.Equal(got, []string{"X", "3 subagents", "I1"}) {
 		t.Errorf("one idle pane, 3 slots: %v", got)
 	}
 }
@@ -588,7 +570,7 @@ func TestUrgentSubagentRowGivesWayToPanes(t *testing.T) {
 		{4, []string{"L", "2 subagents", "W", "I"}},
 		{3, []string{"L", "W", "1 more agents"}},
 	} {
-		if got := show(m, tc.slots); !eq(got, tc.want) {
+		if got := show(m, tc.slots); !slices.Equal(got, tc.want) {
 			t.Errorf("%d slots: %v, want %v", tc.slots, got, tc.want)
 		}
 	}
@@ -622,14 +604,14 @@ func TestPage(t *testing.T) {
 		{2, 3, []string{"W4", "W5", "W6"}},
 		{3, 3, []string{"W0", "W1", "5 more agents"}},
 	} {
-		if got, pages := page(rows, 3, tc.k); !eq(got, tc.want) || pages != tc.pages {
+		if got, pages := page(rows, 3, tc.k); !slices.Equal(got, tc.want) || pages != tc.pages {
 			t.Errorf("page %d: %v of %d, want %v of %d", tc.k, got, pages, tc.want, tc.pages)
 		}
 	}
 	if got, pages := page(rows, 9, 1); len(got) != 7 || pages != 1 {
 		t.Errorf("all rows fit: %v of %d pages, want 7 rows of 1", got, pages)
 	}
-	if got, pages := page(rows, 1, 1); !eq(got, []string{"7 more agents"}) || pages != 1 {
+	if got, pages := page(rows, 1, 1); !slices.Equal(got, []string{"7 more agents"}) || pages != 1 {
 		t.Errorf("no room for a tree: %v of %d pages, want only the count of 1", got, pages)
 	}
 }
@@ -638,10 +620,10 @@ func TestPage(t *testing.T) {
 func TestPageIdleChildStaysOff(t *testing.T) {
 	rows := Build([]Agent{ag("1", "L", "working", time.Hour), child(ag("2", "I", "idle", time.Hour), "1"),
 		ag("3", "W1", "working", time.Minute), ag("4", "W2", "working", time.Minute), ag("5", "W3", "working", time.Minute)}, now).Rows
-	if got, pages := page(rows, 3, 0); !eq(got, []string{"L", "W1", "3 more agents"}) || pages != 2 {
+	if got, pages := page(rows, 3, 0); !slices.Equal(got, []string{"L", "W1", "3 more agents"}) || pages != 2 {
 		t.Errorf("page 1: %v of %d", got, pages)
 	}
-	if got, _ := page(rows, 3, 1); !eq(got, []string{"W2", "W3"}) {
+	if got, _ := page(rows, 3, 1); !slices.Equal(got, []string{"W2", "W3"}) {
 		t.Errorf("page 2: %v", got)
 	}
 }
@@ -656,4 +638,23 @@ func page(rows []Row, slots, k int) ([]string, int) {
 		out = append(out, fmt.Sprintf("%d more agents", more))
 	}
 	return out, pages
+}
+
+// A long Root chain costs linear time. rootOf used to scan the whole list for each step: 1000 agents took about 3 s.
+func TestBuildLongChain(t *testing.T) {
+	list := make([]Agent, 5000)
+	for i := range list {
+		list[i] = ag(fmt.Sprint("w", i), "", "working", time.Minute)
+		if i > 0 {
+			list[i].Root = &Ref{Window: fmt.Sprint("w", i-1)}
+		}
+	}
+	start := time.Now()
+	m := Build(list, now)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("Build took %v", d)
+	}
+	if len(m.Rows) == 0 || m.Rows[0].Agent.Window != "w0" {
+		t.Fatalf("the chain does not sit under w0: %d rows", len(m.Rows))
+	}
 }

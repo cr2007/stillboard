@@ -68,6 +68,7 @@ type Service struct {
 	views *views.Set      // the data views of the loop; nil before its first status
 }
 
+// newService makes the service of the config file path. list gives the agents for the preview.
 func newService(path string, list func(context.Context) ([]agents.Agent, error), size display.Size) *Service {
 	return &Service{path: path, list: list, cmds: make(chan loop.Command, 8), file: config.File{Path: path},
 		st: Status{Link: "idle", BatteryPct: -1}, size: size}
@@ -119,10 +120,8 @@ func (s *Service) SaveConfig(c config.Config) error {
 
 // save checks c and writes it to the config file. The caller holds s.mu.
 func (s *Service) save(c config.Config) error {
-	if b, err := os.ReadFile(s.path); err == nil { // a save would overwrite a file that the person must fix
-		if _, err := config.Parse(b); err != nil {
-			return fmt.Errorf("The settings file has an error: %s. Fix the file, then try again.", strings.TrimPrefix(err.Error(), "config: "))
-		}
+	if msg := s.ConfigError(); msg != "" { // a save would overwrite a file that the person must fix
+		return fmt.Errorf("The settings file has an error: %s. Fix the file, then try again.", msg)
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
@@ -131,7 +130,7 @@ func (s *Service) save(c config.Config) error {
 	if _, err := config.Parse(b); err != nil {
 		return errors.New(strings.TrimPrefix(err.Error(), "config: "))
 	}
-	if err := writeFile(s.path, append(b, '\n')); err != nil {
+	if err := config.WriteFile(s.path, append(b, '\n')); err != nil {
 		return err
 	}
 	s.file.Stale() // a write with the same size in the same mod time tick is not missed
@@ -202,11 +201,11 @@ func (s *Service) Preview(overlay bool) Frame {
 	switch {
 	case v != nil:
 		views.Frame(cv, v, now)
-		board.PaintOverlay(cv, m, now, mask)
+		board.PaintOverlay(cv, m, now, mask, size.Buttons)
 	case err != nil:
 		board.Notice(cv, "tuios is not running", now)
 	default:
-		board.Frame(cv, m, now, mask)
+		board.Frame(cv, m, now, mask, size.Buttons)
 	}
 	return frameOf(cv.Paletted, now, "", 0)
 }
@@ -223,6 +222,10 @@ func (s *Service) ShowView(name string) error { return s.queue(loop.Command{Do: 
 // BuiltViews gives the names of the views that this program can show, in the default order.
 func (s *Service) BuiltViews() []string { return views.Built() }
 
+// FetchStocks makes the stocks view ask for every ticker now, one request each. The display keeps the old data until
+// the answers come. The result shows on the display and in the status.
+func (s *Service) FetchStocks() error { return s.queue(loop.Command{Do: "fetch", View: "stocks"}) }
+
 // stockKey is the form of a stock API key: printable ASCII, no space.
 var stockKey = regexp.MustCompile(`^[!-~]{1,128}$`)
 
@@ -237,7 +240,7 @@ func (s *Service) SetStockKey(key string) error {
 		}
 	} else if !stockKey.MatchString(key) {
 		return errors.New("the key has a space or a character that is not in a key")
-	} else if err := writeFile(path, []byte(key)); err != nil { // writeFile makes the file 0600
+	} else if err := config.WriteFile(path, []byte(key)); err != nil { // WriteFile makes the file 0600
 		return err
 	}
 	_ = s.queue(loop.Command{Do: "fetch", View: "stocks"}) // a full queue only delays it: the view fetches at its next time
@@ -266,6 +269,7 @@ func (s *Service) OpenAtLogin() bool { return mygo.App.OpenAtLogin() }
 // SetOpenAtLogin makes the app start at login, or not.
 func (s *Service) SetOpenAtLogin(on bool) error { return mygo.App.SetOpenAtLogin(on) }
 
+// errFull is the error of a command when the loop queue is full.
 var errFull = errors.New("too many actions wait; try again later")
 
 // queue gives the loop a command, with no wait.
@@ -317,30 +321,4 @@ func frameOf(p *image.Paletted, at time.Time, refresh string, secs float64) Fram
 	}
 	return Frame{PNG: "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes()),
 		W: p.Rect.Dx(), H: p.Rect.Dy(), At: at.UnixMilli(), Refresh: refresh, Secs: secs}
-}
-
-// writeFile writes b to a temp file in the folder of path, then renames it to path, so a reader never sees half a file.
-// When path is a symlink, the file it points to gets b, and the symlink stays.
-func writeFile(path string, b []byte) error {
-	if p, err := filepath.EvalSymlinks(path); err == nil {
-		path = p
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), "config-*.tmp")
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(b)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), path)
-	}
-	if err != nil {
-		os.Remove(f.Name())
-	}
-	return err
 }

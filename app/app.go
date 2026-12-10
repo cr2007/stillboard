@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -28,6 +32,10 @@ var trayIcon []byte
 // Run runs the app until it quits and returns the exit code: the loop in a goroutine, one window and a tray icon.
 // A second start shows the window of the first. stderr gets the errors before the log file opens, and the log.
 func Run(stderr io.Writer) int {
+	// Step 1: take the single-instance lock and find the paths.
+	if runtime.GOOS == "linux" {
+		runtimeDir("/run/user/" + strconv.Itoa(os.Getuid()))
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return 0 // the running app shows its window
 	}
@@ -41,6 +49,7 @@ func Run(stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	// Step 2: make the display link and the service that the window calls.
 	d := display.NewLink(filepath.Dir(path), lock.DevicePath()) // the instance lock is in the cache folder
 	sock := agents.SocketPath()
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
@@ -48,7 +57,7 @@ func Run(stderr io.Writer) int {
 	mygo.Bind(s)
 	mygo.Theme.SetSource(themeSource(s.Config().App.Theme)) // before the window shows
 
-	// The main thread only reads and writes these.
+	// Step 3: hook the app events. The main thread only reads and writes these.
 	var (
 		win     *mygo.Window
 		running bool               // the loop runs: a quit waits for its stop frame
@@ -91,13 +100,15 @@ func Run(stderr io.Writer) int {
 			mygo.App.Exit(1)
 		})
 	})
-
 	if !signal.Ignored(syscall.SIGHUP) { // nohup: the person wants the app to live on
 		quitOnHangup(mygo.App.Quit)
 	}
+
+	// Step 4: when the app is ready, start the loop, the window and the tray.
 	mygo.App.WhenReady(func() {
+		// Step 4.1: open the log file and check the sandbox.
 		if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
-			if f, err := openLog(filepath.Join(dir, "stillboard.log")); err == nil {
+			if f, err := watchdog.OpenLog(filepath.Join(dir, "stillboard.log")); err == nil {
 				logFile = filepath.Join(dir, "stillboard.log")
 				logger.SetOutput(io.MultiWriter(f, stderr)) // the file first: a GUI app on Windows has no stderr
 			}
@@ -107,6 +118,7 @@ func Run(stderr io.Writer) int {
 			go mygo.App.Exit(1)
 			return
 		}
+		// Step 4.2: take the instance lock and start the loop.
 		var err error
 		release, err = lock.Try(path) // here, not before Run: mygo generate runs main up to Run
 		if errors.Is(err, lock.ErrBusy) {
@@ -144,9 +156,17 @@ func Run(stderr io.Writer) int {
 			})
 		}()
 
+		// Step 4.3: open the window, keep it on its page, and add the tray icon.
 		win = mygo.NewWindow(mygo.WindowOptions{Title: "stillboard", URL: "/", Width: 1440, Height: 900,
 			Hidden:          mygo.App.WasOpenedAtLogin(),
 			BackgroundColor: "light-dark(#ebe9e4, #181b1e)"}) // the page ground: no white flash on a dark desktop
+		origin := appOrigin(mygo.IsDev(), os.Getenv("MYGO_DEV_URL"))
+		win.Page().OnWillNavigate(func(e *mygo.NavigateEvent) { // a link to elsewhere must not get the bindings
+			if !sameOrigin(e.URL, origin) {
+				e.PreventDefault()
+			}
+		})
+		win.Page().SetWindowOpenHandler(func(mygo.WindowOpenRequest) *mygo.WindowOptions { return nil })
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if running { // a close keeps the app in the tray
 				e.PreventDefault()
@@ -167,6 +187,10 @@ func Run(stderr io.Writer) int {
 			logger.Printf("tray: %v", err)
 		}
 	})
+	// Step 5: make the folders private, run the app until it quits, then stop the watchdog and release the lock.
+	if logs, err := mygo.App.Path(mygo.PathLogs); err == nil {
+		private(filepath.Dir(cfgPath), logs)
+	}
 	err = mygo.App.Run()
 	guard.Done() // the loop sent the stop frame before Run returned
 	if release != nil {
@@ -177,6 +201,26 @@ func Run(stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// appOrigin is the origin the window loads "/" from: MyGo's dev server in `mygo dev`, else its frontend scheme.
+// WebView2 serves mygo://localhost as http://mygo.localhost, but MyGo gives handlers the mygo:// URL on every OS.
+func appOrigin(dev bool, devURL string) string {
+	if dev && devURL != "" {
+		if u, err := url.Parse(devURL); err == nil && u.Host != "" {
+			return strings.ToLower(u.Scheme + "://" + u.Host)
+		}
+	}
+	return "mygo://localhost"
+}
+
+// sameOrigin reports whether raw is a URL at origin ("scheme://host[:port]"), with any path, query or hash.
+func sameOrigin(raw, origin string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.User != nil || u.Host == "" {
+		return false
+	}
+	return strings.ToLower(u.Scheme+"://"+u.Host) == origin
 }
 
 // quitOnHangup calls quit at the first SIGHUP, then ignores SIGHUP: a terminal close sends it twice.
@@ -191,11 +235,31 @@ func quitOnHangup(quit func()) {
 	}()
 }
 
-// openLog opens the log file to append. A file over 1 MB starts again, as the MyGo crash log does.
-func openLog(path string) (*os.File, error) {
-	// Truncate before the open: on Windows an O_APPEND handle has no write access, so f.Truncate fails there.
-	if st, err := os.Stat(path); err == nil && st.Size() > 1<<20 {
-		_ = os.Truncate(path, 0)
+// private makes the config and log folders 0700 and the MyGo crash log 0600. MyGo makes them 0755 and 0644, so other
+// accounts could list the files and read a crash. Windows has no such modes.
+func private(cfgDir, logs string) {
+	if runtime.GOOS == "windows" {
+		return
 	}
-	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	for _, d := range []string{cfgDir, logs} {
+		_ = os.MkdirAll(d, 0o700)
+		_ = os.Chmod(d, 0o700)
+	}
+	crash := filepath.Join(logs, "crash.log") // MyGo opens it in App.Run and keeps the mode of a file that exists
+	if f, err := os.OpenFile(crash, os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+		f.Close()
+	}
+	_ = os.Chmod(crash, 0o600)
+}
+
+// runtimeDir sets XDG_RUNTIME_DIR to dir when the session did not set it and dir is a private folder. MyGo keeps its
+// single-instance socket in XDG_RUNTIME_DIR, else in the shared temp folder, where another account can make the
+// socket first: each start then hands over to it and quits. The tuios client and the device lock use dir too.
+func runtimeDir(dir string) {
+	if os.Getenv("XDG_RUNTIME_DIR") != "" {
+		return
+	}
+	if fi, err := os.Stat(dir); err == nil && fi.IsDir() && fi.Mode().Perm() == 0o700 {
+		_ = os.Setenv("XDG_RUNTIME_DIR", dir)
+	}
 }

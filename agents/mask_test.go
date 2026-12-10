@@ -18,6 +18,12 @@ func TestMask(t *testing.T) {
 		`PASSWORD="two words" run`:                         `PASSWORD=*** run`,
 		"deploy --password hunter2":                        "deploy --password ***",
 		"curl -H \"Authorization: Bearer abc\"\nnext line": "curl -H \"Authorization: ***\"\nnext line",
+		"psql postgres://app:hunter2@db/x":                 "psql postgres://app:***@db/x",
+		"curl -u admin:hunter2 https://h/x":                "curl -u admin:*** https://h/x",
+		"curl -H 'X-Api-Key: abcdef' url":                  "curl -H 'X-Api-Key: ***' url",
+		`echo '{"password": "hunter2"}'`:                   `echo '{"password": "***"}'`,
+		"mkdir -p a/b && git log -u":                       "mkdir -p a/b && git log -u",
+		"see https://example.com/a:b@c":                    "see https://example.com/a:b@c",
 	}
 	for in, want := range cases {
 		if got := Mask(in); got != want {

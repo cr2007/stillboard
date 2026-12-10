@@ -104,6 +104,11 @@ export const Service = {
   configError: bind<[], string>("Service.ConfigError", () => []),
   /** ConfigPath gives the path of the config file. */
   configPath: bind<[], string>("Service.ConfigPath", () => []),
+  /**
+   * FetchStocks makes the stocks view ask for every ticker now, one request each. The display keeps the old data until
+   * the answers come. The result shows on the display and in the status.
+   */
+  fetchStocks: bind<[], void>("Service.FetchStocks", () => []),
   /** FullRefresh sends the board now with a full refresh. The result comes in a status event. */
   fullRefresh: bind<[], void>("Service.FullRefresh", () => []),
   /** NextView shows the next view that is on, with a full refresh. The result comes in a status event. */

@@ -32,7 +32,7 @@ func TestParseArgs(t *testing.T) {
 func TestOpenLogCreatesAndAppends(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "sub", "stillboard.log")
 	for _, s := range []string{"one\n", "two\n"} {
-		f, err := openLog(p)
+		f, err := OpenLog(p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -50,7 +50,7 @@ func TestOpenLogCreatesAndAppends(t *testing.T) {
 func TestOpenLogStartsAgainWhenBig(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "s.log")
 	os.WriteFile(p, make([]byte, 1<<20+1), 0o600)
-	f, err := openLog(p)
+	f, err := OpenLog(p)
 	if err != nil {
 		t.Fatal(err)
 	}

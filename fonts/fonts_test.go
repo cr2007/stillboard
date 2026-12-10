@@ -13,6 +13,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
+// parse parses a font or stops the test.
 func parse(t *testing.T, name string, data []byte) *sfnt.Font {
 	t.Helper()
 	f, err := sfnt.Parse(data)
@@ -22,6 +23,7 @@ func parse(t *testing.T, name string, data []byte) *sfnt.Font {
 	return f
 }
 
+// rng gives the runes from lo to hi that keep accepts (all of them when keep is nil).
 func rng(lo, hi rune, keep func(rune) bool) []rune {
 	var out []rune
 	for r := lo; r <= hi; r++ {
@@ -102,6 +104,7 @@ func TestCoverage(t *testing.T) {
 	}
 }
 
+// readGaps reads the hanzi that Fusion does not have from subset/fusion-gaps.txt.
 func readGaps(t *testing.T) []rune {
 	t.Helper()
 	data, err := os.ReadFile("subset/fusion-gaps.txt")

@@ -23,7 +23,7 @@ import (
 )
 
 // chirp is the melody of a new overlay.
-var chirp = "C7:60 R:20 G7:80"
+const chirp = "C7:60 R:20 G7:80"
 
 // foundFor is how long a scan report is good for a connect. An older one: ble.Open scans again.
 const foundFor = time.Minute
@@ -37,6 +37,7 @@ type device interface {
 	Buzzer(instance byte, cfg payload.BuzzerActivateConfig) error
 	SetBuzzerVolume(c *config.Config, percent int) error
 	Close() error
+	BytesSent() uint64
 }
 
 // Link drives the display and reads its buttons. It is not safe for concurrent use. Its scan runs on a goroutine
@@ -44,9 +45,9 @@ type device interface {
 type Link struct {
 	dir, lockPath string
 	size          Size
-	open          func(ctx context.Context) (device, ble.Found, error) // ble.Open: a 5 s scan, then a connect
-	dial          func(f ble.Found) (device, error)                    // a connect from a scan report
-	scan          func(ctx context.Context, fn func(ble.Found)) error  // ble.Scan
+	open          func(ctx context.Context, target string) (device, ble.Found, error) // ble.Open: a 5 s scan, then a connect
+	dial          func(f ble.Found) (device, error)                                   // a connect from a scan report
+	scan          func(ctx context.Context, fn func(ble.Found)) error                 // ble.Scan
 
 	dev      device
 	unlock   func()
@@ -71,8 +72,11 @@ type Link struct {
 func NewLink(dir, lockPath string) *Link {
 	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(filepath.Join(dir, "display.json")),
 		scan: ble.Scan, reports: make(chan buttons.Report, 64)}
-	l.open = func(ctx context.Context) (device, ble.Found, error) {
-		d, f, err := ble.Open(ctx, "", "")
+	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
+		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
+		if err == nil {
+			err = keyInUse(d)
+		}
 		if err != nil {
 			return nil, f, err // not a nil *Device in a non-nil interface
 		}
@@ -84,6 +88,9 @@ func NewLink(dir, lockPath string) *Link {
 			return nil, err
 		}
 		d, _, err := opendisplay.OpenKeyFile(conn, "", f.Address)
+		if err == nil {
+			err = keyInUse(d)
+		}
 		if err != nil {
 			_ = conn.Close()
 			return nil, err
@@ -91,6 +98,16 @@ func NewLink(dir, lockPath string) *Link {
 		return d, nil
 	}
 	return l
+}
+
+// keyInUse closes d and refuses it when the display has a key file but answers as unclaimed: the frame would go with
+// no encryption, and another device can answer so with the address of the display.
+func keyInUse(d *opendisplay.Device) error {
+	if !d.Unclaimed() {
+		return nil
+	}
+	_ = d.Close()
+	return errors.New(`the display says it is not claimed, but it has a key file: run "opendisplay claim", or delete its key file`)
 }
 
 // Buttons gives the advert data of the display for a buttons.Tracker: from the scan while no link is open, and
@@ -197,14 +214,15 @@ func (l *Link) Address() string {
 }
 
 // Chirp plays the chirp with no frame. Its error is scrubbed.
-func (l *Link) Chirp(ctx context.Context) error {
-	return l.fresh(ctx, func() error {
-		m, err := payload.BuzzerMelody(chirp, payload.DefaultMelodyOptions())
-		if err != nil {
-			return err
-		}
-		return l.dev.Buzzer(0, m)
-	})
+func (l *Link) Chirp(ctx context.Context) error { return l.fresh(ctx, l.buzz) }
+
+// buzz plays the chirp on the open link.
+func (l *Link) buzz() error {
+	m, err := payload.BuzzerMelody(chirp, payload.DefaultMelodyOptions())
+	if err != nil {
+		return err
+	}
+	return l.dev.Buzzer(0, m)
 }
 
 // SetVolume writes the buzzer duty v (1 to 50) into the device config and restarts the display, with the
@@ -258,6 +276,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 			err = l.scrub(err)
 		}
 	}()
+	// Step 1: send the frame. A lost link gets one retry on a new link.
 	if o.Full {
 		l.state.Invalidate()
 	}
@@ -273,7 +292,9 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 		if l.compress {
 			of.Compressed = imaging.Compress(f.Data)
 		}
-		sent.Refresh, err = l.dev.Update(f.Idx, of, &l.state, uo)
+		dev, before := l.dev, l.dev.BytesSent()
+		sent.Refresh, err = dev.Update(f.Idx, of, &l.state, uo)
+		sent.Bytes += int(dev.BytesSent() - before) // a retry adds its own bytes
 		if try > 0 || !errors.Is(err, opendisplay.ErrDisconnected) && !errors.Is(err, opendisplay.ErrSessionLost) {
 			break
 		}
@@ -282,13 +303,10 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	if err != nil {
 		return sent, err
 	}
+	// Step 2: play the chirp. Its error does not fail the send.
 	l.rebooted = false
 	if o.Chirp {
-		m, cerr := payload.BuzzerMelody(chirp, payload.DefaultMelodyOptions())
-		if cerr == nil {
-			cerr = l.dev.Buzzer(0, m)
-		}
-		sent.ChirpErr = l.scrub(cerr)
+		sent.ChirpErr = l.scrub(l.buzz())
 	}
 	return sent, nil
 }
@@ -296,6 +314,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 // connect takes the device lock, opens the display and reads its config. It fills the battery fields of sent.
 // It connects from the last scan report when that is less than 1 min old, else with ble.Open.
 func (l *Link) connect(ctx context.Context, sent *Sent) error {
+	// Step 1: stop the scan and take the device lock.
 	l.stopScan()
 	if l.lockPath != "" {
 		unlock, err := lock.Try(l.lockPath)
@@ -307,12 +326,20 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		}
 		l.unlock = unlock
 	}
+	// Step 2: connect, and refuse a display that is not the saved one.
 	var dev device
+	pin := l.Address() // after the first connect of the run, only that display
 	found, err := l.found, error(nil)
 	if found.Address != "" && time.Since(l.foundAt) < foundFor {
 		dev, err = l.dial(found)
 	} else {
-		dev, found, err = l.open(ctx)
+		dev, found, err = l.open(ctx, pin)
+	}
+	if pin != "" && found.Address != "" && !strings.EqualFold(found.Address, pin) { // ble.Open also matches a name
+		if err == nil {
+			_ = dev.Close()
+		}
+		return errors.New("another display answered; restart stillboard to use it")
 	}
 	if found.Address != "" {
 		// the key file name holds the address with no colons
@@ -324,12 +351,14 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if err != nil {
 		return err
 	}
+	// Step 3: read the advert of the connect for the reboot flag and the battery.
 	l.dev = dev
 	a, aerr := advert.Parse(found.MSD)
 	l.rebooted = aerr == nil && a.RebootFlag
 	if aerr == nil {
 		sent.MV, sent.Seen = a.BatteryMV, time.Now()
 	}
+	// Step 4: read the device config and set the upload options from it.
 	raw, err := dev.ReadConfig()
 	if err != nil {
 		return err
@@ -358,7 +387,9 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		Partial: imaging.PartialUpdateSupport(d.PartialUpdateSupport), Scheme: imaging.ColorScheme(caps.ColorScheme),
 	}
 	l.compress = d.SupportsZip() || d.SupportsStreamingDecompression()
-	s := Size{Width: int(caps.Width), Height: int(caps.Height), Rotation: caps.Rotation, Scheme: int(caps.ColorScheme)}
+	// Step 5: check the size. A new size gives ErrSize, so the caller paints again.
+	s := Size{Width: int(caps.Width), Height: int(caps.Height), Rotation: caps.Rotation, Scheme: int(caps.ColorScheme),
+		Buttons: len(cfg.BinaryInputs) > 0}
 	if !s.valid() {
 		return fmt.Errorf("the display reports a size of %d x %d px; stillboard supports 1 to 4000 px", s.Width, s.Height)
 	}
@@ -392,6 +423,7 @@ func (l *Link) release() error {
 	return err
 }
 
+// linkAddress matches a MAC address with ":", "_" or "-" between the bytes.
 var linkAddress = regexp.MustCompile(`(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}`)
 
 // scrub gives err with the known address and name, and every MAC address, as "<display>".

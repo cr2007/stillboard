@@ -20,7 +20,7 @@ const goldens = import.meta.glob<string>("../../board/testdata/{board,overlay}-*
 const golden = (i: number, w: number, h: number) => goldens[`../../board/testdata/${i ? "overlay" : "board"}-${w}x${h}.png`];
 const img = (url: string) => new Promise<HTMLImageElement>((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = url; });
 const pngs = Promise.all([img(board), img(overlay)]);
-// a 1-bit PNG of the mockup frame i, scaled to w x h, like a frame from the loop
+/** png gives a 1-bit PNG of the mockup frame `i`, scaled to `w` x `h`, like a frame from the loop. */
 const png = async (i: number, w: number, h: number) => {
   const c = document.createElement("canvas");
   c.width = w;
@@ -53,8 +53,10 @@ let st: Status = {
 };
 // VIEWS are the view names in the default order of config.Default.
 const VIEWS = ["agents", "contributions", "repos", "stocks", "mashup"];
-// complete does what config.Parse does to the views: it adds the missing ones at the end, off, with their defaults,
-// and turns agents on when no view is on.
+/**
+ * complete does what config.Parse does to the views: it adds the missing ones at the end, off, with their defaults,
+ * and turns agents on when no view is on.
+ */
 const complete = (c: Config) => {
   for (const name of VIEWS) if (!c.views.some((v) => v.name === name)) c.views.push({ name, on: false });
   for (const v of c.views) {
@@ -79,17 +81,18 @@ const scheme = () => (document.documentElement.style.colorScheme = cfg.app.theme
 scheme();
 let shown = 0;
 
+/** set changes the status and sends it to the listeners, as a status event does. */
 function set(p: Partial<Status>) {
   st = { ...st, ...p };
   listeners.forEach((l) => l(st));
 }
 
-// action queues one action. The call itself answers at once, like the Go queue: a full queue rejects, a stopped loop never answers.
+/** action queues one action. The call answers at once, like the Go queue: a full queue rejects, a stopped loop never answers. */
 function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>) {
   if (scene.fail?.send) throw new Error(scene.fail.send);
   if (!scene.hang) void run(Busy, ms, done);
 }
-// run does one queued action the way the loop does: Busy, a try, then the result.
+/** run does one queued action the way the loop does: Busy, a try, then the result. */
 async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>>) {
   await wait(150);
   set({ Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
@@ -101,7 +104,7 @@ async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>
   set({ Busy: "", Link: "connected", Error: "", ...(await done()) });
 }
 
-// edit changes the config like a hand edit of the file does
+/** fake is the console handle; its `edit` changes the config like a hand edit of the file does. */
 const fake = {
   set,
   lost: false,
@@ -113,7 +116,7 @@ const fake = {
 };
 (window as unknown as { fake: typeof fake }).fake = fake;
 
-// parse checks the limits config.Parse checks, with its error text.
+/** parse checks the limits config.Parse checks, with its error text. */
 function parse(c: Config) {
   const stocks = c.views.find((v) => v.name === "stocks");
   if ((stocks?.tickers?.length ?? 0) > 6) throw new Error("config: views: stocks can have at most 6 tickers");
@@ -162,7 +165,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
   "Service.ApplyVolume": (v: number) => {
     if (scene.fail?.volume) throw new Error(scene.fail.volume);
     cfg.alerts.volume = v;
-    void action("volume", 2000, async () => ({}));
+    action("volume", 2000, async () => ({}));
   },
   "Service.BuiltViews": () => scene.built ?? VIEWS,
   "Service.NextView": () => {
@@ -174,6 +177,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
     if (name !== st.View) action("full", 3400, async () => ({ View: name, Frame: await frame((shown ^= 1), "full", 4.8) }));
   },
   "Service.StockKeySet": () => keySet,
+  "Service.FetchStocks": () => {},
   "Service.SetStockKey": (key: string) => {
     if (/\s/.test(key.trim())) throw new Error("the key has a space or a character that is not in a key");
     keySet = !!key.trim();
@@ -197,11 +201,13 @@ for (const [k, s] of Object.entries(scenes)) {
 }
 document.body.append(bar);
 
+/** bind stands in for mygo-runtime bind: a call of `method` goes to the fake service. */
 export function bind<A extends unknown[], R>(method: string, args: (...a: A) => unknown[]) {
   const f = async (...a: A) => (service[method]! as (...x: unknown[]) => R)(...args(...a));
   return Object.assign(f, { with: () => f });
 }
 
+/** event stands in for mygo-runtime event: every listener gets each {@link set}. */
 export function event<T>(name: string) {
   return {
     name,

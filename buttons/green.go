@@ -3,11 +3,15 @@ package buttons
 import "github.com/cr2007/stillboard/agents"
 
 // GreenTarget picks what the green button does. When a pane needs the person, it gives that pane and
-// true: the pane after last (a window id) in board order, wrapping round; the first when last is not in
-// the list. Panes that need the person: urgent rows that are real panes and not limit_reached. A pane that
-// has the focus already is skipped, so a press always moves the focus. When no other pane needs the
-// person, it gives false: show the next page.
+// true: the pane of the NEEDS YOU overlay, which names the button; else the pane after last (a window id)
+// in board order, wrapping round, or the first when last is not in the list. Panes that need the person:
+// urgent rows that are real panes and not limit_reached. A pane that has the focus already is skipped, so
+// a press always moves the focus. When no other pane needs the person, it gives false: show the next page.
 func GreenTarget(m agents.Model, last string) (agents.Agent, bool) {
+	// The overlay pane is never focused. A second press before the focus event goes on round the board.
+	if o := m.Overlay; o != nil && o.Window != last {
+		return *o, true
+	}
 	var c []agents.Agent
 	for _, r := range m.Rows {
 		if r.Word == agents.NeedsYou && !r.Agent.Sub && r.Agent.State != "limit_reached" {

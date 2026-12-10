@@ -16,6 +16,7 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
 	if compact(c) {
 		return paintCompact(c, m, now)
 	}
+	// Step 1: clear c and paint the top line.
 	bar, lay := fullFrame(c)
 	top := lay.Min.Y
 	line := topLine(m, lay.Dx())
@@ -23,6 +24,7 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
 		c.Text(lay.Min.X, lay.Min.Y, ts, Fit(ts, line, lay.Dx()))
 		top = lay.Min.Y + ts.LineHeight + 16
 	}
+	// Step 2: the count tiles, when they and 3 rows fit.
 	if tiles := image.Rect(lay.Min.X, lay.Min.Y+52, lay.Max.X, lay.Min.Y+110); tiles.Max.Y+16+3*36 <= lay.Max.Y { // else the tiles go first: the rows matter more
 		cols := screen.Columns(tiles, 3, screen.GapMedium)
 		if tilesFit(cols[0].Dx(), m.Counts) { // else the rows alone: their icons give the states
@@ -34,6 +36,7 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
 		}
 	}
 
+	// Step 3: the rows of this page, and "N more agents" in the last slot.
 	slots := 0
 	for y := top; y+30 <= lay.Max.Y; y += 36 {
 		slots++
@@ -45,6 +48,7 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
 	if more > 0 {
 		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, moreText(screen.TitleBase, more, lay.Dx()-34))
 	}
+	// Step 4: the title bar.
 	title := pageTitle(m.Page, pages)
 	label, rest := barText(m, now, fullBar.room(bar, title, agents.Working))
 	drawBar(c, bar, fullBar, title, agents.Working, label, rest)
@@ -76,6 +80,7 @@ func tilesFit(w int, counts [3]int) bool {
 	return 12+24+6+screen.ValueSmall.Width(fmt.Sprint(maxCount(counts)))+12 <= w
 }
 
+// maxCount is the largest of the three tile counts.
 func maxCount(counts [3]int) int { return max(counts[0], counts[1], counts[2]) }
 
 // tile paints one count tile. With labels false no tile shows its word, so the three tiles stay alike.
@@ -94,7 +99,10 @@ func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int, labels 
 	}
 }
 
+// row paints agent row r at line top y in lay, with the sizes of g: a tick for a child row, the icon, the name, the
+// folder (on a wide board), the state and the age.
 func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y int, now time.Time, g rowGeom) {
+	// Step 1: the tick of a child row and the icon.
 	x0 := lay.Min.X + 4
 	if r.Child {
 		x0 = lay.Min.X + g.indent
@@ -110,6 +118,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	if r.Word == agents.NeedsYou {
 		st = g.bold
 	}
+	// Step 2: the columns, and the folder on a wide board.
 	label := labelOf(m, r.Agent, st)
 	stateSt := st
 	folderX := lay.Min.X + lay.Dx()*42/100
@@ -125,6 +134,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 		drawText(c, folderX, y+2, labelBase, Fit(labelBase, f, stateX-10-folderX))
 	}
 
+	// Step 3: the age at the right end.
 	nx := x0 + g.icon + g.gap
 	narrow := lay.Dx() < 320 // no room for a state column: the icon gives the state
 	stateEnd := lay.Max.X
@@ -137,6 +147,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 			}
 		}
 	}
+	// Step 4: the state. On a narrow board only a limit row shows it, at the right end.
 	state := r.State
 	if state == "" {
 		state = agents.StateWord(r.Agent, now.Location())
@@ -155,11 +166,12 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 		nameEnd = stateEnd
 	}
 
+	// Step 5: the name in the room that is left, and the divider.
 	drawText(c, nx, y, st, Fit(st, label, nameEnd-nx))
 	c.Divider(lay.Min.X, y+g.pitch*29/36, lay.Dx())
 }
 
-// labelOf gives the name to show for a (see agents.Model.Label). When no character of it draws (a script that the
+// labelOf gives the name to show for a (see [agents.Model.Label]). When no character of it draws (a script that the
 // fonts do not have, or only spaces), it gives the folder, then the short id.
 // When another row shows the same label, it adds the short id to both. A subagent row shows its name, and takes no part in this.
 func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
@@ -178,6 +190,7 @@ func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
 	return l
 }
 
+// baseLabel is the first of the model label, the folder and the short id of a that shows ink in st.
 func baseLabel(m agents.Model, a agents.Agent, st screen.Style) string {
 	for _, s := range []string{m.Label(a), a.Folder()} {
 		if draws(st, s) {
@@ -268,6 +281,7 @@ type rowGeom struct {
 	text, bold                                screen.Style
 }
 
+// The row sizes: regular for the full board, tiny for the compact board.
 var (
 	regular = rowGeom{20, 0, 36, 34, 70, 10, titleBase, bold21}
 	tiny    = rowGeom{14, 1, 20, 8, 40, 5, text16, titleBarText}

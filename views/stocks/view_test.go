@@ -85,8 +85,111 @@ func TestChangeAndPercent(t *testing.T) {
 	if got := pctText(tick{series: s}); got != "-5.00%" {
 		t.Fatal(got)
 	}
-	if got := price(1342.4449); got != "1,342.44" {
-		t.Fatal(got)
+	for v, want := range map[float64]string{1342.4449: "1,342.44", 0.996: "1.00", 1.999: "2.00", 999.999: "1,000.00", 12: "12.00"} {
+		if got := price(v); got != want {
+			t.Errorf("price(%v) = %q, want %q", v, got, want)
+		}
+	}
+}
+
+// A config edit makes the view again. A reorder asks for nothing, and an added symbol asks only for that symbol.
+func TestEditFetchesOnlyNewSymbols(t *testing.T) {
+	var asked []string
+	v, dir := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Query().Get("symbol"))
+		okHandler(w, r)
+	}, "AAA", "BBB")
+	if err := v.Fetch(context.Background(), fri); err != nil || len(asked) != 2 {
+		t.Fatal(err, asked)
+	}
+	edit := func(old *View, tickers ...string) *View {
+		n := New(Config{Tickers: tickers, FetchAt: "06:00"}, dir, old.client)
+		n.BaseURL = old.BaseURL
+		n.Carry(old)
+		return n
+	}
+	later := fri.Add(time.Minute)
+	moved := edit(v, "BBB", "AAA")
+	if next := moved.Next(later); !next.After(later) {
+		t.Errorf("a reorder fetches at %v", next)
+	}
+	if err := moved.Fetch(context.Background(), later); err != nil || len(asked) != 2 {
+		t.Fatal("a reorder asked again:", err, asked)
+	}
+	if moved.ticks[0].sym != "BBB" || len(moved.ticks[0].closes) == 0 {
+		t.Fatalf("the moved tile lost its data: %+v", moved.ticks[0].sym)
+	}
+	added := edit(moved, "BBB", "AAA", "CCC")
+	if next := added.Next(later); !next.Equal(later) {
+		t.Errorf("an added symbol waits until %v", next)
+	}
+	if err := added.Fetch(context.Background(), later); err != nil || len(asked) != 3 || asked[2] != "CCC" {
+		t.Fatal("an added symbol:", err, asked)
+	}
+	if next := added.Next(later); !next.After(later) {
+		t.Errorf("after the fetch the next one is %v", next)
+	}
+}
+
+func TestParseRefusesBadCloses(t *testing.T) {
+	for _, c := range []string{"NaN", "Inf", "-Inf", "0", "-3.5", "1e300", "x"} {
+		b := `{"Time Series (Daily)": {"2026-12-04": {"4. close": "` + c + `"}, "2026-12-03": {"4. close": "10.0"}}}`
+		if _, oc, err := parse([]byte(b)); oc != errUnknown || err == nil {
+			t.Errorf("close %q: outcome %v, err %v", c, oc, err)
+		}
+	}
+}
+
+// Fetch now: Stale keeps the data and makes the next fetch, due at once, ask for every symbol.
+func TestStaleFetchesAllNow(t *testing.T) {
+	asked := 0
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) { asked++; okHandler(w, r) }, "AAA", "BBB")
+	if err := v.Fetch(context.Background(), fri); err != nil || asked != 2 {
+		t.Fatal(err, asked)
+	}
+	later := fri.Add(time.Hour)
+	v.Stale()
+	if len(v.ticks[0].closes) == 0 {
+		t.Fatal("Stale dropped the data")
+	}
+	if next := v.Next(later); !next.Equal(later) {
+		t.Fatalf("next %v, want now", next)
+	}
+	if err := v.Fetch(context.Background(), later); err != nil || asked != 4 {
+		t.Fatal("a fetch after Stale:", err, asked)
+	}
+}
+
+// A restart reads the last answers from the cache: the tiles show at once, and a fresh symbol asks for nothing.
+func TestCacheKeepsDataOverRestart(t *testing.T) {
+	asked := 0
+	v, dir := newTest(t, func(w http.ResponseWriter, r *http.Request) { asked++; okHandler(w, r) }, "AAA", "BBB")
+	v.Cache = filepath.Join(t.TempDir(), "stillboard", "stocks.json")
+	if err := v.Fetch(context.Background(), fri); err != nil || asked != 2 {
+		t.Fatal(err, asked)
+	}
+	if fi, err := os.Stat(v.Cache); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+		t.Fatalf("cache file: %v %v", fi, err)
+	}
+	again := New(Config{Tickers: []string{"BBB", "AAA", "CCC"}, FetchAt: "06:00"}, dir, v.client)
+	again.BaseURL, again.Cache = v.BaseURL, v.Cache
+	again.load()
+	if len(again.ticks[0].closes) == 0 || again.ticks[0].sym != "BBB" || len(again.ticks[2].closes) != 0 {
+		t.Fatalf("loaded ticks: %+v", again.ticks)
+	}
+	later := fri.Add(time.Minute)
+	if err := again.Fetch(context.Background(), later); err != nil || asked != 3 {
+		t.Fatal("after a restart only the new symbol asks:", err, asked)
+	}
+	// a broken file gives empty tiles, not a crash
+	if err := os.WriteFile(v.Cache, []byte(`{"ticks":[{"sym":"AAA","dates":["x"],"closes":[1,2]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bad := New(Config{Tickers: []string{"AAA"}}, dir, v.client)
+	bad.Cache = v.Cache
+	bad.load()
+	if len(bad.ticks[0].closes) != 0 {
+		t.Fatal("a cache entry with unequal dates and closes was loaded")
 	}
 }
 
@@ -218,15 +321,15 @@ func TestUnknownTicker(t *testing.T) {
 }
 
 func TestOfflineKeepsDataAndHidesKey(t *testing.T) {
-	v, _ := newTest(t, okHandler, "AAPL")
-	v.Fetch(context.Background(), fri)
+	v, _ := newTest(t, okHandler, "RELIANCE.BSE")        // not US: New York has no close between the two fetches
+	v.Fetch(context.Background(), fri.Add(-7*time.Hour)) // 05:00, before fetch_at: the fetch at 15:00 is due
 	v.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, fmt.Errorf("dial tcp") })
 	now := fri.Add(3 * time.Hour)
 	err := v.Fetch(context.Background(), now)
 	if err == nil || strings.Contains(err.Error(), "secretkey") || strings.Contains(err.Error(), "http") {
 		t.Fatal(err)
 	}
-	if _, in := v.Bar(now); in != "offline, data 12:00" {
+	if _, in := v.Bar(now); in != "offline, data 05:00" {
 		t.Fatal(in)
 	}
 	if _, in := v.Bar(now.AddDate(0, 0, 2)); in != "offline, data 4 Dec" {
@@ -344,6 +447,9 @@ func TestLimitKinds(t *testing.T) {
 		"Please consider spreading out your free API requests (1 request per second).": "rate limit (per second)",
 		"Thank you for using Alpha Vantage! This is a premium endpoint.":               "premium only",
 		"Something new.": "rate limit",
+		// the full texts of the free key name the premium plans too: the limit kind comes first
+		"We have detected your API key as DEMO and our standard API rate limit is 25 requests per day. Please subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to instantly remove all daily rate limits.":                                               "rate limit (per day)",
+		"Thank you for using Alpha Vantage! Please consider spreading out your free API requests more sparingly (1 request per second). You may subscribe to any of the premium plans at https://www.alphavantage.co/premium/ to lift the free key rate limit (25 requests per day).": "rate limit (per second)",
 	} {
 		if got := limitKind(in).Error(); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
@@ -363,5 +469,48 @@ func TestCurrency(t *testing.T) {
 	tk := tick{sym: "AAPL", closes: []float64{1, 1234.5}}
 	if got := tk.last(); got != "$1,234.50" {
 		t.Errorf("last = %q", got)
+	}
+}
+
+// A US symbol asks only when New York had a new close: the Friday and Saturday fetches in India ask, Sunday and
+// Monday do not, Tuesday does. A symbol of another exchange keeps the daily slot.
+func TestUSWeekendSkip(t *testing.T) {
+	ist := time.FixedZone("IST", 5*3600+1800)
+	asked := map[string]int{}
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		asked[r.URL.Query().Get("symbol")]++
+		okHandler(w, r)
+	}, "AAPL", "RELIANCE.BSE")
+	want := []int{1, 2, 2, 2, 3} // AAPL after each fetch, Friday to Tuesday
+	for i, n := range want {
+		at := time.Date(2026, 12, 4+i, 6, 0, 0, 0, ist) // 06:00 in India is 19:30 the day before in New York
+		if err := v.Fetch(context.Background(), at); err != nil {
+			t.Fatal(err)
+		}
+		if asked["AAPL"] != n || asked["RELIANCE.BSE"] != i+1 {
+			t.Fatalf("%s: AAPL asked %d times, want %d; RELIANCE.BSE %d, want %d", at.Weekday(), asked["AAPL"], n, asked["RELIANCE.BSE"], i+1)
+		}
+	}
+}
+
+// A server error is "offline" with no URL in the error, so the key stays out of the log.
+func TestServerErrorIsOffline(t *testing.T) {
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "apikey="+r.URL.Query().Get("apikey"), http.StatusInternalServerError)
+	}, "AAPL")
+	err := v.Fetch(context.Background(), fri)
+	if err == nil || err.Error() != "offline" {
+		t.Fatalf("error %v, want offline", err)
+	}
+	if _, in := v.Bar(fri); in != "offline" {
+		t.Errorf("instance %q", in)
+	}
+}
+
+// A FetchAt that does not parse gives the daily fetch at 06:00.
+func TestFetchAtDefault(t *testing.T) {
+	v := New(Config{Tickers: []string{"AAPL"}, FetchAt: "late"}, "", nil)
+	if h, m := v.fetchAt(); h != 6 || m != 0 {
+		t.Errorf("fetchAt %d:%02d, want 6:00", h, m)
 	}
 }

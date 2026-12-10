@@ -4,7 +4,7 @@ type Bits = { w: number; h: number; on: Uint8Array };
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// rgb reads a CSS colour token as RGB through a canvas, so the colours stay in :root.
+/** rgb reads the CSS colour token `name` as RGB through a canvas, so the colours stay in :root. */
 function rgb(name: string): number[] {
   const c = document.createElement("canvas").getContext("2d")!;
   c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -12,6 +12,7 @@ function rgb(name: string): number[] {
   return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)];
 }
 
+/** Panel draws 1-bit frames on the preview canvas in e-paper colours and replays the panel refresh. */
 export class Panel {
   private ctx: CanvasRenderingContext2D;
   private paper = rgb("--epaper-paper");
@@ -24,7 +25,7 @@ export class Panel {
     this.ctx = canvas.getContext("2d")!;
   }
 
-  // show draws the frame at src. refresh "full" or "partial" replays the panel effect.
+  /** show draws the frame at `src`. A `refresh` of "full" or "partial" replays the panel effect. */
   async show(src: string, refresh: string) {
     const run = ++this.run;
     const next = await bits(src);
@@ -48,11 +49,11 @@ export class Panel {
     this.paint(next);
   }
 
+  /** size sets the canvas to the size of `b` and makes the paper grain for that size. */
   private size(b: Bits) {
     if (this.canvas.width !== b.w || this.canvas.height !== b.h) {
       this.canvas.width = b.w;
       this.canvas.height = b.h;
-      this.canvas.dispatchEvent(new Event("resize"));
     }
     if (this.grain.length !== b.w * b.h) {
       // Fixed paper grain: a small change of light per pixel, the same on every draw.
@@ -64,7 +65,7 @@ export class Panel {
     }
   }
 
-  // paint draws b; ghost leaves the ink of another frame at the level mix; invert swaps ink and paper.
+  /** paint draws `b`. `ghost` leaves the ink of another frame at the level `mix`; `invert` swaps ink and paper. */
   private paint(b: Bits, ghost: Bits | null = null, invert = false, mix = 0) {
     this.size(b);
     const img = this.ctx.createImageData(b.w, b.h), d = img.data;
@@ -79,13 +80,14 @@ export class Panel {
     this.ctx.putImageData(img, 0, 0);
   }
 
+  /** fill paints the whole canvas in colour `c`. */
   private fill(c: number[]) {
     this.ctx.fillStyle = `rgb(${c.join(" ")})`;
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
   }
 }
 
-// bits decodes a 1-bit PNG to one byte per pixel: 1 is ink.
+/** bits decodes a 1-bit PNG to one byte per pixel: 1 is ink. */
 async function bits(src: string): Promise<Bits> {
   const im = new Image();
   im.src = src;

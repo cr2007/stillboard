@@ -20,6 +20,7 @@ func TestTake(t *testing.T) {
 		{"reading 59 min old", Battery{MV: 3700, At: seen.Add(-59 * time.Minute)}, time.Time{}, false},
 		{"reading 1 h old", Battery{MV: 3700, At: seen.Add(-time.Hour)}, time.Time{}, true},
 		{"fresh reading", fresh, time.Time{}, false},
+		{"old reading, 1 min after upload", Battery{MV: 3700, At: seen.Add(-7 * time.Hour)}, seen.Add(-time.Minute), false},
 	}
 	for _, c := range cases {
 		if got := c.b.Take(seen, c.upload); got != c.want {
@@ -34,14 +35,6 @@ func TestText(t *testing.T) {
 		if got := b.Text(chem); got != want {
 			t.Errorf("chemistry %d: got %q, want %q", chem, got, want)
 		}
-	}
-}
-
-func TestTakeUploadWins(t *testing.T) {
-	seen := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
-	old := Battery{MV: 3700, At: seen.Add(-7 * time.Hour)}
-	if old.Take(seen, seen.Add(-time.Minute)) {
-		t.Error("an old reading with an upload 1 min ago: got true, want false")
 	}
 }
 

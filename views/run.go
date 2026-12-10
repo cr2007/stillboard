@@ -30,6 +30,7 @@ type Set struct {
 	show []string // the quadrants of the mashup while it is on
 }
 
+// run is one running data view and its config entry.
 type run struct {
 	cfg   config.View
 	v     View
@@ -43,12 +44,13 @@ func NewSet(dir string, trig chan<- string, log *log.Logger) *Set {
 }
 
 // Sync starts a runner for each data view that is on, and for each data view that the mashup shows while the mashup
-// is on. It stops the other runners. A view whose config entry changed (not only "on") is made again; it is ready at
-// once and paints with no data until its first fetch, so it holds no frame (the NEEDS YOU overlay). The runners end
-// with ctx.
+// is on. It stops the other runners. A view whose config entry changed (not only "on") is made again and is ready at
+// once, so it holds no frame (the NEEDS YOU overlay). A view with a Carry method takes the data of the view it
+// replaces; another view paints with no data until its first fetch. The runners end with ctx.
 func (s *Set) Sync(ctx context.Context, vs []config.View) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Step 1: find the quadrants of the mashup, and the data views that must run.
 	need := map[string]config.View{}
 	s.show = nil
 	for _, v := range vs {
@@ -61,6 +63,7 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 			need[v.Name] = v
 		}
 	}
+	// Step 2: stop the views that are not needed, and make the changed ones again.
 	for name, r := range s.runs {
 		v, ok := need[name]
 		old := r.cfg
@@ -71,24 +74,25 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 			delete(s.runs, name)
 		case !reflect.DeepEqual(v, old):
 			r.stop()
-			s.runs[name] = s.start(ctx, v, true)
+			s.runs[name] = s.start(ctx, v, true, r.v, false)
 		}
 	}
+	// Step 3: start the views that do not run yet.
 	for name, v := range need {
 		if s.runs[name] == nil {
-			s.runs[name] = s.start(ctx, v, false)
+			s.runs[name] = s.start(ctx, v, false, nil, false)
 		}
 	}
 }
 
-// Restart makes the running view name again, so it fetches at once: the app calls it after a new stock key. The new
-// view is ready at once, as in Sync.
+// Restart makes the running view name again, so it fetches all its data at once: the app calls it after a new stock
+// key and for "Fetch now". A view with Carry and Stale methods keeps its data on the display until the answers come.
 func (s *Set) Restart(ctx context.Context, name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r := s.runs[name]; r != nil {
 		r.stop()
-		s.runs[name] = s.start(ctx, r.cfg, true)
+		s.runs[name] = s.start(ctx, r.cfg, true, r.v, true)
 	}
 }
 
@@ -148,10 +152,18 @@ func (s *Set) Shows(cur, name string) bool {
 	return cur == name || cur == "mashup" && slices.Contains(s.show, name)
 }
 
-// start makes the view of v and runs it until ctx ends or the run stops. ready marks a view made again.
-func (s *Set) start(ctx context.Context, v config.View, ready bool) *run {
+// start makes the view of v and runs it until ctx ends or the run stops. ready marks a view made again. old is the
+// view that the new one replaces, or nil. stale makes the new view fetch all its data at once.
+func (s *Set) start(ctx context.Context, v config.View, ready bool, old View, stale bool) *run {
 	ctx, stop := context.WithCancel(ctx)
-	r := &run{cfg: v, v: makers[v.Name](v, s.dir), stop: stop}
+	nv := makers[v.Name](v, s.dir)
+	if c, ok := nv.(interface{ Carry(View) }); ok && old != nil {
+		c.Carry(old) // a config edit must not fetch all the data again (the free stock key allows 25 requests a day)
+	}
+	if f, ok := nv.(interface{ Stale() }); ok && stale {
+		f.Stale() // before the runner starts, so its first Next gives now
+	}
+	r := &run{cfg: v, v: nv, stop: stop}
 	r.ready.Store(ready)
 	go r.loop(ctx, s.trig, s.log)
 	return r
@@ -164,13 +176,14 @@ var clock = time.Now
 func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 	var last time.Time
 	for {
+		// Step 1: find the next fetch time, at least minGap after the last fetch.
 		now := clock()
 		next := r.v.Next(now)
 		if !last.IsZero() && next.Before(last.Add(minGap)) {
 			next = last.Add(minGap)
 		}
-		// a timer stops while the machine sleeps: wait 1 minute at most, then compare the wall clock again (Round(0)
-		// drops the monotonic clock)
+		// Step 2: wait for it. A timer stops while the machine sleeps: wait 1 minute at most, then compare the wall
+		// clock again (Round(0) drops the monotonic clock).
 		if d := next.Round(0).Sub(now.Round(0)); d > 0 {
 			t := time.NewTimer(min(d, time.Minute))
 			select {
@@ -181,6 +194,7 @@ func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 			}
 			continue
 		}
+		// Step 3: fetch with a time limit, and log a masked error.
 		fctx, cancel := context.WithTimeout(ctx, fetchWait)
 		err := r.v.Fetch(fctx, clock())
 		cancel()
@@ -191,6 +205,7 @@ func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 		if err != nil {
 			log.Printf("%s: %s", r.cfg.Name, agents.Mask(err.Error())) // an error can hold a URL with the stock key
 		}
+		// Step 4: mark the view ready and tell the loop.
 		r.ready.Store(true)
 		select {
 		case trig <- r.cfg.Name:

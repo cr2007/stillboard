@@ -4,27 +4,73 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 )
 
-// SocketPath gives the path of the tuios control socket.
+// runUserRoot holds the systemd runtime folders; a test moves it.
+var runUserRoot = "/run/user"
+
+// SocketPath gives the path of the tuios control socket with the rule of tuios v0.13.3, or "" when there is none.
 func SocketPath() string {
 	if p := os.Getenv("TUIOS_SOCKET"); p != "" {
 		return p
 	}
-	if d := os.Getenv("XDG_RUNTIME_DIR"); d != "" {
-		return filepath.Join(d, "tuios", "tuios.sock")
+	return socketPath(runtime.GOOS, os.Getenv)
+}
+
+// socketPath is [SocketPath] without TUIOS_SOCKET, for the OS goos and the environment getenv.
+func socketPath(goos string, getenv func(string) string) string {
+	var dir string
+	switch {
+	case goos == "windows":
+		dir = getenv("LOCALAPPDATA")
+		if dir == "" {
+			if p := getenv("USERPROFILE"); p != "" {
+				dir = filepath.Join(p, "AppData", "Local")
+			}
+		}
+		if dir == "" {
+			return ""
+		}
+		dir = filepath.Join(dir, "tuios")
+	case getenv("XDG_RUNTIME_DIR") != "":
+		dir = filepath.Join(getenv("XDG_RUNTIME_DIR"), "tuios")
+	default:
+		uid := strconv.Itoa(os.Getuid())
+		dir = filepath.Join("/tmp", "tuios-"+uid)
+		run := filepath.Join(runUserRoot, uid)
+		// tuios uses /run/user only when it is this user's private folder, so another account cannot plant it.
+		if _, err := os.Lstat(run); goos != "darwin" && err == nil && privateDir(run) == nil {
+			dir = filepath.Join(run, "tuios")
+		}
 	}
-	uid := strconv.Itoa(os.Getuid())
-	if _, err := os.Stat("/run/user/" + uid); err == nil {
-		return "/run/user/" + uid + "/tuios/tuios.sock"
+	if name := getenv("TUIOS_SERVER"); name != "" {
+		if !validServer(name) {
+			return ""
+		}
+		dir = filepath.Join(dir, "servers", name)
 	}
-	return "/tmp/tuios-" + uid + "/tuios.sock"
+	return filepath.Join(dir, "tuios.sock")
+}
+
+// validServer is the name rule of tuios: 1 to 14 letters, digits, '-' or '_', so the name cannot leave its folder.
+func validServer(s string) bool {
+	if len(s) > 14 {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 // List asks the tuios daemon at path for the agents of all sessions.
@@ -52,6 +98,7 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 	}
+	// Step 1: connect and send the request.
 	conn, err := dial(ctx, path)
 	if err != nil {
 		return err
@@ -67,22 +114,20 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 	if _, err := conn.Write(append(req, '\n')); err != nil {
 		return fmt.Errorf("tuios request: %w", err)
 	}
-	line, err := bufio.NewReader(conn).ReadBytes('\n')
+	// Step 2: read the reply and decode its result or error.
+	line, err := readLine(bufio.NewReader(conn))
 	if err != nil {
 		return fmt.Errorf("tuios reply: %w", err)
 	}
 	var rep struct {
 		Result json.RawMessage `json:"result"`
-		Error  *struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
+		Error  *rpcError       `json:"error"`
 	}
 	if err := json.Unmarshal(line, &rep); err != nil {
 		return fmt.Errorf("tuios reply: %w", err)
 	}
 	if rep.Error != nil {
-		return fmt.Errorf("tuios %s: %s", rep.Error.Code, rep.Error.Message)
+		return rep.Error
 	}
 	if res == nil {
 		return nil
@@ -93,12 +138,44 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 	return nil
 }
 
+// rpcError is the error of a tuios reply.
+type rpcError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *rpcError) Error() string { return "tuios " + e.Code + ": " + e.Message }
+
+// maxLine caps one reply or event line of tuios. A list of a few hundred agents is far below it.
+const maxLine = 4 << 20
+
+// readLine reads one line of at most maxLine bytes, so a wrong peer cannot fill the memory.
+func readLine(r *bufio.Reader) ([]byte, error) {
+	var line []byte
+	for {
+		chunk, err := r.ReadSlice('\n')
+		line = append(line, chunk...)
+		if len(line) > maxLine {
+			return nil, errors.New("line over 4 MiB")
+		}
+		if err != bufio.ErrBufferFull {
+			return line, err
+		}
+	}
+}
+
 // dial connects to the tuios socket. It gives up after 5 s when ctx has no deadline.
 func dial(ctx context.Context, path string) (net.Conn, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
+	}
+	if path == "" {
+		return nil, errors.New("no tuios socket path: set TUIOS_SOCKET, LOCALAPPDATA or USERPROFILE, or fix TUIOS_SERVER")
+	}
+	if err := privateDir(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("tuios socket folder %s: %w", filepath.Dir(path), err)
 	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", path)

@@ -4,10 +4,15 @@ package stocks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata" // New York time on systems with no zone files (Windows)
 
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/views"
@@ -15,10 +20,16 @@ import (
 
 func init() {
 	views.Register("stocks", func(cfg config.View, dir string) views.View {
-		return New(Config{Tickers: cfg.Tickers, FetchAt: cfg.FetchAt}, dir, nil)
+		v := New(Config{Tickers: cfg.Tickers, FetchAt: cfg.FetchAt}, dir, nil)
+		if d, err := os.UserCacheDir(); err == nil {
+			v.Cache = filepath.Join(d, "stillboard", "stocks.json")
+			v.load()
+		}
+		return v
 	})
 }
 
+// defaultBase is the Alpha Vantage endpoint.
 const defaultBase = "https://www.alphavantage.co/query"
 
 // Config holds the options of the view.
@@ -27,6 +38,7 @@ type Config struct {
 	FetchAt string   // "HH:MM" local time of the daily fetch, default "06:00"
 }
 
+// state is the state of the last fetch.
 type state int
 
 const (
@@ -36,18 +48,21 @@ const (
 	stOffline
 )
 
+// tick is one ticker with its last answer.
 type tick struct {
 	sym string
+	at  time.Time // when the source last answered for sym, zero before that
 	series
 	missing bool // the source has no series for the symbol
 }
 
-// View is the stock prices view.
 // callGap is the wait between two ticker requests. Tests set it to 0.
 var callGap = 1200 * time.Millisecond
 
+// View is the stock prices view. A mutex guards its data.
 type View struct {
 	BaseURL string // the API endpoint, changed by tests
+	Cache   string // the file that keeps the last answers over a restart; "" keeps none (tests)
 
 	cfg    Config
 	dir    string
@@ -76,20 +91,30 @@ func New(cfg Config, dir string, client *http.Client) *View {
 	return v
 }
 
+// Name gives "stocks".
 func (v *View) Name() string { return "stocks" }
 
 // Fetch gets one daily series per ticker. On an error it keeps the last good data and sets the state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {
+	// Step 1: read the key.
 	key, err := LoadKey(v.dir)
 	if err != nil {
 		v.setState(now, stNoKey)
 		return err
 	}
+	// Step 2: ask for each ticker that is due. The first error stops the loop.
 	var failure error
 	st := stOK
 	got := make(map[int]tick)
+	due, asked := v.slot(now), 0
 	for i, t := range v.snapshot() {
-		if i > 0 && callGap > 0 { // the free key allows about one request a second
+		if !t.at.IsZero() && !t.at.Before(due) {
+			continue // fetched since the last fetch_at, for example before a reorder
+		}
+		if !t.at.IsZero() && usClosedSince(t.sym, t.at, now) {
+			continue // a weekend: the answer would be the same close
+		}
+		if asked++; asked > 1 && callGap > 0 { // the free key allows about one request a second
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -107,23 +132,25 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		s, oc, perr := parse(body)
 		switch oc {
 		case okData:
-			got[i] = tick{sym: t.sym, series: s}
+			got[i] = tick{sym: t.sym, at: now, series: s}
 			continue
 		case errKey:
 			st, failure = stNoKey, perr
 		case errLimit:
 			st, failure = stLimit, perr
 		case errUnknown:
-			got[i] = tick{sym: t.sym, missing: true}
+			got[i] = tick{sym: t.sym, at: now, missing: true}
 			continue
 		}
 		break
 	}
+	// Step 3: keep the answers and the state, then write the cache.
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	for i, t := range got {
 		if t.missing && len(v.ticks[i].closes) > 0 {
-			continue // keep the old data on a bad answer
+			v.ticks[i].at = t.at // keep the old data on a bad answer
+			continue
 		}
 		v.ticks[i] = t
 	}
@@ -132,26 +159,155 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	if len(got) > 0 && st == stOK {
 		v.goodAt = now
 	}
+	if len(got) > 0 {
+		v.save()
+	}
 	return failure
 }
 
+// cacheFile is the form of the Cache file. It holds public prices only, never the key.
+type cacheFile struct {
+	GoodAt time.Time    `json:"good_at"`
+	Ticks  []cachedTick `json:"ticks"`
+}
+
+// cachedTick is one tick in the Cache file.
+type cachedTick struct {
+	Sym     string    `json:"sym"`
+	At      time.Time `json:"at"`
+	Dates   []string  `json:"dates"`
+	Closes  []float64 `json:"closes"`
+	Missing bool      `json:"missing,omitempty"`
+}
+
+// save writes the answers to Cache, so a restart shows them at once and asks only for what is due. Call it with v.mu
+// held. A failed write only costs requests after the next restart.
+func (v *View) save() {
+	if v.Cache == "" {
+		return
+	}
+	f := cacheFile{GoodAt: v.goodAt}
+	for _, t := range v.ticks {
+		f.Ticks = append(f.Ticks, cachedTick{t.sym, t.at, t.dates, t.closes, t.missing})
+	}
+	if b, err := json.Marshal(f); err == nil {
+		_ = config.WriteFile(v.Cache, b)
+	}
+}
+
+// load fills the ticks from Cache. A symbol that the file does not hold, or holds with bad data, stays empty.
+func (v *View) load() {
+	b, err := os.ReadFile(v.Cache)
+	if err != nil || len(b) > 1<<20 {
+		return
+	}
+	var f cacheFile
+	if json.Unmarshal(b, &f) != nil {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for _, c := range f.Ticks {
+		ok := len(c.Dates) == len(c.Closes) && len(c.Closes) <= 30
+		for _, p := range c.Closes {
+			ok = ok && p > 0 && p < 1e12 // the same rule as parse
+		}
+		for i := range v.ticks {
+			if ok && v.ticks[i].sym == c.Sym {
+				v.ticks[i] = tick{sym: c.Sym, at: c.At, missing: c.Missing, series: series{dates: c.Dates, closes: c.Closes}}
+				v.goodAt = f.GoodAt
+			}
+		}
+	}
+}
+
+// Carry takes the data of the view that v replaces after a config edit. A kept symbol keeps its series, so the edit
+// fetches only new symbols.
+func (v *View) Carry(old views.View) {
+	o, ok := old.(*View)
+	if !ok {
+		return
+	}
+	o.mu.Lock()
+	had := map[string]tick{}
+	for _, t := range o.ticks {
+		had[t.sym] = t
+	}
+	last, st, goodAt, burst := o.last, o.st, o.goodAt, o.burst
+	o.mu.Unlock()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for i, t := range v.ticks {
+		if h, ok := had[t.sym]; ok {
+			v.ticks[i] = h
+		}
+	}
+	v.last, v.st, v.goodAt, v.burst = last, st, goodAt, burst
+}
+
+// Stale makes the next fetch ask for every symbol at once ("Fetch now", a new key). The data stays on the display
+// until the answers come.
+func (v *View) Stale() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for i := range v.ticks {
+		v.ticks[i].at = time.Time{}
+	}
+	v.last = time.Time{}
+}
+
+// newYork is the zone of the US closes. It is nil when the zone data is missing.
+var newYork, _ = time.LoadLocation("America/New_York")
+
+// usClosedSince reports whether sym is a US symbol (no exchange suffix) and New York had no new close after at.
+// A close counts at 16:30 New York time on a weekday.
+// shortcut: exchange holidays still cost one request each; add a holiday list if the daily limit gets tight.
+func usClosedSince(sym string, at, now time.Time) bool {
+	if strings.Contains(sym, ".") || newYork == nil {
+		return false
+	}
+	ny := now.In(newYork)
+	c := time.Date(ny.Year(), ny.Month(), ny.Day(), 16, 30, 0, 0, newYork)
+	for c.After(ny) || c.Weekday() == time.Saturday || c.Weekday() == time.Sunday {
+		c = c.AddDate(0, 0, -1)
+	}
+	return !c.After(at)
+}
+
+// slot gives the last fetch_at time at or before now.
+func (v *View) slot(now time.Time) time.Time {
+	h, m := v.fetchAt()
+	s := time.Date(now.Year(), now.Month(), now.Day(), h, m, 0, 0, now.Location())
+	if s.After(now) {
+		s = s.AddDate(0, 0, -1)
+	}
+	return s
+}
+
+// snapshot gives a copy of the ticks.
 func (v *View) snapshot() []tick {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return append([]tick(nil), v.ticks...)
 }
 
+// setState records a failed attempt at now with state s.
 func (v *View) setState(now time.Time, s state) {
 	v.mu.Lock()
 	v.last, v.st = now, s
 	v.mu.Unlock()
 }
 
-// Next gives the next fetch: at start now, then each day at FetchAt. An offline or key error retries in 30 min.
-// A weekend or holiday fetch gives the old close, so the frame does not change.
+// Next gives the next fetch: at start now, then each day at FetchAt, and now when an edit added a symbol. An offline
+// or key error retries in 30 min. On a weekend a US symbol asks for nothing; other exchanges, and a holiday, give the
+// old close, so the frame does not change.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
 	last, st, burst := v.last, v.st, v.burst
+	added := false // a symbol that the source never answered for: an edit added it
+	for _, t := range v.ticks {
+		added = added || t.at.IsZero()
+	}
 	v.mu.Unlock()
 	if last.IsZero() {
 		return now
@@ -162,6 +318,9 @@ func (v *View) Next(now time.Time) time.Time {
 	if st == stOffline || st == stNoKey {
 		return last.Add(30 * time.Minute)
 	}
+	if added && st == stOK {
+		return now
+	}
 	h, m := v.fetchAt()
 	n := time.Date(last.Year(), last.Month(), last.Day(), h, m, 0, 0, last.Location())
 	if !n.After(last) {
@@ -170,27 +329,13 @@ func (v *View) Next(now time.Time) time.Time {
 	return n
 }
 
+// fetchAt gives the hour and minute of FetchAt. Config checks the form; another value gives 06:00.
 func (v *View) fetchAt() (int, int) {
-	var h, m int
-	s := v.cfg.FetchAt
-	if len(s) == 5 && s[2] == ':' {
-		h, m = atoi(s[:2]), atoi(s[3:])
-		if h >= 0 && h < 24 && m >= 0 && m < 60 {
-			return h, m
-		}
+	t, err := time.Parse("15:04", v.cfg.FetchAt)
+	if err != nil {
+		return 6, 0
 	}
-	return 6, 0
-}
-
-func atoi(s string) int {
-	n := 0
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return -1
-		}
-		n = n*10 + int(r-'0')
-	}
-	return n
+	return t.Hour(), t.Minute()
 }
 
 // Bar gives the title and the instance text of the title bar.
@@ -203,7 +348,6 @@ func (v *View) Bar(now time.Time) (string, string) {
 			newest = t.dates[n-1]
 		}
 	}
-	nt, _ := time.ParseInLocation("2006-01-02", newest, now.Location())
 	switch v.st {
 	case stNoKey:
 		return "Stocks", "no key"
@@ -225,10 +369,11 @@ func (v *View) Bar(now time.Time) (string, string) {
 	if newest == "" {
 		return "Stocks", ""
 	}
+	nt, _ := time.ParseInLocation("2006-01-02", newest, now.Location())
 	return "Stocks", "close " + nt.Format("Mon 2 Jan")
 }
 
-// notice gives the notice text for the frame, or "" when the view can paint data.
+// notice gives the notice text for the frame, or "" when the view can paint data. Call it with v.mu held.
 func (v *View) notice() string {
 	if v.st == stNoKey {
 		return "Set the stock key in the app"

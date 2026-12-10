@@ -28,6 +28,7 @@ type change struct {
 	Bounce time.Duration // a press under bounceGap after the last press of this button at this byte; else 0
 }
 
+// String gives c as one line of the printout.
 func (c change) String() string {
 	state := "up"
 	if c.Pressed {
@@ -51,6 +52,7 @@ type tracker struct {
 	press map[[2]int]time.Time // the last press of each button id at each index
 }
 
+// newTracker gives an empty tracker.
 func newTracker() *tracker { return &tracker{last: map[int]byte{}, press: map[[2]int]time.Time{}} }
 
 // feed gives the changes of a against the last feed. A legacy or unconfigured advert gives none.
@@ -92,6 +94,7 @@ type volts struct {
 	loop int
 }
 
+// add keeps the voltage of a when a is a new publish.
 func (v *volts) add(a advert.Advertisement) {
 	if len(v.mv) > 0 && a.LoopCounter == v.loop {
 		return

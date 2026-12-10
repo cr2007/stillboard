@@ -70,8 +70,9 @@ The `arm64` files work the same way.
 
 Each release has `SHA256SUMS`. In the folder with your files, run
 `sha256sum -c SHA256SUMS --ignore-missing` (macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`).
-Each file also has a build provenance attestation. It shows that GitHub Actions built the file from this repository:
-`gh attestation verify FILE --repo cr2007/stillboard`.
+Each file also has a build provenance attestation. It shows that the release workflow of this repository built the
+file: `gh attestation verify FILE --repo cr2007/stillboard --signer-workflow cr2007/stillboard/.github/workflows/release.yml`.
+`SHA256SUMS` comes from the same release as the files, so it finds a broken download, not a changed release.
 
 ### GNOME
 
@@ -143,7 +144,7 @@ The display has three buttons. Seen from the front, from left to right:
 
 - First white button: previous view.
 - Second white button: next view.
-- Green button: go to the pane that needs you. Each press goes to the next pane that needs you. When no agent needs you, it shows the next page of the board (when the agents do not fit on one page).
+- Green button: go to the pane that needs you. While the NEEDS YOU box shows, the press goes to its pane, and the box says so. Each later press goes to the next pane that needs you. When no agent needs you, it shows the next page of the board (when the agents do not fit on one page).
 
 The buttons work when stillboard can see the display adverts.
 With one view on, the white buttons do nothing.
@@ -186,7 +187,7 @@ The stock key is not in `config.json`. It is in `stocks.key` (see "The stock key
 | `views[].private` | `false` | `true` or `false` | `repos` only. Show private repositories. |
 | `views[].active_days` | `30` | 1 to 365 | `repos` only. Show repositories pushed in the last N days. |
 | `views[].tickers` | none | 0 to 6 symbols, each once, capital letters, digits, `.` and `-`, up to 20 characters (for example `AAPL`, `RELIANCE.BSE`, `BRK-B`) | `stocks` only. The symbols as the source writes them. |
-| `views[].fetch_at` | `"06:00"` | `HH:MM`, local time | `stocks` only. The time of the daily fetch. |
+| `views[].fetch_at` | `"06:00"` | `HH:MM`, local time | `stocks` only. The time of the daily fetch. A US ticker (no exchange suffix) is asked only after a new New York close (16:30 on a weekday). |
 | `views[].show` | `["agents", "contributions", "repos", "stocks"]` | 4 names, each of those 4 once | `mashup` only. The views of the quadrants, row by row. |
 | `alerts.chirp` | `true` | `true` or `false` | Chirp when the overlay opens. |
 | `alerts.gap_min` | `5` | `1`, `5` or `10` | Minimum minutes between two chirps. |
@@ -226,7 +227,9 @@ these steps in order. A step starts only when the steps before it pass.
 3. Checks of those exact files on each system: package checks, install, a render from the installed app that must
    match the golden image, an app start, and uninstall.
 4. The hardware gate. Approve the `hardware` environment when you are at the display. Stop the live app, then run
-   `scripts/hil-runner.sh`. The built app sends a frame to the display.
-5. The release gate. Approve the `release` environment. A draft release gets the same files. Publish it by hand.
+   `scripts/hil-runner.sh`. The runner takes only the hardware job of that run. The built app sends a frame to the
+   display.
+5. The release gate. Approve the `release` environment. A draft release gets the same files: each later job checks
+   them against the `SHA256SUMS` hash of step 2. Publish the draft by hand.
 
 A manual run of the workflow (Actions, Release, Run workflow) does steps 1 to 3 only. It makes no release.

@@ -34,6 +34,7 @@ func line(c *screen.Canvas, ox, oy, n int, x0, y0, x1, y1 float64, w int, ink bo
 
 // Draw paints an n x n icon for the state k, with its top-left at (x, y).
 func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
+	// Step 1: the ring. NeedsYou fills it and Idle dashes it.
 	r := float64(n) / 2
 	cx, cy := r-0.5, r-0.5
 	for py := 0; py < n; py++ {
@@ -53,21 +54,58 @@ func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
 			}
 		}
 	}
+	// Step 2: the mark inside the ring.
 	w := 2
 	switch k {
 	case agents.NeedsYou: // "!" cut out of the filled circle
-		bw := w
-		if n >= 24 {
-			bw = w + 1
-		}
-		line(c, x, y, n, 0.5, 0.22, 0.5, 0.52, bw, false)
-		line(c, x, y, n, 0.5, 0.74, 0.5, 0.75, bw, false)
-	case agents.Done: // check mark
-		line(c, x, y, n, 0.29, 0.52, 0.44, 0.67, w, true)
-		line(c, x, y, n, 0.44, 0.67, 0.72, 0.35, w, true)
+		bang(c, x, y, n)
+	case agents.Done: // check mark; the short arm starts high so that the ink centre is on the ring centre
+		line(c, x, y, n, 0.29, 0.455, 0.44, 0.65, w, true)
+		line(c, x, y, n, 0.44, 0.65, 0.72, 0.33, w, true)
 	case agents.Working: // three dots
-		for _, fx := range []float64{0.3, 0.5, 0.7} {
-			line(c, x, y, n, fx, 0.5, fx, 0.5, w+1, true)
+		// An even n puts the centre between pixels, where a square dot of odd width cannot sit: discs on the centre at a
+		// whole-pixel pitch get one shape each and stay centred (round 4 px dots at 24, 2 px dots at 20 and 14).
+		pitch, rd := n/4, float64(n)/13
+		for py := 0; py < n; py++ {
+			for px := 0; px < n; px++ {
+				for k := -1; k <= 1; k++ {
+					if math.Hypot(float64(px)-cx-float64(k*pitch), float64(py)-cy) <= rd {
+						set(c, x+px, y+py, true)
+					}
+				}
+			}
+		}
+	}
+}
+
+// bang cuts the "!" out of an n px icon in whole pixels: a bar, a gap and a square dot as wide as the bar.
+// The bar is heavier than the dot, so the box centre and the ink centre cannot both be on the circle centre.
+// bang tries two bar lengths and each top row, and keeps the one where the worse of the two is closest.
+func bang(c *screen.Canvas, x, y, n int) {
+	w := 2
+	if n >= 24 {
+		w = 4 // an even bar sits on the centre of an even n
+	}
+	gap := max(1, int(math.Round(float64(n)/12)))
+	mid, long := float64(n-1)/2, int(math.Round(0.4*float64(n)))
+	bar, top, best := long, 0, math.Inf(1)
+	for l := long - 1; l <= long; l++ {
+		h := l + gap + w
+		for t := 0; t+h <= n; t++ {
+			box := float64(t) + float64(h-1)/2 - mid
+			ink := (float64(l)*(float64(t)+float64(l-1)/2)+float64(w)*(float64(t+h-w)+float64(w-1)/2))/float64(l+w) - mid
+			if e := max(math.Abs(box), math.Abs(ink)); e < best {
+				bar, top, best = l, t, e
+			}
+		}
+	}
+	x0, dot := x+(n-w)/2, y+top+bar+gap
+	for dx := 0; dx < w; dx++ {
+		for dy := 0; dy < bar; dy++ {
+			set(c, x0+dx, y+top+dy, false)
+		}
+		for dy := 0; dy < w; dy++ {
+			set(c, x0+dx, dot+dy, false)
 		}
 	}
 }

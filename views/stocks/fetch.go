@@ -23,18 +23,22 @@ var ErrNoKey = errors.New("stock key missing")
 
 // LoadKey reads the key file views.KeyFile in dir. It refuses a file that other users can read (not on Windows).
 func LoadKey(dir string) (string, error) {
-	p := filepath.Join(dir, views.KeyFile)
-	fi, err := os.Stat(p)
+	f, err := os.Open(filepath.Join(dir, views.KeyFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", ErrNoKey
 	}
 	if err != nil {
 		return "", err
 	}
+	defer f.Close()
+	fi, err := f.Stat() // the mode of the file that is read, not of a path that can change in between
+	if err != nil {
+		return "", err
+	}
 	if err := wideMode(runtime.GOOS, fi.Mode()); err != nil {
 		return "", err
 	}
-	b, err := os.ReadFile(p)
+	b, err := io.ReadAll(io.LimitReader(f, 4096)) // a key has at most 128 characters
 	if err != nil {
 		return "", err
 	}
@@ -54,6 +58,7 @@ func wideMode(goos string, m os.FileMode) error {
 	return fmt.Errorf("stocks.key mode %o is too wide, use 0600", m.Perm())
 }
 
+// outcome is the kind of one TIME_SERIES_DAILY answer.
 type outcome int
 
 const (
@@ -63,6 +68,7 @@ const (
 	errUnknown
 )
 
+// series is the newest daily closes of one symbol.
 type series struct {
 	dates  []string // oldest first, "2006-01-02"
 	closes []float64
@@ -98,7 +104,7 @@ func parse(body []byte) (series, outcome, error) {
 	}
 	for _, d := range s.dates {
 		v, err := strconv.ParseFloat(r.Series[d]["4. close"], 64)
-		if err != nil {
+		if err != nil || !(v > 0 && v < 1e12) { // ParseFloat takes "NaN" and "Inf"; one would break the spark scale
 			return series{}, errUnknown, errors.New("bad close")
 		}
 		s.closes = append(s.closes, v)
@@ -128,6 +134,7 @@ func (v *View) get(ctx context.Context, key, sym string) ([]byte, error) {
 	return b, nil
 }
 
+// The limit kinds of [limitKind]. Next retries soon after errBurst only.
 var (
 	errBurst   = errors.New("rate limit (per second)")
 	errDay     = errors.New("rate limit (per day)")
@@ -137,13 +144,13 @@ var (
 // limitKind names a Note or Information answer. Its raw text can hold the key, so only the kind leaves this function.
 func limitKind(s string) error {
 	l := strings.ToLower(s)
-	switch {
-	case strings.Contains(l, "premium"):
-		return errPremium
+	switch { // the limit texts of the free key also name the premium plans, so they come first
 	case strings.Contains(l, "per second"), strings.Contains(l, "spreading out"), strings.Contains(l, "sparingly"):
 		return errBurst
 	case strings.Contains(l, "per day"):
 		return errDay
+	case strings.Contains(l, "premium"):
+		return errPremium
 	}
 	return errors.New("rate limit")
 }

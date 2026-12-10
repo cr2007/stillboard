@@ -57,7 +57,9 @@ func TestParseInvalid(t *testing.T) {
 		`{"display":{"refresh_gap_s":3601}}`:                "refresh_gap_s",
 		`{"display":{"full_after":101}}`:                    "full_after",
 		`{"display":{"refresh_gap_s":9223372036854775807}}`: "refresh_gap_s",
-		`not json`: "",
+		`not json`:                  "",
+		`{} junk`:                   "data after the JSON value",
+		`{"views":[]}{"alerts":{}}`: "data after the JSON value",
 	} {
 		_, err := Parse([]byte(in))
 		if err == nil || !strings.Contains(err.Error(), sub) {
@@ -97,14 +99,6 @@ func TestPath(t *testing.T) {
 	p, err := Path()
 	if err != nil || p != "/x/stillboard/config.json" {
 		t.Fatalf("%q %v", p, err)
-	}
-}
-
-func TestParseTrailing(t *testing.T) {
-	for _, in := range []string{`{} junk`, `{"views":[]}{"alerts":{}}`} {
-		if _, err := Parse([]byte(in)); err == nil {
-			t.Errorf("%s: want error", in)
-		}
 	}
 }
 
@@ -273,5 +267,25 @@ func TestParseViewsInvalid(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), sub) {
 			t.Errorf("%s: err %v, want %q", in, err, sub)
 		}
+	}
+}
+
+// WriteFile replaces the file in one rename, with mode 0600, and leaves no temp file.
+func TestWriteFile(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "sub", "config.json")
+	for _, b := range []string{"first", "second"} {
+		if err := WriteFile(p, []byte(b)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(p); err != nil || string(got) != b {
+			t.Fatalf("file holds %q, %v; want %q", got, err, b)
+		}
+	}
+	if st, err := os.Stat(p); err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v, %v; want 0600", st.Mode(), err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "sub", "*.tmp")); len(left) != 0 {
+		t.Fatalf("temp files left: %v", left)
 	}
 }

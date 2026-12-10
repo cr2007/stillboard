@@ -10,10 +10,11 @@ import (
 // Action is what a press does.
 type Action int
 
+// The actions of the buttons.
 const (
-	PrevView Action = iota + 1
-	NextView
-	Green // the green button: focus a pane that needs the person, else the next page
+	PrevView Action = iota + 1 // show the view before this one
+	NextView                   // show the next view
+	Green                      // the green button: focus a pane that needs the person, else the next page
 )
 
 // Map gives the action of each button id.
@@ -30,6 +31,7 @@ const Debounce = 300 * time.Millisecond
 // Source says where a report came from.
 type Source int
 
+// The sources of a report.
 const (
 	Advert Source = iota // a scan report
 	Link                 // ReadMSD over an open link
@@ -56,6 +58,7 @@ type Tracker struct {
 
 // Feed gives the actions of one report.
 func (t *Tracker) Feed(r Report) []Action {
+	// Step 1: read the button byte, and set the baseline after a start or a restart.
 	e, ok := r.Advert.ButtonEvent(t.Index)
 	if !ok {
 		return nil
@@ -71,6 +74,7 @@ func (t *Tracker) Feed(r Report) []Action {
 		t.count, t.acted = map[int]int{id: n}, map[int]time.Time{}
 		return nil
 	}
+	// Step 2: find a new press from the change of the press count.
 	if old, seen := t.count[id]; !seen { // the first report of a button: its count can be from before the start
 		t.count[id] = n
 		if !e.Pressed {
@@ -79,6 +83,7 @@ func (t *Tracker) Feed(r Report) []Action {
 	} else if d := (n - old) & 15; d == 0 || d > 8 { // same press or release; d > 8 is an older byte (shortcut: 16 counts cannot tell)
 		return nil
 	}
+	// Step 3: map the button to its action and drop a bounce.
 	t.count[id] = n
 	m, gap := t.Map, t.Debounce
 	if m == nil {

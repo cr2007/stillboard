@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -34,9 +33,12 @@ type Runner func(ctx context.Context, args ...string) ([]byte, error)
 
 // ExecRunner runs the real gh binary. gh keeps the token: stillboard never reads it.
 func ExecRunner(ctx context.Context, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, "gh", args...).Output()
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.WaitDelay = 5 * time.Second // a child of gh that keeps the pipe open cannot hold the fetch after ctx ends
+	return cmd.Output()
 }
 
+// ci is the CI state of the default branch.
 type ci int
 
 const (
@@ -46,6 +48,7 @@ const (
 	ciFail
 )
 
+// repo is one row of the view.
 type repo struct {
 	name, lang string
 	ci         ci
@@ -55,6 +58,7 @@ type repo struct {
 	pushed     time.Time
 }
 
+// state is the state of the last fetch.
 type state int
 
 const (
@@ -66,7 +70,7 @@ const (
 )
 
 const (
-	every = 15 * time.Minute
+	every = 15 * time.Minute // the time between two fetches
 	query = `query {
   rateLimit { remaining resetAt }
   viewer {
@@ -111,8 +115,10 @@ func New(cfg Config, run Runner) *View {
 	return &View{cfg: cfg, run: run}
 }
 
+// Name gives "repos".
 func (v *View) Name() string { return "repos" }
 
+// node is one repository in the GraphQL answer.
 type node struct {
 	Name            string
 	IsPrivate       bool
@@ -130,6 +136,7 @@ type node struct {
 	} `json:"defaultBranchRef"`
 }
 
+// reply is the GraphQL answer.
 type reply struct {
 	Data struct {
 		RateLimit struct {
@@ -143,6 +150,7 @@ type reply struct {
 	Errors []struct{ Type, Message string }
 }
 
+// ciOf gives the CI state of a statusCheckRollup state.
 func ciOf(s string) ci {
 	switch s {
 	case "SUCCESS":
@@ -183,6 +191,7 @@ func build(nodes []node, cfg Config, now time.Time) []repo {
 
 // Fetch gets new data. On an error it keeps the last good data and sets the failure state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {
+	// Step 1: run gh and read the answer. A GraphQL error counts as a failed run.
 	out, err := v.run(ctx, "api", "graphql", "--hostname", "github.com", "-f", "query="+query)
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -194,15 +203,14 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 			err = errors.New(r.Errors[0].Message)
 		}
 	}
+	// Step 2: on an error, keep the data and set the state.
 	if err != nil {
-		var ee *exec.ExitError
-		text := strings.ToLower(err.Error() + string(out))
-		switch {
-		case errors.Is(err, exec.ErrNotFound):
+		switch views.GHFailure(err, out) {
+		case views.GHMissing:
 			v.st = stNoGH
-		case errors.As(err, &ee) && ee.ExitCode() == 4:
+		case views.GHNoLogin:
 			v.st = stNoAuth
-		case strings.Contains(text, "rate limit") || strings.Contains(text, "rate_limited"):
+		case views.GHRateLimit:
 			v.st = stRate
 			v.retryAt = now.Add(every) // the reset time is not known here
 		default:
@@ -210,13 +218,14 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		}
 		return err
 	}
+	// Step 3: keep the new data. A spent rate limit waits for its reset.
 	rs := build(r.Data.Viewer.Repositories.Nodes, v.cfg, now)
 	if !v.have || !slices.Equal(rs, v.repos) {
 		v.changed = now
 	}
 	v.repos, v.have, v.dataAt, v.st = rs, true, now, stOK
 	if r.Data.RateLimit.Remaining == 0 && !r.Data.RateLimit.ResetAt.IsZero() {
-		v.st, v.retryAt = stRate, r.Data.RateLimit.ResetAt
+		v.st, v.retryAt = stRate, views.ResetBy(r.Data.RateLimit.ResetAt, now)
 	}
 	return nil
 }
@@ -242,17 +251,12 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	return title, fmt.Sprintf("pushed in %d days  |  updated %s", v.cfg.ActiveDays, views.Stamp(v.changed, now)) // board.Layout keeps the last part on a narrow bar
 }
 
-// Next gives the time of the next fetch, or the next midnight when that comes first (the ages change then).
+// Next gives the time of the next fetch. Each fetch repaints, so the ages move within 15 minutes of midnight.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	next := v.tried.Add(every)
 	if !v.retryAt.IsZero() {
-		next = v.retryAt
+		return v.retryAt
 	}
-	y, m, d := now.Date()
-	if mid := time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()); mid.Before(next) {
-		next = mid
-	}
-	return next
+	return v.tried.Add(every)
 }

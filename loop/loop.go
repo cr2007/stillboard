@@ -88,6 +88,7 @@ type Status struct {
 // keeps the last board with no notice.
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
 	focus func(context.Context, agents.Agent) error, triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
+	// Step 1: set up the loop state, the view runners and the timers.
 	ctx, cancel := context.WithCancel(ctx) // the view runners end when Run returns, also with ErrNotMono
 	defer cancel()
 	defer d.Close()
@@ -102,6 +103,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	timer := time.NewTimer(time.Hour)
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
+	// Step 2: run a pass, then wait for the next event.
 	force := ""
 	for trig, shown := true, false; ; {
 		now := time.Now()
@@ -120,7 +122,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	wait:
 		select {
 		case <-ctx.Done():
-			l.stop(ctx)
+			_ = l.stopAt(ctx, time.Now())
 			return nil
 		case <-triggers:
 			trig, shown = true, false
@@ -146,6 +148,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 
 // command runs c. It gives "send" or "full" for the next pass to send at once, else "".
 func (l *loop) command(ctx context.Context, c Command) string {
+	// Step 1: the commands that only set state for the next pass.
 	if ctx.Err() != nil { // a quit: the stop frame comes next
 		return ""
 	}
@@ -166,6 +169,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		l.views.Restart(ctx, c.View)
 		return ""
 	}
+	// Step 2: the commands that use the display now.
 	l.st.Busy = c.Do
 	l.connecting()
 	var err error
@@ -223,6 +227,7 @@ func (l *loop) report() {
 	}
 }
 
+// loop is the state of one [Run]. Only the loop goroutine uses it.
 type loop struct {
 	cfg  *config.File
 	list func(context.Context) ([]agents.Agent, error)
@@ -263,6 +268,7 @@ type loop struct {
 // past the gap and the change checks. Its only error is from display.Prepare.
 func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force string) error {
 	// a fetch of the shown view is a tick: its new data or time values do not wait for the agent tick
+	// Step 1: find the triggers and read the config, the view and the agents.
 	agentTick := l.ticks() && !now.Before(l.nextTick)
 	tick := agentTick || shown
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
@@ -296,13 +302,14 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		}
 		l.m = l.paged(agents.Build(list, now), view, now)
 	}
+	// Step 2: choose what to draw for the view, or settle with no frame.
 	l.logOverlay()
 	m := l.m
 	at := now // the paint time of the agent rows in the mashup
 	var draw func(*screen.Canvas, time.Time)
 	switch {
 	case view == "agents" && !down:
-		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets) }
+		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons) }
 	case down && l.views.Shows(view, "agents") && force == "" && now.Before(l.downSince.Add(downAfter)):
 		l.settle() // while tuios is down, the agents send no frame but the notice
 		return nil
@@ -320,29 +327,30 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		v := l.views.View(view, views.Agents{M: m, Down: down, At: at})
 		draw = func(cv *screen.Canvas, t time.Time) {
 			views.Frame(cv, v, t)
-			board.PaintOverlay(cv, m, t, c.Board.MaskSecrets)
+			board.PaintOverlay(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons)
 		}
 	}
 
+	// Step 3: drop a frame that is the same as the last sent frame.
 	// a frame that waits for a real change does not go when that change goes back, unless a tick made it wait
+	// The checks compare painted canvases with the canvas of the last sent frame (set with l.last): the same canvas
+	// gives the same panel frame, so only a frame that goes out costs a Prepare.
 	if force == "" && !tick && l.last != nil && (!l.waiting || !l.tickWait) {
-		f, err := l.paint(draw, l.shownAt)
-		if err != nil {
-			return err
-		}
-		if display.Changed(l.last, f.Idx) == 0 { // only time values changed: they wait for the tick
+		if display.Same(l.st.Frame, l.canvas(draw, l.shownAt)) { // only time values changed: they wait for the tick
 			l.settle()
 			return nil
 		}
 	}
-	f, err := l.paint(draw, now)
-	if err != nil {
-		return err
-	}
-	if force == "" && display.Changed(l.last, f.Idx) == 0 {
+	cv := l.canvas(draw, now)
+	if force == "" && l.last != nil && display.Same(l.st.Frame, cv) {
 		l.settle()
 		return nil
 	}
+	f, err := l.prepare(cv)
+	if err != nil {
+		return err
+	}
+	// Step 4: decide the chirp and the send time, then send when it is time.
 	l.waiting, l.tickWait = true, l.tickWait || tick
 	// A focused pane gives no overlay but its wait is open: Decide must keep an unknown-start entry then.
 	open := map[string]bool{}
@@ -443,6 +451,7 @@ func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
 // is ErrNotMono from a paint at a new size.
 func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t, at time.Time,
 	f display.Frame, full bool) error {
+	// Step 1: send, and count a failed try.
 	l.connecting()
 	begin := time.Now()
 	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}
@@ -459,6 +468,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 		}
 		return nil
 	}
+	// Step 2: record the sent frame and log the result.
 	prev := l.lastSent
 	l.retry.Sent()
 	l.last, l.lastSent, l.shownAt, l.agentsAt, l.shown = f.Idx, l.lastTry, t, at, l.m
@@ -467,7 +477,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	if sent.Refresh == opendisplay.Unchanged {
 		l.log.Print("frame unchanged on the display")
 	} else {
-		l.log.Printf("sent %s frame in %.1f s", sent.Refresh, time.Since(begin).Seconds())
+		l.log.Printf("sent %s frame in %.1f s, %d bytes", sent.Refresh, time.Since(begin).Seconds(), sent.Bytes)
 	}
 	switch {
 	case sent.ChirpErr != nil:
@@ -475,6 +485,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	case o.Chirp:
 		l.log.Print("chirp played")
 	}
+	// Step 3: take the battery reading of a new connect.
 	if sent.MV > 0 { // a new connect: a battery test needs each reading; the shown value keeps the 1 h rule
 		b := display.Battery{MV: sent.MV, At: sent.Seen}
 		l.btn.chem = sent.Chemistry // for a reading from the adverts
@@ -505,12 +516,21 @@ func (l *loop) resend(ctx context.Context, draw func(*screen.Canvas, time.Time),
 
 // paint draws at t on a canvas of the display size and prepares the frame.
 func (l *loop) paint(draw func(*screen.Canvas, time.Time), t time.Time) (display.Frame, error) {
-	s := l.d.Size()
-	w, h := s.Canvas()
+	return l.prepare(l.canvas(draw, t))
+}
+
+// canvas paints draw at t on a new canvas of the display size, as the person sees it on the desk.
+func (l *loop) canvas(draw func(*screen.Canvas, time.Time), t time.Time) *image.Paletted {
+	w, h := l.d.Size().Canvas()
 	cv := screen.NewSize(w, h, false)
 	draw(cv, t)
-	f, err := display.Prepare(cv.Paletted, s)
-	f.Canvas = cv.Paletted
+	return cv.Paletted
+}
+
+// prepare makes the panel frame of cv.
+func (l *loop) prepare(cv *image.Paletted) (display.Frame, error) {
+	f, err := display.Prepare(cv, l.d.Size())
+	f.Canvas = cv
 	return f, err
 }
 
@@ -537,10 +557,8 @@ func (l *loop) wake(now time.Time) time.Time {
 	return w
 }
 
-// stop sends the stop frame once (again at a new size after ErrSize). It gives up after 45 s.
-func (l *loop) stop(ctx context.Context) { _ = l.stopAt(ctx, time.Now()) }
-
-// stopAt is stop with the time now on the frame. It gives the error of the send.
+// stopAt sends the stop frame with the time now once (again at a new size after ErrSize). It gives up after
+// [StopWait] and gives the error of the send.
 func (l *loop) stopAt(ctx context.Context, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), StopWait)
 	defer cancel()

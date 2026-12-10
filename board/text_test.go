@@ -213,3 +213,13 @@ func TestFitTrimsSpaces(t *testing.T) {
 		t.Errorf("Fit spaces first = %q, want %q", got, "...")
 	}
 }
+
+// FitMiddle drops a space before the dots on the left side too.
+func TestFitMiddleSpaceLeft(t *testing.T) {
+	s := "a bcdefghijklmnopqrstuvwxyz0123456789"
+	for w := 20; w < textWidth(bold21, s); w++ {
+		if got := FitMiddle(bold21, s, w); strings.Contains(got, " ...") {
+			t.Fatalf("FitMiddle(%d) = %q: space before the dots", w, got)
+		}
+	}
+}

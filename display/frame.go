@@ -6,20 +6,21 @@ import (
 	"errors"
 	"image"
 	"os"
-	"path/filepath"
 	"time"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/config"
 	"github.com/cr2007/go-opendisplay/dither"
+	stillconfig "github.com/cr2007/stillboard/config"
 )
 
 // Size is what stillboard keeps of the device config, in display.json.
 type Size struct {
-	Width    int `json:"width"`
-	Height   int `json:"height"`
-	Rotation int `json:"rotation"`     // degrees: 0, 90, 180, 270
-	Scheme   int `json:"color_scheme"` // 0 is monochrome
+	Width    int  `json:"width"`
+	Height   int  `json:"height"`
+	Rotation int  `json:"rotation"`          // degrees: 0, 90, 180, 270
+	Scheme   int  `json:"color_scheme"`      // 0 is monochrome
+	Buttons  bool `json:"buttons,omitempty"` // the panel has buttons, so the overlay can name the green button
 }
 
 // DefaultSize is the size before the first connect, and when display.json is missing or bad.
@@ -56,19 +57,7 @@ func SaveSize(path string, s Size) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(path, b)
-}
-
-// writeFile makes the folder, writes path+".tmp", then renames it to path, so a reader never sees half a file.
-func writeFile(path string, b []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return stillconfig.WriteFile(path, b)
 }
 
 // Frame is one board frame, ready for the panel.
@@ -118,4 +107,5 @@ type Sent struct {
 	Seen      time.Time // when that advert was seen
 	Chemistry int       // power.capacity_estimator of that connect, for Battery.Text; 0 with MV 0
 	ChirpErr  error     // a failed chirp does not fail the send
+	Bytes     int       // bytes written to the link for the frame, after encryption
 }

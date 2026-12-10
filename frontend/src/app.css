@@ -129,18 +129,18 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 @keyframes ghost { from { opacity: 0.45; } to { opacity: 0; } }
 .switch:has(input:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 4px; }
 
-/* settings: one sheet of one, two or four columns, from the width it gets */
+/* settings: one column, or two columns from 30rem. Each column stacks its own groups, so a long group does not leave
+   a hole beside it as a shared grid row would. In one column the groups keep their reading order. */
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); border-top: var(--rule-bar) solid var(--color-ink); max-width: 1080px; }
-.group { padding: var(--space-md) var(--space-md) var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; }
-.group + .group { border-top: var(--rule-hair) solid var(--color-rule); }
+.settings__col { display: contents; }
+.group { padding: var(--space-md) var(--space-md) var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; border-top: var(--rule-hair) solid var(--color-rule); }
+.settings__col:first-child > .group:first-child { border-top: 0; }
+.group:has(#g-views) { order: 1; } #stocks { order: 2; } .group:has(#g-alerts) { order: 3; } .group:has(#g-display) { order: 4; } .group:has(#g-app) { order: 5; } .file { order: 6; }
 @container side (min-width: 30rem) {
-  .settings { grid-template-columns: 1fr 1fr; }
-  .group:nth-child(even) { border-left: var(--rule-hair) solid var(--color-rule); padding-left: var(--space-md); }
-  .group:nth-child(2) { border-top: 0; }
-}
-@container side (min-width: 64rem) {
-  .settings { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .group + .group { border-top: 0; border-left: var(--rule-hair) solid var(--color-rule); padding-left: var(--space-md); }
+  .settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .settings__col { display: grid; align-content: start; }
+  .settings__col + .settings__col { border-left: var(--rule-hair) solid var(--color-rule); padding-left: var(--space-md); }
+  .settings__col > .group:first-child { border-top: 0; }
 }
 .group__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
 .saved { font: 600 var(--text-xs)/1.2 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 6px; background: var(--color-ink); color: var(--color-paper); opacity: 0; transition: opacity 140ms var(--ease-out); }
@@ -156,9 +156,9 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .views__note { grid-column: 1 / -1; font-size: var(--text-xs); color: var(--color-muted); margin-left: calc(18px + var(--space-sm)); margin-top: -6px; }
 .check { display: inline-flex; align-items: center; gap: var(--space-sm); font-weight: 500; font-size: var(--text-sm); cursor: pointer; min-height: 32px; }
 .check input { appearance: none; margin: 0; width: 18px; height: 18px; border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); display: grid; place-content: center; cursor: pointer; }
-.check input::after { content: ""; width: 8px; height: 8px; background: var(--color-paper); transform: scale(0); }
+.check input::after { content: ""; width: 5px; height: 10px; margin-top: -3px; border: solid var(--color-paper); border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0.6); opacity: 0; }
 .check input:checked { background: var(--color-ink); }
-.check input:checked::after { transform: scale(1); }
+.check input:checked::after { transform: rotate(45deg) scale(1); opacity: 1; }
 .check input:disabled { border-color: var(--color-rule); cursor: not-allowed; }
 .check:has(input:disabled) { color: var(--color-muted); cursor: not-allowed; }
 
@@ -249,3 +249,9 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 
 /* text for a screen reader only */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* icons: one sprite of 16 px stroke shapes; an icon never carries the name of its control */
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.link:has(.ico), .cells span:has(.ico), .group__head h2:has(.ico) { display: inline-flex; align-items: center; gap: 6px; }
+.group__head h2 .ico { width: 14px; height: 14px; }

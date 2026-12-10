@@ -35,7 +35,8 @@ func TestGreenTarget(t *testing.T) {
 		{"none", model(w, ag("i", "idle")), "", ""},
 		{"first", model(a, b, c, w), "", "a"},
 		{"next", model(a, b, c, w), "a", "b"},
-		{"next again", model(a, b, c, w), "b", "c"},
+		{"overlay pane first", model(a, b, c, w), "b", "a"}, // a waits longest: the overlay names it
+		{"board order with no overlay", model(ag("x", "errored"), ag("y", "errored"), ag("z", "errored")), "y", "z"},
 		{"wraps", model(a, b, c, w), "c", "a"},
 		{"last gone", model(a, b, c), "zz", "a"},
 		{"limit skipped", model(lim, a), "", "a"},
@@ -43,7 +44,8 @@ func TestGreenTarget(t *testing.T) {
 		{"lone focused", model(foc, w), "f", ""},
 		{"focused with others", model(a, foc), "a", "a"}, // f has the focus already: a press there changes nothing
 		{"first focused", model(focused(a), b, c), "", "b"},
-		{"next after the focus", model(a, focused(b), c), "b", "c"},
+		{"overlay after the focus", model(a, focused(b), c), "b", "a"},
+		{"next after the focus", model(focused(a), b, c), "b", "c"},
 		{"wraps past the focus", model(a, b, focused(c)), "c", "a"},
 		{"subagent row not a pane", model(sub, a), "a", "a"},
 	}

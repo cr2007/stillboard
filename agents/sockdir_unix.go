@@ -8,7 +8,7 @@ import (
 	"syscall"
 )
 
-// privateDir refuses a socket folder that another account owns or can write, or that is a link: such a folder can
+// privateDir refuses a socket folder that another account owns or can open, or that is a link: such a folder can
 // hold a socket of another account (the /tmp fallback). tuios makes its folder with mode 0700. A missing folder
 // passes; the dial then fails.
 func privateDir(dir string) error {
@@ -25,8 +25,8 @@ func privateDir(dir string) error {
 		return errors.New("not a folder")
 	case !ok || int(st.Uid) != os.Getuid():
 		return errors.New("owned by another account")
-	case fi.Mode().Perm()&0o022 != 0:
-		return errors.New("other accounts can write it")
+	case fi.Mode().Perm()&0o077 != 0:
+		return errors.New("other accounts can open it")
 	}
 	return nil
 }

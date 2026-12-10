@@ -79,10 +79,37 @@ func TestSocketPath(t *testing.T) {
 	if got := SocketPath(); got != "/x/s.sock" {
 		t.Fatalf("got %q", got)
 	}
-	t.Setenv("TUIOS_SOCKET", "")
-	t.Setenv("XDG_RUNTIME_DIR", "/r")
-	if got := SocketPath(); got != filepath.Join("/r", "tuios", "tuios.sock") {
+	env := map[string]string{"XDG_RUNTIME_DIR": "/r"}
+	getenv := func(k string) string { return env[k] }
+	if got := socketPath("linux", getenv); got != filepath.Join("/r", "tuios", "tuios.sock") {
 		t.Fatalf("got %q", got)
+	}
+	env["TUIOS_SERVER"] = "work"
+	if got := socketPath("linux", getenv); got != filepath.Join("/r", "tuios", "servers", "work", "tuios.sock") {
+		t.Fatalf("named server: got %q", got)
+	}
+	env["TUIOS_SERVER"] = "../x"
+	if got := socketPath("linux", getenv); got != "" {
+		t.Fatalf("bad server name: got %q", got)
+	}
+}
+
+func TestSocketPathWindows(t *testing.T) {
+	env := map[string]string{"LOCALAPPDATA": `C:\L`, "USERPROFILE": `C:\U`}
+	getenv := func(k string) string { return env[k] }
+	if got := socketPath("windows", getenv); got != filepath.Join(`C:\L`, "tuios", "tuios.sock") {
+		t.Errorf("LOCALAPPDATA: got %q", got)
+	}
+	env["LOCALAPPDATA"] = ""
+	if got := socketPath("windows", getenv); got != filepath.Join(`C:\U`, "AppData", "Local", "tuios", "tuios.sock") {
+		t.Errorf("USERPROFILE: got %q", got)
+	}
+	env["USERPROFILE"] = ""
+	if got := socketPath("windows", getenv); got != "" {
+		t.Errorf("no folder: got %q", got)
+	}
+	if _, err := List(t.Context(), ""); err == nil || !strings.Contains(err.Error(), "no tuios socket path") {
+		t.Errorf("empty path: %v", err)
 	}
 }
 

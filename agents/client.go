@@ -9,23 +9,67 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 )
 
-// SocketPath gives the path of the tuios control socket.
+// runUserRoot holds the systemd runtime folders; a test moves it.
+var runUserRoot = "/run/user"
+
+// SocketPath gives the path of the tuios control socket with the rule of tuios v0.13.3, or "" when there is none.
 func SocketPath() string {
 	if p := os.Getenv("TUIOS_SOCKET"); p != "" {
 		return p
 	}
-	if d := os.Getenv("XDG_RUNTIME_DIR"); d != "" {
-		return filepath.Join(d, "tuios", "tuios.sock")
+	return socketPath(runtime.GOOS, os.Getenv)
+}
+
+func socketPath(goos string, getenv func(string) string) string {
+	var dir string
+	switch {
+	case goos == "windows":
+		dir = getenv("LOCALAPPDATA")
+		if dir == "" {
+			if p := getenv("USERPROFILE"); p != "" {
+				dir = filepath.Join(p, "AppData", "Local")
+			}
+		}
+		if dir == "" {
+			return ""
+		}
+		dir = filepath.Join(dir, "tuios")
+	case getenv("XDG_RUNTIME_DIR") != "":
+		dir = filepath.Join(getenv("XDG_RUNTIME_DIR"), "tuios")
+	default:
+		uid := strconv.Itoa(os.Getuid())
+		dir = filepath.Join("/tmp", "tuios-"+uid)
+		run := filepath.Join(runUserRoot, uid)
+		// tuios uses /run/user only when it is this user's private folder, so another account cannot plant it.
+		if _, err := os.Lstat(run); goos != "darwin" && err == nil && privateDir(run) == nil {
+			dir = filepath.Join(run, "tuios")
+		}
 	}
-	uid := strconv.Itoa(os.Getuid())
-	if _, err := os.Stat("/run/user/" + uid); err == nil {
-		return "/run/user/" + uid + "/tuios/tuios.sock"
+	if name := getenv("TUIOS_SERVER"); name != "" {
+		if !validServer(name) {
+			return ""
+		}
+		dir = filepath.Join(dir, "servers", name)
 	}
-	return "/tmp/tuios-" + uid + "/tuios.sock"
+	return filepath.Join(dir, "tuios.sock")
+}
+
+// validServer is the name rule of tuios: 1 to 14 letters, digits, '-' or '_', so the name cannot leave its folder.
+func validServer(s string) bool {
+	if len(s) > 14 {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 // List asks the tuios daemon at path for the agents of all sessions.
@@ -118,6 +162,9 @@ func dial(ctx context.Context, path string) (net.Conn, error) {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
+	}
+	if path == "" {
+		return nil, errors.New("no tuios socket path: set TUIOS_SOCKET, LOCALAPPDATA or USERPROFILE, or fix TUIOS_SERVER")
 	}
 	if err := privateDir(filepath.Dir(path)); err != nil {
 		return nil, fmt.Errorf("tuios socket folder %s: %w", filepath.Dir(path), err)

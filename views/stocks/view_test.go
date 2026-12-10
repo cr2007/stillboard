@@ -492,3 +492,25 @@ func TestUSWeekendSkip(t *testing.T) {
 		}
 	}
 }
+
+// A server error is "offline" with no URL in the error, so the key stays out of the log.
+func TestServerErrorIsOffline(t *testing.T) {
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "apikey="+r.URL.Query().Get("apikey"), http.StatusInternalServerError)
+	}, "AAPL")
+	err := v.Fetch(context.Background(), fri)
+	if err == nil || err.Error() != "offline" {
+		t.Fatalf("error %v, want offline", err)
+	}
+	if _, in := v.Bar(fri); in != "offline" {
+		t.Errorf("instance %q", in)
+	}
+}
+
+// A FetchAt that does not parse gives the daily fetch at 06:00.
+func TestFetchAtDefault(t *testing.T) {
+	v := New(Config{Tickers: []string{"AAPL"}, FetchAt: "late"}, "", nil)
+	if h, m := v.fetchAt(); h != 6 || m != 0 {
+		t.Errorf("fetchAt %d:%02d, want 6:00", h, m)
+	}
+}

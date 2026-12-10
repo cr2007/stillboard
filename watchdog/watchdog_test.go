@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -144,6 +145,9 @@ func TestCrashSendStopsAtWait(t *testing.T) {
 
 // In an AppImage the child runs the AppImage file: the mount of the parent can end when the parent dies.
 func TestChildPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("AppImage is Linux only; the paths here are Unix paths")
+	}
 	exe := func() (string, error) { return "/tmp/.mount_stillbXYZ/usr/bin/stillboard", nil }
 	if p, err := childPath("/home/u/stillboard-1.0-x86_64.AppImage", "/tmp/.mount_stillbXYZ", exe); err != nil || p != "/home/u/stillboard-1.0-x86_64.AppImage" {
 		t.Fatalf("AppImage: %q %v", p, err)

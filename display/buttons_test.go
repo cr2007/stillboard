@@ -251,3 +251,17 @@ func TestButtonIndex(t *testing.T) {
 			l.Size().Buttons, l.ButtonIndex())
 	}
 }
+
+// A report that BlueZ held from before the scan (Found.Cached) is a connect target, but it gives no button report:
+// its press count can be of any age.
+func TestScanSkipsCached(t *testing.T) {
+	l, d, _ := linkKnown(t)
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x91), Cached: true}
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x89)}
+	if r := next(t, l); r.Advert.DynamicData[0] != 0x89 {
+		t.Fatalf("report %+v, want byte 0x89: the cached report must not come", r)
+	}
+	if l.found.Address != linkAddr {
+		t.Fatalf("found %q, want the display as the connect target", l.found.Address)
+	}
+}

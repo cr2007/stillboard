@@ -169,6 +169,9 @@ func (l *Link) listen() error {
 				return
 			}
 			l.found, l.foundAt = f, time.Now()
+			if f.Cached {
+				return // BlueZ data from before this scan, of any age: a press tracker must not see it
+			}
 			// the same data comes again with each RSSI change: give new data twice, because the press tracker
 			// takes its baseline from a report that comes twice (a single report can be a BlueZ cache replay)
 			if !bytes.Equal(f.MSD, last) {

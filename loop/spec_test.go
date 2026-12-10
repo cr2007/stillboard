@@ -32,3 +32,32 @@ func TestSpecQuietBoardRetriesAfterRound(t *testing.T) {
 		r.wantTimes(t, 0, 60*s, 70*s, 80*s, 80*s+tickEvery)
 	})
 }
+
+// The TLC counterexample of Converge in spec/tla/Loop_lostack.cfg: a try fails after the panel showed its frame
+// (the link drops during the refresh), then the board goes back to the frame that l.st.Frame holds. The pass finds
+// the same frame and sends nothing, so the panel keeps the frame of the failed try.
+func TestSpecFailedTryThenRevert(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		t.Skip("needs go-opendisplay: can Device.Update return an error after the panel shows the frame? " +
+			"If yes, a failed try must not leave l.st.Frame as the panel state")
+		const s = time.Second
+		r := newRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}
+		before := r.tu.list[0]
+		r.run(t)
+		r.d.mu.Lock()
+		r.d.err = errors.New("the link is lost") // here: after the refresh started
+		r.d.mu.Unlock()
+		r.at(time.Minute)
+		r.tu.edit(func([]agents.Agent) []agents.Agent { return []agents.Agent{ag("a", "done", 0)} })
+		r.fire()
+		r.at(2 * time.Minute)
+		r.d.mu.Lock()
+		r.d.err = nil
+		r.d.mu.Unlock()
+		r.tu.edit(func([]agents.Agent) []agents.Agent { return []agents.Agent{before} })
+		r.fire()
+		r.at(time.Hour)
+		r.wantTimes(t, 0, 60*s, 70*s, 80*s, 120*s)
+	})
+}

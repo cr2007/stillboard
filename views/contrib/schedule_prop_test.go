@@ -24,7 +24,8 @@ func TestScheduleProp(t *testing.T) {
 			t.Skip(err) // no zone data on this machine
 		}
 		now := time.Unix(rapid.Int64Range(1_767_225_600, 1_830_297_600).Draw(t, "unix"), 0).In(loc) // 2026 to 2027
-		if rapid.Bool().Draw(t, "near midnight") { // the midnight rule needs a time in the last hour of a day
+		// The midnight rule needs a time in the last hour of a day.
+		if rapid.Bool().Draw(t, "near midnight") {
 			mid := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, loc)
 			now = mid.Add(-time.Duration(rapid.IntRange(1, 3600).Draw(t, "before midnight")) * time.Second)
 		}

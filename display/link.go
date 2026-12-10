@@ -23,7 +23,7 @@ import (
 )
 
 // chirp is the melody of a new overlay.
-var chirp = "C7:60 R:20 G7:80"
+const chirp = "C7:60 R:20 G7:80"
 
 // foundFor is how long a scan report is good for a connect. An older one: ble.Open scans again.
 const foundFor = time.Minute
@@ -214,14 +214,15 @@ func (l *Link) Address() string {
 }
 
 // Chirp plays the chirp with no frame. Its error is scrubbed.
-func (l *Link) Chirp(ctx context.Context) error {
-	return l.fresh(ctx, func() error {
-		m, err := payload.BuzzerMelody(chirp, payload.DefaultMelodyOptions())
-		if err != nil {
-			return err
-		}
-		return l.dev.Buzzer(0, m)
-	})
+func (l *Link) Chirp(ctx context.Context) error { return l.fresh(ctx, l.buzz) }
+
+// buzz plays the chirp on the open link.
+func (l *Link) buzz() error {
+	m, err := payload.BuzzerMelody(chirp, payload.DefaultMelodyOptions())
+	if err != nil {
+		return err
+	}
+	return l.dev.Buzzer(0, m)
 }
 
 // SetVolume writes the buzzer duty v (1 to 50) into the device config and restarts the display, with the
@@ -303,11 +304,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	}
 	l.rebooted = false
 	if o.Chirp {
-		m, cerr := payload.BuzzerMelody(chirp, payload.DefaultMelodyOptions())
-		if cerr == nil {
-			cerr = l.dev.Buzzer(0, m)
-		}
-		sent.ChirpErr = l.scrub(cerr)
+		sent.ChirpErr = l.scrub(l.buzz())
 	}
 	return sent, nil
 }

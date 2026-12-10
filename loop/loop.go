@@ -120,7 +120,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	wait:
 		select {
 		case <-ctx.Done():
-			l.stop(ctx)
+			_ = l.stopAt(ctx, time.Now())
 			return nil
 		case <-triggers:
 			trig, shown = true, false
@@ -545,10 +545,8 @@ func (l *loop) wake(now time.Time) time.Time {
 	return w
 }
 
-// stop sends the stop frame once (again at a new size after ErrSize). It gives up after 45 s.
-func (l *loop) stop(ctx context.Context) { _ = l.stopAt(ctx, time.Now()) }
-
-// stopAt is stop with the time now on the frame. It gives the error of the send.
+// stopAt sends the stop frame with the time now once (again at a new size after ErrSize). It gives up after
+// [StopWait] and gives the error of the send.
 func (l *loop) stopAt(ctx context.Context, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), StopWait)
 	defer cancel()

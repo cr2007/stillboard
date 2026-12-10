@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- img-src data: is for the frame PNG and the favicon; inline styles are for the MyGo bridge on WebKit before 16.4 (macOS 12) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>stillboard</title>
 <!-- the app window shows no favicon; an empty one stops a request that WebView2 answers with 404 -->
 <link rel="icon" href="data:,">

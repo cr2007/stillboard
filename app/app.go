@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -152,6 +154,13 @@ func Run(stderr io.Writer) int {
 		win = mygo.NewWindow(mygo.WindowOptions{Title: "stillboard", URL: "/", Width: 1440, Height: 900,
 			Hidden:          mygo.App.WasOpenedAtLogin(),
 			BackgroundColor: "light-dark(#ebe9e4, #181b1e)"}) // the page ground: no white flash on a dark desktop
+		origin := appOrigin(mygo.IsDev(), os.Getenv("MYGO_DEV_URL"))
+		win.Page().OnWillNavigate(func(e *mygo.NavigateEvent) { // a link to elsewhere must not get the bindings
+			if !sameOrigin(e.URL, origin) {
+				e.PreventDefault()
+			}
+		})
+		win.Page().SetWindowOpenHandler(func(mygo.WindowOpenRequest) *mygo.WindowOptions { return nil })
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if running { // a close keeps the app in the tray
 				e.PreventDefault()
@@ -185,6 +194,26 @@ func Run(stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// appOrigin is the origin the window loads "/" from: MyGo's dev server in `mygo dev`, else its frontend scheme.
+// WebView2 serves mygo://localhost as http://mygo.localhost, but MyGo gives handlers the mygo:// URL on every OS.
+func appOrigin(dev bool, devURL string) string {
+	if dev && devURL != "" {
+		if u, err := url.Parse(devURL); err == nil && u.Host != "" {
+			return strings.ToLower(u.Scheme + "://" + u.Host)
+		}
+	}
+	return "mygo://localhost"
+}
+
+// sameOrigin reports whether raw is a URL at origin ("scheme://host[:port]"), with any path, query or hash.
+func sameOrigin(raw, origin string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.User != nil || u.Host == "" {
+		return false
+	}
+	return strings.ToLower(u.Scheme+"://"+u.Host) == origin
 }
 
 // quitOnHangup calls quit at the first SIGHUP, then ignores SIGHUP: a terminal close sends it twice.

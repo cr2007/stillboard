@@ -41,7 +41,8 @@ export async function open(browser: Browser, url: string, query = "nobar", size 
   const ctx = await browser.newContext({ viewport: size });
   const page: Page = await ctx.newPage();
   const problems: string[] = [];
-  page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text()}`));
+  // a CSP report can come as a warning, which would hide a page the policy breaks
+  page.on("console", (m) => (m.type() === "error" || /Content Security Policy/i.test(m.text())) && problems.push(`console: ${m.text()}`));
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   page.on("requestfailed", (r) => problems.push(`request failed: ${r.url()}`));
   page.on("response", (r) => r.status() >= 400 && problems.push(`http ${r.status()}: ${r.url()}`));

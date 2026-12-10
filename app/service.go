@@ -119,10 +119,8 @@ func (s *Service) SaveConfig(c config.Config) error {
 
 // save checks c and writes it to the config file. The caller holds s.mu.
 func (s *Service) save(c config.Config) error {
-	if b, err := os.ReadFile(s.path); err == nil { // a save would overwrite a file that the person must fix
-		if _, err := config.Parse(b); err != nil {
-			return fmt.Errorf("The settings file has an error: %s. Fix the file, then try again.", strings.TrimPrefix(err.Error(), "config: "))
-		}
+	if msg := s.ConfigError(); msg != "" { // a save would overwrite a file that the person must fix
+		return fmt.Errorf("The settings file has an error: %s. Fix the file, then try again.", msg)
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {

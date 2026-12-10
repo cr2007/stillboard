@@ -289,7 +289,8 @@ var macLike = regexp.MustCompile(`(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}|[0-9a-f]{
 // scrub gives s with the name and every MAC address as "<display>". Hold p.mu.
 func (p *printer) scrub(s string) string {
 	if p.name != "" {
-		s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(p.name)).ReplaceAllLiteralString(s, "<display>")
+		// the advert name is raw bytes: each invalid byte goes as U+FFFD, which matches that byte in s
+		s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(string([]rune(p.name)))).ReplaceAllLiteralString(s, "<display>")
 	}
 	return macLike.ReplaceAllLiteralString(s, "<display>")
 }

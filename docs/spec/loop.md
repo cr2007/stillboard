@@ -71,9 +71,9 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 
 ## Rules that no comment states
 
-- A failed try does not change `l.st.Frame`. A failed try that still showed its frame (the link drops after the
-  refresh) leaves the loop with a wrong record; a change back to the recorded frame then sends nothing
-  (`loop/loop.go:346`). `Loop_lostack.cfg` gives the trace.
+- A failed try does not change `l.st.Frame`, but it clears `l.last`: a failed try can still show its frame (a lost
+  end ack, a link drop in the refresh; go-opendisplay confirmed it), so the next pass sends in full, also when the
+  board goes back to the recorded frame. `Loop_lostack.cfg` checks it; before the fix it gave a Converge trace.
 - The first report after the start, and each report after a raw 0, sets a baseline for one button only. The
   other buttons start from their first report (`buttons/buttons.go:66-82`).
 - A count difference of 9 to 15 is "older", so a tracker count that is ahead of the panel drops up to 8 later

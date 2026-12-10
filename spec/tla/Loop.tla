@@ -174,25 +174,27 @@ SendEnd ==
     /\ \/ /\ reach /\ fly.sz # psize /\ ~resent              \* ErrSize: the second Send
           /\ lsize' = psize /\ fly' = [fly EXCEPT !.sz = psize] /\ resent' = TRUE
           /\ UNCHANGED <<shown, belief, everSent, shownOv, waiting, fails, retryLeft, gapLeft, tryLeft, tryAfter,
-                         sendAtLeft, wakeLeft, inflight>>
+                         sendAtLeft, wakeLeft, inflight, drops>>
        \/ /\ reach /\ fly.sz = psize                          \* sent
           /\ shown' = fly /\ belief' = fly /\ everSent' = TRUE /\ shownOv' = fly.ov
           /\ fails' = 0 /\ retryLeft' = 0 /\ gapLeft' = Gap /\ tryAfter' = FALSE /\ tryLeft' = 0
           /\ waiting' = FALSE /\ sendAtLeft' = 0
           /\ wakeLeft' = Wake(FALSE, 0, 0, 0)
           /\ inflight' = "none"
-          /\ UNCHANGED <<lsize, fly, resent>>
+          /\ UNCHANGED <<lsize, fly, resent, drops>>
        \/ /\ \/ ~reach \/ (fly.sz # psize /\ resent)           \* a failed try; LostAck: the panel shows it
-             \/ LostAck /\ fly.sz = psize
+             \/ LostAck /\ fly.sz = psize /\ drops < MaxDrops   \* a lost ack is rare: it counts as a drop
           /\ shown' \in IF LostAck /\ reach /\ fly.sz = psize THEN {shown, fly} ELSE {shown}
           /\ fails' = fails + 1
           /\ retryLeft' = IF fails + 1 < RetryTries THEN RetryGap ELSE 0
           /\ tryLeft' = Gap /\ tryAfter' = TRUE
           /\ wakeLeft' = Wake(waiting, 0, fails + 1, IF fails + 1 < RetryTries THEN RetryGap ELSE 0)
           /\ inflight' = "none"
-          /\ UNCHANGED <<lsize, belief, everSent, shownOv, waiting, gapLeft, sendAtLeft, fly, resent>>
+          /\ everSent' = FALSE                                  \* l.last = nil: what the panel shows is not known
+          /\ drops' = IF reach /\ fly.sz = psize THEN drops + 1 ELSE drops
+          /\ UNCHANGED <<lsize, belief, shownOv, waiting, gapLeft, sendAtLeft, fly, resent>>
     /\ UNCHANGED <<prevHeld, stops, wdTries>>
-    /\ UNCHANGED env
+    /\ UNCHANGED <<ver, changes, waits, waitLeft, busy, reach, psize, phase, trigQ>>
 
 (* loop.stopAt: one try, an ErrSize resend in it, no retry. *)
 StopSend ==

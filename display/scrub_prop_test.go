@@ -60,7 +60,9 @@ func FuzzScrub(f *testing.F) {
 		s = strings.ReplaceAll(s, "\x00", forms[int(form)%len(forms)])
 		got := l.scrub(errors.New(s)).Error()
 		up := strings.ToUpper(got)
-		if strings.Contains(strings.ToLower(got), low) || strings.Contains(up, strings.ToUpper(a)) || strings.Contains(up, strings.Join(b, "")) {
+		// ToLower turns an invalid byte into U+FFFD: compare such a name as bytes
+		named := utf8.ValidString(name) && strings.Contains(strings.ToLower(got), low) || strings.Contains(got, name)
+		if named || strings.Contains(up, strings.ToUpper(a)) || strings.Contains(up, strings.Join(b, "")) {
 			t.Fatalf("scrub(%q) = %q: the name or the address shows", s, got)
 		}
 	})

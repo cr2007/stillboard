@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/board"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/loop"
@@ -350,22 +352,41 @@ func TestStockKey(t *testing.T) {
 	}
 }
 
-// Next view, Previous view and Show view go to the loop; Status gives the view on the display.
+// Each action goes to the loop as one command. A full queue refuses the action.
+func TestCommands(t *testing.T) {
+	s := newService("", nil, display.DefaultSize)
+	for _, c := range []struct {
+		do   func() error
+		want loop.Command
+	}{
+		{s.SendNow, loop.Command{Do: "send"}},
+		{s.FullRefresh, loop.Command{Do: "full"}},
+		{s.TestChirp, loop.Command{Do: "chirp"}},
+		{s.NextView, loop.Command{Do: "next"}},
+		{s.PrevView, loop.Command{Do: "prev"}},
+		{func() error { return s.ShowView("repos") }, loop.Command{Do: "show", View: "repos"}},
+		{s.FetchStocks, loop.Command{Do: "fetch", View: "stocks"}},
+	} {
+		if err := c.do(); err != nil {
+			t.Fatalf("%+v: %v", c.want, err)
+		}
+		if got := <-s.cmds; got != c.want {
+			t.Errorf("command %+v, want %+v", got, c.want)
+		}
+	}
+	for range cap(s.cmds) {
+		if err := s.SendNow(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SendNow(); err != errFull {
+		t.Errorf("SendNow with a full queue = %v, want errFull", err)
+	}
+}
+
+// Status gives the view on the display; BuiltViews gives the views in the default order.
 func TestViews(t *testing.T) {
 	s := newService("", nil, display.DefaultSize)
-	if err := s.NextView(); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.PrevView(); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ShowView("repos"); err != nil {
-		t.Fatal(err)
-	}
-	if a, b, c := <-s.cmds, <-s.cmds, <-s.cmds; a != (loop.Command{Do: "next"}) || b != (loop.Command{Do: "prev"}) ||
-		c != (loop.Command{Do: "show", View: "repos"}) {
-		t.Fatalf("commands %+v %+v %+v", a, b, c)
-	}
 	s.update(loop.Status{Link: "connected", View: "repos", BatteryPct: -1})
 	if v := s.Status().View; v != "repos" {
 		t.Fatalf("view %q", v)
@@ -373,4 +394,27 @@ func TestViews(t *testing.T) {
 	if b := s.BuiltViews(); len(b) < 2 || b[0] != "agents" || b[len(b)-1] != "mashup" {
 		t.Fatalf("built views %v", b)
 	}
+}
+
+// An error that ends the loop shows as a failed link, with no action busy.
+func TestFail(t *testing.T) {
+	s := newService("", nil, display.DefaultSize)
+	s.update(loop.Status{Link: "connected", Busy: "send", Name: "Board1A2B", BatteryPct: -1})
+	s.fail(errors.New("the display is not monochrome"))
+	if st := s.Status(); st.Link != "failed" || st.Busy != "" || st.Error != "the display is not monochrome" || st.Name != "Board1A2B" {
+		t.Fatalf("status %+v", st)
+	}
+}
+
+// With no tuios, the preview of the agent board is the notice.
+func TestPreviewNoTuios(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { // one fixed time for both paints
+		list := func(context.Context) ([]agents.Agent, error) { return nil, errors.New("tuios is not running") }
+		s := newService(filepath.Join(t.TempDir(), "config.json"), list, display.DefaultSize)
+		want := screen.NewSize(800, 480, false)
+		board.Notice(want, "tuios is not running", time.Now())
+		if s.Preview(false).PNG != frameOf(want.Paletted, time.Time{}, "", 0).PNG {
+			t.Error("the preview is not the notice")
+		}
+	})
 }

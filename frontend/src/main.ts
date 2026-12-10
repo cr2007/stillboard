@@ -229,11 +229,13 @@ function finish(ok = true) {
   if (b) {
     delete b[0].dataset.state;
     label(a, b[1]);
-    if (ok && !st.Error) say(a === "chirp" ? "Chirp sent" : "Sent");
-    if (a === "chirp" && ok && !st.Error) {
-      label(a, "Chirp sent");
-      clearTimeout(chirpT);
-      chirpT = window.setTimeout(() => !running && label(a, b[1]), 1600);
+    if (ok && !st.Error) {
+      say(a === "chirp" ? "Chirp sent" : "Sent");
+      if (a === "chirp") {
+        label(a, "Chirp sent");
+        clearTimeout(chirpT);
+        chirpT = window.setTimeout(() => !running && label(a, b[1]), 1600);
+      }
     }
   }
   buttons();
@@ -387,8 +389,18 @@ function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, 
   });
 }
 
-// keyRow gives the row part of a data-key: "BRK-B-up" gives "BRK-B" (a ticker can hold a hyphen).
-const keyRow = (key: string) => key.slice(0, key.lastIndexOf("-"));
+/**
+ * keyed finds the enabled control with data-key `key` in `list`, else an enabled control of the same row.
+ * The row is the key less its last part: "BRK-B-up" is in row "BRK-B" (a ticker can hold a hyphen).
+ */
+const keyed = (list: HTMLElement, key: string) =>
+  list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:not(:disabled)`) ??
+  list.querySelector<HTMLElement>(`[data-key^="${CSS.escape(key.slice(0, key.lastIndexOf("-")))}-"]:not(:disabled)`);
+
+/** swap moves the item at `j` one place by `d` (-1 up, 1 down) when both places exist. */
+const swap = <T>(a: T[], j: number, d: number) => {
+  if (j >= 0 && a[j + d] !== undefined) [a[j], a[j + d]] = [a[j + d]!, a[j]!];
+};
 
 // renderViews shows the views in their config order: on or off, Show, and Up and Down to set the order.
 function renderViews() {
@@ -422,27 +434,19 @@ function renderViews() {
         b.setAttribute("aria-label", `Move ${name} ${d < 0 ? "up" : "down"}`);
         b.disabled = !cfg.views[i + d];
         b.addEventListener("click", () =>
-          viewSave(b, (c) => {
-            const j = c.views.findIndex((x) => x.name === v.name);
-            if (c.views[j + d]) [c.views[j], c.views[j + d]] = [c.views[j + d]!, c.views[j]!];
-          }),
+          viewSave(b, (c) => swap(c.views, c.views.findIndex((x) => x.name === v.name), d)),
         );
       }
       return li;
     }),
   );
-  if (key) {
-    const el = viewList.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
-    (el && !(el as HTMLButtonElement).disabled ? el : viewList.querySelector<HTMLElement>(`[data-key^="${CSS.escape(keyRow(key))}-"]:not(:disabled)`))?.focus();
-  }
+  if (key) keyed(viewList, key)?.focus();
+  for (const id of ["stocks", "repos", "mashup"]) $(`#${id}`).hidden = !built.includes(id);
   const stocks = cfg.views.find((v) => v.name === "stocks");
-  $("#stocks").hidden = !built.includes("stocks");
   const repos = cfg.views.find((v) => v.name === "repos");
-  $("#repos").hidden = !built.includes("repos");
   $in("#repos-private").checked = !!repos?.private;
   if (document.activeElement !== $in("#repos-days")) $in("#repos-days").value = String(repos?.active_days ?? 30);
   const show = cfg.views.find((v) => v.name === "mashup")?.show ?? FOUR;
-  $("#mashup").hidden = !built.includes("mashup");
   document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s, q) => {
     if (!s.options.length) s.replaceChildren(...FOUR.map((n) => new Option(NAMES[n]!, n)));
     s.value = show[q]!;
@@ -491,18 +495,14 @@ function renderTickers(list: string[]) {
         </span>`;
       li.querySelector(".tickers__sym")!.textContent = s;
       const [up, down, rm] = li.querySelectorAll("button");
-      up!.dataset.key = `${s}-up`;
-      down!.dataset.key = `${s}-down`;
       rm!.dataset.key = `${s}-rm`;
-      up!.setAttribute("aria-label", `Move ${s} up`);
-      down!.setAttribute("aria-label", `Move ${s} down`);
       rm!.setAttribute("aria-label", `Remove ${s}`);
-      up!.disabled = i === 0;
-      down!.disabled = i === list.length - 1;
-      for (const [b, d] of [[up!, -1], [down!, 1]] as const) b.addEventListener("click", () => tickerEdit(b, (t) => {
-        const j = t.indexOf(s);
-        if (j >= 0 && t[j + d]) [t[j], t[j + d]] = [t[j + d]!, t[j]!];
-      }));
+      for (const [b, d, dir] of [[up!, -1, "up"], [down!, 1, "down"]] as const) {
+        b.dataset.key = `${s}-${dir}`;
+        b.setAttribute("aria-label", `Move ${s} ${dir}`);
+        b.disabled = !list[i + d];
+        b.addEventListener("click", () => tickerEdit(b, (t) => swap(t, t.indexOf(s), d)));
+      }
       rm!.addEventListener("click", () => {
         focusNext = `${list[i + 1] ?? list[i - 1] ?? ""}-rm`; // the next Remove, else the one before, else the Add field
         tickerEdit(rm!, (t) => t.splice(Math.max(t.indexOf(s), 0), t.indexOf(s) < 0 ? 0 : 1));
@@ -510,7 +510,7 @@ function renderTickers(list: string[]) {
       return li;
     }),
   );
-  if (key) (tickerList.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:not(:disabled)`) ?? tickerList.querySelector<HTMLElement>(`[data-key^="${CSS.escape(keyRow(key))}-"]:not(:disabled)`) ?? (key.endsWith("-rm") ? tickerIn : null))?.focus();
+  if (key) (keyed(tickerList, key) ?? (key.endsWith("-rm") ? tickerIn : null))?.focus();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   for (const li of tickerList.children as HTMLCollectionOf<HTMLElement>) {
     const dy = (before.get(li.dataset.sym) ?? li.getBoundingClientRect().top) - li.getBoundingClientRect().top;
@@ -643,9 +643,9 @@ login.addEventListener("change", async () => {
 // Quit waits for the stop frame, up to 45 s.
 let quitting = false;
 $("#quit").addEventListener("click", async (e) => {
-  const b = e.currentTarget as HTMLButtonElement;
+  const b = e.currentTarget as HTMLButtonElement, text = b.querySelector(".btn__label")!;
   b.disabled = true;
-  b.querySelector(".btn__label")!.replaceChildren("Quitting");
+  text.replaceChildren("Quitting");
   quitting = true;
   buttons();
   try {
@@ -653,7 +653,7 @@ $("#quit").addEventListener("click", async (e) => {
   } catch (e) {
     quitting = false;
     b.disabled = false;
-    b.querySelector(".btn__label")!.replaceChildren("Quit");
+    text.replaceChildren("Quit");
     buttons();
     mark(b, msg(e), true);
   }

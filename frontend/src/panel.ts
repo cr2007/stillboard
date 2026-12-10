@@ -52,7 +52,6 @@ export class Panel {
     if (this.canvas.width !== b.w || this.canvas.height !== b.h) {
       this.canvas.width = b.w;
       this.canvas.height = b.h;
-      this.canvas.dispatchEvent(new Event("resize"));
     }
     if (this.grain.length !== b.w * b.h) {
       // Fixed paper grain: a small change of light per pixel, the same on every draw.

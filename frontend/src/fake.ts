@@ -162,7 +162,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
   "Service.ApplyVolume": (v: number) => {
     if (scene.fail?.volume) throw new Error(scene.fail.volume);
     cfg.alerts.volume = v;
-    void action("volume", 2000, async () => ({}));
+    action("volume", 2000, async () => ({}));
   },
   "Service.BuiltViews": () => scene.built ?? VIEWS,
   "Service.NextView": () => {

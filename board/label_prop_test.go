@@ -9,7 +9,7 @@ import (
 )
 
 // Class: a label that draws nothing or that two rows share (see docs/bug-classes.md).
-// Rule: on any board, each pane row shows a label with ink in its font, and two pane rows never show the same label.
+// Rule: on any board, each row shows a label with ink in its font, and two pane rows never show the same label.
 
 func TestLabelProp(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
@@ -21,13 +21,14 @@ func TestLabelProp(t *testing.T) {
 		m := agents.Build(list, now)
 		for _, st := range []screen.Style{titleBase, bold21, text16, titleBarText} {
 			seen := map[string]string{}
-			for _, r := range m.Rows {
-				if r.Agent.Sub {
-					continue
-				}
+			shown, _, _ := agents.Page(m.Rows, 64, 0) // with their subagent rows
+			for _, r := range shown {
 				l := labelOf(m, r.Agent, st)
 				if !draws(st, l) {
 					t.Fatalf("%q in %q: label %q draws nothing", r.Agent.Name, r.Agent.Cwd, l)
+				}
+				if r.Agent.Sub { // subagent rows may share a label
+					continue
 				}
 				if w, ok := seen[l]; ok {
 					t.Fatalf("windows %s and %s both show %q", w, r.Agent.Window, l)

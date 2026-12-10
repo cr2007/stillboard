@@ -25,6 +25,7 @@ func SocketPath() string {
 	return socketPath(runtime.GOOS, os.Getenv)
 }
 
+// socketPath is [SocketPath] without TUIOS_SOCKET, for the OS goos and the environment getenv.
 func socketPath(goos string, getenv func(string) string) string {
 	var dir string
 	switch {
@@ -97,6 +98,7 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 	}
+	// Step 1: connect and send the request.
 	conn, err := dial(ctx, path)
 	if err != nil {
 		return err
@@ -112,6 +114,7 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 	if _, err := conn.Write(append(req, '\n')); err != nil {
 		return fmt.Errorf("tuios request: %w", err)
 	}
+	// Step 2: read the reply and decode its result or error.
 	line, err := readLine(bufio.NewReader(conn))
 	if err != nil {
 		return fmt.Errorf("tuios reply: %w", err)

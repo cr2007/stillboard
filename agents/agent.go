@@ -42,6 +42,7 @@ type Subagent struct {
 // Word is the display class of an agent, in sort order.
 type Word int
 
+// The display classes, most urgent first.
 const (
 	NeedsYou Word = iota
 	Done
@@ -51,6 +52,7 @@ const (
 
 var words = [...]string{"needs you", "done", "working", "idle"}
 
+// String gives the board text of w, for example "needs you".
 func (w Word) String() string { return words[w] }
 
 // WordOf maps an agent to its display class.

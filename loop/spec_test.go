@@ -38,8 +38,6 @@ func TestSpecQuietBoardRetriesAfterRound(t *testing.T) {
 // the same frame and sends nothing, so the panel keeps the frame of the failed try.
 func TestSpecFailedTryThenRevert(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		t.Skip("needs go-opendisplay: can Device.Update return an error after the panel shows the frame? " +
-			"If yes, a failed try must not leave l.st.Frame as the panel state")
 		const s = time.Second
 		r := newRig(t)
 		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}

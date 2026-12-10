@@ -466,6 +466,9 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 		if ctx.Err() == nil { // else it is a quit, not a failure
 			l.retry.Failed(l.lastTry) // the next try is 10 s after the failed send ends, not after the pass starts
 			l.log.Printf("send failed (try %d of 3): %v", l.retry.Fails, err)
+			// The panel can show the frame of a failed try (a lost end ack, a link drop in the refresh), so what it
+			// shows is not known: the next pass sends in full, also when the board goes back to the last sent frame.
+			l.last = nil
 		}
 		return nil
 	}

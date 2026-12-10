@@ -74,14 +74,18 @@ func TestNoScanBeforeConnect(t *testing.T) {
 	}
 }
 
-// The scan gives each new advert data of the display once. Other displays and RSSI changes give nothing.
+// The scan gives each new advert data of the display twice. Other displays and more RSSI changes give nothing.
 func TestScanReports(t *testing.T) {
 	l, d, _ := linkKnown(t)
 	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -60}
 	if r := next(t, l); r.Source != buttons.Advert || r.Advert.DynamicData[0] != 0x09 || r.At.IsZero() {
 		t.Fatalf("report %+v", r)
 	}
-	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -70} // the same data
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -70} // the same data: once again
+	if r := next(t, l); r.Advert.DynamicData[0] != 0x09 {
+		t.Fatalf("report %+v, want byte 0x09 again", r)
+	}
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), RSSI: -80} // the same data: no more
 	d.adverts <- ble.Found{Address: "11:22:33:44:55:66", MSD: pressAdvert(0x0a)} // another display
 	d.adverts <- ble.Found{Address: linkAddr, MSD: []byte{1, 2}}                 // not readable
 	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x89)}
@@ -245,5 +249,19 @@ func TestButtonIndex(t *testing.T) {
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != ErrSize || l.Size().Buttons || l.ButtonIndex() != 0 {
 		t.Fatalf("Send = %v, Buttons %v, ButtonIndex() = %d; want ErrSize, false and 0 with no binary inputs", err,
 			l.Size().Buttons, l.ButtonIndex())
+	}
+}
+
+// A report that BlueZ held from before the scan (Found.Cached) is a connect target, but it gives no button report:
+// its press count can be of any age.
+func TestScanSkipsCached(t *testing.T) {
+	l, d, _ := linkKnown(t)
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x91), Cached: true}
+	d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x89)}
+	if r := next(t, l); r.Advert.DynamicData[0] != 0x89 {
+		t.Fatalf("report %+v, want byte 0x89: the cached report must not come", r)
+	}
+	if l.found.Address != linkAddr {
+		t.Fatalf("found %q, want the display as the connect target", l.found.Address)
 	}
 }

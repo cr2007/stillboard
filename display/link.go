@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"image"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/advert"
@@ -32,7 +30,6 @@ const foundFor = time.Minute
 type device interface {
 	ReadConfig() ([]byte, error)
 	ReadMSD() ([]byte, error)
-	SetSessionTimeout(t time.Duration)
 	Update(p *image.Paletted, f opendisplay.Frame, state *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error)
 	Buzzer(instance byte, cfg payload.BuzzerActivateConfig) error
 	SetBuzzerVolume(c *config.Config, percent int) error
@@ -51,7 +48,7 @@ type Link struct {
 
 	dev      device
 	unlock   func()
-	known    []string // the address of the last connect, in two forms, in memory only, for scrub
+	known    []string // the address of the last connect, in two forms, in memory only
 	name     string   // the device name of the last connect, in memory only, for scrub
 	upload   opendisplay.UploadOptions
 	compress bool
@@ -74,40 +71,31 @@ func NewLink(dir, lockPath string) *Link {
 		scan: ble.Scan, reports: make(chan buttons.Report, 64)}
 	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
 		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
-		if err == nil {
-			err = keyInUse(d)
-		}
 		if err != nil {
-			return nil, f, err // not a nil *Device in a non-nil interface
+			return nil, f, refused(err) // not a nil *Device in a non-nil interface
 		}
 		return d, f, nil
 	}
 	l.dial = func(f ble.Found) (device, error) { // what ble.Open does after its scan
-		conn, err := ble.Connect(f)
+		d, err := ble.OpenFound(f, "")
 		if err != nil {
-			return nil, err
-		}
-		d, _, err := opendisplay.OpenKeyFile(conn, "", f.Address)
-		if err == nil {
-			err = keyInUse(d)
-		}
-		if err != nil {
-			_ = conn.Close()
-			return nil, err
+			return nil, refused(err)
 		}
 		return d, nil
 	}
 	return l
 }
 
-// keyInUse closes d and refuses it when the display has a key file but answers as unclaimed: the frame would go with
-// no encryption, and another device can answer so with the address of the display.
-func keyInUse(d *opendisplay.Device) error {
-	if !d.Unclaimed() {
-		return nil
+// errUnclaimed tells the person what to do when the display has a key file but answers as unclaimed: the frame
+// would go with no encryption, and another device can answer so with the address of the display.
+var errUnclaimed = errors.New(`the display says it is not claimed, but it has a key file: run "opendisplay claim", or delete its key file`)
+
+// refused gives the error of a failed open: err, or [errUnclaimed] in its place. The library closed the link.
+func refused(err error) error {
+	if errors.Is(err, opendisplay.ErrUnclaimed) {
+		return errUnclaimed
 	}
-	_ = d.Close()
-	return errors.New(`the display says it is not claimed, but it has a key file: run "opendisplay claim", or delete its key file`)
+	return err
 }
 
 // Buttons gives the advert data of the display for a buttons.Tracker: from the scan while no link is open, and
@@ -175,13 +163,22 @@ func (l *Link) listen() error {
 	go func() {
 		defer close(done)
 		var last []byte
+		again := false
 		l.scanErr = l.scan(ctx, func(f ble.Found) {
 			if f.Address != addr { // another display
 				return
 			}
 			l.found, l.foundAt = f, time.Now()
-			if !bytes.Equal(f.MSD, last) { // the same data comes again with each RSSI change
-				last = f.MSD
+			if f.Cached {
+				return // BlueZ data from before this scan, of any age: a press tracker must not see it
+			}
+			// the same data comes again with each RSSI change: give new data twice, because the press tracker
+			// takes its baseline from a report that comes twice (a single report can be a BlueZ cache replay)
+			if !bytes.Equal(f.MSD, last) {
+				last, again = f.MSD, true
+				l.report(buttons.Advert, f.MSD)
+			} else if again {
+				again = false
 				l.report(buttons.Advert, f.MSD)
 			}
 		})
@@ -358,7 +355,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if aerr == nil {
 		sent.MV, sent.Seen = a.BatteryMV, time.Now()
 	}
-	// Step 4: read the device config and set the upload options from it.
+	// Step 4: read the device config and set the upload options from it. ReadConfig also sets the session timeout.
 	raw, err := dev.ReadConfig()
 	if err != nil {
 		return err
@@ -370,9 +367,6 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	caps, err := cfg.Capabilities()
 	if err != nil {
 		return err
-	}
-	if cfg.Security != nil {
-		dev.SetSessionTimeout(time.Duration(cfg.Security.SessionTimeoutSeconds) * time.Second)
 	}
 	if cfg.Power != nil && sent.MV != 0 {
 		sent.Chemistry = int(cfg.Power.CapacityEstimator)
@@ -423,32 +417,9 @@ func (l *Link) release() error {
 	return err
 }
 
-// linkAddress matches a MAC address with ":", "_" or "-" between the bytes.
-var linkAddress = regexp.MustCompile(`(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}`)
-
-// scrub gives err with the known address and name, and every MAC address, as "<display>".
+// scrub gives err with the known address (also in its key file form), the name (4 or more characters) and every
+// MAC address as "<display>", by [ble.Redact]. The result wraps err.
 func (l *Link) scrub(err error) error {
-	if err == nil {
-		return nil
-	}
-	orig := err.Error()
-	s := orig
-	for _, k := range l.known {
-		if k != "" {
-			s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(k)).ReplaceAllLiteralString(s, "<display>")
-		}
-	}
-	// a short name is a common word: scrub a whole word of 4 or more characters only
-	if utf8.RuneCountInString(l.name) >= 4 {
-		// the edges need no word character; run twice so two names with one space between both go
-		re := regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(l.name) + `($|[^\p{L}\p{N}_])`)
-		for range 2 {
-			s = re.ReplaceAllString(s, "${1}<display>${2}")
-		}
-	}
-	s = linkAddress.ReplaceAllLiteralString(s, "<display>")
-	if s == orig {
-		return err // nothing to scrub: keep the chain for errors.Is
-	}
-	return errors.New(s)
+	// Redact matches the name as runes and also as raw bytes, so a name with invalid UTF-8 goes raw
+	return ble.Redact(err, ble.Found{Address: l.Address(), Name: l.name})
 }

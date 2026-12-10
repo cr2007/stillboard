@@ -102,6 +102,9 @@ func (r *Retry) Trigger() {
 	}
 }
 
+// Spent reports whether the last round used all its tries. Only [Retry.Trigger] starts a new round.
+func (r Retry) Spent() bool { return r.Fails >= retryTries }
+
 // Sent clears the failures.
 func (r *Retry) Sent() { *r = Retry{} }
 

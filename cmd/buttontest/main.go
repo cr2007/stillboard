@@ -13,12 +13,13 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/advert"
-	"github.com/cr2007/go-opendisplay/config"
 	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/lock"
 )
@@ -181,21 +182,12 @@ func (p *printer) open() (*opendisplay.Device, error) {
 	if f.Address == "" {
 		return nil, ble.ErrNotFound
 	}
-	conn, err := ble.Connect(f)
+	dev, err := ble.OpenFound(f, "") // it closes the link on an error
 	if err != nil {
 		return nil, err
 	}
-	dev, _, err := opendisplay.OpenKeyFile(conn, "", f.Address)
-	if err != nil {
-		_ = conn.Close()
-		return nil, err
-	}
-	// as stillboard does: renew the session before the display ends it. The raw config stays in memory.
-	if raw, err := dev.ReadConfig(); err == nil {
-		if c, err := config.Parse(raw, false); err == nil && c.Security != nil {
-			dev.SetSessionTimeout(time.Duration(c.Security.SessionTimeoutSeconds) * time.Second)
-		}
-	}
+	// as stillboard does: ReadConfig sets the session timeout, so the session renews before the display ends it
+	_, _ = dev.ReadConfig()
 	return dev, nil
 }
 
@@ -286,10 +278,17 @@ func (p *printer) line(at time.Time, src, s string) {
 // macLike is a MAC address with separators, or 12 hex digits in a row (the key file name).
 var macLike = regexp.MustCompile(`(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}|[0-9a-f]{12}`)
 
-// scrub gives s with the name and every MAC address as "<display>". Hold p.mu.
+// scrub gives s with the name, the address of the display and every MAC address as "<display>". Hold p.mu.
 func (p *printer) scrub(s string) string {
+	// ble.Redact hides the address in a form that is no MAC, as the UUID of macOS; the rules below hide more
+	s = ble.Redact(errors.New(s), ble.Found{Address: p.addr}).Error()
 	if p.name != "" {
-		s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(p.name)).ReplaceAllLiteralString(s, "<display>")
+		// invalid bytes of the name can join a byte next to them into one rune, which the pattern misses: a raw copy first
+		if !utf8.ValidString(p.name) {
+			s = strings.ReplaceAll(s, p.name, "<display>")
+		}
+		// the advert name is raw bytes: each invalid byte goes as U+FFFD, which matches that byte in s
+		s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(string([]rune(p.name)))).ReplaceAllLiteralString(s, "<display>")
 	}
 	return macLike.ReplaceAllLiteralString(s, "<display>")
 }

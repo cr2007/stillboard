@@ -273,7 +273,8 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	tick := agentTick || shown
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
 	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
-	if trig || tick || hold {
+	// a spent round also starts again after the tick time: a quiet board gets no trigger (spec/tla/Loop.tla Converge)
+	if trig || tick || hold || l.retry.Spent() && !now.Before(l.lastTry.Add(tickEvery)) {
 		l.retry.Trigger()
 	}
 	c, err := l.cfg.Get()
@@ -549,6 +550,9 @@ func (l *loop) wake(now time.Time) time.Time {
 	if l.waiting {
 		add(l.sendAt)
 		add(l.retry.At)
+		if l.retry.Spent() {
+			add(l.lastTry.Add(tickEvery))
+		}
 	}
 	add(l.downSince.Add(downAfter))
 	if l.btn.page > 0 {

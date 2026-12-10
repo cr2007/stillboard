@@ -3,11 +3,12 @@ module github.com/cr2007/stillboard
 go 1.27.4
 
 require (
-	github.com/cr2007/go-opendisplay v0.9.3
+	github.com/cr2007/go-opendisplay v0.11.1
 	github.com/egoist/mygo v1.0.0-beta.6
 	github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06
 	golang.org/x/image v0.48.0
 	golang.org/x/text v0.44.0
+	pgregory.net/rapid v1.3.0
 )
 
 require (

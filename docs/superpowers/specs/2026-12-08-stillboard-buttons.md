@@ -174,7 +174,7 @@ Green, page rule (no candidate).
 - It joins `display.Battery` as a second source. The rule stays: a reading at start (the connect advert,
   as now, because the scan has no 5 publishes yet), then a new reading when the old one is 1 h old
   (question 7; built), never within 2 minutes after an upload. The chemistry still comes from the
-  config at connect. The publishes come from the scan and from `ReadMSD` (`display.Publishes`).
+  config at connect. The publishes come from the scan and from `ReadMSD` (`advert.BatteryFilter`).
 - This also fixes the held mode: before, it read the battery only at a connect, so its reading grew old.
 
 ## Library

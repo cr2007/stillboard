@@ -314,7 +314,7 @@ func PaintRows(c *screen.Canvas, lay image.Rectangle, m agents.Model, now time.T
 	y := lay.Min.Y
 	line, slots := compactPlan(lay, len(m.Rows))
 	if line {
-		drawText(c, lay.Min.X+2, y+1, titleBarText, compactLine(m, lay.Dx()))
+		drawText(c, lay.Min.X+2, y+1, titleBarText, compactLine(m, lay.Dx()-2))
 		y += 20
 	}
 	shown, more, pages := agents.Page(m.Rows, slots, m.Page)

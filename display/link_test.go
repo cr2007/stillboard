@@ -3,6 +3,7 @@ package display
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"os"
@@ -66,10 +67,9 @@ func (d *linkFake) scan(ctx context.Context, fn func(ble.Found)) error {
 	}
 }
 
-func (d *linkFake) ReadConfig() ([]byte, error)     { return d.cfg, nil }
-func (d *linkFake) SetSessionTimeout(time.Duration) {}
-func (d *linkFake) BytesSent() uint64               { return d.bytes }
-func (d *linkFake) Close() error                    { d.calls = append(d.calls, "close"); return nil }
+func (d *linkFake) ReadConfig() ([]byte, error) { return d.cfg, nil }
+func (d *linkFake) BytesSent() uint64           { return d.bytes }
+func (d *linkFake) Close() error                { d.calls = append(d.calls, "close"); return nil }
 
 // SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
 func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
@@ -616,4 +616,15 @@ func TestSetVolumeNoBuzzer(t *testing.T) {
 		t.Errorf("calls %v, want no write and no reboot", d.calls)
 	}
 	linkLockFree(t, lockPath)
+}
+
+// A display with a key file that answers as unclaimed gets the steps to fix it; other errors pass through.
+func TestRefused(t *testing.T) {
+	if err := refused(fmt.Errorf("open: %w", opendisplay.ErrUnclaimed)); err != errUnclaimed {
+		t.Errorf("unclaimed: %v", err)
+	}
+	other := errors.New("no reply")
+	if err := refused(other); err != other {
+		t.Errorf("other: %v", err)
+	}
 }

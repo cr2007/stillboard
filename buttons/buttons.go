@@ -2,6 +2,7 @@
 package buttons
 
 import (
+	"slices"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/advert"
@@ -44,47 +45,43 @@ type Report struct {
 	At     time.Time
 }
 
-// Tracker turns reports into actions. The press count of each button is the state, so a press that shows
-// in many reports, or in both sources, gives one action.
+// Tracker turns reports into actions. [advert.PressTracker] finds the presses from the press count of each
+// button: it takes the baseline, drops stale reports, and counts a press that shows in many reports, or in both
+// sources, once. Tracker gives one action per press for a step of up to [maxStep] presses, and a debounce per
+// button between reports, because the firmware counts each edge, also a bounce.
 type Tracker struct {
 	Index    int           // the button byte: binary_inputs[].button_data_byte_index (0 when the config has none)
 	Map      Map           // nil: DefaultMap
 	Debounce time.Duration // 0: the package Debounce
 
-	started bool
-	count   map[int]int       // the last press count seen for each button id
+	presses *advert.PressTracker // for index
+	index   int
+	based   bool              // the first ReadMSD gave the baseline
 	acted   map[int]time.Time // the last accepted press of each button id
 }
 
-// Feed gives the actions of one report.
+// Feed gives the actions of one report: one at most, also when the count shows more than one press.
 func (t *Tracker) Feed(r Report) []Action {
-	// Step 1: read the button byte, and set the baseline after a start or a restart.
-	e, ok := r.Advert.ButtonEvent(t.Index)
-	if !ok {
-		return nil
+	// Step 1: find the press. A new button byte starts a new baseline.
+	if t.presses == nil || t.index != t.Index {
+		t.presses, t.index, t.acted, t.based = advert.NewPressTracker(t.Index), t.Index, map[int]time.Time{}, false
 	}
-	if e.Raw == 0 { // the display restarted: new baseline
-		t.started = true
-		t.count, t.acted = map[int]int{}, map[int]time.Time{}
-		return nil
-	}
-	id, n := e.ButtonID, e.PressCount
-	if !t.started { // the first report after the start: baseline, no action
-		t.started = true
-		t.count, t.acted = map[int]int{id: n}, map[int]time.Time{}
-		return nil
-	}
-	// Step 2: find a new press from the change of the press count.
-	if old, seen := t.count[id]; !seen { // the first report of a button: its count can be from before the start
-		t.count[id] = n
-		if !e.Pressed {
+	// The baseline comes from the first ReadMSD: BlueZ replays a cached advert of any age at a scan start and after
+	// each disconnect, so an advert before it can hold a press from before the start (spec/tla rule pt2mr).
+	if !t.based {
+		if r.Source != Link {
 			return nil
 		}
-	} else if d := (n - old) & 15; d == 0 || d > 8 { // same press or release; d > 8 is an older byte (shortcut: 16 counts cannot tell)
+		t.presses.Feed(r.Advert) // the library takes a report that comes twice as the baseline
+		t.presses.Feed(r.Advert)
+		t.based = true
 		return nil
 	}
-	// Step 3: map the button to its action and drop a bounce.
-	t.count[id] = n
+	ps := t.presses.Feed(r.Advert)
+	if len(ps) == 0 {
+		return nil
+	}
+	// Step 2: map the press to its action and drop a bounce.
 	m, gap := t.Map, t.Debounce
 	if m == nil {
 		m = DefaultMap()
@@ -92,10 +89,22 @@ func (t *Tracker) Feed(r Report) []Action {
 	if gap == 0 {
 		gap = Debounce
 	}
+	id, n := ps[0].ButtonID, ps[0].Count // one button byte: one button
+	if n > 8 {
+		return nil // 9 to 15 on in 4 bits is 7 to 1 back: an older byte, not new presses
+	}
 	a, ok := m[id]
 	if at, seen := t.acted[id]; !ok || seen && r.At.Sub(at) < gap {
 		return nil
 	}
 	t.acted[id] = r.At
-	return []Action{a}
+	if n < 2 || n > maxStep {
+		n = 1 // a step of 5 to 8 comes from an old advert
+	}
+	return slices.Repeat([]Action{a}, n)
 }
+
+// maxStep is the largest press-count step that counts as that many presses: presses during one send (about 10 s)
+// give a step of 2 to 4. A step of 5 to 8 comes from an advert 5 or more publishes old (docs/spec/loop.md); it gives
+// one action. A step of 9 to 15 is a step back, so it gives none.
+const maxStep = 4

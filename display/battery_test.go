@@ -37,19 +37,3 @@ func TestText(t *testing.T) {
 		}
 	}
 }
-
-// The median of the last 5 publishes, each counted once, none within 2 min after an upload.
-func TestPublishes(t *testing.T) {
-	up := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
-	var p Publishes
-	for i, c := range []struct {
-		mv, want int // want 0: no median yet
-	}{{3500, 0}, {3700, 0}, {3720, 0}, {3710, 0}, {3730, 0}, {3740, 3720}, {3800, 3730}} {
-		seen := up.Add(time.Duration(i+1) * time.Minute) // the first is 1 min after the upload: not kept
-		p.Add(c.mv, i, seen, up)
-		p.Add(c.mv+90, i, seen.Add(time.Second), up) // the same publish (loop counter) again: not kept
-		if mv, ok := p.Median(); mv != c.want || ok != (c.want > 0) {
-			t.Errorf("publish %d: median %d %v, want %d", i, mv, ok, c.want)
-		}
-	}
-}

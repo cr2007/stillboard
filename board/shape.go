@@ -33,8 +33,16 @@ func shape(s string) string {
 	}
 	// Step 2: join the Arabic letters and get the level of each rune.
 	rs := join([]rune(s))
+	// shape draws one line: a paragraph separator in it (such as "\r") would start a new paragraph in x/text and
+	// turn the numbers after it. It gets its levels as a space.
+	line := slices.Clone(rs)
+	for i, r := range line {
+		if class(r) == bidi.B {
+			line[i] = ' '
+		}
+	}
 	var p bidi.Paragraph
-	if _, err := p.SetString(string(rs)); err != nil {
+	if _, err := p.SetString(string(line)); err != nil {
 		return s
 	}
 	o, err := p.Order()

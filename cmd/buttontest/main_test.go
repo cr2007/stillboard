@@ -45,3 +45,14 @@ func TestReport(t *testing.T) {
 		t.Errorf("%d reports, want 5", p.reports["advert"])
 	}
 }
+
+// On macOS the address is a UUID, not a MAC: scrub hides it too.
+func TestScrubUUIDAddress(t *testing.T) {
+	const uuid = "1A2B3C4D-0000-4000-8000-00805F9B34FB"
+	p := newPrinter(nil)
+	p.addr = uuid
+	got := p.scrub("write " + uuid + ": gone; " + strings.ToLower(uuid))
+	if strings.Contains(strings.ToUpper(got), "1A2B3C4D") || got != "write <display>: gone; <display>" {
+		t.Errorf("got %q", got)
+	}
+}

@@ -139,10 +139,12 @@ func TestServeStops(t *testing.T) {
 	e := newExits()
 	time.AfterFunc(10*time.Millisecond, cancel)
 	body := func() error { <-ctx.Done(); time.Sleep(5 * time.Millisecond); return nil } // like loop.Run while the stop frame goes out
-	if got := serve(ctx, func() { stops.Add(1) }, log.New(&buf, "", 0), 20*time.Millisecond, e.exit, body); got != 0 {
+	// 200 ms leaves room for a busy runner: Windows sleeps in steps of about 15.6 ms. A timer that fires after serve
+	// returned still shows within the 400 ms wait below.
+	if got := serve(ctx, func() { stops.Add(1) }, log.New(&buf, "", 0), 200*time.Millisecond, e.exit, body); got != 0 {
 		t.Fatalf("serve = %d, want 0", got)
 	}
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(400 * time.Millisecond)
 	if got := e.list(); len(got) != 0 {
 		t.Fatalf("exit after serve returned: %v", got)
 	}

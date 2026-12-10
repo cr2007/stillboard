@@ -300,7 +300,8 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
   holds pane names and the overlay text. No file keeps it, so each start sends a full frame.
 - A failed upload ("display not found" in the 5 s scan happens) is tried again: 3 tries, 10 s apart,
   then the next trigger tries again. That new round starts at least one gap (30 s) after the last
-  failed try, also for a change into NEEDS YOU.
+  failed try, also for a change into NEEDS YOU. With no trigger (a quiet board), a new round starts
+  5 min after the last failed try while a frame waits.
 - Measured on this display: connect 14 to 26 s, full refresh 4.8 s, partial refresh 13 to 22 s.
 
 ## Connection

@@ -160,4 +160,9 @@ func TestChildPath(t *testing.T) {
 	if p, err := childPath("/home/u/Editor.AppImage", "/tmp/.mount_EditorAB", deb); err != nil || p != "/opt/stillboard/stillboard" {
 		t.Fatalf("other AppImage: %q %v", p, err)
 	}
+	// an unknown program gives its error, not the AppImage: Start then runs with no guard
+	bad := func() (string, error) { return "", errors.New("no exe") }
+	if p, err := childPath("/home/u/stillboard-1.0-x86_64.AppImage", "/tmp/.mount_stillbXYZ", bad); err == nil || p != "" {
+		t.Fatalf("no exe: %q %v", p, err)
+	}
 }

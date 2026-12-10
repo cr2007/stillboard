@@ -3,6 +3,7 @@ package lock
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -10,23 +11,6 @@ import (
 	"runtime"
 	"testing"
 )
-
-func TestTryBusy(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "x.lock")
-	rel, err := Try(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Try(p); !errors.Is(err, ErrBusy) {
-		t.Fatalf("want ErrBusy, got %v", err)
-	}
-	rel()
-	rel2, err := Try(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rel2()
-}
 
 func TestTryMakesFolder(t *testing.T) {
 	rel, err := Try(filepath.Join(t.TempDir(), "a", "b.lock"))
@@ -44,6 +28,11 @@ func TestDevicePath(t *testing.T) {
 	if got := DevicePath(); got != "/r/opendisplay-device.lock" {
 		t.Fatalf("got %q", got)
 	}
+	// with no XDG_RUNTIME_DIR the path is in the runtime folder of the user
+	t.Setenv("XDG_RUNTIME_DIR", "")
+	if got, want := DevicePath(), fmt.Sprintf("/run/user/%d/opendisplay-device.lock", os.Getuid()); got != want {
+		t.Fatalf("no XDG_RUNTIME_DIR: got %q, want %q", got, want)
+	}
 }
 
 func TestInstancePath(t *testing.T) {
@@ -57,6 +46,7 @@ func TestInstancePath(t *testing.T) {
 	}
 }
 
+// TestReleaseTwice also checks ErrBusy and a new lock after a release.
 func TestReleaseTwice(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "x.lock")
 	rel, err := Try(p)

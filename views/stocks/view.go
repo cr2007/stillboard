@@ -29,6 +29,7 @@ func init() {
 	})
 }
 
+// defaultBase is the Alpha Vantage endpoint.
 const defaultBase = "https://www.alphavantage.co/query"
 
 // Config holds the options of the view.
@@ -37,6 +38,7 @@ type Config struct {
 	FetchAt string   // "HH:MM" local time of the daily fetch, default "06:00"
 }
 
+// state is the state of the last fetch.
 type state int
 
 const (
@@ -46,6 +48,7 @@ const (
 	stOffline
 )
 
+// tick is one ticker with its last answer.
 type tick struct {
 	sym string
 	at  time.Time // when the source last answered for sym, zero before that
@@ -53,10 +56,10 @@ type tick struct {
 	missing bool // the source has no series for the symbol
 }
 
-// View is the stock prices view.
 // callGap is the wait between two ticker requests. Tests set it to 0.
 var callGap = 1200 * time.Millisecond
 
+// View is the stock prices view. A mutex guards its data.
 type View struct {
 	BaseURL string // the API endpoint, changed by tests
 	Cache   string // the file that keeps the last answers over a restart; "" keeps none (tests)
@@ -88,15 +91,18 @@ func New(cfg Config, dir string, client *http.Client) *View {
 	return v
 }
 
+// Name gives "stocks".
 func (v *View) Name() string { return "stocks" }
 
 // Fetch gets one daily series per ticker. On an error it keeps the last good data and sets the state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {
+	// Step 1: read the key.
 	key, err := LoadKey(v.dir)
 	if err != nil {
 		v.setState(now, stNoKey)
 		return err
 	}
+	// Step 2: ask for each ticker that is due. The first error stops the loop.
 	var failure error
 	st := stOK
 	got := make(map[int]tick)
@@ -138,6 +144,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		}
 		break
 	}
+	// Step 3: keep the answers and the state, then write the cache.
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	for i, t := range got {
@@ -164,6 +171,7 @@ type cacheFile struct {
 	Ticks  []cachedTick `json:"ticks"`
 }
 
+// cachedTick is one tick in the Cache file.
 type cachedTick struct {
 	Sym     string    `json:"sym"`
 	At      time.Time `json:"at"`
@@ -248,6 +256,7 @@ func (v *View) Stale() {
 	v.last = time.Time{}
 }
 
+// newYork is the zone of the US closes. It is nil when the zone data is missing.
 var newYork, _ = time.LoadLocation("America/New_York")
 
 // usClosedSince reports whether sym is a US symbol (no exchange suffix) and New York had no new close after at.
@@ -275,20 +284,23 @@ func (v *View) slot(now time.Time) time.Time {
 	return s
 }
 
+// snapshot gives a copy of the ticks.
 func (v *View) snapshot() []tick {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return append([]tick(nil), v.ticks...)
 }
 
+// setState records a failed attempt at now with state s.
 func (v *View) setState(now time.Time, s state) {
 	v.mu.Lock()
 	v.last, v.st = now, s
 	v.mu.Unlock()
 }
 
-// Next gives the next fetch: at start now, then each day at FetchAt, and now when an edit added a symbol. An offline or key error retries in 30 min.
-// On a weekend a US symbol asks for nothing; other exchanges, and a holiday, give the old close, so the frame does not change.
+// Next gives the next fetch: at start now, then each day at FetchAt, and now when an edit added a symbol. An offline
+// or key error retries in 30 min. On a weekend a US symbol asks for nothing; other exchanges, and a holiday, give the
+// old close, so the frame does not change.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
 	last, st, burst := v.last, v.st, v.burst
@@ -361,7 +373,7 @@ func (v *View) Bar(now time.Time) (string, string) {
 	return "Stocks", "close " + nt.Format("Mon 2 Jan")
 }
 
-// notice gives the notice text for the frame, or "" when the view can paint data.
+// notice gives the notice text for the frame, or "" when the view can paint data. Call it with v.mu held.
 func (v *View) notice() string {
 	if v.st == stNoKey {
 		return "Set the stock key in the app"

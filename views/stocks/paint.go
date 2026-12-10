@@ -12,11 +12,13 @@ import (
 	"github.com/cr2007/stillboard/views"
 )
 
+// bold21 is the notice and fallback price style; text16 is the price style of the compact cells.
 var (
 	bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
 	text16 = screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}
 )
 
+// ink sets the pixel at (x, y) to black.
 func ink(c *screen.Canvas, x, y int) { c.SetColorIndex(x, y, 1) }
 
 // price rounds once, so 1.999 gives "2.00", not "1.00".
@@ -40,6 +42,7 @@ func (t tick) change() (chg, pct float64) {
 	return chg, chg / t.closes[n-2] * 100
 }
 
+// hasData reports whether t has a close.
 func (t tick) hasData() bool { return len(t.closes) > 0 }
 
 // currency gives the sign before a price: "$" for a ticker with no exchange suffix (US), else the currency of the
@@ -63,6 +66,7 @@ func currency(sym string) string {
 // last gives the last close with its currency sign.
 func (t tick) last() string { return currency(t.sym) + price(t.closes[len(t.closes)-1]) }
 
+// pctText gives the change of t in percent with its sign: "+1.25%".
 func pctText(t tick) string { _, p := t.change(); return fmt.Sprintf("%+.2f%%", p) }
 
 // fit cuts s until it is not wider than w.
@@ -134,6 +138,7 @@ func spark(c *screen.Canvas, r image.Rectangle, v []float64, fill bool) {
 	c.Fill(image.Rect(r.Max.X-3, ly-2, r.Max.X+2, ly+3), screen.Black, 2)
 }
 
+// small reports whether a box gets a compact layout (strip panels and mashup quadrants).
 func small(b image.Rectangle) bool { return b.Dy() < 180 || b.Dx() < 300 }
 
 // Paint draws the tiles in box. A small box gets the compact layout.
@@ -159,6 +164,7 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	}
 }
 
+// paintNotice paints s in the center of box, in a smaller style when it is too wide.
 func paintNotice(c *screen.Canvas, box image.Rectangle, s string) {
 	st := bold21
 	if st.Width(s) > box.Dx() {

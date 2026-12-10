@@ -58,6 +58,7 @@ func wideMode(goos string, m os.FileMode) error {
 	return fmt.Errorf("stocks.key mode %o is too wide, use 0600", m.Perm())
 }
 
+// outcome is the kind of one TIME_SERIES_DAILY answer.
 type outcome int
 
 const (
@@ -67,6 +68,7 @@ const (
 	errUnknown
 )
 
+// series is the newest daily closes of one symbol.
 type series struct {
 	dates  []string // oldest first, "2006-01-02"
 	closes []float64
@@ -132,6 +134,7 @@ func (v *View) get(ctx context.Context, key, sym string) ([]byte, error) {
 	return b, nil
 }
 
+// The limit kinds of [limitKind]. Next retries soon after errBurst only.
 var (
 	errBurst   = errors.New("rate limit (per second)")
 	errDay     = errors.New("rate limit (per day)")

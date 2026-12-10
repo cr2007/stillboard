@@ -244,8 +244,6 @@ func golden(t *testing.T, c *screen.Canvas, name string) {
 		}
 	}
 	if diff > 0 {
-		got := filepath.Join(t.TempDir(), name)
-		writePNG(t, got, c)
 		t.Errorf("%s: %d pixels differ", name, diff)
 	}
 }
@@ -300,5 +298,26 @@ func TestFirstFetchFails(t *testing.T) {
 		if _, in := v.Bar(now); in != c.inst {
 			t.Errorf("%v: instance %q, want %q", c.err, in, c.inst)
 		}
+	}
+}
+
+func TestCIOf(t *testing.T) {
+	for s, want := range map[string]ci{"SUCCESS": ciPass, "FAILURE": ciFail, "ERROR": ciFail, "PENDING": ciRun, "EXPECTED": ciRun, "": ciNone, "NEW": ciNone} {
+		if got := ciOf(s); got != want {
+			t.Errorf("ciOf(%q) = %v, want %v", s, got, want)
+		}
+	}
+}
+
+// gh can exit 0 with a GraphQL error in the answer. It is a failed fetch: the view keeps its data.
+func TestGraphQLError(t *testing.T) {
+	v := fetched(t, Config{})
+	later := now.Add(time.Hour)
+	v.run = fake([]byte(`{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for user"}]}`), nil)
+	if err := v.Fetch(context.Background(), later); err == nil {
+		t.Fatal("no error")
+	}
+	if v.st != stRate || len(v.repos) != 6 || !v.Next(later).Equal(later.Add(every)) {
+		t.Errorf("state %d, %d repos, next %v", v.st, len(v.repos), v.Next(later))
 	}
 }

@@ -26,6 +26,7 @@ import (
 // linkFor is the link time of one per-update cycle: about one send (connect 14 to 26 s, refresh 5 to 22 s).
 const linkFor = 20 * time.Second
 
+// main reads the flags and runs the test.
 func main() {
 	dur := flag.Duration("t", 2*time.Minute, "stop after `DURATION`")
 	hold := flag.Bool("hold", false, "held-link case: scan 5 s, then hold a link for the rest of the run and scan on")
@@ -38,6 +39,8 @@ func main() {
 	}
 }
 
+// run takes the device lock and runs the test for dur: a scan only, or a held link (hold), or a link each cycle.
+// poll is the time between two link reads.
 func run(dur time.Duration, hold bool, cycle, poll time.Duration) error {
 	if hold && cycle > 0 {
 		return errors.New("give -hold or -cycle, not both")
@@ -88,6 +91,7 @@ type printer struct {
 	volts   volts
 }
 
+// newPrinter gives a printer that writes to w.
 func newPrinter(w io.Writer) *printer {
 	return &printer{w: w, track: map[string]*tracker{"advert": newTracker(), "link": newTracker()},
 		bad: map[string]bool{}, reports: map[string]int{}, presses: map[string]int{}}
@@ -103,6 +107,7 @@ func (p *printer) run(ctx context.Context, hold bool, cycle, poll time.Duration)
 		scanFor = 5 * time.Second // the same scan time as ble.Open
 	}
 	for {
+		// Step 1: scan, then open a link to the display.
 		sctx, cancel := context.WithTimeout(ctx, scanFor)
 		err := p.scan(sctx) // one process can run one scan: it ends before the connect
 		cancel()
@@ -119,6 +124,7 @@ func (p *printer) run(ctx context.Context, hold bool, cycle, poll time.Duration)
 			continue
 		}
 		p.note("link: open")
+		// Step 2: read over the link until it ends. A held link scans at the same time.
 		lctx, lcancel := context.WithTimeout(ctx, linkFor)
 		if hold {
 			lctx, lcancel = context.WithCancel(ctx)
@@ -132,6 +138,7 @@ func (p *printer) run(ctx context.Context, hold bool, cycle, poll time.Duration)
 		<-lctx.Done()
 		lcancel()
 		<-done
+		// Step 3: close the link. A cycle starts again.
 		if cerr := dev.Close(); cerr != nil {
 			p.note("link close: " + cerr.Error())
 		}
@@ -264,6 +271,7 @@ func (p *printer) status(ctx context.Context, d time.Duration) {
 	}
 }
 
+// note prints s as one line with no source.
 func (p *printer) note(s string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

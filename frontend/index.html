@@ -162,7 +162,7 @@
           <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
           <button class="btn btn--small" type="button" id="stocks-fetch" aria-describedby="fetch-help"><svg class="ico" aria-hidden="true"><use href="#i-fetch"/></svg><span class="btn__label">Fetch now</span></button>
         </div>
-        <p class="field__help" id="fetch-help">Fetch now asks for every ticker, one request each; the free key allows 25 a day. The free key gives one close per day, not the price during the day.</p>
+        <p class="field__help" id="fetch-help">Fetch now asks for every ticker, one request each; the free key allows 25 a day. The free key gives one close per day, not the price during the day. A US ticker (no exchange suffix) asks only after a new New York close, so weekends cost no requests.</p>
         <label for="stock-key">Stock key</label>
         <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state"><span id="key-state">No key</span></div>
         <div class="apply">

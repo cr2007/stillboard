@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata" // New York time on systems with no zone files (Windows)
 
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/views"
@@ -102,6 +104,9 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	for i, t := range v.snapshot() {
 		if !t.at.IsZero() && !t.at.Before(due) {
 			continue // fetched since the last fetch_at, for example before a reorder
+		}
+		if !t.at.IsZero() && usClosedSince(t.sym, t.at, now) {
+			continue // a weekend: the answer would be the same close
 		}
 		if asked++; asked > 1 && callGap > 0 { // the free key allows about one request a second
 			select {
@@ -243,6 +248,23 @@ func (v *View) Stale() {
 	v.last = time.Time{}
 }
 
+var newYork, _ = time.LoadLocation("America/New_York")
+
+// usClosedSince reports whether sym is a US symbol (no exchange suffix) and New York had no new close after at.
+// A close counts at 16:30 New York time on a weekday.
+// shortcut: exchange holidays still cost one request each; add a holiday list if the daily limit gets tight.
+func usClosedSince(sym string, at, now time.Time) bool {
+	if strings.Contains(sym, ".") || newYork == nil {
+		return false
+	}
+	ny := now.In(newYork)
+	c := time.Date(ny.Year(), ny.Month(), ny.Day(), 16, 30, 0, 0, newYork)
+	for c.After(ny) || c.Weekday() == time.Saturday || c.Weekday() == time.Sunday {
+		c = c.AddDate(0, 0, -1)
+	}
+	return !c.After(at)
+}
+
 // slot gives the last fetch_at time at or before now.
 func (v *View) slot(now time.Time) time.Time {
 	h, m := v.fetchAt()
@@ -266,7 +288,7 @@ func (v *View) setState(now time.Time, s state) {
 }
 
 // Next gives the next fetch: at start now, then each day at FetchAt, and now when an edit added a symbol. An offline or key error retries in 30 min.
-// A weekend or holiday fetch gives the old close, so the frame does not change.
+// On a weekend a US symbol asks for nothing; other exchanges, and a holiday, give the old close, so the frame does not change.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
 	last, st, burst := v.last, v.st, v.burst

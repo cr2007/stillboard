@@ -187,7 +187,7 @@ The stock key is not in `config.json`. It is in `stocks.key` (see "The stock key
 | `views[].private` | `false` | `true` or `false` | `repos` only. Show private repositories. |
 | `views[].active_days` | `30` | 1 to 365 | `repos` only. Show repositories pushed in the last N days. |
 | `views[].tickers` | none | 0 to 6 symbols, each once, capital letters, digits, `.` and `-`, up to 20 characters (for example `AAPL`, `RELIANCE.BSE`, `BRK-B`) | `stocks` only. The symbols as the source writes them. |
-| `views[].fetch_at` | `"06:00"` | `HH:MM`, local time | `stocks` only. The time of the daily fetch. |
+| `views[].fetch_at` | `"06:00"` | `HH:MM`, local time | `stocks` only. The time of the daily fetch. A US ticker (no exchange suffix) is asked only after a new New York close (16:30 on a weekday). |
 | `views[].show` | `["agents", "contributions", "repos", "stocks"]` | 4 names, each of those 4 once | `mashup` only. The views of the quadrants, row by row. |
 | `alerts.chirp` | `true` | `true` or `false` | Chirp when the overlay opens. |
 | `alerts.gap_min` | `5` | `1`, `5` or `10` | Minimum minutes between two chirps. |

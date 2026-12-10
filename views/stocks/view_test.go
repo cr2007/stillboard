@@ -321,7 +321,7 @@ func TestUnknownTicker(t *testing.T) {
 }
 
 func TestOfflineKeepsDataAndHidesKey(t *testing.T) {
-	v, _ := newTest(t, okHandler, "AAPL")
+	v, _ := newTest(t, okHandler, "RELIANCE.BSE")        // not US: New York has no close between the two fetches
 	v.Fetch(context.Background(), fri.Add(-7*time.Hour)) // 05:00, before fetch_at: the fetch at 15:00 is due
 	v.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, fmt.Errorf("dial tcp") })
 	now := fri.Add(3 * time.Hour)
@@ -469,5 +469,26 @@ func TestCurrency(t *testing.T) {
 	tk := tick{sym: "AAPL", closes: []float64{1, 1234.5}}
 	if got := tk.last(); got != "$1,234.50" {
 		t.Errorf("last = %q", got)
+	}
+}
+
+// A US symbol asks only when New York had a new close: the Friday and Saturday fetches in India ask, Sunday and
+// Monday do not, Tuesday does. A symbol of another exchange keeps the daily slot.
+func TestUSWeekendSkip(t *testing.T) {
+	ist := time.FixedZone("IST", 5*3600+1800)
+	asked := map[string]int{}
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		asked[r.URL.Query().Get("symbol")]++
+		okHandler(w, r)
+	}, "AAPL", "RELIANCE.BSE")
+	want := []int{1, 2, 2, 2, 3} // AAPL after each fetch, Friday to Tuesday
+	for i, n := range want {
+		at := time.Date(2026, 12, 4+i, 6, 0, 0, 0, ist) // 06:00 in India is 19:30 the day before in New York
+		if err := v.Fetch(context.Background(), at); err != nil {
+			t.Fatal(err)
+		}
+		if asked["AAPL"] != n || asked["RELIANCE.BSE"] != i+1 {
+			t.Fatalf("%s: AAPL asked %d times, want %d; RELIANCE.BSE %d, want %d", at.Weekday(), asked["AAPL"], n, asked["RELIANCE.BSE"], i+1)
+		}
 	}
 }

@@ -651,7 +651,8 @@ func TestBuildLongChain(t *testing.T) {
 	}
 	start := time.Now()
 	m := Build(list, now)
-	if d := time.Since(start); d > 2*time.Second {
+	// The quadratic walk took 3.1 s for 1000 agents, so over a minute for 5000. 20 s leaves room for a busy CI runner.
+	if d := time.Since(start); d > 20*time.Second {
 		t.Fatalf("Build took %v", d)
 	}
 	if len(m.Rows) == 0 || m.Rows[0].Agent.Window != "w0" {

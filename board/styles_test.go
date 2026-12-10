@@ -46,6 +46,6 @@ func TestBoardScripts(t *testing.T) {
 
 func TestOverlayScripts(t *testing.T) {
 	c := screen.NewSize(800, 480, false)
-	Frame(c, scripts(), now, true)
+	Frame(c, scripts(), now, true, false)
 	golden(t, c, "overlay-scripts-800x480.png")
 }

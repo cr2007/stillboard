@@ -16,10 +16,11 @@ import (
 
 // Size is what stillboard keeps of the device config, in display.json.
 type Size struct {
-	Width    int `json:"width"`
-	Height   int `json:"height"`
-	Rotation int `json:"rotation"`     // degrees: 0, 90, 180, 270
-	Scheme   int `json:"color_scheme"` // 0 is monochrome
+	Width    int  `json:"width"`
+	Height   int  `json:"height"`
+	Rotation int  `json:"rotation"`          // degrees: 0, 90, 180, 270
+	Scheme   int  `json:"color_scheme"`      // 0 is monochrome
+	Buttons  bool `json:"buttons,omitempty"` // the panel has buttons, so the overlay can name the green button
 }
 
 // DefaultSize is the size before the first connect, and when display.json is missing or bad.

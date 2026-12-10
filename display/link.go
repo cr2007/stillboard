@@ -388,7 +388,8 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	}
 	l.compress = d.SupportsZip() || d.SupportsStreamingDecompression()
 	// Step 5: check the size. A new size gives ErrSize, so the caller paints again.
-	s := Size{Width: int(caps.Width), Height: int(caps.Height), Rotation: caps.Rotation, Scheme: int(caps.ColorScheme)}
+	s := Size{Width: int(caps.Width), Height: int(caps.Height), Rotation: caps.Rotation, Scheme: int(caps.ColorScheme),
+		Buttons: len(cfg.BinaryInputs) > 0}
 	if !s.valid() {
 		return fmt.Errorf("the display reports a size of %d x %d px; stillboard supports 1 to 4000 px", s.Width, s.Height)
 	}

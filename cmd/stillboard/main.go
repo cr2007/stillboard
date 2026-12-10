@@ -91,7 +91,7 @@ func render(args []string, stderr io.Writer) int {
 		return 1
 	}
 	c := screen.NewSize(*w, *h, false)
-	board.Frame(c, agents.Build(list, now), now, true)
+	board.Frame(c, agents.Build(list, now), now, true, false) // no panel: no button to name
 	// Step 3: write the PNG. A failed write removes the file.
 	f, err := os.Create(*out)
 	if err != nil {

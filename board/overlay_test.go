@@ -34,7 +34,7 @@ func TestShade(t *testing.T) {
 func TestOverlayGolden(t *testing.T) {
 	for _, s := range []image.Point{{800, 480}, {400, 300}, {296, 128}, {480, 800}, {300, 400}, {128, 296}} {
 		c := screen.NewSize(s.X, s.Y, false)
-		Frame(c, fixture(t), now, true)
+		Frame(c, fixture(t), now, true, false)
 		golden(t, c, fmt.Sprintf("overlay-%dx%d.png", s.X, s.Y))
 	}
 	for _, tc := range []struct{ name, msg, blockedBy string }{
@@ -48,7 +48,7 @@ func TestOverlayGolden(t *testing.T) {
 		a.Message, a.BlockedBy = tc.msg, tc.blockedBy
 		m.Overlay = &a
 		c := screen.NewSize(800, 480, false)
-		Frame(c, m, now, true)
+		Frame(c, m, now, true, false)
 		golden(t, c, "overlay-"+tc.name+"-800x480.png")
 	}
 }
@@ -58,7 +58,7 @@ func TestOverlayHeadStaysInBox(t *testing.T) {
 	// 100x300: box (8,20)-(92,280), head line y 37 to 58; 100x100: one-line box (8,24)-(92,76), line y 41 to 62
 	for _, tc := range []struct{ h, top int }{{300, 37}, {100, 41}} {
 		c := screen.NewSize(100, tc.h, false)
-		Overlay(c, *m.Overlay, m.Label(*m.Overlay), m.MoreNeedYou, now, true)
+		Overlay(c, *m.Overlay, m.Label(*m.Overlay), m.MoreNeedYou, now, true, false)
 		for y := tc.top; y < tc.top+21; y++ {
 			for _, x := range []int{6, 7, 92, 93} {
 				if c.ColorIndexAt(x, y) == 1 {
@@ -85,7 +85,7 @@ func shows(c *screen.Canvas, x, top, x1 int, st screen.Style, s string) bool {
 
 func TestOverlayNameFirst(t *testing.T) {
 	c := screen.NewSize(400, 300, false)
-	Frame(c, fixture(t), now, true)
+	Frame(c, fixture(t), now, true, false)
 	// box (20,20)-(380,280): the head text starts at x 72, top 37, and stops at x 360
 	if !shows(c, 72, 37, 360, bold21, "release prep  4m") {
 		t.Error("the head does not show the full label and the age")
@@ -94,7 +94,7 @@ func TestOverlayNameFirst(t *testing.T) {
 
 func TestOverlayOneLine(t *testing.T) {
 	c := screen.NewSize(296, 128, false)
-	Frame(c, fixture(t), now, true)
+	Frame(c, fixture(t), now, true, false)
 	// one-line box (20,38)-(276,90): a 3 px border, paper inside, the text from x 72, top 55
 	if c.ColorIndexAt(148, 38) != 1 || c.ColorIndexAt(148, 41) != 0 || c.ColorIndexAt(148, 86) != 0 {
 		t.Error("no one-line box in the middle row")
@@ -109,7 +109,7 @@ func TestOverlayEmptyMessageFolderUp(t *testing.T) {
 	a := *m.Overlay
 	a.Message, a.BlockedBy = "", "question"
 	c := screen.NewSize(800, 480, false)
-	Overlay(c, a, m.Label(a), 0, now, true)
+	Overlay(c, a, m.Label(a), 0, now, true, false)
 	// box (90,110)-(710,370): with one question line, the folder line takes the second line place, top 208
 	if !shows(c, 110, 208, 690, screen.LabelBase, "in "+a.Folder()) {
 		t.Error("the folder line is not under the one-line question")
@@ -126,7 +126,7 @@ func TestOverlayNoFolder(t *testing.T) {
 		a := *m.Overlay
 		a.Message, a.BlockedBy, a.Cwd = tc.msg, "approval", ""
 		c := screen.NewSize(800, 480, false)
-		Overlay(c, a, m.Label(a), 0, now, true)
+		Overlay(c, a, m.Label(a), 0, now, true, false)
 		if !shows(c, 125, tc.top, 680, screen.LabelBase, "") {
 			t.Errorf("message %q: a folder line shows at top %d with no folder", tc.msg, tc.top)
 		}
@@ -152,7 +152,7 @@ func TestOverlayOneLineNeedsYou(t *testing.T) {
 	a := *m.Overlay
 	a.Name, a.StateAt = "ab", now.Add(-4*time.Minute).UnixNano()
 	c := screen.NewSize(400, 120, false)
-	Overlay(c, a, "ab", 0, now, true)
+	Overlay(c, a, "ab", 0, now, true, false)
 	// one-line box (20,34)-(380,86): the text starts at x 72, top 51
 	if !shows(c, 72, 51, 360, bold21, "ab needs you 4m") {
 		t.Error("the one-line box does not show the label, needs you and the age")
@@ -175,7 +175,7 @@ func TestOverlayArabicLabelFirst(t *testing.T) {
 		{400, 120, 72, 51, " needs you 4m"},
 	} {
 		c := screen.NewSize(tc.w, tc.h, false)
-		Overlay(c, a, nur, 0, now, true)
+		Overlay(c, a, nur, 0, now, true, false)
 		if !shows(c, tc.x, tc.top, tc.x+wl, bold21, nur) || !shows(c, tc.x+wl, tc.top, tc.w-40, bold21, tc.rest) {
 			t.Errorf("%dx%d: want the label, then %q", tc.w, tc.h, tc.rest)
 		}
@@ -187,9 +187,9 @@ func TestOverlayUnmasked(t *testing.T) {
 	a := *m.Overlay
 	a.Message, a.BlockedBy = "approve Bash: deploy --token=ghp_a1B2c3D4e5F6g7H8i9J0", "approval"
 	masked := screen.NewSize(800, 480, false)
-	Overlay(masked, a, m.Label(a), 0, now, true)
+	Overlay(masked, a, m.Label(a), 0, now, true, false)
 	plain := screen.NewSize(800, 480, false)
-	Overlay(plain, a, m.Label(a), 0, now, false)
+	Overlay(plain, a, m.Label(a), 0, now, false, false)
 	// The command box of the 800x480 overlay: the overlay rect starts at (90, 110); the box is at x+0, y+110 to y+170.
 	box := image.Rect(110, 220, 690, 280)
 	same := true
@@ -203,5 +203,26 @@ func TestOverlayUnmasked(t *testing.T) {
 	}
 	if same {
 		t.Error("the mask switch changes no pixel in the command box")
+	}
+}
+
+// The last line names the green button only when the panel has buttons, in the longest form that fits the box.
+func TestOverlayActLine(t *testing.T) {
+	cases := []struct {
+		w, h, x, top, x1 int
+		buttons          bool
+		want             string
+	}{
+		{800, 480, 110, 330, 690, false, "Review it on the machine."},
+		{800, 480, 110, 330, 690, true, "Press green to go to the pane, or review it on the machine."},
+		{480, 800, 40, 490, 440, true, "Press green to go to the pane."},
+		{300, 400, 40, 290, 260, true, "Green: go to the pane."},
+	}
+	for _, tc := range cases {
+		c := screen.NewSize(tc.w, tc.h, false)
+		Frame(c, fixture(t), now, true, tc.buttons)
+		if !shows(c, tc.x, tc.top, tc.x1, screen.LabelBase, tc.want) {
+			t.Errorf("%dx%d buttons %v: the last line is not %q", tc.w, tc.h, tc.buttons, tc.want)
+		}
 	}
 }

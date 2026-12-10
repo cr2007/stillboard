@@ -231,6 +231,10 @@ func TestButtonIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.cfg = b
+	// The buttons are part of the panel description: a change gives ErrSize, so the caller paints again.
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != ErrSize || !l.Size().Buttons {
+		t.Fatalf("Send = %v, Buttons %v; want ErrSize and true", err, l.Size().Buttons)
+	}
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +242,8 @@ func TestButtonIndex(t *testing.T) {
 		t.Fatalf("ButtonIndex() = %d, want 3", l.ButtonIndex())
 	}
 	d.cfg = linkConfig(t, 800, 480)
-	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.ButtonIndex() != 0 {
-		t.Fatalf("Send = %v, ButtonIndex() = %d, want 0 with no binary inputs", err, l.ButtonIndex())
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != ErrSize || l.Size().Buttons || l.ButtonIndex() != 0 {
+		t.Fatalf("Send = %v, Buttons %v, ButtonIndex() = %d; want ErrSize, false and 0 with no binary inputs", err,
+			l.Size().Buttons, l.ButtonIndex())
 	}
 }

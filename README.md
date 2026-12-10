@@ -144,7 +144,7 @@ The display has three buttons. Seen from the front, from left to right:
 
 - First white button: previous view.
 - Second white button: next view.
-- Green button: go to the pane that needs you. Each press goes to the next pane that needs you. When no agent needs you, it shows the next page of the board (when the agents do not fit on one page).
+- Green button: go to the pane that needs you. While the NEEDS YOU box shows, the press goes to its pane, and the box says so. Each later press goes to the next pane that needs you. When no agent needs you, it shows the next page of the board (when the agents do not fit on one page).
 
 The buttons work when stillboard can see the display adverts.
 With one view on, the white buttons do nothing.

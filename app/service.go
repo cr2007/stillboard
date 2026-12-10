@@ -201,11 +201,11 @@ func (s *Service) Preview(overlay bool) Frame {
 	switch {
 	case v != nil:
 		views.Frame(cv, v, now)
-		board.PaintOverlay(cv, m, now, mask)
+		board.PaintOverlay(cv, m, now, mask, size.Buttons)
 	case err != nil:
 		board.Notice(cv, "tuios is not running", now)
 	default:
-		board.Frame(cv, m, now, mask)
+		board.Frame(cv, m, now, mask, size.Buttons)
 	}
 	return frameOf(cv.Paletted, now, "", 0)
 }

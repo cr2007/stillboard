@@ -19,7 +19,7 @@ func BenchmarkPayload(b *testing.B) {
 	w, h := s.Canvas()
 	frame := func(l []agents.Agent, t time.Time) display.Frame {
 		cv := screen.NewSize(w, h, false)
-		Frame(cv, agents.Build(l, t), t, true)
+		Frame(cv, agents.Build(l, t), t, true, false)
 		f, err := display.Prepare(cv.Paletted, s)
 		if err != nil {
 			b.Fatal(err)

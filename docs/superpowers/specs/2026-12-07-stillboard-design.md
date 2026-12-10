@@ -248,8 +248,10 @@ Minimum size 20 px. The mockup code that draws them is the starting point (see "
   - The command in one line in a bordered box (TRMNL21 Bold), with the folder under it. A path keeps
     its start and its end, with "..." in the middle, because the file name is at the end. Other
     commands are cut at the end.
-  - The folder line "in <folder>", "N more agents need you", and "Review it on the machine." Phase 5 adds
-    "Button 2: go to the pane."
+  - The folder line "in <folder>", "N more agents need you", and "Review it on the machine." When the
+    panel has buttons, the last line names the green button, in the longest form that fits: "Press green
+    to go to the pane, or review it on the machine.", "Press green to go to the pane.", "Green: go to the
+    pane." The green button then goes to the pane of the box first.
   - When the box would be less than 150 px high (296x128 display), a one-line box shows the icon and
     "<label> needs you <age>". When that does not fit, "needs you" goes (the icon says it) and the
     label is cut.

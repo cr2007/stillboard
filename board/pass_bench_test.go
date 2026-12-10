@@ -35,7 +35,7 @@ func BenchmarkPass(b *testing.B) {
 	w, h := s.Canvas()
 	m := agents.Build(list, now)
 	cv := screen.NewSize(w, h, false)
-	Frame(cv, m, now, true)
+	Frame(cv, m, now, true, false)
 	last, err := display.Prepare(cv.Paletted, s)
 	if err != nil {
 		b.Fatal(err)
@@ -46,7 +46,7 @@ func BenchmarkPass(b *testing.B) {
 			m := agents.Build(list, now)
 			for range 2 {
 				cv := screen.NewSize(w, h, false)
-				Frame(cv, m, now, true)
+				Frame(cv, m, now, true, false)
 				f, err := display.Prepare(cv.Paletted, s)
 				if err != nil {
 					b.Fatal(err)
@@ -66,7 +66,7 @@ func BenchmarkPass(b *testing.B) {
 	b.Run("paint", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			Frame(screen.NewSize(w, h, false), m, now, true)
+			Frame(screen.NewSize(w, h, false), m, now, true, false)
 		}
 	})
 	b.Run("prepare", func(b *testing.B) {

@@ -309,7 +309,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	var draw func(*screen.Canvas, time.Time)
 	switch {
 	case view == "agents" && !down:
-		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets) }
+		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons) }
 	case down && l.views.Shows(view, "agents") && force == "" && now.Before(l.downSince.Add(downAfter)):
 		l.settle() // while tuios is down, the agents send no frame but the notice
 		return nil
@@ -327,7 +327,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		v := l.views.View(view, views.Agents{M: m, Down: down, At: at})
 		draw = func(cv *screen.Canvas, t time.Time) {
 			views.Frame(cv, v, t)
-			board.PaintOverlay(cv, m, t, c.Board.MaskSecrets)
+			board.PaintOverlay(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons)
 		}
 	}
 

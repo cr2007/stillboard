@@ -16,7 +16,7 @@ const freshness = "needs firmware fact: an advert never holds older data than a 
 // TestProtocolOldPressByte, which must not act.
 func TestProtocolRestartNotSeen(t *testing.T) {
 	t.Skip(freshness + "; and the reboot flag (status bit 1) on in each report from a restart to the next connect " +
-		"(2.27.1 main.cpp:258-264, 614), so a tracker can clear its counts (rule rf, Buttons_rf.cfg)")
+		"(2.27.1 main.cpp:258-264, 614), so a tracker can clear its counts")
 	run(t, &Tracker{}, []step{
 		{Link, b(0, 1, false), 0, nil}, // baseline
 		{Advert, b(0, 1, true), 5000, []Action{Green}},
@@ -50,8 +50,8 @@ func TestProtocolOldRelease(t *testing.T) {
 	})
 }
 
-// Buttons_release.cfg: a prev view press after the start that the tracker sees only by its release. The goal of
-// db6c5f5: it must act. Its bytes have the same shape as in TestProtocolOldRelease, which must not act.
+// Buttons_live.cfg (ReleaseActs): a prev view press after the start that the tracker sees only by its release.
+// The goal of db6c5f5: it must act. Its bytes have the same shape as in TestProtocolOldRelease, which must not act.
 func TestProtocolFirstRelease(t *testing.T) {
 	t.Skip(freshness)
 	run(t, &Tracker{}, []step{

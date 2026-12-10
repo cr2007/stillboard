@@ -21,7 +21,7 @@
 (* Not modelled: the 300 ms debounce (no bounce, and two presses of one    *)
 (* button are more than 300 ms apart) and the id map (all ids map).        *)
 (***************************************************************************)
-EXTENDS Naturals
+EXTENDS Naturals, Sequences
 
 CONSTANTS
     Btns,             \* the button ids: {0, 1, 2}
@@ -38,6 +38,9 @@ CONSTANTS
                       \* "pt": advert.PressTracker of go-opendisplay (local, not released; see PtFeed)
                       \* "ptb": "pt", and an advert before the first ReadMSD does nothing (no baseline from a replay)
                       \* "ptr": "ptb", and a stale report keeps the loop of the last report that was not stale
+                      \* "pt2": advert.PressTracker of go-opendisplay 27e727c (see Pt2Feed)
+                      \* "pt2r": "pt2", and stillboard drops each advert before the first ReadMSD and feeds that
+                      \*         ReadMSD twice, so it is the baseline
 
 None == 99
 Byte(b, n, p) == [b |-> b, n |-> n, p |-> p]
@@ -52,12 +55,14 @@ VARIABLES
     running, starts,                      \* the app
     started, tc, lastLoop, lastByte,      \* the tracker
     lastRF,                               \* the tracker: the reboot flag of the last report (rule pt)
+    pending, recent,                      \* the tracker (rule pt2): the first report that waits for its
+                                          \* repeat, the keys of the last 8 kept reports
     pno, ackd,                            \* ghost: the presses of each button so far, the last press that
                                           \* got its action (or was before the start)
     last                                  \* ghost: the last report, for the properties
 
 vars == <<cnt, down, cur, rf, loop, pubs, hist, presses, ticks, restarts, connects, running, starts,
-          started, tc, lastLoop, lastByte, lastRF, pno, ackd, curK, bootSeq, last>>
+          started, tc, lastLoop, lastByte, lastRF, pending, recent, pno, ackd, curK, bootSeq, last>>
 panel == <<cnt, down, cur, rf, loop, pubs, hist, curK, bootSeq>>
 
 Diff(n, o) == (n + 16 - o) % 16   \* (n - old) & 15
@@ -102,16 +107,54 @@ PtFeed(r) ==
          lastByte |-> IF stale THEN lastByte ELSE e,
          tc |-> IF stale THEN tc ELSE [tc1 EXCEPT ![e.b] = e.n]]
 
+(* advert.PressTracker.Feed of go-opendisplay 27e727c. The key of a report is its loop counter, reboot flag and
+   byte. The baseline is the first report whose key comes twice in a row; a report before it does nothing. A
+   report is stale when its key is one of the last 8 kept keys but not the last, or (unless the reboot flag rises)
+   when it is 1 to 4 loop steps behind the last. A stale report changes nothing. Raw 0 (not after the down byte
+   of id 0, count 0) makes the other counts unknown and counts no press. *)
+Key(r) == [lc |-> r.lc, rf |-> r.rf, e |-> r.e]
+NoKey == [lc |-> None, rf |-> FALSE, e |-> Zero]   \* no report waits
+Contains(s, x) == \E i \in 1..Len(s) : s[i] = x
+Pt2Feed(r, link) ==
+    LET e == r.e
+        k == Key(r)
+        wait == ~started /\ k # pending /\ ~(Rule = "pt2r" /\ link)
+        rise == r.rf /\ ~lastRF
+        old == started /\ k # recent[Len(recent)] /\ Contains(recent, k)
+        stale == started /\ (old \/ (~rise /\ Diff(lastLoop, r.lc) \in 1..4))
+        keep == ~wait /\ ~stale
+        base == ~started
+        rebooted == started /\ rise
+        tc1 == IF rebooted THEN [b \in Btns |-> 0] ELSE tc
+        raw1 == IF rebooted THEN Zero ELSE lastByte
+        zero == ~base /\ e = Zero /\ raw1 # Byte(0, 0, TRUE)
+        act == keep /\ ~base /\ ~zero /\
+               (tc1[e.b] = None \/ e.n # tc1[e.b] \/ (e.p /\ raw1 = Byte(e.b, e.n, FALSE)))
+        rec == IF Len(recent) > 0 /\ recent[Len(recent)] = k THEN recent
+               ELSE IF Len(recent) = 8 THEN Append(Tail(recent), k) ELSE Append(recent, k)
+    IN  [started |-> started \/ keep, act |-> act, base |-> wait \/ (keep /\ base),
+         pending |-> IF wait THEN k ELSE pending,
+         recent |-> IF keep THEN rec ELSE recent,
+         lastLoop |-> IF keep THEN r.lc ELSE lastLoop, lastRF |-> IF keep THEN r.rf ELSE lastRF,
+         lastByte |-> IF keep THEN e ELSE lastByte,
+         tc |-> CASE ~keep -> tc
+                  [] zero  -> [b \in Btns |-> IF b = 0 THEN 0 ELSE None]
+                  [] OTHER -> [tc1 EXCEPT ![e.b] = e.n]]
+
 (* Apply one report: the tracker state, the ghost of the owed presses, and the record for the properties. *)
 Take(r, link) ==
     LET \* ptb, ptr: an advert before the first ReadMSD can be a BlueZ replay, so it does nothing (a documented loss)
-        drop == Rule \in {"ptb", "ptr"} /\ ~started /\ ~link
+        drop == Rule \in {"ptb", "ptr", "pt2r"} /\ ~started /\ ~link
         o == CASE drop -> [started |-> FALSE, act |-> FALSE, base |-> TRUE, lastLoop |-> lastLoop,
-                           lastRF |-> lastRF, lastByte |-> lastByte, tc |-> tc]
+                           lastRF |-> lastRF, lastByte |-> lastByte, tc |-> tc,
+                           pending |-> pending, recent |-> recent]
                [] Rule \in {"pt", "ptb", "ptr"} -> PtFeed(r)
+               [] Rule \in {"pt2", "pt2r"} -> Pt2Feed(r, link)
                [] OTHER -> CodeFeed(r) IN
     /\ started' = o.started /\ tc' = o.tc /\ lastLoop' = o.lastLoop /\ lastByte' = o.lastByte
-    /\ lastRF' = IF Rule \in {"pt", "ptb", "ptr"} THEN o.lastRF ELSE lastRF
+    /\ lastRF' = IF Rule \in {"pt", "ptb", "ptr", "pt2", "pt2r"} THEN o.lastRF ELSE lastRF
+    /\ pending' = IF Rule \in {"pt2", "pt2r"} THEN o.pending ELSE pending
+    /\ recent' = IF Rule \in {"pt2", "pt2r"} THEN o.recent ELSE recent
     \* the baseline takes a press that it holds: the documented loss of the first report after the start
     /\ ackd' = IF (o.act \/ o.base) /\ r.k > ackd[r.e.b] THEN [ackd EXCEPT ![r.e.b] = r.k] ELSE ackd
     /\ last' = [e |-> r.e, fresh |-> r.e = cur /\ r.k = curK, base |-> o.base, owed |-> r.k > ackd[r.e.b],
@@ -127,10 +170,11 @@ Init ==
     /\ presses = 0 /\ ticks = 0 /\ restarts = 0 /\ connects = 0
     /\ running = FALSE /\ starts = 0
     /\ started = FALSE /\ tc = [b \in Btns |-> None] /\ lastLoop = 0 /\ lastByte = Zero /\ lastRF = FALSE
+    /\ pending = NoKey /\ recent = <<>>
     /\ pno = [b \in Btns |-> 0] /\ ackd = [b \in Btns |-> 0]
     /\ last = [e |-> Zero, fresh |-> FALSE, base |-> FALSE, owed |-> FALSE, act |-> FALSE]
 
-tracker == <<started, tc, lastLoop, lastByte, lastRF, last>>
+tracker == <<started, tc, lastLoop, lastByte, lastRF, pending, recent, last>>
 
 (* The person presses button b. A press while the app runs is owed one action. *)
 Press(b) ==
@@ -172,6 +216,7 @@ AppStart ==
     /\ starts < MaxAppStarts
     /\ running' = TRUE /\ starts' = starts + 1
     /\ started' = FALSE /\ tc' = [b \in Btns |-> None] /\ lastLoop' = 0 /\ lastByte' = Zero /\ lastRF' = FALSE
+    /\ pending' = NoKey /\ recent' = <<>>
     /\ ackd' = pno
     /\ UNCHANGED <<panel, presses, ticks, restarts, connects, last, pno>>
 

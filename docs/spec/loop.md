@@ -119,6 +119,22 @@ counts the wake click; it has no time debounce.
 | `Buttons_ptr_old.cfg` | pt + A, B | 5 publishes | NoPhantom violated | phantom: an advert 5 publishes old is not stale |
 | `Buttons_ptr_restart.cfg` | pt + A, B | 4, with a panel restart | NoPhantom violated | phantom: a restart that only ReadMSD sees gives raw 0, read as a first green report. With raw 0 as a restart, TLC gives a duplicate: an old advert with the reboot flag clears the counts, so a press that ReadMSD gave acts again |
 
+Rule `pt2` is `advert.PressTracker` of go-opendisplay commit `27e727c`: the baseline is the first report that comes
+twice in a row; a report 1 to 4 loop steps behind, or equal to one of the last 8 kept reports, changes nothing; a
+later raw 0 makes the other counts unknown and counts no press. Rule `pt2r` adds stillboard rule A: it drops each
+advert before the first ReadMSD and feeds that ReadMSD twice.
+
+| Config | Rule | Old adverts | Result | Trace |
+|---|---|---|---|---|
+| `Buttons_pt2.cfg` | pt2 | 4 publishes | NoPhantom violated | phantom: a cached advert comes twice and is the baseline, then a press from before the start acts |
+| `Buttons_pt2_old.cfg` | pt2 | 5 publishes | NoPhantom violated | the same trace |
+| `Buttons_pt2_restart.cfg` | pt2 | 4, with a panel restart | NoPhantom violated | the same trace |
+| `Buttons_pt2r.cfg` | pt2r | 4 publishes, counts from 14 | ok (NoPhantom, PressActs) | |
+| `Buttons_pt2r_live.cfg` | pt2r | 4 publishes, no count wrap | ok (also ReleaseActs) | |
+| `Buttons_pt2r_wrap.cfg` | pt2r | 4 publishes, counts from 14 | ReleaseActs violated | lost press: the 16th green press seen only by its release is byte 0x00, read as raw 0 |
+| `Buttons_pt2r_old.cfg` | pt2r | 5 publishes | NoPhantom violated | phantom: an advert 5 publishes old is not in the last 8 kept reports and not 1 to 4 behind |
+| `Buttons_pt2r_restart.cfg` | pt2r | 4, with a panel restart | NoPhantom violated | duplicate: an old advert with the reboot flag skips the loop check and clears the counts, so a press that ReadMSD gave acts again |
+
 What stillboard must add to the library tracker (`ptr`):
 
 - A: take the baseline from the first ReadMSD. An advert before it does nothing (it can be a BlueZ replay).

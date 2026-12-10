@@ -137,9 +137,10 @@ func pipeBytes(n int, partial bool) int {
 }
 
 // cause names the change from the agent list at the last send (at lastAt) to now (at t), the most visible first:
-// "start"; "overlay" (a NEEDS YOU wait opens, closes or passes its hold); "state" (a pane comes or goes, or its state
-// word, name or folder changes); "subagents"; "state time" (the age restarts); "message" (shown only in the overlay);
-// "focus"; or "time" (no change: only time values moved, at a tick or a hold that shows nothing).
+// "start"; "overlay" (a NEEDS YOU wait opens, closes, passes its hold or changes its message); "state" (a pane comes
+// or goes, or its state word, name or folder changes); "subagents"; "state time" (the age restarts); or "time" (no
+// change that the board shows: only time values moved, at a tick). The board shows the focus and the message of a
+// pane only through the overlay.
 func cause(last, now []agents.Agent, lastAt, t time.Time, first bool) string {
 	if first {
 		return "start"
@@ -157,15 +158,18 @@ func cause(last, now []agents.Agent, lastAt, t time.Time, first bool) string {
 	if !slices.Equal(waits(last), waits(now)) {
 		return "overlay"
 	}
+	byWin := map[string]agents.Agent{}
+	for _, a := range last {
+		byWin[a.Window] = a
+	}
 	for _, a := range now {
+		if a.State == "needs_input" && !a.Focused && a.Message != byWin[a.Window].Message {
+			return "overlay"
+		}
 		if hold := time.Unix(0, a.StateAt).Add(agents.Hold); a.State == "needs_input" && !a.Focused && a.StateAt != 0 &&
 			hold.After(lastAt) && !hold.After(t) {
 			return "overlay"
 		}
-	}
-	byWin := map[string]agents.Agent{}
-	for _, a := range last {
-		byWin[a.Window] = a
 	}
 	best := len(causes) - 1
 	if len(last) != len(now) {
@@ -178,8 +182,6 @@ func cause(last, now []agents.Agent, lastAt, t time.Time, first bool) string {
 				a.Name != b.Name || a.Cwd != b.Cwd || a.LimitResets != b.LimitResets,
 			a.Subagents != b.Subagents || !slices.Equal(a.SubagentList, b.SubagentList),
 			a.StateAt != b.StateAt,
-			a.Message != b.Message,
-			a.Focused != b.Focused,
 		} {
 			if changed {
 				best = min(best, i)
@@ -191,7 +193,7 @@ func cause(last, now []agents.Agent, lastAt, t time.Time, first bool) string {
 }
 
 // causes are the change kinds of [cause] after "overlay", the most visible first.
-var causes = []string{"state", "subagents", "state time", "message", "focus", "time"}
+var causes = []string{"state", "subagents", "state time", "time"}
 
 // readTrace reads a trace file, gzip compressed when its name ends in ".gz".
 func readTrace(t testing.TB, path string) []traceLine {

@@ -98,8 +98,8 @@ func drawCounts(c *screen.Canvas, x, y int, st screen.Style, isz int, cs []count
 }
 
 // topLine gives the summary: failures first, then runs.
-func topLine(rs []repo) (line string, failing, prs, issues, stars int) {
-	running := 0
+func topLine(rs []repo) (line string, prs, issues, stars int) {
+	failing, running := 0, 0
 	for _, r := range rs {
 		switch r.ci {
 		case ciFail:
@@ -163,7 +163,7 @@ func notice(c *screen.Canvas, box image.Rectangle, s string) {
 }
 
 func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
-	line, _, prs, _, _ := topLine(rs)
+	line, prs, _, _ := topLine(rs)
 	parts := strings.Split(line, ", ")
 	if prs > 0 {
 		parts = append(parts, plural(prs, "open PR", "open PRs"))
@@ -203,7 +203,7 @@ func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 }
 
 func full(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
-	line, _, prs, issues, stars := topLine(rs)
+	line, prs, issues, stars := topLine(rs)
 	y := box.Min.Y
 	vs := screen.ValueBase
 	if vs.Width(line) > box.Dx() {

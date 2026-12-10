@@ -107,8 +107,8 @@ func TestSortAndCI(t *testing.T) {
 	if fmt.Sprint(got) != want {
 		t.Errorf("got %v\nwant %s", got, want)
 	}
-	if line, f, prs, issues, stars := topLine(v.repos); line != "1 repo failing, 1 running" || f != 1 || prs != 4 || issues != 4 || stars != 68 {
-		t.Errorf("top: %q %d %d %d %d", line, f, prs, issues, stars)
+	if line, prs, issues, stars := topLine(v.repos); line != "1 repo failing, 1 running" || prs != 4 || issues != 4 || stars != 68 {
+		t.Errorf("top: %q %d %d %d", line, prs, issues, stars)
 	}
 }
 

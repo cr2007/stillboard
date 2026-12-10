@@ -34,6 +34,7 @@ func line(c *screen.Canvas, ox, oy, n int, x0, y0, x1, y1 float64, w int, ink bo
 
 // Draw paints an n x n icon for the state k, with its top-left at (x, y).
 func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
+	// Step 1: the ring. NeedsYou fills it and Idle dashes it.
 	r := float64(n) / 2
 	cx, cy := r-0.5, r-0.5
 	for py := 0; py < n; py++ {
@@ -53,6 +54,7 @@ func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
 			}
 		}
 	}
+	// Step 2: the mark inside the ring.
 	w := 2
 	switch k {
 	case agents.NeedsYou: // "!" cut out of the filled circle

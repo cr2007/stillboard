@@ -10,6 +10,7 @@ import (
 // (MIT licence, see fonts/LICENSES); the pixels are drawn here for the sizes of the board.
 type Glyph int
 
+// The count glyphs.
 const (
 	PullRequest Glyph = iota
 	Issue

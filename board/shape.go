@@ -13,6 +13,7 @@ import (
 // and puts s in visual order (Unicode bidi algorithm, paragraph direction from the first strong character).
 // It returns s unchanged if s has no right-to-left character.
 func shape(s string) string {
+	// Step 1: find the paragraph level. Stop when s has no right-to-left text.
 	base, rtl := -1, false // base is the paragraph level
 	for _, r := range s {
 		switch class(r) {
@@ -30,6 +31,7 @@ func shape(s string) string {
 	if !rtl {
 		return s
 	}
+	// Step 2: join the Arabic letters and get the level of each rune.
 	rs := join([]rune(s))
 	var p bidi.Paragraph
 	if _, err := p.SetString(string(rs)); err != nil {
@@ -50,6 +52,7 @@ func shape(s string) string {
 			}
 		}
 	}
+	// Step 2.1: raise the numbers after right-to-left text in a left-to-right paragraph.
 	if base == 0 {
 		// shortcut: x/text gives only the direction of a run. In a left-to-right paragraph, digits after
 		// right-to-left text are at level 2 (rules W2, W7, I1). This finds them and a common separator between
@@ -71,6 +74,7 @@ func shape(s string) string {
 		}
 	}
 
+	// Step 3: reorder the grapheme clusters for display.
 	type cluster struct {
 		s  string
 		lv int

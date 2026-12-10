@@ -25,6 +25,7 @@ func PaintOverlay(c *screen.Canvas, m agents.Model, now time.Time, mask bool) {
 	}
 }
 
+// bayer is the 4x4 ordered dither matrix that Shade uses.
 var bayer = [4][4]float64{{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}
 
 // Shade turns about share of the paper pixels to ink with an ordered 4x4 Bayer pattern. Ink stays ink.
@@ -42,6 +43,7 @@ func Shade(c *screen.Canvas, share float64) {
 // Overlay paints the NEEDS YOU box for a in the centre of c. label is the name to show for a. more is the count
 // of other agents that need you. When the box would be under 150 px high, it paints a one-line box.
 func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.Time, mask bool) {
+	// Step 1: the box size and place.
 	b := c.Bounds()
 	w, h := min(620, b.Dx()-min(40, b.Dx()/6)), min(260, b.Dy()-40)
 	small := h < 150
@@ -57,6 +59,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	cut := r.Dx() - 2*p
 	hx := r.Min.X + p + 32 // the head text, right of the icon
 
+	// Step 2: the box, the icon and the head line.
 	c.Fill(r, screen.White, 12)
 	for i := range 3 {
 		c.StrokeRounded(r.Inset(i), 12-i)
@@ -85,6 +88,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	drawText(c, nx, r.Min.Y+17, bold21, rest)
 	c.Fill(image.Rect(r.Min.X+3, r.Min.Y+50, r.Max.X-3, r.Min.Y+52), screen.Black, 0)
 
+	// Step 3: the parts under the head, each only when it fits under the one before it.
 	// low is the bottom of the last part shown. A part shows only when it is below low and above r.Max.Y-8.
 	low := r.Min.Y + 52
 	show := func(top, bottom int) bool {
@@ -140,7 +144,6 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		c.Text(x, r.Min.Y+180, screen.LabelBase, moreNeedText(more, cut))
 	}
 
-	// Phase 5 (buttons) adds "Button 2: go to the pane."
 	if show(r.Max.Y-40, r.Max.Y-40+screen.LabelBase.LineHeight) {
 		c.Text(x, r.Max.Y-40, screen.LabelBase, Fit(screen.LabelBase, "Review it on the machine.", cut))
 	}

@@ -105,11 +105,13 @@ func (s barSize) room(r image.Rectangle, title string, icon agents.Word) int {
 // drawBar paints bar r in size s: the icon (none for noIcon), the title, and the instance parts at the right end.
 // When they do not fit, the title is cut first. When the parts still do not fit, it draws the last part alone, cut.
 func drawBar(c *screen.Canvas, r image.Rectangle, s barSize, title string, icon agents.Word, parts ...string) {
+	// Step 1: the bar and the icon.
 	c.Fill(r, screen.Gray70, s.radius)
 	st := titleBarText
 	if icon != noIcon {
 		icons.Draw(c, r.Min.X+s.pad, r.Min.Y+(r.Dy()-s.icon)/2, s.icon, icon)
 	}
+	// Step 2: the title, cut to leave room for the instance.
 	top := r.Min.Y + (r.Dy()-st.LineHeight)/2 + 1
 	w := 0
 	for _, p := range parts {
@@ -124,6 +126,7 @@ func drawBar(c *screen.Canvas, r image.Rectangle, s barSize, title string, icon 
 		c.StrokedText(x, top, st, t)
 		room -= textWidth(st, t) + s.instGap
 	}
+	// Step 3: the instance at the right end.
 	if w > room && len(parts) > 0 {
 		parts = []string{Fit(st, parts[len(parts)-1], room)}
 	}

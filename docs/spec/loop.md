@@ -135,6 +135,17 @@ advert before the first ReadMSD and feeds that ReadMSD twice.
 | `Buttons_pt2r_old.cfg` | pt2r | 5 publishes | NoPhantom violated | phantom: an advert 5 publishes old is not in the last 8 kept reports and not 1 to 4 behind |
 | `Buttons_pt2r_restart.cfg` | pt2r | 4, with a panel restart | NoPhantom violated | duplicate: an old advert with the reboot flag skips the loop check and clears the counts, so a press that ReadMSD gave acts again |
 
+Rule `pt2m` is `pt2` with the step rule of stillboard `0e62fb6` (branch deep/lib-items): a count step of 2 to 4
+gives one action for each press, a step of 5 or more gives one action. Rule `pt2mr` adds the baseline of `pt2r`.
+NoPhantom counts each action: the actions of a report are at most the presses that wait for an action.
+
+| Config | Rule | Old adverts | Result | Trace |
+|---|---|---|---|---|
+| `Buttons_pt2m.cfg` | pt2m | 4 publishes | NoPhantom violated | the trace of `Buttons_pt2.cfg` |
+| `Buttons_pt2mr.cfg` | pt2mr | 4 publishes, no count wrap | ok (NoPhantom, PressActs) | |
+| `Buttons_pt2mr_old.cfg` | pt2mr | 5 publishes | NoPhantom violated | the trace of `Buttons_pt2r_old.cfg` |
+| `Buttons_pt2mr_restart.cfg` | pt2mr | 4, with a panel restart | NoPhantom violated | the trace of `Buttons_pt2r_restart.cfg` |
+
 What stillboard must add to the library tracker (`ptr`):
 
 - A: take the baseline from the first ReadMSD. An advert before it does nothing (it can be a BlueZ replay).

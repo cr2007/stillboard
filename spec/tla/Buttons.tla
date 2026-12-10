@@ -41,6 +41,8 @@ CONSTANTS
                       \* "pt2": advert.PressTracker of go-opendisplay 27e727c (see Pt2Feed)
                       \* "pt2r": "pt2", and stillboard drops each advert before the first ReadMSD and feeds that
                       \*         ReadMSD twice, so it is the baseline
+                      \* "pt2m": "pt2", and stillboard (0e62fb6) acts once for each press of a count step of 2 to 4,
+                      \*         and once for a step of 5 or more. "pt2mr": "pt2m" with the baseline of "pt2r"
 
 None == 99
 Byte(b, n, p) == [b |-> b, n |-> n, p |-> p]
@@ -118,7 +120,7 @@ Contains(s, x) == \E i \in 1..Len(s) : s[i] = x
 Pt2Feed(r, link) ==
     LET e == r.e
         k == Key(r)
-        wait == ~started /\ k # pending /\ ~(Rule = "pt2r" /\ link)
+        wait == ~started /\ k # pending /\ ~(Rule \in {"pt2r", "pt2mr"} /\ link)
         rise == r.rf /\ ~lastRF
         old == started /\ k # recent[Len(recent)] /\ Contains(recent, k)
         stale == started /\ (old \/ (~rise /\ Diff(lastLoop, r.lc) \in 1..4))
@@ -132,7 +134,9 @@ Pt2Feed(r, link) ==
                (tc1[e.b] = None \/ e.n # tc1[e.b] \/ (e.p /\ raw1 = Byte(e.b, e.n, FALSE)))
         rec == IF Len(recent) > 0 /\ recent[Len(recent)] = k THEN recent
                ELSE IF Len(recent) = 8 THEN Append(Tail(recent), k) ELSE Append(recent, k)
+        step == IF tc1[e.b] = None THEN 1 ELSE Diff(e.n, tc1[e.b])
     IN  [started |-> started \/ keep, act |-> act, base |-> wait \/ (keep /\ base),
+         n |-> IF Rule \in {"pt2m", "pt2mr"} /\ step \in 2..4 THEN step ELSE 1,
          pending |-> IF wait THEN k ELSE pending,
          recent |-> IF keep THEN rec ELSE recent,
          lastLoop |-> IF keep THEN r.lc ELSE lastLoop, lastRF |-> IF keep THEN r.rf ELSE lastRF,
@@ -141,24 +145,27 @@ Pt2Feed(r, link) ==
                   [] zero  -> [b \in Btns |-> IF b = 0 THEN 0 ELSE None]
                   [] OTHER -> [tc1 EXCEPT ![e.b] = e.n]]
 
+P2 == {"pt2", "pt2r", "pt2m", "pt2mr"}
+
 (* Apply one report: the tracker state, the ghost of the owed presses, and the record for the properties. *)
 Take(r, link) ==
     LET \* ptb, ptr: an advert before the first ReadMSD can be a BlueZ replay, so it does nothing (a documented loss)
-        drop == Rule \in {"ptb", "ptr", "pt2r"} /\ ~started /\ ~link
+        drop == Rule \in {"ptb", "ptr", "pt2r", "pt2mr"} /\ ~started /\ ~link
         o == CASE drop -> [started |-> FALSE, act |-> FALSE, base |-> TRUE, lastLoop |-> lastLoop,
                            lastRF |-> lastRF, lastByte |-> lastByte, tc |-> tc,
                            pending |-> pending, recent |-> recent]
                [] Rule \in {"pt", "ptb", "ptr"} -> PtFeed(r)
-               [] Rule \in {"pt2", "pt2r"} -> Pt2Feed(r, link)
+               [] Rule \in P2 -> Pt2Feed(r, link)
                [] OTHER -> CodeFeed(r) IN
     /\ started' = o.started /\ tc' = o.tc /\ lastLoop' = o.lastLoop /\ lastByte' = o.lastByte
-    /\ lastRF' = IF Rule \in {"pt", "ptb", "ptr", "pt2", "pt2r"} THEN o.lastRF ELSE lastRF
-    /\ pending' = IF Rule \in {"pt2", "pt2r"} THEN o.pending ELSE pending
-    /\ recent' = IF Rule \in {"pt2", "pt2r"} THEN o.recent ELSE recent
+    /\ lastRF' = IF Rule \in {"pt", "ptb", "ptr"} \cup P2 THEN o.lastRF ELSE lastRF
+    /\ pending' = IF Rule \in P2 THEN o.pending ELSE pending
+    /\ recent' = IF Rule \in P2 THEN o.recent ELSE recent
     \* the baseline takes a press that it holds: the documented loss of the first report after the start
     /\ ackd' = IF (o.act \/ o.base) /\ r.k > ackd[r.e.b] THEN [ackd EXCEPT ![r.e.b] = r.k] ELSE ackd
-    /\ last' = [e |-> r.e, fresh |-> r.e = cur /\ r.k = curK, base |-> o.base, owed |-> r.k > ackd[r.e.b],
-                act |-> o.act]
+    /\ last' = [e |-> r.e, fresh |-> r.e = cur /\ r.k = curK, base |-> o.base, act |-> o.act,
+                owed |-> IF r.k > ackd[r.e.b] THEN r.k - ackd[r.e.b] ELSE 0,
+                nact |-> IF ~o.act THEN 0 ELSE IF Rule \in P2 THEN o.n ELSE 1]
 
 Init ==
     /\ cnt \in [Btns -> InitCnt]
@@ -172,7 +179,7 @@ Init ==
     /\ started = FALSE /\ tc = [b \in Btns |-> None] /\ lastLoop = 0 /\ lastByte = Zero /\ lastRF = FALSE
     /\ pending = NoKey /\ recent = <<>>
     /\ pno = [b \in Btns |-> 0] /\ ackd = [b \in Btns |-> 0]
-    /\ last = [e |-> Zero, fresh |-> FALSE, base |-> FALSE, owed |-> FALSE, act |-> FALSE]
+    /\ last = [e |-> Zero, fresh |-> FALSE, base |-> FALSE, owed |-> 0, act |-> FALSE, nact |-> 0]
 
 tracker == <<started, tc, lastLoop, lastByte, lastRF, pending, recent, last>>
 
@@ -248,17 +255,17 @@ TypeOK ==
     /\ tc \in [Btns -> (0..15) \cup {None}]
     /\ ackd \in [Btns -> 0..MaxPress]
 
-(* No action comes without a press: an action needs a press after the start that got no action yet. *)
-NoPhantom == last.act => last.owed
+(* No action comes without a press: each action needs its own press after the start that got no action yet. *)
+NoPhantom == last.nact <= last.owed
 
 (* The same for an action that comes from a release byte: the phantom press of db6c5f5 (see 2690f9e). *)
-NoReleasePhantom == (last.act /\ ~last.e.p) => last.owed
+NoReleasePhantom == (last.act /\ ~last.e.p) => last.owed > 0
 
 (* A press that the tracker sees as it happens gives its action. The first report after the start is the
    baseline: no action (a documented rule). *)
-PressActs == (last.fresh /\ last.e.p /\ ~last.base /\ last.owed) => last.act
+PressActs == (last.fresh /\ last.e.p /\ ~last.base /\ last.owed > 0) => last.act
 
 (* A press that the tracker sees only by its release also gives its action (the live fault of 10:28: a
    quick tap shows down for 50 to 220 ms, and the scan often sees only the release). *)
-ReleaseActs == (last.fresh /\ ~last.e.p /\ ~last.base /\ last.owed) => last.act
+ReleaseActs == (last.fresh /\ ~last.e.p /\ ~last.base /\ last.owed > 0) => last.act
 =============================================================================

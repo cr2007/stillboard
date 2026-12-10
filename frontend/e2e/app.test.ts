@@ -127,18 +127,97 @@ test("Send now shows the busy state and then the result", async () => {
   await ctx.close();
 });
 
-test("Fetch now asks the backend and then rests", async () => {
+// The page never shows the key: only whether one is set. Fetch now needs a key, then rests for a minute.
+test("the stock key saves unseen, and Fetch now asks and then rests", async () => {
   const { ctx, page } = await open(browser, site.url);
   const stocks = page.getByRole("region", { name: "Stocks" });
   const fetch = stocks.getByRole("button", { name: "Fetch now" });
-  if (await fetch.isDisabled()) {
-    await page.locator("#stock-key").fill("demo-key");
-    await stocks.getByRole("button", { name: "Save key" }).click();
-  }
+  const key = page.locator("#stock-key");
+  expect(await fetch.isDisabled()).toBe(true);
+  await stocks.getByRole("button", { name: "Save key" }).click();
+  await stocks.getByText("Type the key first.").waitFor();
+  await key.fill("demo-key");
+  await stocks.getByRole("button", { name: "Save key" }).click();
+  await stocks.getByText("Key set").waitFor();
+  expect(await key.inputValue()).toBe("");
+  expect(await page.content()).not.toContain("demo-key");
   await eventually(async () => expect(await fetch.isEnabled()).toBe(true));
   await fetch.click();
   const resting = stocks.getByRole("button", { name: "Asked, wait 1 min" });
   await resting.waitFor();
   expect(await resting.isDisabled()).toBe(true); // one press a minute: each press asks once per ticker
+  await stocks.getByRole("button", { name: "Remove key" }).click();
+  await stocks.getByText("No key").waitFor();
+  expect(await stocks.getByRole("button", { name: "Remove key" }).isHidden()).toBe(true);
+  await ctx.close();
+});
+
+// The address is personal data: the page asks Go for it only after a press of the eye button.
+test("the eye button shows and hides the display address", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  const addr = "C4:4F:33:1A:2B:3C";
+  expect(await page.content()).not.toContain(addr);
+  await page.getByRole("button", { name: "Show the address" }).click();
+  await page.getByText(addr).waitFor();
+  const hide = page.getByRole("button", { name: "Hide the address" });
+  expect(await hide.getAttribute("aria-pressed")).toBe("true");
+  await hide.click();
+  await page.getByRole("button", { name: "Show the address" }).waitFor();
+  expect(await page.content()).not.toContain(addr);
+  await ctx.close();
+});
+
+test("a ticker adds, refuses a bad or repeated symbol, moves and removes", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  const stocks = page.getByRole("region", { name: "Stocks" });
+  const field = stocks.getByRole("textbox", { name: "Add a ticker" });
+  const rows = () => page.locator("#tickers li").evaluateAll((li) => li.map((l) => (l as HTMLElement).dataset.sym));
+  const add = async (s: string) => (await field.fill(s), await field.press("Enter"));
+  await add("aapl");
+  await add("msft");
+  await eventually(async () => expect(await rows()).toEqual(["AAPL", "MSFT"]));
+  await add("aapl");
+  await stocks.getByText("AAPL is in the list already.").waitFor();
+  expect(await field.getAttribute("aria-invalid")).toBe("true");
+  await add("bad sym");
+  await stocks.getByText('"BAD SYM" is not a symbol.', { exact: false }).waitFor();
+  await field.fill("");
+  await stocks.getByRole("button", { name: "Move MSFT up" }).click();
+  await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
+  await stocks.getByText("Saved").waitFor();
+  // a removed row gives the focus to the next Remove, else the one before
+  await stocks.getByRole("button", { name: "Remove AAPL" }).click();
+  await eventually(async () => expect(await rows()).toEqual(["MSFT"]));
+  await eventually(async () => expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Remove MSFT"));
+  await ctx.close();
+});
+
+test("a display that is not found shows the alert and locks Send now", async () => {
+  const { ctx, page } = await open(browser, site.url, "nobar&link=not_found");
+  const alert = page.getByRole("alert").filter({ hasText: "Display not found" });
+  await alert.waitFor();
+  expect(await alert.getByRole("button", { name: "Try again" }).isVisible()).toBe(true);
+  expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);
+  expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
+  expect(await page.getByRole("button", { name: "Test chirp" }).isEnabled()).toBe(true);
+  await ctx.close();
+});
+
+// A volume change restarts the display, so it waits for Apply; Cancel puts the saved value back.
+test("a volume change waits for Apply and Cancel undoes it", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  const alerts = page.getByRole("region", { name: "Alerts" });
+  const vol = page.locator("#vol"), apply = alerts.getByRole("button", { name: "Apply and restart" });
+  const set = (v: number) => vol.evaluate((el, v) => ((el as HTMLInputElement).value = String(v), el.dispatchEvent(new Event("input"))), v);
+  expect(await apply.isHidden()).toBe(true);
+  await set(20);
+  expect(await page.locator("#vol-out").textContent()).toBe("20");
+  await alerts.getByRole("button", { name: "Cancel" }).click();
+  expect(await vol.inputValue()).toBe("10");
+  expect(await apply.isHidden()).toBe(true);
+  await set(20);
+  await apply.click();
+  await alerts.getByText("Saved, display restarts").waitFor();
+  expect(await apply.isHidden()).toBe(true);
   await ctx.close();
 });

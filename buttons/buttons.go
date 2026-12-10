@@ -2,6 +2,7 @@
 package buttons
 
 import (
+	"slices"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/advert"
@@ -46,8 +47,8 @@ type Report struct {
 
 // Tracker turns reports into actions. [advert.PressTracker] finds the presses from the press count of each
 // button: it takes the baseline, drops stale reports, and counts a press that shows in many reports, or in both
-// sources, once. Tracker adds one action per report and a debounce per button, because the firmware counts each
-// edge, also a bounce.
+// sources, once. Tracker gives one action per press for a step of up to [maxStep] presses, and a debounce per
+// button between reports, because the firmware counts each edge, also a bounce.
 type Tracker struct {
 	Index    int           // the button byte: binary_inputs[].button_data_byte_index (0 when the config has none)
 	Map      Map           // nil: DefaultMap
@@ -76,11 +77,18 @@ func (t *Tracker) Feed(r Report) []Action {
 	if gap == 0 {
 		gap = Debounce
 	}
-	id := ps[0].ButtonID // one button byte: one press
+	id, n := ps[0].ButtonID, ps[0].Count // one button byte: one button
 	a, ok := m[id]
 	if at, seen := t.acted[id]; !ok || seen && r.At.Sub(at) < gap {
 		return nil
 	}
 	t.acted[id] = r.At
-	return []Action{a}
+	if n < 2 || n > maxStep {
+		n = 1 // a step over maxStep comes from an old advert
+	}
+	return slices.Repeat([]Action{a}, n)
 }
+
+// maxStep is the largest press-count step that counts as that many presses: presses during one send (about 10 s)
+// give a step of 2 to 4. A larger step comes from an advert 5 or more publishes old (docs/spec/loop.md).
+const maxStep = 4

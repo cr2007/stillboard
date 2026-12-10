@@ -88,10 +88,21 @@ func TestBothSourcesGiveOneAction(t *testing.T) {
 	})
 }
 
-func TestCountJumpGivesOneAction(t *testing.T) {
+// Presses during one send show as one step of the count: each counts, up to maxStep. The live test on 2026-12-10
+// pressed the first white button twice with a short gap, and the second press was lost when a step gave one action.
+func TestCountJumpGivesEachPress(t *testing.T) {
 	run(t, &Tracker{}, []step{
 		{Advert, b(1, 1, false), 0, nil},
-		{Link, b(1, 4, false), 5000, []Action{NextView}}, // 3 presses lost during a send
+		{Link, b(1, 3, false), 5000, []Action{NextView, NextView}},
+		{Link, b(1, 6, false), 9000, []Action{NextView, NextView, NextView}},
+	})
+}
+
+// A step over maxStep comes from an old advert: it gives one action, not a burst.
+func TestCountJumpOverMaxGivesOne(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(1, 1, false), 0, nil},
+		{Link, b(1, 7, false), 5000, []Action{NextView}},
 	})
 }
 

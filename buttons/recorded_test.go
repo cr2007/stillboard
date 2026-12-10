@@ -53,7 +53,7 @@ func TestStaleReplayAtScanStart(t *testing.T) {
 		{Link, 8, false, 0x11, nil},
 		{Advert, 6, false, 0x92, nil}, // the scan starts again: the last advert before the link
 		{Advert, 8, false, 0x11, nil},
-		{Advert, 9, false, 0xa2, []Action{PrevView}}, // the next press
+		{Advert, 9, false, 0x9a, []Action{PrevView}}, // the next press: id 2 count 3
 	})
 }
 

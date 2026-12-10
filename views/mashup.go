@@ -20,13 +20,21 @@ type Agents struct {
 	At   time.Time
 }
 
-func (Agents) Name() string                           { return "agents" }
+// Name gives "agents".
+func (Agents) Name() string { return "agents" }
+
+// Fetch does nothing: the loop gives the rows in M.
 func (Agents) Fetch(context.Context, time.Time) error { return nil }
-func (Agents) Next(time.Time) time.Time               { return time.Time{} }
+
+// Next gives the zero time: the board has no fetch.
+func (Agents) Next(time.Time) time.Time { return time.Time{} }
+
+// Bar gives the title and the "updated" time of the rows.
 func (a Agents) Bar(now time.Time) (string, string) {
 	return "Agents", "updated " + a.at(now).Format("15:04")
 }
 
+// Paint draws the compact agent rows in box, or the tuios notice when Down is set.
 func (a Agents) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	if a.Down {
 		board.NoticeIn(c, box, "tuios is not running")
@@ -50,11 +58,19 @@ type Mashup struct {
 	Parts [4]View
 }
 
-func (*Mashup) Name() string                           { return "mashup" }
-func (*Mashup) Fetch(context.Context, time.Time) error { return nil }
-func (*Mashup) Next(time.Time) time.Time               { return time.Time{} }
-func (*Mashup) Bar(time.Time) (string, string)         { return "", "" } // each quadrant has its own bar
+// Name gives "mashup".
+func (*Mashup) Name() string { return "mashup" }
 
+// Fetch does nothing: each part has its own runner.
+func (*Mashup) Fetch(context.Context, time.Time) error { return nil }
+
+// Next gives the zero time: the mashup has no fetch.
+func (*Mashup) Next(time.Time) time.Time { return time.Time{} }
+
+// Bar gives no text, so [Frame] gives the whole canvas. Each quadrant has its own bar.
+func (*Mashup) Bar(time.Time) (string, string) { return "", "" }
+
+// Paint draws the 4 quadrants in box. A nil part shows "not built".
 func (m *Mashup) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	for i, cell := range quadrants(box, m.Names) {
 		c.DottedFrame(cell)

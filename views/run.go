@@ -30,6 +30,7 @@ type Set struct {
 	show []string // the quadrants of the mashup while it is on
 }
 
+// run is one running data view and its config entry.
 type run struct {
 	cfg   config.View
 	v     View
@@ -49,6 +50,7 @@ func NewSet(dir string, trig chan<- string, log *log.Logger) *Set {
 func (s *Set) Sync(ctx context.Context, vs []config.View) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Step 1: find the quadrants of the mashup, and the data views that must run.
 	need := map[string]config.View{}
 	s.show = nil
 	for _, v := range vs {
@@ -61,6 +63,7 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 			need[v.Name] = v
 		}
 	}
+	// Step 2: stop the views that are not needed, and make the changed ones again.
 	for name, r := range s.runs {
 		v, ok := need[name]
 		old := r.cfg
@@ -74,6 +77,7 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 			s.runs[name] = s.start(ctx, v, true, r.v, false)
 		}
 	}
+	// Step 3: start the views that do not run yet.
 	for name, v := range need {
 		if s.runs[name] == nil {
 			s.runs[name] = s.start(ctx, v, false, nil, false)
@@ -172,13 +176,14 @@ var clock = time.Now
 func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 	var last time.Time
 	for {
+		// Step 1: find the next fetch time, at least minGap after the last fetch.
 		now := clock()
 		next := r.v.Next(now)
 		if !last.IsZero() && next.Before(last.Add(minGap)) {
 			next = last.Add(minGap)
 		}
-		// a timer stops while the machine sleeps: wait 1 minute at most, then compare the wall clock again (Round(0)
-		// drops the monotonic clock)
+		// Step 2: wait for it. A timer stops while the machine sleeps: wait 1 minute at most, then compare the wall
+		// clock again (Round(0) drops the monotonic clock).
 		if d := next.Round(0).Sub(now.Round(0)); d > 0 {
 			t := time.NewTimer(min(d, time.Minute))
 			select {
@@ -189,6 +194,7 @@ func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 			}
 			continue
 		}
+		// Step 3: fetch with a time limit, and log a masked error.
 		fctx, cancel := context.WithTimeout(ctx, fetchWait)
 		err := r.v.Fetch(fctx, clock())
 		cancel()
@@ -199,6 +205,7 @@ func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 		if err != nil {
 			log.Printf("%s: %s", r.cfg.Name, agents.Mask(err.Error())) // an error can hold a URL with the stock key
 		}
+		// Step 4: mark the view ready and tell the loop.
 		r.ready.Store(true)
 		select {
 		case trig <- r.cfg.Name:

@@ -9,10 +9,10 @@ import (
 
 // Kinds of a failed gh run, for the notices of the contributions and repos views.
 const (
-	GHOffline   = iota
-	GHMissing   // gh is not installed
-	GHNoLogin   // gh exits with code 4: no login
-	GHRateLimit // the answer or the error text names a rate limit
+	GHOffline   = iota // any other failure, such as no network
+	GHMissing          // gh is not installed
+	GHNoLogin          // gh exits with code 4: no login
+	GHRateLimit        // the answer or the error text names a rate limit
 )
 
 // ResetBy gives the GitHub rate limit reset time, at most 1 h after now: GitHub resets each hour, so a later time is

@@ -8,6 +8,7 @@ require (
 	github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06
 	golang.org/x/image v0.48.0
 	golang.org/x/text v0.44.0
+	pgregory.net/rapid v1.3.0
 )
 
 require (

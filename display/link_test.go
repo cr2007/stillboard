@@ -621,11 +621,11 @@ func TestSetVolumeNoBuzzer(t *testing.T) {
 
 // A display with a key file that answers as unclaimed gets the steps to fix it; other errors pass through.
 func TestRefused(t *testing.T) {
-	if err := refused(nil, fmt.Errorf("open: %w", opendisplay.ErrUnclaimed)); err != errUnclaimed {
+	if err := refused(fmt.Errorf("open: %w", opendisplay.ErrUnclaimed)); err != errUnclaimed {
 		t.Errorf("unclaimed: %v", err)
 	}
 	other := errors.New("no reply")
-	if err := refused(nil, other); err != other {
+	if err := refused(other); err != other {
 		t.Errorf("other: %v", err)
 	}
 }

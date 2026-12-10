@@ -75,21 +75,14 @@ func NewLink(dir, lockPath string) *Link {
 	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
 		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
 		if err != nil {
-			return nil, f, refused(d, err) // not a nil *Device in a non-nil interface
+			return nil, f, refused(err) // not a nil *Device in a non-nil interface
 		}
 		return d, f, nil
 	}
 	l.dial = func(f ble.Found) (device, error) { // what ble.Open does after its scan
-		conn, err := ble.Connect(f)
+		d, err := ble.OpenFound(f, "")
 		if err != nil {
-			return nil, err
-		}
-		d, _, err := opendisplay.OpenKeyFile(conn, "", f.Address)
-		if err != nil {
-			if d == nil {
-				_ = conn.Close() // else refused closes it through d
-			}
-			return nil, refused(d, err)
+			return nil, refused(err)
 		}
 		return d, nil
 	}
@@ -100,12 +93,8 @@ func NewLink(dir, lockPath string) *Link {
 // would go with no encryption, and another device can answer so with the address of the display.
 var errUnclaimed = errors.New(`the display says it is not claimed, but it has a key file: run "opendisplay claim", or delete its key file`)
 
-// refused closes d after a failed open, because the library gives the device with [opendisplay.ErrUnclaimed]. It
-// gives err, or [errUnclaimed] in its place.
-func refused(d *opendisplay.Device, err error) error {
-	if d != nil {
-		_ = d.Close()
-	}
+// refused gives the error of a failed open: err, or [errUnclaimed] in its place. The library closed the link.
+func refused(err error) error {
 	if errors.Is(err, opendisplay.ErrUnclaimed) {
 		return errUnclaimed
 	}

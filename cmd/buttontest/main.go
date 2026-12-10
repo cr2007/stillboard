@@ -183,13 +183,8 @@ func (p *printer) open() (*opendisplay.Device, error) {
 	if f.Address == "" {
 		return nil, ble.ErrNotFound
 	}
-	conn, err := ble.Connect(f)
+	dev, err := ble.OpenFound(f, "") // it closes the link on an error
 	if err != nil {
-		return nil, err
-	}
-	dev, _, err := opendisplay.OpenKeyFile(conn, "", f.Address)
-	if err != nil {
-		_ = conn.Close() // with ErrUnclaimed, dev is open on conn: this closes it too
 		return nil, err
 	}
 	// as stillboard does: renew the session before the display ends it. The raw config stays in memory.

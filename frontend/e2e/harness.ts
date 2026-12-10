@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { build, preview } from "vite";
 import { chromium, webkit, type Browser, type Page } from "playwright";
 
+/** freePort gives a TCP port on 127.0.0.1 that is free now. */
 const freePort = () =>
   new Promise<number>((ok, no) => {
     const s = createServer().listen(0, "127.0.0.1", () => {
@@ -16,6 +17,7 @@ const freePort = () =>
     }).on("error", no);
   });
 
+/** startPage builds the fake page into a temp folder and serves it. `stop` closes the server and removes the folder. */
 export async function startPage() {
   const dir = mkdtempSync(join(tmpdir(), "stillboard-e2e-"));
   await build({ mode: "fake", logLevel: "error", build: { outDir: dir, emptyOutDir: true } });
@@ -30,13 +32,14 @@ export async function startPage() {
   };
 }
 
+/** launch starts the engine that E2E_BROWSER names: chromium (the default) or webkit. */
 export const launch = (): Promise<Browser> => {
   const engine = process.env.E2E_BROWSER ?? "chromium";
   if (engine !== "chromium" && engine !== "webkit") throw new Error(`E2E_BROWSER must be chromium or webkit, got "${engine}"`);
   return (engine === "webkit" ? webkit : chromium).launch();
 };
 
-// open loads the page and waits until the frame is drawn. It gives the errors the page collects.
+/** open loads the page with `query` in a new context and waits for the first frame. `problems` collects the page errors. */
 export async function open(browser: Browser, url: string, query = "nobar", size = { width: 1280, height: 800 }) {
   const ctx = await browser.newContext({ viewport: size });
   const page: Page = await ctx.newPage();
@@ -51,7 +54,7 @@ export async function open(browser: Browser, url: string, query = "nobar", size 
   return { ctx, page, problems };
 }
 
-// eventually runs an assertion again until it passes or the time ends. playwright (the library) has no web-first expect.
+/** eventually runs `check` again until it passes or `ms` ends. playwright (the library) has no web-first expect. */
 export async function eventually(check: () => unknown | Promise<unknown>, ms = 5000) {
   const end = Date.now() + ms;
   for (;;) {

@@ -48,6 +48,7 @@
 - GoDoc on each exported name and each non-trivial function: 1 to 3 lines that start with the name, with doc links ([Name], [pkg.Name]). TypeScript uses a short TSDoc block with {@link name}.
 - A function with several phases marks them with one-line `// Step 1: ...` and `// Step 1.1: ...` comments. Short functions get none.
 - No em dashes, no emoji, no comment that repeats the code. Keep the "why" comments.
+- `go tool mygo build` writes `frontend/src/mygo.ts` from the bound Go types and their GoDoc. After a change to them, build and commit that file too.
 - Before a test is removed, check that another test has each of its assertions. Keep every regression test of a fix commit. Coverage per package must not drop.
 
 ## Goldens

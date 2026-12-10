@@ -4,21 +4,27 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+/** Alerts holds the chirp settings. */
 export interface Alerts {
   chirp: boolean;
+  /** the shortest time between two chirps in minutes: 1, 5 or 10 */
   gap_min: number;
+  /** 1 to 50 */
   volume: number;
 }
 
+/** App holds the settings of the desktop app. */
 export interface App {
   /** light, dark or system */
   theme: string;
 }
 
+/** Board holds the settings of the agent board. */
 export interface Board {
   mask_secrets: boolean;
 }
 
+/** Config is the content of config.json. */
 export interface Config {
   views: View[];
   alerts: Alerts;
@@ -27,10 +33,15 @@ export interface Config {
   app: App;
 }
 
+/** Display holds the send and refresh settings of the display. */
 export interface Display {
+  /** per_update (a link for each send) or held (one link) */
   mode: string;
+  /** the shortest time between two sends in seconds, 0 to 3600 */
   refresh_gap_s: number;
+  /** a full refresh after this many partial ones, 0 to 100 (0: never) */
   full_after: number;
+  /** a change of more than this share of pixels gets a full refresh */
   full_share: number;
 }
 
@@ -72,6 +83,7 @@ export interface Status {
   View: string;
 }
 
+/** View is one board view and its settings. A field is only for the view in its comment. */
 export interface View {
   /** agents, contributions, repos, stocks or mashup */
   name: string;

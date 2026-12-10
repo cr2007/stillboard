@@ -68,6 +68,7 @@ type Service struct {
 	views *views.Set      // the data views of the loop; nil before its first status
 }
 
+// newService makes the service of the config file path. list gives the agents for the preview.
 func newService(path string, list func(context.Context) ([]agents.Agent, error), size display.Size) *Service {
 	return &Service{path: path, list: list, cmds: make(chan loop.Command, 8), file: config.File{Path: path},
 		st: Status{Link: "idle", BatteryPct: -1}, size: size}
@@ -268,6 +269,7 @@ func (s *Service) OpenAtLogin() bool { return mygo.App.OpenAtLogin() }
 // SetOpenAtLogin makes the app start at login, or not.
 func (s *Service) SetOpenAtLogin(on bool) error { return mygo.App.SetOpenAtLogin(on) }
 
+// errFull is the error of a command when the loop queue is full.
 var errFull = errors.New("too many actions wait; try again later")
 
 // queue gives the loop a command, with no wait.

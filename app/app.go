@@ -32,6 +32,7 @@ var trayIcon []byte
 // Run runs the app until it quits and returns the exit code: the loop in a goroutine, one window and a tray icon.
 // A second start shows the window of the first. stderr gets the errors before the log file opens, and the log.
 func Run(stderr io.Writer) int {
+	// Step 1: take the single-instance lock and find the paths.
 	if runtime.GOOS == "linux" {
 		runtimeDir("/run/user/" + strconv.Itoa(os.Getuid()))
 	}
@@ -48,6 +49,7 @@ func Run(stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	// Step 2: make the display link and the service that the window calls.
 	d := display.NewLink(filepath.Dir(path), lock.DevicePath()) // the instance lock is in the cache folder
 	sock := agents.SocketPath()
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
@@ -55,7 +57,7 @@ func Run(stderr io.Writer) int {
 	mygo.Bind(s)
 	mygo.Theme.SetSource(themeSource(s.Config().App.Theme)) // before the window shows
 
-	// The main thread only reads and writes these.
+	// Step 3: hook the app events. The main thread only reads and writes these.
 	var (
 		win     *mygo.Window
 		running bool               // the loop runs: a quit waits for its stop frame
@@ -98,11 +100,13 @@ func Run(stderr io.Writer) int {
 			mygo.App.Exit(1)
 		})
 	})
-
 	if !signal.Ignored(syscall.SIGHUP) { // nohup: the person wants the app to live on
 		quitOnHangup(mygo.App.Quit)
 	}
+
+	// Step 4: when the app is ready, start the loop, the window and the tray.
 	mygo.App.WhenReady(func() {
+		// Step 4.1: open the log file and check the sandbox.
 		if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
 			if f, err := watchdog.OpenLog(filepath.Join(dir, "stillboard.log")); err == nil {
 				logFile = filepath.Join(dir, "stillboard.log")
@@ -114,6 +118,7 @@ func Run(stderr io.Writer) int {
 			go mygo.App.Exit(1)
 			return
 		}
+		// Step 4.2: take the instance lock and start the loop.
 		var err error
 		release, err = lock.Try(path) // here, not before Run: mygo generate runs main up to Run
 		if errors.Is(err, lock.ErrBusy) {
@@ -151,6 +156,7 @@ func Run(stderr io.Writer) int {
 			})
 		}()
 
+		// Step 4.3: open the window, keep it on its page, and add the tray icon.
 		win = mygo.NewWindow(mygo.WindowOptions{Title: "stillboard", URL: "/", Width: 1440, Height: 900,
 			Hidden:          mygo.App.WasOpenedAtLogin(),
 			BackgroundColor: "light-dark(#ebe9e4, #181b1e)"}) // the page ground: no white flash on a dark desktop
@@ -181,6 +187,7 @@ func Run(stderr io.Writer) int {
 			logger.Printf("tray: %v", err)
 		}
 	})
+	// Step 5: make the folders private, run the app until it quits, then stop the watchdog and release the lock.
 	if logs, err := mygo.App.Path(mygo.PathLogs); err == nil {
 		private(filepath.Dir(cfgPath), logs)
 	}

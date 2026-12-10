@@ -1,6 +1,7 @@
 package display
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -34,5 +35,14 @@ func TestOtherDisplayClosed(t *testing.T) {
 	}
 	if !slices.Contains(d.calls[before:], "close") {
 		t.Fatalf("calls %v, want a close of the other display", d.calls[before:])
+	}
+}
+
+// A chirp with no display gives the connect error and plays nothing.
+func TestChirpNoDisplay(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.openErr = errors.New("no display")
+	if err := l.Chirp(t.Context()); err == nil || d.count("buzzer") != 0 {
+		t.Fatalf("Chirp = %v, calls %v; want the error and no buzzer", err, d.calls)
 	}
 }

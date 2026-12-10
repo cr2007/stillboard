@@ -61,16 +61,13 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 			Seq    uint64 `json:"seq"`
 			BootID string `json:"boot_id"`
 		} `json:"result"`
-		Error *struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
+		Error *rpcError `json:"error"`
 	}
 	if err := json.Unmarshal(line, &rep); err != nil {
 		return from, fmt.Errorf("tuios reply: %w", err)
 	}
 	if rep.Error != nil {
-		return Cursor{}, fmt.Errorf("tuios %s: %s", rep.Error.Code, rep.Error.Message)
+		return Cursor{}, rep.Error
 	}
 	cur := Cursor{rep.Result.Seq, rep.Result.BootID}
 	conn.SetDeadline(time.Time{})

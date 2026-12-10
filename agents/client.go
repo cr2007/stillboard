@@ -118,16 +118,13 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 	}
 	var rep struct {
 		Result json.RawMessage `json:"result"`
-		Error  *struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
+		Error  *rpcError       `json:"error"`
 	}
 	if err := json.Unmarshal(line, &rep); err != nil {
 		return fmt.Errorf("tuios reply: %w", err)
 	}
 	if rep.Error != nil {
-		return fmt.Errorf("tuios %s: %s", rep.Error.Code, rep.Error.Message)
+		return rep.Error
 	}
 	if res == nil {
 		return nil
@@ -137,6 +134,14 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 	}
 	return nil
 }
+
+// rpcError is the error of a tuios reply.
+type rpcError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *rpcError) Error() string { return "tuios " + e.Code + ": " + e.Message }
 
 // maxLine caps one reply or event line of tuios. A list of a few hundred agents is far below it.
 const maxLine = 4 << 20

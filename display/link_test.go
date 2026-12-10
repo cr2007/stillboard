@@ -455,38 +455,23 @@ func TestChemistryNeedsAdvert(t *testing.T) {
 func TestScrubName(t *testing.T) {
 	l, _, _ := linkNew(t)
 	l.known = []string{"AA:BB:CC:DD:EE:FF", "AABBCCDDEEFF"}
-	l.name = "Board"
-	for in, want := range map[string]string{
-		"write Board failed":           "write <display> failed",
-		"write board failed":           "write <display> failed",
-		"the Dashboard is gone":        "the Dashboard is gone",
-		"key AABBCCDDEEFF.key missing": "key <display>.key missing",
+	for _, c := range []struct{ name, in, want string }{
+		{"Board", "write Board failed", "write <display> failed"},
+		{"Board", "write board failed", "write <display> failed"},
+		{"Board", "the Dashboard is gone", "the Dashboard is gone"},
+		{"Board", "key AABBCCDDEEFF.key missing", "key <display>.key missing"},
+		{"Board", "xBoard", "xBoard"},
+		{"Board", "Dashboard", "Dashboard"},
+		{"Board", "Board Board", "<display> <display>"},
+		{"Disp+", "dev Disp+ gone", "dev <display> gone"},
+		{"(Desk)", "dev (Desk) gone", "dev <display> gone"},
+		{"\u00c9co1", "\u00c9co1 gone", "<display> gone"},
+		{"Tag", "a Tag here", "a Tag here"}, // under 4 characters: not scrubbed
 	} {
-		if got := l.scrub(errors.New(in)).Error(); got != want {
-			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
+		l.name = c.name
+		if got := l.scrub(errors.New(c.in)).Error(); got != c.want {
+			t.Errorf("name %q: scrub(%q) = %q, want %q", c.name, c.in, got, c.want)
 		}
-	}
-	for in, want := range map[string]string{
-		"dev Disp+ gone": "dev <display> gone", "dev (Desk) gone": "dev <display> gone",
-		"\u00c9co1 gone": "<display> gone", "xBoard": "xBoard", "Dashboard": "Dashboard",
-		"Board Board": "<display> <display>",
-	} {
-		l.name = map[bool]string{true: "Board", false: ""}[strings.Contains(in, "oard")]
-		switch {
-		case strings.Contains(in, "Disp"):
-			l.name = "Disp+"
-		case strings.Contains(in, "Desk"):
-			l.name = "(Desk)"
-		case strings.Contains(in, "co1"):
-			l.name = "\u00c9co1"
-		}
-		if got := l.scrub(errors.New(in)).Error(); got != want {
-			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
-		}
-	}
-	l.name = "Tag" // under 4 characters: not scrubbed
-	if got := l.scrub(errors.New("a Tag here")).Error(); got != "a Tag here" {
-		t.Errorf("short name: %q", got)
 	}
 }
 

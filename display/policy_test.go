@@ -30,6 +30,17 @@ func TestChanged(t *testing.T) {
 	if Changed(policyImage(10, 10, 0), policyImage(20, 10, 0)) != 1 {
 		t.Fatal("size")
 	}
+	if Changed(policyImage(10, 10, 0), policyImage(10, 20, 0)) != 1 {
+		t.Error("height-only change")
+	}
+	// a sub-image: stride 10, width 4
+	a := policyImage(10, 10, 0).SubImage(image.Rect(2, 2, 6, 6)).(*image.Paletted)
+	b := policyImage(10, 10, 0)
+	b.Pix[b.PixOffset(3, 3)] = 1
+	bs := b.SubImage(image.Rect(2, 2, 6, 6)).(*image.Paletted)
+	if g := Changed(a, bs); g != 1.0/16 {
+		t.Errorf("sub-image: %v, want 1/16", g)
+	}
 }
 
 func TestFull(t *testing.T) {
@@ -61,6 +72,10 @@ func TestSendAt(t *testing.T) {
 	}
 	late := t0.Add(40 * time.Second)
 	if g := p.SendAt(t0, false, late); !g.Equal(late) {
+		t.Fatal(g)
+	}
+	edge := t0.Add(30 * time.Second) // the gap ends exactly now
+	if g := p.SendAt(t0, false, edge); !g.Equal(edge) {
 		t.Fatal(g)
 	}
 }
@@ -106,9 +121,17 @@ func TestRetry(t *testing.T) {
 		t.Fatal("trigger kept")
 	}
 	r.Failed(t0)
+	if r.Ready(t0.Add(10*time.Second-1)) || !r.Ready(t0.Add(10*time.Second)) {
+		t.Fatal("Ready at exactly At after the second failure")
+	}
 	r.Failed(t0)
 	if r.Ready(t0.Add(time.Hour)) || !r.At.IsZero() {
 		t.Fatal("third")
+	}
+	r.Failed(t0) // a 4th and a 5th failure with no Trigger
+	r.Failed(t0)
+	if r.Ready(t0.Add(time.Hour)) {
+		t.Fatal("Ready after failures without Trigger")
 	}
 	r.Trigger()
 	if !r.Ready(t0) {
@@ -118,45 +141,6 @@ func TestRetry(t *testing.T) {
 	r.Sent()
 	if r.Fails != 0 {
 		t.Fatal("sent")
-	}
-}
-
-func TestChangedEdges(t *testing.T) {
-	if Changed(policyImage(10, 10, 0), policyImage(10, 20, 0)) != 1 {
-		t.Error("height-only change")
-	}
-	// a sub-image: stride 10, width 4
-	a := policyImage(10, 10, 0).SubImage(image.Rect(2, 2, 6, 6)).(*image.Paletted)
-	b := policyImage(10, 10, 0)
-	b.Pix[b.PixOffset(3, 3)] = 1
-	bs := b.SubImage(image.Rect(2, 2, 6, 6)).(*image.Paletted)
-	if g := Changed(a, bs); g != 1.0/16 {
-		t.Errorf("sub-image: %v, want 1/16", g)
-	}
-}
-
-func TestSendAtBoundary(t *testing.T) {
-	p := Policy{Gap: 30 * time.Second}
-	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	now := t0.Add(30 * time.Second)
-	if g := p.SendAt(t0, false, now); !g.Equal(now) {
-		t.Error(g)
-	}
-}
-
-func TestRetryEdges(t *testing.T) {
-	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	var r Retry
-	r.Failed(t0)
-	r.Failed(t0)
-	if r.Ready(t0.Add(10*time.Second-1)) || !r.Ready(t0.Add(10*time.Second)) {
-		t.Error("Ready at exactly At after the second failure")
-	}
-	r.Failed(t0)
-	r.Failed(t0) // a 4th failure
-	r.Failed(t0)
-	if r.Ready(t0.Add(time.Hour)) {
-		t.Error("Ready after failures without Trigger")
 	}
 }
 

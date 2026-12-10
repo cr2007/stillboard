@@ -26,7 +26,7 @@ func FuzzScrub(f *testing.F) {
 			return
 		}
 		low := strings.ToLower(name)
-		if strings.Contains(low, "display") || strings.Contains(name, "\x00") {
+		if strings.Contains(low, "display") || strings.Contains(name+pre+post, "\x00") { // \x00 marks the name below
 			return
 		}
 		b := make([]string, 6)

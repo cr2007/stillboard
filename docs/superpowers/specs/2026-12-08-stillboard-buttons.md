@@ -122,6 +122,17 @@ Cost of the scan:
   over the link and again in an advert; the shared count per button gives one action.
 - Pass: all three tests. The design holds for idle, held link and per update.
 
+## Live test, every button byte (2026-12-11, go-opendisplay v0.12.0)
+
+The app ran the PR #6 build, which reads presses with `advert.PressTrackerFor` on the config inputs.
+
+- Each button once: left gave `prev`, middle `next`, green `focus` (no pane, so nothing to focus).
+- Left 3 times fast: 3 `prev` actions, 2 of them from one report. No press was lost.
+- Green held for 3 s: one action.
+- Middle during a refresh: one `next` action, after the send.
+- Before the test, go-opendisplay watched the adverts for 75 s with no presses: 0 presses.
+- Pass. The first round of the hold and refresh steps was not clean and was done again.
+
 ## What each button does
 
 Code: package `buttons`. `Tracker` turns reports into actions. `Map` holds the id to action data;

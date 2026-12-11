@@ -7,7 +7,7 @@
 set -eu
 
 ver=1.8.0
-sum=28db9aefb82351b746c3d87cfab58a9c82ae704ebcc9ee7544b79e68462d6f1b
+sum=f2f243b0a8207e164e7291ef14d0c1fae7be9c7ff00f3b613a72fc407ac4e22a
 dir=${TLA_DIR:-$HOME/.local/share/tla}
 jar=$dir/tla2tools.jar
 root=$(cd "$(dirname "$0")/.." && pwd)

@@ -13,14 +13,15 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/advert"
+	"github.com/cr2007/go-opendisplay/config"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/buttons"
 )
 
 // The fakeDisplay has no buttons.
-func (d *fakeDisplay) Buttons() <-chan buttons.Report { return nil }
-func (d *fakeDisplay) ButtonIndex() int               { return 0 }
-func (d *fakeDisplay) Poll() error                    { return nil }
+func (d *fakeDisplay) Buttons() <-chan buttons.Report      { return nil }
+func (d *fakeDisplay) ButtonInputs() []config.BinaryInputs { return nil }
+func (d *fakeDisplay) Poll() error                         { return nil }
 
 // btnDisplay is a fakeDisplay with buttons: the test gives the reports on ch.
 type btnDisplay struct {

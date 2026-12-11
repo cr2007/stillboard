@@ -35,7 +35,7 @@ func (l *loop) buttons(ctx context.Context, r buttons.Report) string {
 	force := ""
 	for {
 		l.advertBattery(r)
-		l.btn.track.Index = l.d.ButtonIndex()
+		l.btn.track.Inputs = l.d.ButtonInputs()
 		for _, a := range l.btn.track.Feed(r) {
 			if f := l.press(ctx, a); f != "" && force != "full" {
 				force = f

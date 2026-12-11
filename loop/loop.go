@@ -14,6 +14,7 @@ import (
 	"time"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
+	devconfig "github.com/cr2007/go-opendisplay/config"
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
@@ -42,9 +43,9 @@ type Display interface {
 	Name() string
 	Address() string
 	Close() error
-	Buttons() <-chan buttons.Report // the advert data for the buttons; nil: none
-	ButtonIndex() int               // the button byte of the display
-	Poll() error                    // every 1 s: read the buttons over a held link, else keep the scan on
+	Buttons() <-chan buttons.Report         // the advert data for the buttons; nil: none
+	ButtonInputs() []devconfig.BinaryInputs // the binary inputs of the display
+	Poll() error                            // every 1 s: read the buttons over a held link, else keep the scan on
 }
 
 // Hook connects the app to the loop. Run with a nil Hook works as for "stillboard run".

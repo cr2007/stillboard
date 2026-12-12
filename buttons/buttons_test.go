@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/advert"
+	"github.com/cr2007/go-opendisplay/config"
 )
 
 var t0 = time.Unix(1_800_000_000, 0)
@@ -182,4 +183,40 @@ func TestUnknownButtonHighCount(t *testing.T) {
 		{Advert, b(1, 12, false), 12_000, []Action{NextView}}, // only the release of the press came
 		{Advert, b(1, 13, true), 15_000, []Action{NextView}},
 	})
+}
+
+// feedData feeds a v1 report with the given dynamic data, loop counter loop, at ms.
+func feedData(tr *Tracker, src Source, loop int, data []byte, ms int) []Action {
+	a := advert.Advertisement{Format: advert.FormatV1, LoopCounter: loop & 15, DynamicData: data}
+	return tr.Feed(Report{src, a, t0.Add(time.Duration(ms) * time.Millisecond)})
+}
+
+// Two input blocks on two button bytes: a report with a press on each gives both actions.
+func TestInputsTwoBytes(t *testing.T) {
+	tr := &Tracker{Inputs: []config.BinaryInputs{{ButtonDataByteIndex: 0}, {InstanceNumber: 1, ButtonDataByteIndex: 1}}}
+	data := func(x, y byte) []byte { return []byte{x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0} }
+	feedData(tr, Link, 0, data(b(0, 0, false), b(1, 0, false)), 0) // the baseline
+	if got := feedData(tr, Advert, 1, data(b(0, 1, true), b(1, 1, true)), 1000); !slices.Equal(got, []Action{Green, NextView}) {
+		t.Fatalf("got %v, want [Green NextView]", got)
+	}
+	if got := feedData(tr, Advert, 2, data(b(0, 1, false), b(2, 1, true)), 2000); !slices.Equal(got, []Action{PrevView}) {
+		t.Fatalf("got %v, want [PrevView]: only byte 1 changed", got)
+	}
+}
+
+// An ADC ladder (input type 3) counts all its buttons in one count: a press of another button is one step, not the
+// whole count of that button.
+func TestInputsLadder(t *testing.T) {
+	tr := &Tracker{Inputs: []config.BinaryInputs{{InputType: 3, ButtonDataByteIndex: 2}}}
+	data := func(x byte) []byte { return []byte{0, 0, x, 0, 0, 0, 0, 0, 0, 0, 0} }
+	feedData(tr, Link, 0, data(b(1, 0, false)), 0) // the baseline
+	if got := feedData(tr, Advert, 1, data(b(1, 1, true)), 1000); !slices.Equal(got, []Action{NextView}) {
+		t.Fatalf("got %v, want [NextView]", got)
+	}
+	if got := feedData(tr, Advert, 2, data(b(0, 2, true)), 2000); !slices.Equal(got, []Action{Green}) {
+		t.Fatalf("got %v, want one Green: the shared count went up by 1", got)
+	}
+	if got := feedData(tr, Advert, 3, data(b(1, 3, true)), 3000); !slices.Equal(got, []Action{NextView}) {
+		t.Fatalf("got %v, want one NextView: one count for all buttons, not 1 to 3 for id 1", got)
+	}
 }

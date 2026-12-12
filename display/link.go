@@ -53,9 +53,9 @@ type Link struct {
 	upload   opendisplay.UploadOptions
 	compress bool
 	rebooted bool
-	state    imaging.PartialState // in memory only: it holds pane names and the overlay text
-	index    int                  // the button byte of the last connect
-	reports  chan buttons.Report  // to Buttons
+	state    imaging.PartialState  // in memory only: it holds pane names and the overlay text
+	inputs   []config.BinaryInputs // the binary inputs of the last connect
+	reports  chan buttons.Report   // to Buttons
 
 	// The scan goroutine writes these. The other methods read them only after the scan ends (scanDone).
 	scanStop context.CancelFunc
@@ -102,8 +102,9 @@ func refused(err error) error {
 // from the link (see Poll and Send).
 func (l *Link) Buttons() <-chan buttons.Report { return l.reports }
 
-// ButtonIndex is the button byte of the last connect: binary_inputs[0].button_data_byte_index, 0 when there is none.
-func (l *Link) ButtonIndex() int { return l.index }
+// ButtonInputs gives the binary inputs of the last connect, nil when there are none. [buttons.Tracker] reads their
+// button bytes.
+func (l *Link) ButtonInputs() []config.BinaryInputs { return l.inputs }
 
 // Poll keeps the buttons read between sends. Call it every 1 s. A held link: it reads the advert data over the
 // link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it starts
@@ -371,10 +372,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if cfg.Power != nil && sent.MV != 0 {
 		sent.Chemistry = int(cfg.Power.CapacityEstimator)
 	}
-	l.index = 0
-	if len(cfg.BinaryInputs) > 0 { // the buttons of one input block share one byte
-		l.index = int(cfg.BinaryInputs[0].ButtonDataByteIndex)
-	}
+	l.inputs = cfg.BinaryInputs
 	d := cfg.Displays[0] // Capabilities checked that there is one
 	l.upload = opendisplay.UploadOptions{
 		Pipe: d.SupportsPipeWrite(), StreamingDecompress: d.SupportsStreamingDecompression(),

@@ -223,8 +223,8 @@ func TestCloseStopsScan(t *testing.T) {
 	}
 }
 
-// The button byte comes from the device config: binary_inputs[0].button_data_byte_index, 0 when none.
-func TestButtonIndex(t *testing.T) {
+// The button bytes come from the device config: its binary inputs, nil when none.
+func TestButtonInputs(t *testing.T) {
 	l, d, _ := linkNew(t)
 	b, err := config.Serialize(&config.Config{
 		System: &config.SystemConfig{}, Manufacturer: &config.ManufacturerData{}, Power: &config.PowerOption{},
@@ -242,13 +242,13 @@ func TestButtonIndex(t *testing.T) {
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
-	if l.ButtonIndex() != 3 {
-		t.Fatalf("ButtonIndex() = %d, want 3", l.ButtonIndex())
+	if in := l.ButtonInputs(); len(in) != 1 || in[0].ButtonDataByteIndex != 3 {
+		t.Fatalf("ButtonInputs() = %+v, want one input on byte 3", in)
 	}
 	d.cfg = linkConfig(t, 800, 480)
-	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != ErrSize || l.Size().Buttons || l.ButtonIndex() != 0 {
-		t.Fatalf("Send = %v, Buttons %v, ButtonIndex() = %d; want ErrSize, false and 0 with no binary inputs", err,
-			l.Size().Buttons, l.ButtonIndex())
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != ErrSize || l.Size().Buttons || l.ButtonInputs() != nil {
+		t.Fatalf("Send = %v, Buttons %v, ButtonInputs() = %+v; want ErrSize, false and nil with no binary inputs", err,
+			l.Size().Buttons, l.ButtonInputs())
 	}
 }
 

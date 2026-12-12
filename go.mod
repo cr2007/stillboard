@@ -1,9 +1,9 @@
 module github.com/cr2007/stillboard
 
-go 1.27.4
+go 1.27.5
 
 require (
-	github.com/cr2007/go-opendisplay v0.11.1
+	github.com/cr2007/go-opendisplay v0.12.0
 	github.com/egoist/mygo v1.0.0-beta.6
 	github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06
 	golang.org/x/image v0.48.0

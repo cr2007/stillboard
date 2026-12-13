@@ -221,3 +221,26 @@ test("a volume change waits for Apply and Cancel undoes it", async () => {
   expect(await apply.isHidden()).toBe(true);
   await ctx.close();
 });
+
+// The Try again button hides when the send starts: the focus must go to a shown control, not to BODY.
+test("a keyboard Try again keeps the focus on a control", async () => {
+  const { ctx, page } = await open(browser, site.url, "nobar&link=not_found");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await retry.waitFor();
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await eventually(async () => expect(await retry.isHidden()).toBe(true));
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  await ctx.close();
+});
+
+// A file error shows at the start; the first good save makes it old, so it goes.
+test("the settings file error goes after a good save", async () => {
+  const { ctx, page } = await open(browser, site.url, "nobar&data=slow");
+  const note = page.getByText("The settings file has an error");
+  await note.waitFor();
+  await page.getByRole("region", { name: "Display" }).getByText("Hide secrets in commands").click();
+  await page.getByRole("region", { name: "Display" }).getByText("Saved").waitFor();
+  await eventually(async () => expect(await note.count()).toBe(0));
+  await ctx.close();
+});

@@ -5,6 +5,8 @@ import { Panel } from "./panel";
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const $in = (s: string) => $<HTMLInputElement>(s);
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** failed gives the text of a failed save: it starts with "Not saved:" once. */
+const failed = (e: unknown) => (/not saved/i.test(msg(e)) ? msg(e) : `Not saved: ${msg(e)}`);
 const H = 3_600_000;
 const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
@@ -100,7 +102,11 @@ function alertBox() {
   }
   // a long error (a reply dump) shows 2 lines; Details shows the rest
   more.hidden = more.getAttribute("aria-expanded") === "false" && box.scrollHeight <= box.clientHeight;
-  $("#retry").hidden = !!callErr || !!running;
+  const retry = $("#retry");
+  const had = document.activeElement === retry; // read it before the hide: a hidden control loses the focus
+  retry.hidden = !!callErr || !!running;
+  // a hidden button drops the focus to BODY: move it to Details, or to Send
+  if (had && retry.hidden) ($("#alert").hidden || more.hidden ? $("#send") : more).focus();
 }
 $("#details").addEventListener("click", (e) => {
   const b = e.currentTarget as HTMLButtonElement, open = b.getAttribute("aria-expanded") !== "true";
@@ -336,6 +342,7 @@ const savedOf = (el: Element) => {
 /** mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays. */
 function mark(el: Element, text: string, error = false) {
   const s = savedOf(el);
+  if (error) text = text.replace(/(?:[A-Za-z]:)?[\\/][^\s:"]*[\\/]([^\s:"\\/]+)/g, "$1"); // a file name, not its full path
   s.textContent = ""; // an empty live region first, so the same text is read again
   s.dataset.tone = error ? "error" : "";
   s.toggleAttribute("data-on", true);
@@ -364,11 +371,14 @@ let chain: Promise<void> = Promise.resolve();
  */
 function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void) {
   const help = el.dataset.help; // the help text of the field, when it has one
+  const err = document.getElementById(`${el.id}-err`); // a help line by the field, when it has one
+  if (err) err.textContent = "";
   if (!el.checkValidity()) {
-    const i = el as HTMLInputElement;
+    const i = el as HTMLInputElement, text = i.dataset.invalid ?? `Use a whole number from ${i.min} to ${i.max}.`;
     el.setAttribute("aria-invalid", "true");
-    el.setAttribute("aria-describedby", savedOf(el).id);
-    return mark(el, i.dataset.invalid ?? `Use a whole number from ${i.min} to ${i.max}.`, true);
+    el.setAttribute("aria-describedby", err?.id ?? savedOf(el).id);
+    if (err) return void (err.textContent = text);
+    return mark(el, text, true);
   }
   el.removeAttribute("aria-invalid");
   if (help) el.setAttribute("aria-describedby", help);
@@ -379,11 +389,15 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
       change(next);
       await Service.saveConfig(next);
       cfg = next;
+      if (cfgErr) { // the file is good now: the old file error is stale
+        cfgErr = "";
+        Object.assign(savedOf($("#views")), { textContent: "" }).removeAttribute("data-on");
+      }
       mark(el, "Saved");
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       fill();
-      mark(el, msg(e), true);
+      mark(el, failed(e), true);
     }
   });
 }
@@ -598,7 +612,7 @@ async function setKey(b: HTMLButtonElement, key: string) {
     renderViews();
     mark(keyIn, key ? "Saved" : "Removed");
   } catch (e) {
-    mark(keyIn, msg(e), true);
+    mark(keyIn, failed(e), true);
   } finally {
     b.disabled = false;
   }
@@ -654,7 +668,7 @@ $("#vol-ok").addEventListener("click", async (e) => {
     volume(v);
     mark(vol, "Saved, display restarts");
   } catch (e) {
-    mark(vol, msg(e), true);
+    mark(vol, failed(e), true);
   } finally {
     ok.disabled = false;
   }
@@ -669,7 +683,7 @@ login.addEventListener("change", async () => {
     mark(login, "Saved");
   } catch (e) {
     login.checked = before;
-    mark(login, msg(e), true);
+    mark(login, failed(e), true);
   } finally {
     login.disabled = false;
   }

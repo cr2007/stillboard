@@ -52,10 +52,13 @@ func FuzzFitCut(f *testing.F) {
 	}
 	f.Add("\x9b00000000ݛ0000000,   ́", 28) // 2cf3795: a space with a mark is not a space cluster
 	f.Add("a 　　bcdefghijklmnopqrstuvwxyz", 60)
+	for _, s := range fitSeeds {
+		f.Add(s, 30)
+	}
 	f.Fuzz(func(t *testing.T, s string, w int) {
 		w = (w%601 + 601) % 601
 		in := clean(s)
-		for _, st := range []screen.Style{screen.LabelBase, bold21} {
+		for _, st := range []screen.Style{screen.LabelBase, bold21, valueSmall} {
 			if out := Fit(st, s, w); textWidth(st, out) > w || !fitCutOK(in, out, false) {
 				t.Errorf("Fit(%q, %d) = %q", s, w, out)
 			}

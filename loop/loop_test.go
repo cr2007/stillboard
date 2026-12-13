@@ -188,6 +188,17 @@ func (r *rig) fire() {
 	synctest.Wait()
 }
 
+// writeCfg writes the config file with a fixed mod time, so a same-size write is a test case.
+func (r *rig) writeCfg(t *testing.T, s string) {
+	t.Helper()
+	if err := os.WriteFile(r.cfg.Path, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(r.cfg.Path, time.Time{}, time.Unix(1e9, 0)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // hooked gives Run a hook that records every status. Call it before run.
 func (r *rig) hooked() {
 	r.cmds = make(chan Command, 4)
@@ -478,41 +489,35 @@ func TestTickInGap(t *testing.T) {
 }
 
 func TestTickWaitSurvivesRevert(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const m, s = time.Minute, time.Second
-		r := newRig(t)
-		r.run(t)
-		r.at(4*m + 50*s)
-		r.tu.add(ag("b", "working", 0))
-		r.fire()
-		r.at(5*m + 5*s) // the tick at 5m waits for the gap; then a change and its revert
-		r.tu.add(ag("c", "working", 0))
-		r.fire()
-		r.at(5*m + 10*s)
-		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:2] })
-		r.fire()
-		r.at(6 * m)
-		r.wantTimes(t, 0, 4*m+50*s, 5*m+20*s)
-	})
-}
-
-func TestTickInWaitSurvivesRevert(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const m, s = time.Minute, time.Second
-		r := newRig(t)
-		r.run(t)
-		r.at(4*m + 40*s)
-		r.tu.add(ag("b", "working", 0))
-		r.fire()
-		r.at(4*m + 50*s) // c waits for the gap, the tick at 5m comes in that wait, then c goes
-		r.tu.add(ag("c", "working", 0))
-		r.fire()
-		r.at(5*m + 5*s)
-		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:2] })
-		r.fire()
-		r.at(6 * m)
-		r.wantTimes(t, 0, 4*m+40*s, 5*m+10*s)
-	})
+	const m, s = time.Minute, time.Second
+	for _, tc := range []struct {
+		name         string
+		b, c, revert time.Duration // when b is added, when c is added, when c goes
+		tick         time.Duration // the third send
+	}{
+		// the tick at 5m waits for the gap; then a change and its revert
+		{"TestTickWaitSurvivesRevert", 4*m + 50*s, 5*m + 5*s, 5*m + 10*s, 5*m + 20*s},
+		// c waits for the gap, the tick at 5m comes in that wait, then c goes
+		{"TestTickInWaitSurvivesRevert", 4*m + 40*s, 4*m + 50*s, 5*m + 5*s, 5*m + 10*s},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t)
+				r.run(t)
+				r.at(tc.b)
+				r.tu.add(ag("b", "working", 0))
+				r.fire()
+				r.at(tc.c)
+				r.tu.add(ag("c", "working", 0))
+				r.fire()
+				r.at(tc.revert)
+				r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:2] })
+				r.fire()
+				r.at(6 * m)
+				r.wantTimes(t, 0, tc.b, tc.tick)
+			})
+		})
+	}
 }
 
 func TestTickWaitClearsOnSend(t *testing.T) {
@@ -873,19 +878,10 @@ func TestHookChirpVolume(t *testing.T) {
 func TestHookConfig(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
-		write := func(s string) {
-			t.Helper()
-			if err := os.WriteFile(r.cfg.Path, []byte(s), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Chtimes(r.cfg.Path, time.Time{}, time.Unix(1e9, 0)); err != nil {
-				t.Fatal(err)
-			}
-		}
-		write(`{"display":{"mode":"per_update"}}`)
+		r.writeCfg(t, `{"display":{"mode":"per_update"}}`)
 		r.hooked()
 		r.run(t)
-		write(`{"display":{"mode":"held"}}      `)
+		r.writeCfg(t, `{"display":{"mode":"held"}}      `)
 		r.do(Command{Do: "config"})
 		if s := r.last(t); s.Mode != "held" {
 			t.Fatalf("mode %q, want held", s.Mode)
@@ -918,19 +914,10 @@ func TestHookNoCommandAfterQuit(t *testing.T) {
 func TestHookVolumeReadsConfig(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
-		write := func(s string) {
-			t.Helper()
-			if err := os.WriteFile(r.cfg.Path, []byte(s), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Chtimes(r.cfg.Path, time.Time{}, time.Unix(1e9, 0)); err != nil {
-				t.Fatal(err)
-			}
-		}
-		write(`{"display":{"mode":"per_update"}}`)
+		r.writeCfg(t, `{"display":{"mode":"per_update"}}`)
 		r.hooked()
 		r.run(t)
-		write(`{"display":{"mode":"held"}}      `)
+		r.writeCfg(t, `{"display":{"mode":"held"}}      `)
 		r.do(Command{Do: "volume", Volume: 20})
 		if s := r.last(t); s.Mode != "held" {
 			t.Fatalf("mode %q, want held", s.Mode)

@@ -188,7 +188,6 @@ func (r *rig) fire() {
 	synctest.Wait()
 }
 
-// hooked gives Run a hook that records every status. Call it before run.
 // writeCfg writes the config file with a fixed mod time, so a same-size write is a test case.
 func (r *rig) writeCfg(t *testing.T, s string) {
 	t.Helper()
@@ -200,6 +199,7 @@ func (r *rig) writeCfg(t *testing.T, s string) {
 	}
 }
 
+// hooked gives Run a hook that records every status. Call it before run.
 func (r *rig) hooked() {
 	r.cmds = make(chan Command, 4)
 	r.hook = &Hook{Commands: r.cmds, Status: func(s Status) {

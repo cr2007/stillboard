@@ -35,8 +35,6 @@ func (f *fake) Carry(old View) { f.carried = old }
 
 func (f *fake) Stale() { f.stale = true }
 
-func (f *fake) Name() string { return f.name }
-
 func (f *fake) Fetch(ctx context.Context, now time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

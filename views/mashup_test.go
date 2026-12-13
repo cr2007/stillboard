@@ -1,22 +1,16 @@
 package views
 
 import (
-	"bytes"
 	"context"
-	"flag"
 	"fmt"
 	"image"
-	"image/png"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/internal/golden"
 )
-
-var update = flag.Bool("update", false, "write the golden PNG files")
 
 var now = time.Date(2026, 12, 7, 14, 32, 0, 0, time.UTC)
 
@@ -26,7 +20,6 @@ type boxView struct {
 	box            image.Rectangle
 }
 
-func (v *boxView) Name() string                           { return v.name }
 func (v *boxView) Fetch(context.Context, time.Time) error { return nil }
 func (v *boxView) Next(time.Time) time.Time               { return time.Time{} }
 func (v *boxView) Bar(time.Time) (string, string)         { return v.name, v.instance }
@@ -58,7 +51,7 @@ func TestMashup(t *testing.T) {
 		m, fakes := mashup()
 		c := screen.NewSize(size.X, size.Y, false)
 		Frame(c, m, now)
-		golden(t, c, fmt.Sprintf("mashup-%dx%d.png", size.X, size.Y))
+		golden.Check(t, c, fmt.Sprintf("mashup-%dx%d.png", size.X, size.Y))
 		for n, v := range fakes {
 			if v.box.Empty() {
 				t.Errorf("%v: %s got no box", size, n)
@@ -98,42 +91,6 @@ func TestQuadrants(t *testing.T) {
 	// two views of the same weight, or a view with no weight, split in half
 	if q := quadrants(image.Rect(0, 0, 800, 480), [4]string{"stocks", "contributions", "agents", "weather"}); q[0].Dx() != q[1].Dx() || q[2].Dx() != q[3].Dx() {
 		t.Errorf("even cells %v", q)
-	}
-}
-
-// golden writes testdata/name with -update. Else it compares c with testdata/name.
-func golden(t *testing.T, c *screen.Canvas, name string) {
-	t.Helper()
-	path := filepath.Join("testdata", name)
-	if *update {
-		var b bytes.Buffer
-		if err := png.Encode(&b, c.Paletted); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	want, err := png.Decode(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want.Bounds() != c.Bounds() {
-		t.Fatalf("%s: size %v, want %v", name, c.Bounds(), want.Bounds())
-	}
-	for y := 0; y < c.Bounds().Dy(); y++ {
-		for x := 0; x < c.Bounds().Dx(); x++ {
-			r, _, _, _ := want.At(x, y).RGBA()
-			if (r < 0x8000) != (c.ColorIndexAt(x, y) == 1) {
-				t.Fatalf("%s differs at (%d, %d); run go test -update and look at the file", name, x, y)
-			}
-		}
 	}
 }
 

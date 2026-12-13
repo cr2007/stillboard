@@ -1,14 +1,10 @@
 package repos
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"image"
-	"image/color"
-	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,10 +15,10 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/internal/golden"
 	"github.com/cr2007/stillboard/views"
 )
 
-var update = flag.Bool("update", false, "write the golden PNG files")
 var now = time.Date(2026, 12, 8, 14, 32, 0, 0, time.UTC)
 
 func node1(name, lang, state string, days, stars, issues, prs int) string {
@@ -206,61 +202,18 @@ func exitErr(t *testing.T, code int) error {
 	return err
 }
 
-func writePNG(t *testing.T, path string, c *screen.Canvas) {
-	t.Helper()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, c.Paletted); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func golden(t *testing.T, c *screen.Canvas, name string) {
-	t.Helper()
-	path := filepath.Join("testdata", name)
-	if *update {
-		writePNG(t, path, c)
-		return
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	want, err := png.Decode(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want.Bounds() != c.Bounds() {
-		t.Fatalf("%s: size %v, want %v", name, c.Bounds(), want.Bounds())
-	}
-	diff := 0
-	for y := c.Rect.Min.Y; y < c.Rect.Max.Y; y++ {
-		for x := c.Rect.Min.X; x < c.Rect.Max.X; x++ {
-			if (color.GrayModel.Convert(want.At(x, y)).(color.Gray).Y < 128) != (c.ColorIndexAt(x, y) == 1) {
-				diff++
-			}
-		}
-	}
-	if diff > 0 {
-		t.Errorf("%s: %d pixels differ", name, diff)
-	}
-}
-
 func TestGolden(t *testing.T) {
 	v := fetched(t, Config{})
 	for _, s := range []image.Point{{800, 480}, {480, 800}, {296, 128}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		views.Frame(c, v, now)
-		golden(t, c, fmt.Sprintf("repos-%dx%d.png", s.X, s.Y))
+		golden.Check(t, c, fmt.Sprintf("repos-%dx%d.png", s.X, s.Y))
 	}
 	// the view in each quadrant of the real mashup: boxes of 323 and 401 px wide, or 202 x 337 on a tall panel
 	for _, s := range []image.Point{{800, 480}, {480, 800}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		views.Frame(c, &views.Mashup{Names: [4]string{"agents", "contributions", "repos", "stocks"}, Parts: [4]views.View{v, v, v, v}}, now)
-		golden(t, c, fmt.Sprintf("repos-mashup-%dx%d.png", s.X, s.Y))
+		golden.Check(t, c, fmt.Sprintf("repos-mashup-%dx%d.png", s.X, s.Y))
 	}
 }
 
@@ -269,11 +222,11 @@ func TestGoldenNotice(t *testing.T) {
 	v.Fetch(context.Background(), now)
 	c := screen.NewSize(296, 128, false)
 	views.Frame(c, v, now)
-	golden(t, c, "repos-nogh-296x128.png")
+	golden.Check(t, c, "repos-nogh-296x128.png")
 	v.st = stNoAuth
 	c = screen.NewSize(800, 480, false)
 	views.Frame(c, v, now)
-	golden(t, c, "repos-noauth-800x480.png")
+	golden.Check(t, c, "repos-noauth-800x480.png")
 }
 
 func TestNoDataPaintsNothing(t *testing.T) {

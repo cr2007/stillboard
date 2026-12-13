@@ -6,6 +6,7 @@ import (
 
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/internal/golden"
 )
 
 func TestStylesHaveFallback(t *testing.T) {
@@ -41,11 +42,11 @@ func scripts() agents.Model {
 func TestBoardScripts(t *testing.T) {
 	c := screen.NewSize(800, 480, false)
 	Paint(c, scripts(), now)
-	golden(t, c, "board-scripts-800x480.png")
+	golden.Check(t, c, "board-scripts-800x480.png")
 }
 
 func TestOverlayScripts(t *testing.T) {
 	c := screen.NewSize(800, 480, false)
 	Frame(c, scripts(), now, true, false)
-	golden(t, c, "overlay-scripts-800x480.png")
+	golden.Check(t, c, "overlay-scripts-800x480.png")
 }

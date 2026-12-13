@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/internal/golden"
 )
 
 func TestNoticeGolden(t *testing.T) {
@@ -18,6 +19,6 @@ func TestNoticeGolden(t *testing.T) {
 	} {
 		c := screen.NewSize(tc.s.X, tc.s.Y, false)
 		Notice(c, tc.line, now)
-		golden(t, c, fmt.Sprintf("notice-%dx%d.png", tc.s.X, tc.s.Y))
+		golden.Check(t, c, fmt.Sprintf("notice-%dx%d.png", tc.s.X, tc.s.Y))
 	}
 }

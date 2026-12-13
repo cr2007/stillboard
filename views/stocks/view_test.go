@@ -523,6 +523,8 @@ func TestCancelKeepsFetchedAnswers(t *testing.T) {
 	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if n++; n == 3 {
 			cancel()
+			<-r.Context().Done() // no answer: else the client can read it before it sees the cancel
+			return
 		}
 		okHandler(w, r)
 	}, "A.BSE", "B.BSE", "C.BSE")

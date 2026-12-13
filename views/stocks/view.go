@@ -161,7 +161,7 @@ loop:
 		if len(got) > 0 {
 			v.save()
 		}
-		return failure
+		return ctx.Err() // also when the last answer came before the cancel
 	}
 	v.last, v.st = now, st
 	v.burst = st == stLimit && errors.Is(failure, errBurst)

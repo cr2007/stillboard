@@ -6,8 +6,9 @@
 # Usage: scripts/tlc.sh [CFG...]. TLA_DIR sets the folder of the jar (default ~/.local/share/tla).
 set -eu
 
-ver=1.8.0
-sum=f2f243b0a8207e164e7291ef14d0c1fae7be9c7ff00f3b613a72fc407ac4e22a
+# 1.7.4 is the newest stable release. The 1.8.0 pre-release jar is built again in place, so its hash moves.
+ver=1.7.4
+sum=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 dir=${TLA_DIR:-$HOME/.local/share/tla}
 jar=$dir/tla2tools.jar
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -32,7 +33,7 @@ for cfg in "$@"; do
 	name=$(basename "$cfg" .cfg)
 	module=$(dirname "$cfg")/${name%%_*}.tla
 	want=$(sed -n '1s/^\\\* expect: //p' "$cfg")
-	java -XX:+UseParallelGC -Xmx1500m -cp "$jar" tlc2.TLC -workers auto -deadlock -cleanup -noGenerateSpecTE \
+	java -XX:+UseParallelGC -Xmx1500m -cp "$jar" tlc2.TLC -workers auto -deadlock -cleanup \
 		-metadir "$tmp/$name" -config "$cfg" "$module" >"$tmp/$name.out" 2>&1 || true
 	states=$(grep -o '[0-9]* distinct states found' "$tmp/$name.out" | tail -1)
 	if grep -q 'No error has been found' "$tmp/$name.out"; then
@@ -40,6 +41,10 @@ for cfg in "$@"; do
 	else
 		got="violated $(grep -m1 -o -E '(Invariant|Temporal propert(y|ies)) [A-Za-z ]+ (is|was|were) violated' "$tmp/$name.out" |
 			sed -E 's/^(Invariant|Temporal propert(y|ies)) //; s/ (is|was|were) violated$//')"
+		# TLC 1.7.4 names no temporal property. A config with one PROPERTY line gives the name.
+		if [ "$got" = "violated " ] && grep -q 'Temporal properties were violated' "$tmp/$name.out"; then
+			got="violated $(sed -n 's/^PROPERTY  *\([A-Za-z0-9_]*\) *$/\1/p' "$cfg")"
+		fi
 	fi
 	case "$got" in
 	"$want" | "$want and "* | *" and $want") echo "ok   $name: $got ($states)" ;;

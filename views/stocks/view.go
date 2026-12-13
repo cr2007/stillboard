@@ -107,6 +107,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	st := stOK
 	got := make(map[int]tick)
 	due, asked := v.slot(now), 0
+loop:
 	for i, t := range v.snapshot() {
 		if !t.at.IsZero() && !t.at.Before(due) {
 			continue // fetched since the last fetch_at, for example before a reorder
@@ -117,14 +118,16 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		if asked++; asked > 1 && callGap > 0 { // the free key allows about one request a second
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				failure = ctx.Err()
+				break loop
 			case <-time.After(callGap):
 			}
 		}
 		body, err := v.get(ctx, key, t.sym)
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				failure = ctx.Err()
+				break
 			}
 			st, failure = stOffline, err
 			break
@@ -153,6 +156,12 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 			continue
 		}
 		v.ticks[i] = t
+	}
+	if ctx.Err() != nil { // each answer cost a request: keep them, but a cut-off pass says nothing on the state
+		if len(got) > 0 {
+			v.save()
+		}
+		return failure
 	}
 	v.last, v.st = now, st
 	v.burst = st == stLimit && errors.Is(failure, errBurst)

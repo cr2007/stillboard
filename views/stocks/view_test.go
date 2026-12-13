@@ -3,6 +3,7 @@ package stocks
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -512,5 +513,32 @@ func TestFetchAtDefault(t *testing.T) {
 	v := New(Config{Tickers: []string{"AAPL"}, FetchAt: "late"}, "", nil)
 	if h, m := v.fetchAt(); h != 6 || m != 0 {
 		t.Errorf("fetchAt %d:%02d, want 6:00", h, m)
+	}
+}
+
+// When the context ends inside the loop, the answers already fetched are kept: each one cost a request of the daily limit.
+func TestCancelKeepsFetchedAnswers(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	n := 0
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if n++; n == 3 {
+			cancel()
+		}
+		okHandler(w, r)
+	}, "A.BSE", "B.BSE", "C.BSE")
+	if err := v.Fetch(ctx, fri); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v, want context.Canceled", err)
+	}
+	got := 0
+	for _, tk := range v.snapshot() {
+		if len(tk.closes) > 0 {
+			got++
+		}
+	}
+	if got != 2 {
+		t.Fatalf("%d answers kept, want 2", got)
+	}
+	if !v.last.IsZero() {
+		t.Fatal("a cut-off pass changed the view state")
 	}
 }

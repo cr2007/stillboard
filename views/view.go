@@ -17,7 +17,6 @@ import (
 
 // View is a data view. All methods are safe from any goroutine: a mutex in the view guards its data.
 type View interface {
-	Name() string                                               // config name: "contributions", "repos", "stocks"
 	Fetch(ctx context.Context, now time.Time) error             // gets new data; keeps the last good data on error
 	Paint(c *screen.Canvas, box image.Rectangle, now time.Time) // compact layout when box is small
 	Bar(now time.Time) (title, instance string)                 // title bar text, with the error state

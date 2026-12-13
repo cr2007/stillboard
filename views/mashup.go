@@ -21,7 +21,6 @@ type Agents struct {
 }
 
 // Name gives "agents".
-func (Agents) Name() string { return "agents" }
 
 // Fetch does nothing: the loop gives the rows in M.
 func (Agents) Fetch(context.Context, time.Time) error { return nil }
@@ -59,7 +58,6 @@ type Mashup struct {
 }
 
 // Name gives "mashup".
-func (*Mashup) Name() string { return "mashup" }
 
 // Fetch does nothing: each part has its own runner.
 func (*Mashup) Fetch(context.Context, time.Time) error { return nil }

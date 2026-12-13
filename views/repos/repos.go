@@ -116,7 +116,6 @@ func New(cfg Config, run Runner) *View {
 }
 
 // Name gives "repos".
-func (v *View) Name() string { return "repos" }
 
 // node is one repository in the GraphQL answer.
 type node struct {

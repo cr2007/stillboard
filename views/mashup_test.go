@@ -20,7 +20,6 @@ type boxView struct {
 	box            image.Rectangle
 }
 
-func (v *boxView) Name() string                           { return v.name }
 func (v *boxView) Fetch(context.Context, time.Time) error { return nil }
 func (v *boxView) Next(time.Time) time.Time               { return time.Time{} }
 func (v *boxView) Bar(time.Time) (string, string)         { return v.name, v.instance }

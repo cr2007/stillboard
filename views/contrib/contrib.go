@@ -80,7 +80,6 @@ func New(run Runner) *View {
 }
 
 // Name gives "contributions".
-func (v *View) Name() string { return "contributions" }
 
 // Fetch gets the calendar. On error it keeps the last good data and sets the failure state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {

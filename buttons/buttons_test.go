@@ -169,6 +169,26 @@ func TestNoPressReports(t *testing.T) {
 	}
 }
 
+// A step of 8 is the last one that acts (once: it comes from an old advert); a step of 9 is a step back and gives none.
+func TestStepLimit(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(2, 0, false), 0, nil},
+		{Advert, b(2, 8, true), 1000, []Action{PrevView}},
+		{Advert, b(2, 1, true), 2000, nil}, // 8 to 1 in 4 bits is a step of 9
+	})
+}
+
+// A press exactly Debounce after the last accepted press acts; one just under it is a bounce.
+func TestDebounceEdge(t *testing.T) {
+	gap := int(Debounce / time.Millisecond)
+	run(t, &Tracker{}, []step{
+		{Advert, b(2, 0, false), 0, nil},
+		{Advert, b(2, 1, true), 1000, []Action{PrevView}},
+		{Advert, b(2, 2, true), 1000 + gap - 1, nil},
+		{Advert, b(2, 3, true), 1000 + gap, []Action{PrevView}},
+	})
+}
+
 // The baseline byte holds one button only. The first report of another button keeps its count, which can be 9
 // or more from before the start: a press acts, and a release acts too (the scan can miss the press).
 func TestUnknownButtonHighCount(t *testing.T) {

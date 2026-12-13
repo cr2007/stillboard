@@ -9,7 +9,8 @@
   "frontendDist": "frontend/dist",
   "bindings": "frontend/src/mygo.ts",
   "out": "build",
-  "resources": ["fonts/LICENSES", "frontend/public/fonts/OFL-Inter.txt", "frontend/public/fonts/OFL-Silkscreen.txt"],
+  "license": "MIT",
+  "resources": ["LICENSE", "fonts/LICENSES", "frontend/public/fonts/OFL-Inter.txt", "frontend/public/fonts/OFL-Silkscreen.txt"],
   "resourcesExclude": ["icon.png"],
   "macos": {
     "infoPlist": {

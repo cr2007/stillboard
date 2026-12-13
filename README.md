@@ -233,3 +233,8 @@ these steps in order. A step starts only when the steps before it pass.
    them against the `SHA256SUMS` hash of step 2. Publish the draft by hand.
 
 A manual run of the workflow (Actions, Release, Run workflow) does steps 1 to 3 only. It makes no release.
+
+## License
+
+stillboard uses the MIT License. See `LICENSE`. Every release file includes it.
+The fonts have their own licences (see Fonts).

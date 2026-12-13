@@ -1,4 +1,5 @@
 // Layout checks of the app window in a real browser, driven by PinchTab. Development only: not part of the page.
+// This is a manual tool. No workflow or `bun test` run starts it. Run it by hand with bun, as shown below.
 //
 // Start the fake page on a free localhost port, then run a check from frontend/:
 //   bunx --bun vite --mode fake --port 5191 --strictPort --host 127.0.0.1 &

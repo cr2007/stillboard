@@ -91,8 +91,6 @@ func New(cfg Config, dir string, client *http.Client) *View {
 	return v
 }
 
-// Name gives "stocks".
-
 // Fetch gets one daily series per ticker. On an error it keeps the last good data and sets the state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	// Step 1: read the key.

@@ -20,8 +20,6 @@ type Agents struct {
 	At   time.Time
 }
 
-// Name gives "agents".
-
 // Fetch does nothing: the loop gives the rows in M.
 func (Agents) Fetch(context.Context, time.Time) error { return nil }
 
@@ -56,8 +54,6 @@ type Mashup struct {
 	Names [4]string
 	Parts [4]View
 }
-
-// Name gives "mashup".
 
 // Fetch does nothing: each part has its own runner.
 func (*Mashup) Fetch(context.Context, time.Time) error { return nil }

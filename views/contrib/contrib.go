@@ -28,6 +28,9 @@ type Runner func(ctx context.Context, name string, args ...string) ([]byte, erro
 
 // ExecRunner runs the real command. The error of a failed run keeps the stderr text.
 func ExecRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
+	if name == "gh" {
+		name = views.GHPath()
+	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.WaitDelay = 5 * time.Second // a child of gh that keeps the pipe open cannot hold the fetch after ctx ends
 	return cmd.Output()

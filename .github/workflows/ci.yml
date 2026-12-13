@@ -73,6 +73,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Bindings are up to date
+        # The client is generated from the bound Go types. A type change without a new file fails here.
+        run: |
+          go tool mygo generate
+          git diff --exit-code frontend/src/mygo.ts
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --cwd frontend --frozen-lockfile
       - run: bun run --cwd frontend typecheck

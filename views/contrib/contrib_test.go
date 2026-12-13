@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -330,5 +331,21 @@ func TestFirstFetchFails(t *testing.T) {
 		if _, inst := v.Bar(now); inst != c.inst {
 			t.Errorf("%v: instance %q, want %q", c.err, inst, c.inst)
 		}
+	}
+}
+
+// ExecRunner runs "gh" through [views.GHPath]: a gh on PATH runs and its output comes back.
+func TestExecRunnerRunsGH(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake gh is a shell script")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\necho \"$1\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	out, err := ExecRunner(context.Background(), "gh", "api")
+	if err != nil || string(out) != "api\n" {
+		t.Fatalf("got %q, %v", out, err)
 	}
 }

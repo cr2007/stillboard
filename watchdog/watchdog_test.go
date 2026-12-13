@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"log"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -14,6 +16,50 @@ import (
 
 	"github.com/cr2007/stillboard/lock"
 )
+
+// TestMain lets the test binary act as the child: [Start] runs the binary of the parent with "watchdog" first.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "watchdog" {
+		os.Exit(Main(os.Args[2:]))
+	}
+	os.Exit(m.Run())
+}
+
+// A real child reads the pipe from [Start]. When the pipe closes with no "ok", it logs the crash handling to
+// its log file. The cache folder of the child is under a file, so the instance lock fails and the child never
+// reaches the display: no Bluetooth is used.
+func TestStartChildHandlesAClosedPipe(t *testing.T) {
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} { // the cache folder on each system
+		t.Setenv(k, blocker)
+	}
+	t.Setenv("APPIMAGE", "")
+	t.Setenv("APPDIR", "")
+	logPath := filepath.Join(dir, "watchdog.log")
+	var parentLog bytes.Buffer
+	g := Start(log.New(&parentLog, "", 0), logPath)
+	if g == nil {
+		t.Fatalf("no guard: %s", parentLog.String())
+	}
+	if err := g.in.Close(); err != nil { // a crash: the pipe closes with no "ok"
+		t.Fatal(err)
+	}
+	end := time.Now().Add(30 * time.Second)
+	for {
+		got, _ := os.ReadFile(logPath)
+		if strings.Contains(string(got), "watchdog: mkdir") {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the child logged no lock error in 30 s; log: %q", got)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
 
 // rig counts the sends and the lock takes. busy is how many lock tries fail first.
 type rig struct {

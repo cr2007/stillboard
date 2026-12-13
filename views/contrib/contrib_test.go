@@ -4,24 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"image"
-	"image/color"
-	"image/png"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/internal/golden"
 	"github.com/cr2007/stillboard/views"
 )
-
-var update = flag.Bool("update", false, "write the golden PNG files")
 
 var now = time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 
@@ -254,69 +248,20 @@ func TestGolden(t *testing.T) {
 	for _, s := range []image.Point{{800, 480}, {480, 800}, {296, 128}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		views.Frame(c, v, now)
-		golden(t, c, fmt.Sprintf("contrib-%dx%d.png", s.X, s.Y))
+		golden.Check(t, c, fmt.Sprintf("contrib-%dx%d.png", s.X, s.Y))
 	}
 	// the view in each quadrant of the real mashup: boxes of 323 and 401 px wide, or 202 x 337 on a tall panel
 	for _, s := range []image.Point{{800, 480}, {480, 800}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		views.Frame(c, &views.Mashup{Names: [4]string{"agents", "contributions", "repos", "stocks"}, Parts: [4]views.View{v, v, v, v}}, now)
-		golden(t, c, fmt.Sprintf("contrib-mashup-%dx%d.png", s.X, s.Y))
+		golden.Check(t, c, fmt.Sprintf("contrib-mashup-%dx%d.png", s.X, s.Y))
 	}
 
 	n := New(fail(&exec.Error{Name: "gh", Err: exec.ErrNotFound}))
 	_ = n.Fetch(context.Background(), now)
 	c := screen.NewSize(800, 480, false)
 	views.Frame(c, n, now)
-	golden(t, c, "contrib-nogh-800x480.png")
-}
-
-func writePNG(t *testing.T, path string, c *screen.Canvas) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := png.Encode(f, c.Paletted); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// golden writes testdata/name with -update. Else it compares c with testdata/name, ink or paper per pixel.
-func golden(t *testing.T, c *screen.Canvas, name string) {
-	t.Helper()
-	path := filepath.Join("testdata", name)
-	if *update {
-		writePNG(t, path, c)
-		return
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	want, err := png.Decode(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want.Bounds() != c.Bounds() {
-		t.Fatalf("%s: size %v, want %v", name, c.Bounds(), want.Bounds())
-	}
-	diff := 0
-	for y := c.Rect.Min.Y; y < c.Rect.Max.Y; y++ {
-		for x := c.Rect.Min.X; x < c.Rect.Max.X; x++ {
-			ink := color.GrayModel.Convert(want.At(x, y)).(color.Gray).Y < 128
-			if ink != (c.ColorIndexAt(x, y) == 1) {
-				diff++
-			}
-		}
-	}
-	if diff > 0 {
-		t.Errorf("%s: %d pixels differ", name, diff)
-	}
+	golden.Check(t, c, "contrib-nogh-800x480.png")
 }
 
 // A failed first fetch has no data: the instance still shows the sign, with no data time.

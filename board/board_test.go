@@ -3,11 +3,8 @@ package board
 import (
 	"bytes"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"image"
-	"image/color"
-	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,9 +13,9 @@ import (
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/icons"
+	"github.com/cr2007/stillboard/internal/golden"
 )
 
-var update = flag.Bool("update", false, "write the golden PNG files")
 var now = time.Date(2026, 12, 7, 14, 32, 0, 0, time.UTC)
 
 // fixture decodes testdata/agents.json and builds the model at now.
@@ -35,63 +32,12 @@ func fixture(t *testing.T) agents.Model {
 	return agents.Build(r.Agents, now)
 }
 
-func writePNG(t *testing.T, path string, c *screen.Canvas) {
-	t.Helper()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, c.Paletted); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// golden writes testdata/name with -update. Else it compares c with testdata/name, ink or paper per pixel.
-func golden(t *testing.T, c *screen.Canvas, name string) {
-	t.Helper()
-	path := filepath.Join("testdata", name)
-	if *update {
-		writePNG(t, path, c)
-		return
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	want, err := png.Decode(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want.Bounds() != c.Bounds() {
-		t.Fatalf("%s: size %v, want %v", name, c.Bounds(), want.Bounds())
-	}
-	diff := 0
-	for y := c.Rect.Min.Y; y < c.Rect.Max.Y; y++ {
-		for x := c.Rect.Min.X; x < c.Rect.Max.X; x++ {
-			ink := color.GrayModel.Convert(want.At(x, y)).(color.Gray).Y < 128
-			if ink != (c.ColorIndexAt(x, y) == 1) {
-				diff++
-			}
-		}
-	}
-	if diff > 0 {
-		dir, err := os.MkdirTemp("", "stillboard-golden-") // not t.TempDir: it is removed when the test ends
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := filepath.Join(dir, name)
-		writePNG(t, got, c)
-		t.Errorf("%s: %d pixels differ; got image in %s", name, diff, got)
-	}
-}
-
 func TestBoardGolden(t *testing.T) {
 	// tall and strip sizes too: a display with rotation 90 or 270 paints a canvas taller than wide
 	for _, s := range []image.Point{{800, 480}, {400, 300}, {480, 800}, {300, 400}, {128, 296}, {296, 128}, {250, 122}, {1600, 1200}, {1200, 1600}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		Paint(c, fixture(t), now)
-		golden(t, c, fmt.Sprintf("board-%dx%d.png", s.X, s.Y))
+		golden.Check(t, c, fmt.Sprintf("board-%dx%d.png", s.X, s.Y))
 	}
 }
 
@@ -183,7 +129,7 @@ func TestBoardLongRow(t *testing.T) {
 	}
 	c := screen.NewSize(800, 480, false)
 	Paint(c, agents.Build(rows, now), now)
-	golden(t, c, "board-long-800x480.png")
+	golden.Check(t, c, "board-long-800x480.png")
 }
 
 func TestPaintClears(t *testing.T) {
@@ -235,7 +181,7 @@ func TestBoardEmoji(t *testing.T) {
 	}
 	c := screen.NewSize(800, 480, false)
 	Paint(c, agents.Build(as, now), now)
-	golden(t, c, "board-emoji-800x480.png")
+	golden.Check(t, c, "board-emoji-800x480.png")
 }
 
 func TestBarEmoji(t *testing.T) {
@@ -403,7 +349,7 @@ func subagentPanes() []agents.Agent {
 func TestBoardSubagents(t *testing.T) {
 	c := screen.NewSize(800, 480, false)
 	Paint(c, agents.Build(subagentPanes(), now), now)
-	golden(t, c, "board-subagents-800x480.png")
+	golden.Check(t, c, "board-subagents-800x480.png")
 }
 
 func TestSubagentListReplacesCount(t *testing.T) {
@@ -486,7 +432,7 @@ func TestBoardSubagentRows(t *testing.T) {
 	for _, s := range []image.Point{{800, 480}, {480, 800}, {480, 640}, {128, 296}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		Paint(c, agents.Build(subrowPanes(), now), now)
-		golden(t, c, fmt.Sprintf("board-subrows-%dx%d.png", s.X, s.Y))
+		golden.Check(t, c, fmt.Sprintf("board-subrows-%dx%d.png", s.X, s.Y))
 	}
 }
 
@@ -607,7 +553,7 @@ func TestBoardPages(t *testing.T) {
 		second := screen.NewSize(s.X, s.Y, false)
 		Paint(second, m, now)
 		if s.X == 800 {
-			golden(t, second, "board-page2-800x480.png")
+			golden.Check(t, second, "board-page2-800x480.png")
 		}
 		m.Page = pages
 		wrap := screen.NewSize(s.X, s.Y, false)

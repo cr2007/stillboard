@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/internal/golden"
 )
 
 func inkCount(c *screen.Canvas) int {
@@ -35,7 +36,7 @@ func TestOverlayGolden(t *testing.T) {
 	for _, s := range []image.Point{{800, 480}, {400, 300}, {296, 128}, {480, 800}, {300, 400}, {128, 296}} {
 		c := screen.NewSize(s.X, s.Y, false)
 		Frame(c, fixture(t), now, true, false)
-		golden(t, c, fmt.Sprintf("overlay-%dx%d.png", s.X, s.Y))
+		golden.Check(t, c, fmt.Sprintf("overlay-%dx%d.png", s.X, s.Y))
 	}
 	for _, tc := range []struct{ name, msg, blockedBy string }{
 		{"path", "approve Edit: /work/app/src/routes/settings/members/page.tsx", "approval"},
@@ -49,7 +50,7 @@ func TestOverlayGolden(t *testing.T) {
 		m.Overlay = &a
 		c := screen.NewSize(800, 480, false)
 		Frame(c, m, now, true, false)
-		golden(t, c, "overlay-"+tc.name+"-800x480.png")
+		golden.Check(t, c, "overlay-"+tc.name+"-800x480.png")
 	}
 }
 

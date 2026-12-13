@@ -9,6 +9,7 @@ import (
 
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/internal/golden"
 )
 
 // inkIn counts the ink pixels of c in r.
@@ -46,7 +47,7 @@ func TestLayout(t *testing.T) {
 		if inkIn(c, tc.bar) == 0 {
 			t.Errorf("%dx%d: no bar", tc.w, tc.h)
 		}
-		golden(t, c, fmt.Sprintf("bar-%dx%d.png", tc.w, tc.h))
+		golden.Check(t, c, fmt.Sprintf("bar-%dx%d.png", tc.w, tc.h))
 	}
 }
 

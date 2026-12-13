@@ -20,7 +20,9 @@ import (
 	"time"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
+	ocfg "github.com/cr2007/go-opendisplay/config"
 	"github.com/cr2007/go-opendisplay/imaging"
+	"github.com/cr2007/go-opendisplay/opendisplaytest"
 	"github.com/cr2007/go-opendisplay/protocol"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/config"
@@ -64,6 +66,9 @@ const (
 // partial refresh support, and counts the bytes that the encrypted pipe write puts on the link.
 type panelModel struct {
 	*fakeDisplay
+	fake   *opendisplaytest.Display
+	dev    *opendisplay.Device
+	opts   opendisplay.UploadOptions
 	state  imaging.PartialState
 	shift  time.Duration // trace time minus bubble time
 	list   func() []agents.Agent
@@ -75,7 +80,7 @@ type panelModel struct {
 }
 
 func (p *panelModel) Send(_ context.Context, f display.Frame, o display.SendOptions) (display.Sent, error) {
-	// Step 1: choose the refresh as Device.Update does.
+	// Step 1: run the real Device.Update on the fake display and read the upload.
 	s := panelSend{At: time.Now().Add(p.shift), Chirp: o.Chirp}
 	if prev := p.state.Last(); prev != nil {
 		s.Changed = int(display.Changed(prev, f.Idx)*float64(len(prev.Pix)) + 0.5)
@@ -83,26 +88,18 @@ func (p *panelModel) Send(_ context.Context, f display.Frame, o display.SendOpti
 	if o.Full {
 		p.state.Invalidate()
 	}
-	support, n := imaging.PartialRegions, p.state.Partials
-	if o.FullAfter > 0 && n >= uint32(o.FullAfter) {
-		support = imaging.PartialNone
+	opts := p.opts
+	opts.FullAfter = o.FullAfter
+	before := len(p.fake.Uploads())
+	res, err := p.dev.Update(f.Idx, opendisplay.Frame{Data: f.Data, Compressed: imaging.Compress(f.Data)}, &p.state, opts)
+	if err != nil {
+		return display.Sent{}, err
 	}
-	r, res := imaging.ComputePartialRegion(f.Idx, &p.state, support, imaging.SchemeMono)
-	switch res {
-	case imaging.PartialNoChange:
-		s.Refresh = opendisplay.Unchanged
-	case imaging.PartialRegion:
-		// Step 1.1: the old and new rectangle in one stream, compressed when that is shorter (sendPartial).
-		oldSeg, _ := imaging.EncodeSegmentWire(p.state.Last(), r, imaging.SchemeMono)
-		newSeg, _ := imaging.EncodeSegmentWire(f.Idx, r, imaging.SchemeMono)
-		stream := append(oldSeg, newSeg...)
-		s.Refresh, s.Region = opendisplay.UpdatedPartial, r
-		s.Bytes = pipeBytes(min(len(imaging.Compress(stream)), len(stream)), true)
-		p.state.Commit(1, f.Idx)
-		p.state.Partials = n + 1
-	default:
-		s.Refresh, s.Bytes = opendisplay.UpdatedFull, pipeBytes(len(imaging.Compress(f.Data)), false)
-		p.state.Commit(1, f.Idx)
+	s.Refresh = res
+	if up := p.fake.Uploads()[before:]; len(up) > 0 {
+		u := up[len(up)-1]
+		s.Region = u.Rect
+		s.Bytes = u.WireBytes + u.Frames*sealBytes // the fake link has no encryption: add the seal of each frame
 	}
 	// Step 2: record the send with its cause, then take the time of the live panel.
 	p.mu.Lock()
@@ -120,21 +117,8 @@ func (p *panelModel) Send(_ context.Context, f display.Frame, o display.SendOpti
 	return display.Sent{Refresh: s.Refresh, Bytes: s.Bytes}, nil
 }
 
-// pipeBytes gives the bytes of an encrypted pipe write of n data bytes on a link of the default frame size: the START
-// (with the rectangle and old etag for a partial), the DATA frames and the END with an etag. Each frame is sealed. It
-// counts no retransmit.
-func pipeBytes(n int, partial bool) int {
-	const seal = protocol.EnvelopeOverhead - 2 // the sealed frame keeps the 2-byte opcode
-	chunk := protocol.DefaultMaxFrame - protocol.EnvelopeOverhead - 1
-	var geo *protocol.PipePartial
-	if partial {
-		geo = &protocol.PipePartial{OldEtag: 1}
-	}
-	start, _ := protocol.PipeStart(true, 32, 8, protocol.DefaultMaxFrame, uint32(n), geo)
-	etag := uint32(1)
-	frames := (n + chunk - 1) / chunk
-	return len(start) + seal + n + frames*(3+seal) + len(protocol.PipeEnd(protocol.RefreshFull, &etag)) + seal
-}
+// sealBytes is what the encryption adds to each frame; the sealed frame keeps the 2-byte opcode.
+const sealBytes = protocol.EnvelopeOverhead - 2
 
 // cause names the change from the agent list at the last send (at lastAt) to now (at t), the most visible first:
 // "start"; "overlay" (a NEEDS YOU wait opens, closes, passes its hold or changes its message); "state" (a pane comes
@@ -262,7 +246,17 @@ func replay(t *testing.T, lines []traceLine, cfg string, start time.Time) []pane
 		}
 		// Step 2: start Run with the first list, the panel model and the config.
 		tu := &fakeTuios{list: moved(lines[0])}
+		fake, err := opendisplaytest.New(&ocfg.Config{System: &ocfg.SystemConfig{}, Manufacturer: &ocfg.ManufacturerData{},
+			Power: &ocfg.PowerOption{PowerMode: 1}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dev, err := opendisplay.Open(fake.Connect(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
 		d := &panelModel{fakeDisplay: &fakeDisplay{t0: time.Now(), size: display.DefaultSize}, shift: shift,
+			fake: fake, dev: dev, opts: opendisplay.UploadOptions{Pipe: true, Partial: imaging.PartialRegions, Scheme: imaging.SchemeMono},
 			list: func() []agents.Agent { l, _ := tu.List(context.Background()); return l }}
 		f := &config.File{Path: filepath.Join(t.TempDir(), "config.json")}
 		if cfg != "" {
@@ -404,16 +398,16 @@ func TestReplayDay(t *testing.T) {
 	got := costTable(replay(t, readTrace(t, filepath.Join("testdata", "replay-day.jsonl.gz")), "", time.Time{}))
 	const want = `
 hour           sends    full   partial chirps    bytes region
-2026-01-05 09h   30       8        22     3   269676     72%
-all              30       8        22     3   269676     72%
+2026-01-05 09h   30       8        22     3   272110     72%
+all              30       8        22     3   272110     72%
 
 cause          sends    full   partial chirps    bytes region
-start             1       1         0     0     5728      0%
-overlay           9       6         3     3    78406     90%
-state            10       1         9     0   112531     86%
-subagents         7       0         7     0    54733     58%
-state time        2       0         2     0    16017     60%
-time              1       0         1     0     2261     19%
+start             1       1         0     0     5905      0%
+overlay           9       6         3     3    79342     90%
+state            10       1         9     0   112788     86%
+subagents         7       0         7     0    55539     58%
+state time        2       0         2     0    16307     60%
+time              1       0         1     0     2229     19%
 `
 	if got != want[1:] {
 		t.Errorf("the panel cost changed; got\n%s\nwant\n%s", got, want[1:])

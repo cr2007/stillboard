@@ -342,7 +342,6 @@ const savedOf = (el: Element) => {
 /** mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays. */
 function mark(el: Element, text: string, error = false) {
   const s = savedOf(el);
-  if (error) text = text.replace(/(?:[A-Za-z]:)?[\\/][^\s:"]*[\\/]([^\s:"\\/]+)/g, "$1"); // a file name, not its full path
   s.textContent = ""; // an empty live region first, so the same text is read again
   s.dataset.tone = error ? "error" : "";
   s.toggleAttribute("data-on", true);

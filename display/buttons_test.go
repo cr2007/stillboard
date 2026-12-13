@@ -1,6 +1,7 @@
 package display
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -263,5 +264,29 @@ func TestScanSkipsCached(t *testing.T) {
 	}
 	if l.found.Address != linkAddr {
 		t.Fatalf("found %q, want the display as the connect target", l.found.Address)
+	}
+}
+
+// A scan that never ends makes stopScan, Close and a connect give an error, and the scan stays known.
+func TestStopScanHung(t *testing.T) {
+	old := scanStopLimit
+	scanStopLimit = 20 * time.Millisecond
+	t.Cleanup(func() { scanStopLimit = old })
+	l, _, _ := linkKnown(t)
+	_ = l.stopScan() // end the real scan
+	hung := make(chan struct{})
+	l.scanStop, l.scanDone = func() {}, hung
+	if err := l.stopScan(); err == nil || l.scanDone != hung {
+		t.Fatalf("stopScan = %v, want an error and the scan kept", err)
+	}
+	if err := l.connect(context.Background(), &Sent{}); err == nil {
+		t.Fatal("connect with a hung scan gave no error")
+	}
+	if err := l.Close(); err == nil {
+		t.Fatal("Close with a hung scan gave no error")
+	}
+	close(hung)
+	if err := l.stopScan(); err != nil || l.scanDone != nil {
+		t.Fatalf("stopScan after the end = %v", err)
 	}
 }

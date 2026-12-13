@@ -315,6 +315,9 @@ func WriteFile(path string, b []byte) error {
 		return err
 	}
 	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync() // else a power cut after the rename can leave an empty file
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

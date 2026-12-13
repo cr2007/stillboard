@@ -16,9 +16,9 @@ type Row struct {
 	Word  Word
 	State string // the state text when it is not StateWord: "working", or "N subagents"
 	Child bool   // drawn under its lead with a tree line
-	Note  string // a lead row: its subagent count, when Fit cut the "N subagents" row of an urgent lead
+	Note  string // a lead row: its subagent count, when fit cut the "N subagents" row of an urgent lead
 
-	subs []Agent // a lead row: a row agent for each listed running subagent, oldest first (see Fit)
+	subs []Agent // a lead row: a row agent for each listed running subagent, oldest first (see fit)
 	subN int     // a lead row: its running subagents, with the ones tuios does not list
 }
 
@@ -94,7 +94,7 @@ func running(a Agent) int {
 	return max(a.Subagents, n)
 }
 
-// rowOf gives the row of a pane. A lead row keeps its subagents for Fit. A working child pane row shows their
+// rowOf gives the row of a pane. A lead row keeps its subagents for fit. A working child pane row shows their
 // count as its state word; an urgent child pane keeps its word. So a subagent shows only under its own pane.
 func rowOf(a Agent, child bool) Row {
 	r := Row{Agent: a, Word: word(a), Child: child}
@@ -167,7 +167,7 @@ func Build(list []Agent, now time.Time) Model {
 	sort.SliceStable(trees, func(i, j int) bool { return less(trees[i].best(), trees[j].best()) })
 	for _, t := range trees {
 		m.Rows = append(m.Rows, rowOf(t.lead, false))
-		var idle []Row // every child pane gets a row, the idle ones last; Fit folds them when they do not fit
+		var idle []Row // every child pane gets a row, the idle ones last; fit folds them when they do not fit
 		for _, c := range t.children {
 			if r := rowOf(c, true); r.Word == Idle {
 				idle = append(idle, r)
@@ -242,7 +242,7 @@ func subs(a Agent) []Agent {
 	return out
 }
 
-// fitTree is a lead and its child panes, with the rows Fit gives each part.
+// fitTree is a lead and its child panes, with the rows fit gives each part.
 type fitTree struct {
 	lead        Row
 	busy, idle  []Row // child panes that are not idle, and idle child panes
@@ -258,27 +258,8 @@ func (t *fitTree) rows() int {
 	return 1 + t.k + t.kb + t.keep
 }
 
-// Fit picks the rows to draw in slots: the most detail that fits. Each child pane and each listed running
-// subagent of a lead gets a row. When the rows do not fit, they get fewer in this order:
-//  1. the idle child panes of a lead fold into one row "N idle panes", the largest group first;
-//  2. a group of subagent rows gets smaller, the largest first: some rows and "N more subagents", then one
-//     row "N subagents";
-//  3. a working lead takes that count as its state word;
-//  4. idle child panes go off the board;
-//  5. an idle tree at the end goes; else the subagent row of an urgent lead goes, the lowest first; else the
-//     largest group of child panes folds, one row at a time: some rows and "N more panes", then "N panes";
-//     else the tree at the end goes.
-//
-// A lead whose subagent row went keeps its count in Row.Note.
-//
-// more counts the panes off the board; the painter says "N more agents" in the last slot.
-func Fit(rows []Row, slots int) (shown []Row, more int) {
-	shown, more, _ = fit(rows, slots)
-	return shown, more
-}
-
 // Page gives the rows and the "N more agents" count of board page k (0 is page 1, k wraps round) and the page
-// count. A page exists only when Fit cuts whole trees at the end: page k+1 is Fit on the trees that page k cut,
+// count. A page exists only when fit cuts whole trees at the end: page k+1 is fit on the trees that page k cut,
 // with the same slots. Idle child panes that a page folds or drops stay off: their lead is on that page.
 func Page(rows []Row, slots, k int) (shown []Row, more, pages int) {
 	type page struct {
@@ -298,7 +279,21 @@ func Page(rows []Row, slots, k int) (shown []Row, more, pages int) {
 	return p.shown, p.more, len(all)
 }
 
-// fit is Fit. It also gives the rows of the trees that it cut at the end.
+// fit picks the rows to draw in slots: the most detail that fits. Each child pane and each listed running
+// subagent of a lead gets a row. When the rows do not fit, they get fewer in this order:
+//  1. the idle child panes of a lead fold into one row "N idle panes", the largest group first;
+//  2. a group of subagent rows gets smaller, the largest first: some rows and "N more subagents", then one
+//     row "N subagents";
+//  3. a working lead takes that count as its state word;
+//  4. idle child panes go off the board;
+//  5. an idle tree at the end goes; else the subagent row of an urgent lead goes, the lowest first; else the
+//     largest group of child panes folds, one row at a time: some rows and "N more panes", then "N panes";
+//     else the tree at the end goes.
+//
+// A lead whose subagent row went keeps its count in Row.Note.
+//
+// more counts the panes off the board; the painter says "N more agents" in the last slot. It also gives the
+// rows of the trees that it cut at the end.
 func fit(rows []Row, slots int) (shown []Row, more int, cut []Row) {
 	if slots < 1 {
 		return nil, 0, nil
@@ -319,7 +314,7 @@ func fit(rows []Row, slots int) (shown []Row, more int, cut []Row) {
 			ts[len(ts)-1].busy = append(ts[len(ts)-1].busy, r)
 		}
 	}
-	// Step 2: start with every row, then shrink the trees in the order of the Fit rules 1 to 4.
+	// Step 2: start with every row, then shrink the trees in the order of the fit rules 1 to 4.
 	total := 0
 	for _, t := range ts {
 		t.kb, t.keep = len(t.busy), len(t.idle)
@@ -354,7 +349,7 @@ func fit(rows []Row, slots int) (shown []Row, more int, cut []Row) {
 	shrink(subRows, func(t *fitTree) bool { return t.k > 1 }, func(t *fitTree) { t.k-- })
 	shrink(subRows, func(t *fitTree) bool { return t.k == 1 && t.lead.Word == Working }, func(t *fitTree) { t.k = 0 })
 	shrink(keep, func(t *fitTree) bool { return t.keep > 0 }, func(t *fitTree) { more += len(t.idle); t.keep = 0 })
-	// Step 3: Fit rule 5.
+	// Step 3: fit rule 5.
 	for total > limit() {
 		var last, urgent, panes *fitTree
 		for _, t := range ts {

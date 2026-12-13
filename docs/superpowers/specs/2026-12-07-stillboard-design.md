@@ -84,7 +84,7 @@ Only one of `run` and `app` drives the display at a time. Both take one instance
    macOS and Windows: find the socket with the folder rules of tuios (`internal/sockpath`,
    `internal/session/manager_windows.go`). Windows has AF_UNIX sockets since Windows 10 1803.
 2. Connection 1 sends `subscribe` with `types: ["agent-state", "window-closed", "agent-seen",
-   "window-focused", "agent-activity"]`. Each event is only a trigger. An `agent-activity` event is a
+   "window-focused", "window-retitled", "agent-activity"]`. Each event is only a trigger. An `agent-activity` event is a
    trigger only when its entry kind is `subagent_start` or `subagent_stop`. Its other entries only move
    the resume point. So a closed pane, a DONE pane that was read, a focus change and a subagent start or
    stop also reach the board. The subscription resumes after a daemon restart

@@ -65,19 +65,19 @@ func evt(seq, typ string) string {
 }
 
 func TestWatchSubscribe(t *testing.T) {
-	path, got := streamServer(t, []string{ack, evt("119", "agent-state"), evt("120", "window-focused"), evt("121", "window-closed"), evt("122", "agent-seen")}, false)
+	path, got := streamServer(t, []string{ack, evt("119", "agent-state"), evt("120", "window-focused"), evt("121", "window-closed"), evt("122", "agent-seen"), evt("123", "window-retitled")}, false)
 	n := 0
 	cur, err := Watch(t.Context(), path, Cursor{}, func() { n++ })
 	req := <-got
 	params, _ := req["params"].(map[string]any)
-	want := []any{"agent-state", "window-closed", "agent-seen", "window-focused", "agent-activity"}
+	want := []any{"agent-state", "window-closed", "agent-seen", "window-focused", "window-retitled", "agent-activity"}
 	if req["verb"] != "subscribe" || !reflect.DeepEqual(params["types"], want) {
 		t.Fatalf("bad request: %v", req)
 	}
 	if _, ok := params["after_seq"]; ok {
 		t.Fatalf("after_seq set: %v", req)
 	}
-	if n != 5 || cur != (Cursor{122, "b1"}) || err == nil {
+	if n != 6 || cur != (Cursor{123, "b1"}) || err == nil {
 		t.Fatalf("n=%d cur=%+v err=%v", n, cur, err)
 	}
 }

@@ -1008,3 +1008,33 @@ func TestStatusFrameRotation(t *testing.T) {
 		}
 	}
 }
+
+// A pass that sends nothing logs why once, and again only when the reason or its time changes.
+func TestSkipLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("x", "working", time.Minute))
+		r.fire()
+		r.at(6 * time.Second)
+		r.fire() // the same wait: no new line
+		count := func(s string) int { return strings.Count(r.log.String(), s) }
+		if n := count("send waits for the refresh gap until "); n != 1 {
+			t.Fatalf("%d gap lines, want 1\nlog:\n%s", n, r.log)
+		}
+		r.d.mu.Lock()
+		r.d.err = errors.New("the link is lost")
+		r.d.mu.Unlock()
+		r.at(30 * time.Second) // the send fails
+		r.at(33 * time.Second)
+		r.fire()
+		r.fire()
+		if n := count("send waits for the retry until "); n != 1 {
+			t.Fatalf("%d retry lines, want 1\nlog:\n%s", n, r.log)
+		}
+		if n := count("send waits for the refresh gap until "); n != 1 {
+			t.Fatalf("%d gap lines after the retry, want 1\nlog:\n%s", n, r.log)
+		}
+	})
+}

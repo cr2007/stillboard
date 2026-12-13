@@ -252,6 +252,7 @@ type loop struct {
 	waiting, chirp bool // a frame waits to be sent, with a chirp
 	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
 	sendAt         time.Time
+	skip           string // the last skip in the log, so a skip that goes on logs once
 	chirps         alert.Chirps
 	retry          display.Retry
 	battery        display.Battery
@@ -319,6 +320,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
 	case !l.views.Ready(view):
 		l.settle() // no frame until the first fetch of the view ends
+		l.logSkip(view+" view has no data yet", time.Time{})
 		return nil
 	default:
 		// the agent rows keep the paint time of the last frame until an agent tick or change: a fetch of another
@@ -373,6 +375,11 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.sendAt = t
 	}
 	if force == "" && (now.Before(l.sendAt) || !l.retry.Ready(now)) {
+		if now.Before(l.sendAt) {
+			l.logSkip("send waits for the refresh gap", l.sendAt)
+		} else {
+			l.logSkip("send waits for the retry", l.retry.At)
+		}
 		return nil
 	}
 	return l.send(ctx, p, draw, now, at, f, force == "full")
@@ -446,6 +453,17 @@ func (l *loop) setView(v string) {
 	l.view, l.st.View = v, v
 }
 
+// logSkip logs why a pass sent nothing, and until when. It logs only a reason or time that differs from the last one.
+func (l *loop) logSkip(reason string, until time.Time) {
+	if !until.IsZero() {
+		reason += " until " + until.Format("15:04:05")
+	}
+	if reason != l.skip {
+		l.skip = reason
+		l.log.Print(reason)
+	}
+}
+
 // settle records that no frame waits.
 func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
 
@@ -454,6 +472,7 @@ func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
 func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t, at time.Time,
 	f display.Frame, full bool) error {
 	// Step 1: send, and count a failed try.
+	l.skip = ""
 	l.connecting()
 	begin := time.Now()
 	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}

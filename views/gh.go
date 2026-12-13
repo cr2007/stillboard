@@ -3,6 +3,7 @@ package views
 import (
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -41,4 +42,22 @@ func GHFailure(err error, out []byte) int {
 		return GHRateLimit
 	}
 	return GHOffline
+}
+
+// GHPath gives the program to run for gh: the one on PATH, else one in a Homebrew folder. An app that Finder starts
+// on macOS can get a short PATH with no /opt/homebrew/bin. MyGo does not widen PATH. When gh is nowhere, it gives
+// "gh", and the run fails with [exec.ErrNotFound] (see [GHFailure]).
+func GHPath() string { return lookGH("/opt/homebrew/bin", "/usr/local/bin") }
+
+// lookGH is [GHPath] with the fallback folders as arguments, for the test.
+func lookGH(dirs ...string) string {
+	if p, err := exec.LookPath("gh"); err == nil {
+		return p
+	}
+	for _, d := range dirs {
+		if p, err := exec.LookPath(filepath.Join(d, "gh")); err == nil {
+			return p
+		}
+	}
+	return "gh"
 }

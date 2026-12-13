@@ -3,7 +3,10 @@ package views
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -38,5 +41,33 @@ func TestGHFailure(t *testing.T) {
 		if got := GHFailure(c.err, []byte(c.out)); got != c.want {
 			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
 		}
+	}
+}
+
+// A short PATH has no gh: [GHPath] then looks in the Homebrew folders. PATH wins when it has gh.
+func TestLookGH(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fallback folders are Unix paths")
+	}
+	fake := func(dir string) string {
+		p := filepath.Join(dir, "gh")
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	onPath, brew := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", t.TempDir())
+	if got := lookGH(brew); got != "gh" {
+		t.Errorf("gh nowhere: got %q, want %q", got, "gh")
+	}
+	want := fake(brew)
+	if got := lookGH("/nonexistent", brew); got != want {
+		t.Errorf("fallback: got %q, want %q", got, want)
+	}
+	t.Setenv("PATH", onPath)
+	wantPath := fake(onPath)
+	if got := lookGH(brew); got != wantPath {
+		t.Errorf("PATH: got %q, want %q", got, wantPath)
 	}
 }

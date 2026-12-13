@@ -103,7 +103,7 @@ jobs:
             dir=build/linux-${arch%%:*}
             app="$dir/AppDir"
             mkdir -p "$app/usr/bin"
-            cp -r "$dir/stillboard" "$dir/LICENSES" "$app/usr/bin/"
+            cp -r "$dir/stillboard" "$dir/LICENSE" "$dir/LICENSES" "$app/usr/bin/"
             cp "$dir/stillboard.desktop" "$dir/stillboard.png" "$app/"
             ln -s usr/bin/stillboard "$app/AppRun"
             ARCH=${arch##*:} ./appimagetool --appimage-extract-and-run --runtime-file "runtime-${arch##*:}" \
@@ -113,7 +113,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           for arch in amd64 arm64; do
-            (cd build/windows-$arch && zip -qr "stillboard-$VERSION-windows-$arch.zip" stillboard.exe LICENSES)
+            (cd build/windows-$arch && zip -qr "stillboard-$VERSION-windows-$arch.zip" stillboard.exe LICENSE LICENSES)
           done
       - name: Add the AppArmor profile to the .deb files
         # Ubuntu 24.04 blocks the WebKitGTK sandbox for a program without a profile.

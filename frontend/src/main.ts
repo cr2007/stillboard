@@ -734,6 +734,9 @@ try {
   setInterval(() => (bar(), shown && meta(...shown)), 60_000);
 } catch (e) {
   off();
+  // no status came, so the block must not say "Starting" for ever
+  document.documentElement.dataset.link = "idle";
+  $("#st-conn").textContent = "Not connected";
   $("#alert").hidden = false;
   $("#alert-text").textContent = `The window could not start: ${msg(e)}`;
   $("#details").hidden = true;

@@ -187,14 +187,23 @@ func (l *Link) listen() error {
 	return err
 }
 
+// scanStopLimit is how long [Link.stopScan] waits. The scan ends with D-Bus calls that have no time limit.
+var scanStopLimit = 10 * time.Second
+
 // stopScan stops the scan and waits for its end. One process can run one scan, so a connect needs it stopped.
-func (l *Link) stopScan() {
+// A scan that does not end in [scanStopLimit] gives an error, and the next call waits for it again.
+func (l *Link) stopScan() error {
 	if l.scanDone == nil {
-		return
+		return nil
 	}
 	l.scanStop()
-	<-l.scanDone
+	select {
+	case <-l.scanDone:
+	case <-time.After(scanStopLimit):
+		return errors.New("the Bluetooth scan does not stop")
+	}
 	l.scanStop, l.scanDone = nil, nil
+	return nil
 }
 
 // Size is the display size from the last connect, else from display.json.
@@ -313,7 +322,9 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 // It connects from the last scan report when that is less than 1 min old, else with ble.Open.
 func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	// Step 1: stop the scan and take the device lock.
-	l.stopScan()
+	if err := l.stopScan(); err != nil {
+		return err
+	}
 	if l.lockPath != "" {
 		unlock, err := lock.Try(l.lockPath)
 		if errors.Is(err, lock.ErrBusy) {
@@ -397,8 +408,11 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 
 // Close closes a held link, unlocks and stops the scan.
 func (l *Link) Close() error {
-	l.stopScan()
-	return l.release()
+	err := l.stopScan()
+	if rerr := l.release(); err == nil {
+		err = rerr
+	}
+	return err
 }
 
 // release closes a held link and unlocks.

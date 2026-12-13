@@ -162,3 +162,27 @@ func TestSame(t *testing.T) {
 		t.Fatal("equal parts of wider frames differ")
 	}
 }
+
+// Spent and Trigger at 2 and 3 failures: only the third spends the round, and only Trigger clears it.
+func TestRetrySpent(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		fails int
+		spent bool
+	}{{0, false}, {1, false}, {2, false}, {3, true}, {4, true}} {
+		var r Retry
+		for range c.fails {
+			r.Failed(t0)
+		}
+		if r.Spent() != c.spent {
+			t.Errorf("%d fails: Spent = %v", c.fails, r.Spent())
+		}
+		r.Trigger()
+		if c.spent && (r.Fails != 0 || r.Spent()) {
+			t.Errorf("%d fails: Trigger kept a spent round", c.fails)
+		}
+		if !c.spent && r.Fails != c.fails {
+			t.Errorf("%d fails: Trigger cleared an open round", c.fails)
+		}
+	}
+}

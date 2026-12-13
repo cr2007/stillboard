@@ -19,10 +19,12 @@ type Battery struct {
 // b must have no reading or be 1 h old or older.
 // seen must be 2 min or more after lastUpload. A zero lastUpload passes.
 func (b Battery) Take(seen, lastUpload time.Time) bool {
-	if !lastUpload.IsZero() && seen.Sub(lastUpload) < advert.UploadSag {
+	// Round(0) drops the monotonic reading, which does not count the time of a suspend.
+	seen = seen.Round(0)
+	if !lastUpload.IsZero() && seen.Sub(lastUpload.Round(0)) < advert.UploadSag {
 		return false
 	}
-	return b.At.IsZero() || seen.Sub(b.At) >= batteryMaxAge
+	return b.At.IsZero() || seen.Sub(b.At.Round(0)) >= batteryMaxAge
 }
 
 // Percent gives the charge in percent. Chemistry 0 or an unknown chemistry gives -1.

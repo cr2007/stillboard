@@ -133,7 +133,7 @@ func TestEditFetchesOnlyNewSymbols(t *testing.T) {
 }
 
 func TestParseRefusesBadCloses(t *testing.T) {
-	for _, c := range []string{"NaN", "Inf", "-Inf", "0", "-3.5", "1e300", "x"} {
+	for _, c := range []string{"NaN", "Inf", "-Inf", "0", "-3.5", "1e300", "1e12", "x"} {
 		b := `{"Time Series (Daily)": {"2026-12-04": {"4. close": "` + c + `"}, "2026-12-03": {"4. close": "10.0"}}}`
 		if _, oc, err := parse([]byte(b)); oc != errUnknown || err == nil {
 			t.Errorf("close %q: outcome %v, err %v", c, oc, err)
@@ -542,5 +542,148 @@ func TestCancelKeepsFetchedAnswers(t *testing.T) {
 	}
 	if !v.last.IsZero() {
 		t.Fatal("a cut-off pass changed the view state")
+	}
+}
+
+// A pass with no answers (cancel at once, or offline) writes no cache; a cut-off pass with one answer writes it.
+func TestCacheWrittenOnlyWithAnswers(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		cancel  int // cancel at this request; 0 never
+		offline bool
+		want    bool
+	}{
+		{"cancel before any answer", 1, false, false},
+		{"offline, no answer", 0, true, false},
+		{"cancel after one answer", 2, false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			n := 0
+			v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+				if n++; n == c.cancel {
+					cancel()
+					<-r.Context().Done()
+					return
+				}
+				okHandler(w, r)
+			}, "A.BSE", "B.BSE")
+			if c.offline {
+				v.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, errors.New("dial") })
+			}
+			v.Cache = filepath.Join(t.TempDir(), "stocks.json")
+			_ = v.Fetch(ctx, fri)
+			if _, err := os.Stat(v.Cache); (err == nil) != c.want {
+				t.Fatalf("cache written %v, want %v", err == nil, c.want)
+			}
+		})
+	}
+}
+
+// A bad answer keeps the old closes and takes the new time; a symbol with no closes shows the bad answer. A good answer
+// replaces old closes.
+func TestBadAnswerKeepsOldCloses(t *testing.T) {
+	bad := false
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if bad && r.URL.Query().Get("symbol") == "A.BSE" {
+			fmt.Fprint(w, `{"Error Message": "Invalid API call."}`)
+			return
+		}
+		okHandler(w, r)
+	}, "A.BSE", "B.BSE")
+	if err := v.Fetch(t.Context(), fri); err != nil {
+		t.Fatal(err)
+	}
+	bad = true
+	v.ticks[1] = tick{sym: "B.BSE", series: series{dates: []string{"x"}, closes: []float64{1}}} // old closes, a good answer replaces them
+	later := fri.Add(24 * time.Hour)
+	if err := v.Fetch(t.Context(), later); err != nil {
+		t.Fatal(err)
+	}
+	if a := v.ticks[0]; len(a.closes) != 30 || a.missing || !a.at.Equal(later) {
+		t.Fatalf("old data not kept: %d closes, missing %v, at %v", len(a.closes), a.missing, a.at)
+	}
+	if len(v.ticks[1].closes) != 30 {
+		t.Fatal("a good answer did not replace the old closes")
+	}
+	bad = true
+	v.ticks[0] = tick{sym: "A.BSE"}
+	if err := v.Fetch(t.Context(), later.Add(24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if a := v.ticks[0]; len(a.closes) != 0 || !a.missing {
+		t.Fatalf("a symbol with no closes must show the bad answer: %+v", a)
+	}
+}
+
+// The view keeps at most 6 tickers.
+func TestTickerLimit(t *testing.T) {
+	for n, want := range map[int]int{6: 6, 7: 6} {
+		syms := []string{"A", "B", "C", "D", "E", "F", "G"}[:n]
+		if got := len(New(Config{Tickers: syms}, t.TempDir(), nil).ticks); got != want {
+			t.Errorf("%d tickers: kept %d, want %d", n, got, want)
+		}
+	}
+}
+
+// Bar names the time of the last good data only on the same day and within 24 h; else it names the date.
+func TestBarDataDate(t *testing.T) {
+	at := time.Date(2026, 12, 4, 23, 0, 0, 0, utc)
+	for _, c := range []struct {
+		name string
+		st   state
+		now  time.Time
+		want string
+	}{
+		{"same day", stOffline, at.Add(30 * time.Minute), "offline, data 23:00"},
+		{"next day, under 24 h", stOffline, at.Add(2 * time.Hour), "offline, data 4 Dec"},
+		{"exactly 24 h", stOffline, at.Add(24 * time.Hour), "offline, data 4 Dec"},
+		{"a month later", stOffline, at.AddDate(0, 1, 0), "offline, data 4 Dec"},
+		{"limit, same day", stLimit, at.Add(30 * time.Minute), "limit, data 4 Dec"},
+	} {
+		v := New(Config{Tickers: []string{"A"}}, t.TempDir(), nil)
+		v.st, v.goodAt = c.st, at
+		if _, got := v.Bar(c.now); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// load takes a cache file of exactly 1 MiB, refuses one byte more, and refuses prices of 0 and 1e12.
+func TestLoadLimits(t *testing.T) {
+	entry := func(price string) string {
+		return `{"ticks":[{"sym":"A","dates":["2026-12-04"],"closes":[` + price + `]}]}`
+	}
+	pad := func(s string, n int) string { return s + strings.Repeat(" ", n-len(s)) }
+	for _, c := range []struct {
+		name, file string
+		want       bool
+	}{
+		{"1 MiB", pad(entry("1"), 1<<20), true},
+		{"1 MiB + 1", pad(entry("1"), 1<<20+1), false},
+		{"price 0", entry("0"), false},
+		{"price 1e12", entry("1e12"), false},
+		{"price 1", entry("1"), true},
+	} {
+		v := New(Config{Tickers: []string{"A"}}, t.TempDir(), nil)
+		v.Cache = filepath.Join(t.TempDir(), "stocks.json")
+		if err := os.WriteFile(v.Cache, []byte(c.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		v.load()
+		if got := len(v.ticks[0].closes) == 1; got != c.want {
+			t.Errorf("%s: loaded %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// parse keeps exactly 30 dates, and gives the newest 30 of 31.
+func TestParseDateCount(t *testing.T) {
+	for _, n := range []int{30, 31} {
+		days, cl := walk(3, 50, n, fri)
+		s, _, _ := parse([]byte(body("X", days, cl)))
+		if len(s.dates) != 30 || s.dates[0] != days[n-30] || s.dates[29] != days[n-1] {
+			t.Errorf("%d dates: kept %d, first %s", n, len(s.dates), s.dates[0])
+		}
 	}
 }

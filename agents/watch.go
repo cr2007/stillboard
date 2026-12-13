@@ -18,10 +18,10 @@ type Cursor struct {
 var retry = 10 * time.Second
 
 // subscribeTypes are the event types that can change the board.
-const subscribeTypes = `["agent-state","window-closed","agent-seen","window-focused","agent-activity"]`
+const subscribeTypes = `["agent-state","window-closed","agent-seen","window-focused","window-retitled","agent-activity"]`
 
-// Watch subscribes at path to the event types agent-state, window-closed, agent-seen,
-// window-focused and agent-activity, which can change the board. It calls fn once when the
+// Watch subscribes at path to the event types agent-state, window-closed, agent-seen, window-focused,
+// window-retitled and agent-activity, which can change the board. It calls fn once when the
 // stream is live, once for each event and once for each gap marker. An agent-activity event
 // calls fn only for a subagent_start or subagent_stop entry; other entries only move the cursor.
 // Of an event, Watch reads only seq, type and entry.kind. It returns

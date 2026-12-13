@@ -158,7 +158,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		l.cfg.Stale()
 		return ""
 	case "send", "full":
-		l.st.Busy = c.Do
+		l.st.Busy, l.st.Err = c.Do, "" // a view with no data sets Err again
 		return c.Do
 	case "next", "prev", "show":
 		if !l.switchView(c) {
@@ -321,6 +321,11 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	case !l.views.Ready(view):
 		l.settle() // no frame until the first fetch of the view ends
 		l.logSkip(view+" view has no data yet", time.Time{})
+		if force != "" {
+			// Run clears Busy after this pass: report it first, so the window sees the press end with this error
+			l.st.Err = "The " + view + " view has no data yet. Try again after its first fetch."
+			l.report()
+		}
 		return nil
 	default:
 		// the agent rows keep the paint time of the last frame until an agent tick or change: a fetch of another

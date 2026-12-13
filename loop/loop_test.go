@@ -1038,3 +1038,28 @@ func TestSkipLog(t *testing.T) {
 		}
 	})
 }
+
+// A press of Send now on a view with no data ends at once with an error, and Busy goes.
+func TestSendNowViewNotReady(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "repos")
+		v := testView("repos")
+		v.gate = make(chan struct{})
+		r.hooked()
+		r.run(t)
+		r.at(time.Minute)
+		r.do(Command{Do: "send"})
+		if !r.sawBusy("send") {
+			t.Fatal("the window never saw Busy, so its press cannot end")
+		}
+		if s := r.last(t); s.Busy != "" || !strings.Contains(s.Err, "no data yet") {
+			t.Fatalf("last status Busy %q Err %q, want no Busy and the no-data error", s.Busy, s.Err)
+		}
+		if !strings.Contains(r.log.String(), "repos view has no data yet\n") {
+			t.Fatalf("log:\n%s", r.log)
+		}
+		r.wantTimes(t)
+		close(v.gate)
+	})
+}

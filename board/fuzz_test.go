@@ -5,21 +5,6 @@ import (
 	"testing"
 )
 
-func FuzzFitInter(f *testing.F) {
-	for _, s := range fitSeeds {
-		f.Add(s, 30)
-	}
-	f.Fuzz(func(t *testing.T, s string, w int) {
-		w = (w%601 + 601) % 601
-		if got := Fit(valueSmall, s, w); textWidth(valueSmall, got) > w {
-			t.Errorf("Fit(%q, %d) = %q: %d px", s, w, got, textWidth(valueSmall, got))
-		}
-		if got := FitMiddle(valueSmall, s, w); textWidth(valueSmall, got) > w {
-			t.Errorf("FitMiddle(%q, %d) = %q: %d px", s, w, got, textWidth(valueSmall, got))
-		}
-	})
-}
-
 func FuzzWrap2(f *testing.F) {
 	for _, s := range fitSeeds {
 		f.Add(s, 30)

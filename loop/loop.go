@@ -127,6 +127,10 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			return nil
 		case <-triggers:
 			trig, shown = true, false
+			if !l.heard { // one line per quiet time: a settle clears it
+				l.heard = true
+				l.log.Print("tuios event")
+			}
 		case name := <-fetched:
 			trig, shown = true, l.views.Shows(l.view, name)
 		case <-timer.C:
@@ -253,6 +257,7 @@ type loop struct {
 	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
 	sendAt         time.Time
 	skip           string // the last skip in the log, so a skip that goes on logs once
+	heard          bool   // the log has a tuios event since the last settle (a send settles too)
 	chirps         alert.Chirps
 	retry          display.Retry
 	battery        display.Battery
@@ -347,12 +352,14 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	if force == "" && !tick && l.last != nil && (!l.waiting || !l.tickWait) {
 		if display.Same(l.st.Frame, l.canvas(draw, l.shownAt)) { // only time values changed: they wait for the tick
 			l.settle()
+			l.logSkip("frame is the same as the last send", time.Time{})
 			return nil
 		}
 	}
 	cv := l.canvas(draw, now)
 	if force == "" && l.last != nil && display.Same(l.st.Frame, cv) {
 		l.settle()
+		l.logSkip("frame is the same as the last send", time.Time{})
 		return nil
 	}
 	f, err := l.prepare(cv)
@@ -469,8 +476,8 @@ func (l *loop) logSkip(reason string, until time.Time) {
 	}
 }
 
-// settle records that no frame waits.
-func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
+// settle records that no frame waits, and that the next tuios event logs again.
+func (l *loop) settle() { l.waiting, l.chirp, l.tickWait, l.heard = false, false, false, false }
 
 // send sends f, painted at t with the agent rows of the mashup at at, with a full refresh when full. Its only error
 // is ErrNotMono from a paint at a new size.

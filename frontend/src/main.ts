@@ -88,7 +88,9 @@ function alertBox() {
   if (!st) return;
   const text =
     callErr ||
-    (st.Link === "not_found" ? "Display not found. Put it in range and wake it." : st.Link === "failed" ? st.Error || "The display failed." : "");
+    (st.Link === "not_found" ? "Display not found. Put it in range and wake it."
+      : st.Link === "connecting" ? "" // a try runs: the error of the last try is old
+      : st.Error || (st.Link === "failed" ? "The display failed." : ""));
   const box = $("#alert-text"), more = $("#details");
   $("#alert").hidden = !text;
   if (box.textContent !== text) {

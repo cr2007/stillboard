@@ -1008,3 +1008,79 @@ func TestStatusFrameRotation(t *testing.T) {
 		}
 	}
 }
+
+// A pass that sends nothing logs why once, and again only when the reason or its time changes.
+func TestSkipLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("x", "working", time.Minute))
+		r.fire()
+		r.at(6 * time.Second)
+		r.fire() // the same wait: no new line
+		count := func(s string) int { return strings.Count(r.log.String(), s) }
+		if n := count("send waits for the refresh gap until "); n != 1 {
+			t.Fatalf("%d gap lines, want 1\nlog:\n%s", n, r.log)
+		}
+		if n := count("tuios event\n"); n != 1 { // the second event came while the first still waits
+			t.Fatalf("%d event lines, want 1\nlog:\n%s", n, r.log)
+		}
+		r.d.mu.Lock()
+		r.d.err = errors.New("the link is lost")
+		r.d.mu.Unlock()
+		r.at(30 * time.Second) // the send fails
+		r.at(33 * time.Second)
+		r.fire()
+		r.fire()
+		if n := count("send waits for the retry until "); n != 1 {
+			t.Fatalf("%d retry lines, want 1\nlog:\n%s", n, r.log)
+		}
+		if n := count("send waits for the refresh gap until "); n != 1 {
+			t.Fatalf("%d gap lines after the retry, want 1\nlog:\n%s", n, r.log)
+		}
+	})
+}
+
+// A trigger that leaves the frame as it was logs the event and the same frame. The frame line logs once.
+func TestSameFrameLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(20 * time.Second)
+		r.fire()
+		count := func(s string) int { return strings.Count(r.log.String(), s) }
+		if count("tuios event\n") != 1 || count("frame is the same as the last send\n") != 1 {
+			t.Fatalf("want one event line and one same-frame line\nlog:\n%s", r.log)
+		}
+		r.fire() // the pass settled, so the next event logs again; the same frame does not
+		if count("tuios event\n") != 2 || count("frame is the same as the last send\n") != 1 {
+			t.Fatalf("want two event lines and one same-frame line\nlog:\n%s", r.log)
+		}
+	})
+}
+
+// A press of Send now on a view with no data ends at once with an error, and Busy goes.
+func TestSendNowViewNotReady(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "repos")
+		v := testView("repos")
+		v.gate = make(chan struct{})
+		r.hooked()
+		r.run(t)
+		r.at(time.Minute)
+		r.do(Command{Do: "send"})
+		if !r.sawBusy("send") {
+			t.Fatal("the window never saw Busy, so its press cannot end")
+		}
+		if s := r.last(t); s.Busy != "" || !strings.Contains(s.Err, "no data yet") {
+			t.Fatalf("last status Busy %q Err %q, want no Busy and the no-data error", s.Busy, s.Err)
+		}
+		if !strings.Contains(r.log.String(), "repos view has no data yet\n") {
+			t.Fatalf("log:\n%s", r.log)
+		}
+		r.wantTimes(t)
+		close(v.gate)
+	})
+}

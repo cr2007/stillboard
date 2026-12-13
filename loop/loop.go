@@ -127,6 +127,10 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			return nil
 		case <-triggers:
 			trig, shown = true, false
+			if !l.heard { // one line per quiet time: a settle clears it
+				l.heard = true
+				l.log.Print("tuios event")
+			}
 		case name := <-fetched:
 			trig, shown = true, l.views.Shows(l.view, name)
 		case <-timer.C:
@@ -158,7 +162,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		l.cfg.Stale()
 		return ""
 	case "send", "full":
-		l.st.Busy = c.Do
+		l.st.Busy, l.st.Err = c.Do, "" // a view with no data sets Err again
 		return c.Do
 	case "next", "prev", "show":
 		if !l.switchView(c) {
@@ -252,6 +256,8 @@ type loop struct {
 	waiting, chirp bool // a frame waits to be sent, with a chirp
 	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
 	sendAt         time.Time
+	skip           string // the last skip in the log, so a skip that goes on logs once
+	heard          bool   // the log has a tuios event since the last settle (a send settles too)
 	chirps         alert.Chirps
 	retry          display.Retry
 	battery        display.Battery
@@ -319,6 +325,12 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
 	case !l.views.Ready(view):
 		l.settle() // no frame until the first fetch of the view ends
+		l.logSkip(view+" view has no data yet", time.Time{})
+		if force != "" {
+			// Run clears Busy after this pass: report it first, so the window sees the press end with this error
+			l.st.Err = "The " + view + " view has no data yet. Try again after its first fetch."
+			l.report()
+		}
 		return nil
 	default:
 		// the agent rows keep the paint time of the last frame until an agent tick or change: a fetch of another
@@ -340,12 +352,14 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	if force == "" && !tick && l.last != nil && (!l.waiting || !l.tickWait) {
 		if display.Same(l.st.Frame, l.canvas(draw, l.shownAt)) { // only time values changed: they wait for the tick
 			l.settle()
+			l.logSkip("frame is the same as the last send", time.Time{})
 			return nil
 		}
 	}
 	cv := l.canvas(draw, now)
 	if force == "" && l.last != nil && display.Same(l.st.Frame, cv) {
 		l.settle()
+		l.logSkip("frame is the same as the last send", time.Time{})
 		return nil
 	}
 	f, err := l.prepare(cv)
@@ -373,6 +387,11 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.sendAt = t
 	}
 	if force == "" && (now.Before(l.sendAt) || !l.retry.Ready(now)) {
+		if now.Before(l.sendAt) {
+			l.logSkip("send waits for the refresh gap", l.sendAt)
+		} else {
+			l.logSkip("send waits for the retry", l.retry.At)
+		}
 		return nil
 	}
 	return l.send(ctx, p, draw, now, at, f, force == "full")
@@ -446,14 +465,26 @@ func (l *loop) setView(v string) {
 	l.view, l.st.View = v, v
 }
 
-// settle records that no frame waits.
-func (l *loop) settle() { l.waiting, l.chirp, l.tickWait = false, false, false }
+// logSkip logs why a pass sent nothing, and until when. It logs only a reason or time that differs from the last one.
+func (l *loop) logSkip(reason string, until time.Time) {
+	if !until.IsZero() {
+		reason += " until " + until.Format("15:04:05")
+	}
+	if reason != l.skip {
+		l.skip = reason
+		l.log.Print(reason)
+	}
+}
+
+// settle records that no frame waits, and that the next tuios event logs again.
+func (l *loop) settle() { l.waiting, l.chirp, l.tickWait, l.heard = false, false, false, false }
 
 // send sends f, painted at t with the agent rows of the mashup at at, with a full refresh when full. Its only error
 // is ErrNotMono from a paint at a new size.
 func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t, at time.Time,
 	f display.Frame, full bool) error {
 	// Step 1: send, and count a failed try.
+	l.skip = ""
 	l.connecting()
 	begin := time.Now()
 	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}

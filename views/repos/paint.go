@@ -89,8 +89,8 @@ func countsWidth(st screen.Style, isz int, cs []count) (w int) {
 	return w
 }
 
-// drawCounts paints cs from x, with the icons centered on the line of st at y. It gives the end x.
-func drawCounts(c *screen.Canvas, x, y int, st screen.Style, isz int, cs []count) int {
+// drawCounts paints cs from x, with the icons centered on the line of st at y.
+func drawCounts(c *screen.Canvas, x, y int, st screen.Style, isz int, cs []count) {
 	for i, k := range cs {
 		if i > 0 {
 			x += 10
@@ -100,7 +100,6 @@ func drawCounts(c *screen.Canvas, x, y int, st screen.Style, isz int, cs []count
 		c.Text(x+isz+4, y, st, n)
 		x += isz + 4 + st.Width(n)
 	}
-	return x
 }
 
 // topLine gives the summary line (failures first, then runs) and the sums of the open PRs, issues and stars.

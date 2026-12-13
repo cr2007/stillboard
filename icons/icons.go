@@ -18,7 +18,7 @@ func set(c *screen.Canvas, x, y int, ink bool) {
 }
 
 // line paints a w px thick line from (x0, y0) to (x1, y1), in fractions of the icon size n.
-func line(c *screen.Canvas, ox, oy, n int, x0, y0, x1, y1 float64, w int, ink bool) {
+func line(c *screen.Canvas, ox, oy, n int, x0, y0, x1, y1 float64, w int) {
 	steps := n * 2
 	for i := 0; i <= steps; i++ {
 		t := float64(i) / float64(steps)
@@ -26,7 +26,7 @@ func line(c *screen.Canvas, ox, oy, n int, x0, y0, x1, y1 float64, w int, ink bo
 		y := oy + int(math.Round((y0+(y1-y0)*t)*float64(n)-float64(w)/2))
 		for dx := 0; dx < w; dx++ {
 			for dy := 0; dy < w; dy++ {
-				set(c, x+dx, y+dy, ink)
+				set(c, x+dx, y+dy, true)
 			}
 		}
 	}
@@ -60,8 +60,8 @@ func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
 	case agents.NeedsYou: // "!" cut out of the filled circle
 		bang(c, x, y, n)
 	case agents.Done: // check mark; the short arm starts high so that the ink centre is on the ring centre
-		line(c, x, y, n, 0.29, 0.455, 0.44, 0.65, w, true)
-		line(c, x, y, n, 0.44, 0.65, 0.72, 0.33, w, true)
+		line(c, x, y, n, 0.29, 0.455, 0.44, 0.65, w)
+		line(c, x, y, n, 0.44, 0.65, 0.72, 0.33, w)
 	case agents.Working: // three dots
 		// An even n puts the centre between pixels, where a square dot of odd width cannot sit: discs on the centre at a
 		// whole-pixel pitch get one shape each and stay centred (round 4 px dots at 24, 2 px dots at 20 and 14).

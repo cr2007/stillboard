@@ -25,12 +25,12 @@ func Emoji(c *screen.Canvas, x, y, n int) {
 	if n >= 16 {
 		w = 2
 	}
-	line(c, x, y, n, 0.36, 0.32, 0.36, 0.32, w, true)
-	line(c, x, y, n, 0.64, 0.32, 0.64, 0.32, w, true)
+	line(c, x, y, n, 0.36, 0.32, 0.36, 0.32, w)
+	line(c, x, y, n, 0.64, 0.32, 0.64, 0.32, w)
 	// smile: the lower part of a small circle, with a gap above the ring
 	for i := 0; i <= 2*n; i++ {
 		a := math.Pi * (0.15 + 0.7*float64(i)/float64(2*n))
 		fx, fy := 0.5+0.24*math.Cos(a), 0.42+0.24*math.Sin(a)
-		line(c, x, y, n, fx, fy, fx, fy, w, true)
+		line(c, x, y, n, fx, fy, fx, fy, w)
 	}
 }

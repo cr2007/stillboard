@@ -32,10 +32,10 @@ type step struct {
 	want []Action
 }
 
-// feedByte feeds a v1 report with byte b at the button byte, loop counter loop and the reboot flag reboot.
+// feedByte feeds a v1 report with byte b at button byte 0, loop counter loop and the reboot flag reboot.
 func feedByte(tr *Tracker, src Source, loop int, reboot bool, b byte, ms int) []Action {
 	data := make([]byte, 11)
-	data[tr.Index] = b
+	data[0] = b
 	a := advert.Advertisement{Format: advert.FormatV1, LoopCounter: loop & 15, RebootFlag: reboot, DynamicData: data}
 	return tr.Feed(Report{src, a, t0.Add(time.Duration(ms) * time.Millisecond)})
 }
@@ -154,23 +154,39 @@ func TestDebounceIsPerButton(t *testing.T) {
 	})
 }
 
-func TestIndexAndMap(t *testing.T) {
-	tr := &Tracker{Index: 4, Map: Map{5: Green}}
+// Reports that carry no press give no action: an id off the map, short data and a legacy advert.
+func TestNoPressReports(t *testing.T) {
+	tr := &Tracker{}
 	run(t, tr, []step{
 		{Advert, b(5, 0, false), 0, nil},
-		{Advert, b(5, 1, true), 1000, []Action{Green}},
-		{Advert, b(2, 1, true), 2000, nil}, // id not in the map
+		{Advert, b(5, 1, true), 1000, nil}, // id not in the map
 	})
-	if got := tr.Feed(Report{Advert: v1([]byte{1, 2})}); got != nil {
+	if got := tr.Feed(Report{Advert: v1([]byte{})}); got != nil {
 		t.Fatalf("short data gave %v", got)
-	}
-	tr.Index = 0
-	if got := tr.Feed(Report{Advert: v1(make([]byte, 11))}); got != nil { // a restart: new baseline
-		t.Fatalf("restart gave %v", got)
 	}
 	if got := tr.Feed(Report{Advert: advert.Advertisement{Format: advert.FormatLegacy}, At: t0.Add(time.Hour)}); got != nil {
 		t.Fatalf("legacy advert gave %v", got)
 	}
+}
+
+// A step of 8 is the last one that acts (once: it comes from an old advert); a step of 9 is a step back and gives none.
+func TestStepLimit(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Advert, b(2, 0, false), 0, nil},
+		{Advert, b(2, 8, true), 1000, []Action{PrevView}},
+		{Advert, b(2, 1, true), 2000, nil}, // 8 to 1 in 4 bits is a step of 9
+	})
+}
+
+// A press exactly Debounce after the last accepted press acts; one just under it is a bounce.
+func TestDebounceEdge(t *testing.T) {
+	gap := int(Debounce / time.Millisecond)
+	run(t, &Tracker{}, []step{
+		{Advert, b(2, 0, false), 0, nil},
+		{Advert, b(2, 1, true), 1000, []Action{PrevView}},
+		{Advert, b(2, 2, true), 1000 + gap - 1, nil},
+		{Advert, b(2, 3, true), 1000 + gap, []Action{PrevView}},
+	})
 }
 
 // The baseline byte holds one button only. The first report of another button keeps its count, which can be 9

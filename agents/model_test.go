@@ -109,7 +109,7 @@ func TestChildPanesFoldIntoTheirOwnRow(t *testing.T) {
 			t.Errorf("%d slots: %v, want %v", tc.slots, got, tc.want)
 		}
 	}
-	rows, _ := Fit(m.Rows, 3)
+	rows, _, _ := Page(m.Rows, 3, 0)
 	if r := rows[2]; !r.Child || !r.Agent.Sub || r.Word != Done || r.Agent.StateAt != d.StateAt {
 		t.Errorf("fold row %+v, want the word and age of D", r)
 	}
@@ -222,7 +222,7 @@ func FuzzBuild(f *testing.F) {
 			t.Fatalf("%d rows for %d agents", len(m.Rows), len(list))
 		}
 		for slots := 1; slots <= len(list)+1; slots++ { // with 0 slots there is no room for "N more agents"
-			rows, more := Fit(m.Rows, slots)
+			rows, more, _ := Page(m.Rows, slots, 0)
 			total := more
 			for _, r := range rows {
 				var k int
@@ -314,7 +314,7 @@ func TestSubagentDecode(t *testing.T) {
 // show gives the rows that Fit picks for slots, one string each: the name, and ":" and the state text when the
 // row has one. The last string is "N more agents" when rows do not fit.
 func show(m Model, slots int) []string {
-	rows, more := Fit(m.Rows, slots)
+	rows, more, _ := Page(m.Rows, slots, 0)
 	var out []string
 	for _, r := range rows {
 		s := r.Agent.Name
@@ -492,7 +492,7 @@ func TestSubagentsNotListed(t *testing.T) {
 func TestSubagentAgent(t *testing.T) {
 	l := ag("1", "L", "idle", time.Hour)
 	l.SubagentList = []Subagent{sub("a", "run with API_KEY=abc123", "running", 5*time.Minute)}
-	rows, _ := Fit(Build([]Agent{l}, now).Rows, 5)
+	rows, _, _ := Page(Build([]Agent{l}, now).Rows, 5, 0)
 	if len(rows) != 2 {
 		t.Fatalf("rows %+v", rows)
 	}
@@ -501,24 +501,24 @@ func TestSubagentAgent(t *testing.T) {
 		t.Errorf("row %+v, want agent %+v", rows[1], want)
 	}
 	l.SubagentList[0].Description = " "
-	if rows, _ := Fit(Build([]Agent{l}, now).Rows, 5); rows[1].Agent.Name != "subagent" {
+	if rows, _, _ := Page(Build([]Agent{l}, now).Rows, 5, 0); rows[1].Agent.Name != "subagent" {
 		t.Errorf("empty description: name %q, want %q", rows[1].Agent.Name, "subagent")
 	}
 }
 
 func TestFitPanes(t *testing.T) {
 	rows := make([]Row, 10)
-	if shown, more := Fit(rows, 4); len(shown) != 3 || more != 7 {
+	if shown, more, _ := Page(rows, 4, 0); len(shown) != 3 || more != 7 {
 		t.Errorf("10 rows, 4 slots: %d shown, more %d; want 3, 7", len(shown), more)
 	}
 	rows[9].Child = true // a lead with one child pane goes as a whole
-	if shown, more := Fit(rows, 9); len(shown) != 8 || more != 2 {
+	if shown, more, _ := Page(rows, 9, 0); len(shown) != 8 || more != 2 {
 		t.Errorf("a lead and its child pane at the end, 9 slots: %d shown, more %d; want 8, 2", len(shown), more)
 	}
-	if shown, more := Fit(rows[:3], 4); len(shown) != 3 || more != 0 {
+	if shown, more, _ := Page(rows[:3], 4, 0); len(shown) != 3 || more != 0 {
 		t.Errorf("3 rows, 4 slots: %d shown, more %d; want 3, 0", len(shown), more)
 	}
-	if shown, more := Fit(rows, 0); len(shown) != 0 || more != 0 {
+	if shown, more, _ := Page(rows, 0, 0); len(shown) != 0 || more != 0 {
 		t.Errorf("no slots: %d shown, more %d; want 0, 0", len(shown), more)
 	}
 }
@@ -580,10 +580,10 @@ func TestUrgentSubagentRowGivesWayToPanes(t *testing.T) {
 func TestCutSubagentRowLeavesNote(t *testing.T) {
 	l := withSubs(ag("1", "L", "needs_input", time.Hour), 5*time.Minute, 2*time.Minute)
 	m := Build([]Agent{l, ag("2", "W", "working", time.Minute), ag("3", "I", "idle", time.Hour)}, now)
-	if rows, _ := Fit(m.Rows, 3); rows[0].Note != "2 subagents" {
+	if rows, _, _ := Page(m.Rows, 3, 0); rows[0].Note != "2 subagents" {
 		t.Errorf("note %q, want %q", rows[0].Note, "2 subagents")
 	}
-	if rows, _ := Fit(m.Rows, 5); rows[0].Note != "" {
+	if rows, _, _ := Page(m.Rows, 5, 0); rows[0].Note != "" {
 		t.Errorf("note %q with the rows shown, want none", rows[0].Note)
 	}
 }

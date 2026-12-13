@@ -166,7 +166,7 @@ Green, pane rule.
   mode that frame takes 20 to 50 s. An instant sign needs the firmware press chirp (question 3).
 
 Green, page rule (no candidate).
-- A page exists only when `agents.Fit` cuts whole trees at the end ("N more agents"). Page 2 is `Fit`
+- A page exists only when `agents.fit` cuts whole trees at the end ("N more agents"). Page 2 is `fit`
   again on the trees that page 1 cut, with the same slots, bar and tiles (the counts stay for all
   agents). Page 3 comes from the cut of page 2, and so on. After the last page: page 1.
 - Idle child panes that page 1 folds or drops stay off: their lead is on page 1.

@@ -431,7 +431,7 @@ func TestSubagentLabel(t *testing.T) {
 	}}
 	pane := agents.Agent{Window: "w2", Name: "subagent", State: "working", StateAt: now.Add(-3 * time.Minute).UnixNano()}
 	m := agents.Build([]agents.Agent{l, pane}, now)
-	rows, _ := agents.Fit(m.Rows, 10)
+	rows, _, _ := agents.Page(m.Rows, 10, 0)
 	for _, r := range rows {
 		if got := labelOf(m, r.Agent, titleBase); r.Agent.Window != "w1" && got != "subagent" {
 			t.Errorf("%s: label %q, want %q", r.Agent.Window, got, "subagent")
@@ -444,7 +444,7 @@ func TestSubagentLabelDrawsNothing(t *testing.T) {
 		{ID: "a", Description: "สวัสดี", State: "running", StartedAt: now.Add(-time.Minute).UnixNano()},
 	}}
 	m := agents.Build([]agents.Agent{l}, now)
-	if rows, _ := agents.Fit(m.Rows, 10); labelOf(m, rows[1].Agent, titleBase) != "subagent" {
+	if rows, _, _ := agents.Page(m.Rows, 10, 0); labelOf(m, rows[1].Agent, titleBase) != "subagent" {
 		got := labelOf(m, rows[1].Agent, titleBase)
 		t.Errorf("label %q, want %q", got, "subagent")
 	}

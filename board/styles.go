@@ -8,6 +8,7 @@ import (
 // The fallback pixel fonts. They are embedded and their tests parse them, so a parse error is a build fault.
 var fusion, unifont = mustFont(fonts.CJK), mustFont(fonts.Arabic)
 
+// mustFont parses the font b, or panics.
 func mustFont(b []byte) *screen.Font {
 	f, err := screen.NewFont(b)
 	if err != nil {

@@ -37,7 +37,7 @@ func FuzzParseMessage(f *testing.F) {
 		}
 		spaces := []string{"", " ", "  "}
 		hook := "approve " + tool + spaces[form%3] + ":" + spaces[form/3%3] + detail
-		q, cmd, path := parseMessage(hook, "approval")
+		q, cmd, _ := parseMessage(hook, "approval")
 		if want := "Approve " + strings.TrimSuffix(strings.TrimSpace(tool), "?") + "?"; q != want || cmd != strings.TrimSpace(detail) {
 			t.Fatalf("parseMessage(%q) = %q, %q; want %q, %q", hook, q, cmd, want, strings.TrimSpace(detail))
 		}
@@ -47,7 +47,7 @@ func FuzzParseMessage(f *testing.F) {
 			return
 		}
 		p := pathForms[int(form)%len(pathForms)] + d
-		if _, cmd, path = parseMessage("approve "+tool+": "+p, "approval"); cmd != p || !path {
+		if _, cmd, path := parseMessage("approve "+tool+": "+p, "approval"); cmd != p || !path {
 			t.Fatalf("parseMessage(approve %s: %q) = %q, path %v; want a path", tool, p, cmd, path)
 		}
 		if tok := "a/" + strings.Fields(d)[0]; !func() bool { _, _, p := parseMessage("approve "+tool+": "+tok, "approval"); return p }() {

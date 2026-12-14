@@ -20,13 +20,9 @@ var retry = 10 * time.Second
 // subscribeTypes are the event types that can change the board.
 const subscribeTypes = `["agent-state","window-closed","agent-seen","window-focused","window-retitled","agent-activity"]`
 
-// Watch subscribes at path to the event types agent-state, window-closed, agent-seen, window-focused,
-// window-retitled and agent-activity, which can change the board. It calls fn once when the
-// stream is live, once for each event and once for each gap marker. An agent-activity event
-// calls fn only for a subagent_start or subagent_stop entry; other entries only move the cursor.
-// Of an event, Watch reads only seq, type and entry.kind. It returns
-// when the stream ends (error) or ctx ends (nil error). The Cursor it returns resumes the
-// next call; a refused resume returns Cursor{}.
+// Watch subscribes at path to the tuios events that can change the board and calls fn when the stream is live and
+// for each such event or gap marker. It returns at the end of the stream (an error) or of ctx (nil), with the
+// [Cursor] that resumes the next call; a refused resume gives Cursor{}.
 func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, error) {
 	// end maps a read or write error to nil when ctx ended.
 	end := func(cur Cursor, err error) (Cursor, error) {
@@ -73,7 +69,7 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 	if rep.Error != nil {
 		return Cursor{}, rep.Error
 	}
-	// Step 4: read the events until the stream ends.
+	// Step 4: read the events until the stream ends. Each event moves the cursor.
 	cur := Cursor{rep.Result.Seq, rep.Result.BootID}
 	conn.SetDeadline(time.Time{})
 	fn()
@@ -93,7 +89,7 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 			cur.Seq = ev.Seq
 		}
 		if ev.Type == "agent-activity" && ev.Entry.Kind != "subagent_start" && ev.Entry.Kind != "subagent_stop" {
-			continue // prompts, tool calls and turn ends of a pane do not change the board
+			continue // only a subagent start or stop changes the board; prompts, tool calls and turn ends do not
 		}
 		fn()
 	}

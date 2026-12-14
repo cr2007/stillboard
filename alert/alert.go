@@ -16,13 +16,12 @@ type Rule struct {
 // Chirps remembers the overlay agents it decided for and the time of the last chirp.
 type Chirps struct {
 	last time.Time
-	seen map[string]int64 // window to StateAt; one small entry per window, not pruned
+	seen map[string]int64 // window to StateAt (0: unknown start); only the 0 entries are pruned
 }
 
-// Decide says whether to chirp for the overlay agent of a new frame.
-// An agent is new when its StateAt differs from the one seen. Every new agent
-// is recorded, also when the answer is false. A chirp that the gap blocks is dropped.
-// open holds the windows that still need input, focused or not.
+// Decide says whether to chirp for the overlay agent of a new frame: once for each new wait (a new StateAt), when
+// r is on and r.Gap passed since the last chirp. A chirp that the gap blocks is dropped. open holds the windows
+// that still need input, focused or not.
 func (c *Chirps) Decide(r Rule, overlay *agents.Agent, open map[string]bool, now time.Time) bool {
 	// Step 1: drop the unknown-start entries of waits that ended.
 	// An unknown-start entry lives while its window is the overlay or still needs input.

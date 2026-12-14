@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -82,16 +83,31 @@ func TestWatchSubscribe(t *testing.T) {
 	}
 }
 
+// Only the subagent start and stop entries of agent-activity call fn, each kind on its own. Every entry moves the
+// cursor.
 func TestWatchActivity(t *testing.T) {
-	act := func(seq, kind string) string {
-		return `{"seq":` + seq + `,"type":"agent-activity","session":"s","window":"w","boot_id":"b1","entry":{"kind":"` + kind + `","tool":"Bash"}}`
+	act := func(seq int, kind string) string {
+		return `{"seq":` + strconv.Itoa(seq) + `,"type":"agent-activity","session":"s","window":"w","boot_id":"b1","entry":{"kind":"` + kind + `","tool":"Bash"}}`
 	}
-	path, _ := streamServer(t, []string{ack, act("119", "subagent_start"), act("120", "subagent_stop"), act("121", "tool")}, false)
-	n := 0
-	cur, _ := Watch(t.Context(), path, Cursor{}, func() { n++ })
-	// live, start and stop call fn; the tool entry does not, but its seq moves the cursor
-	if n != 3 || cur != (Cursor{121, "b1"}) {
-		t.Fatalf("n=%d cur=%+v", n, cur)
+	for _, tc := range []struct {
+		kinds []string
+		want  int // fn calls, with the live call
+	}{
+		{[]string{"subagent_start", "subagent_stop", "tool"}, 3},
+		{[]string{"subagent_start", "tool", "tool"}, 2},
+		{[]string{"subagent_stop", "prompt", "tool"}, 2},
+		{[]string{"tool", "prompt"}, 1},
+	} {
+		lines := []string{ack}
+		for i, k := range tc.kinds {
+			lines = append(lines, act(119+i, k))
+		}
+		path, _ := streamServer(t, lines, false)
+		n := 0
+		cur, _ := Watch(t.Context(), path, Cursor{}, func() { n++ })
+		if want := (Cursor{uint64(118 + len(tc.kinds)), "b1"}); n != tc.want || cur != want {
+			t.Errorf("%v: %d calls, cursor %+v, want %d, %+v", tc.kinds, n, cur, tc.want, want)
+		}
 	}
 }
 
@@ -119,6 +135,19 @@ func TestWatchRefused(t *testing.T) {
 	cur, err := Watch(t.Context(), path, Cursor{5, "b1"}, func() { n++ })
 	if n != 0 || cur != (Cursor{}) || err == nil || !strings.Contains(err.Error(), "invalid_params") {
 		t.Fatalf("n=%d cur=%+v err=%v", n, cur, err)
+	}
+}
+
+// A reply that does not come, or that is not JSON, keeps the cursor for the next try.
+func TestWatchBadReply(t *testing.T) {
+	from := Cursor{5, "b1"}
+	for _, lines := range [][]string{nil, {"not json"}} {
+		path, _ := streamServer(t, lines, false)
+		n := 0
+		cur, err := Watch(t.Context(), path, from, func() { n++ })
+		if n != 0 || cur != from || err == nil || !strings.Contains(err.Error(), "tuios reply") {
+			t.Errorf("reply %q: n=%d cur=%+v err=%v", lines, n, cur, err)
+		}
 	}
 }
 

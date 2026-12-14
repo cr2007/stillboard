@@ -56,20 +56,16 @@ func TestShape(t *testing.T) {
 		// tatweel joins on both sides
 		{"\u0645\u0640\u0645", "\uFEE2\u0640\uFEE3"},
 	}
-	for _, c := range cases {
-		if got := shape(c.in); got != c.want {
-			t.Errorf("shape(%q) = %U, want %U", c.in, []rune(got), []rune(c.want))
-		}
-	}
-}
-
-func TestShapeKeepsLTR(t *testing.T) {
+	// text with no right-to-left character stays as it is
 	for _, s := range []string{
 		"", "agent-1 (main) [x] {y}", "caf\u00E9 q\u0307\u0323", "\u4E2D\u6587 \uD55C\uAD6D\uC5B4", family + " ok",
 		"\u0663\u0664", "bad \xff utf8",
 	} {
-		if got := shape(s); got != s {
-			t.Errorf("shape(%q) = %q, want it unchanged", s, got)
+		cases = append(cases, struct{ in, want string }{s, s})
+	}
+	for _, c := range cases {
+		if got := shape(c.in); got != c.want {
+			t.Errorf("shape(%q) = %U, want %U", c.in, []rune(got), []rune(c.want))
 		}
 	}
 }

@@ -39,15 +39,23 @@ func TestCounts(t *testing.T) {
 	}
 }
 
+// Rows sort by word, needs_input before the other urgent states, then the oldest first.
 func TestOrder(t *testing.T) {
 	e := ag("5", "e", "done", 5*time.Minute)
 	e.FinishedUnread = true
-	m := Build([]Agent{
-		ag("1", "a", "working", 18*time.Minute), ag("2", "b", "working", 2*time.Minute),
-		ag("3", "c", "needs_input", 4*time.Minute), ag("4", "d", "idle", time.Hour), e,
-	}, now)
-	if got := names(m); !slices.Equal(got, []string{"c", "e", "a", "b", "d"}) {
-		t.Fatalf("order %v", got)
+	for _, tc := range []struct {
+		list []Agent
+		want []string
+	}{
+		{[]Agent{ag("1", "a", "working", 18*time.Minute), ag("2", "b", "working", 2*time.Minute),
+			ag("3", "c", "needs_input", 4*time.Minute), ag("4", "d", "idle", time.Hour), e}, []string{"c", "e", "a", "b", "d"}},
+		{[]Agent{ag("1", "limit", "limit_reached", 2*time.Hour), ag("2", "err", "errored", 7*time.Minute),
+			ag("3", "needs3m", "needs_input", 3*time.Minute), ag("4", "needs90s", "needs_input", 90*time.Second)},
+			[]string{"needs3m", "needs90s", "limit", "err"}},
+	} {
+		if got := names(Build(tc.list, now)); !slices.Equal(got, tc.want) {
+			t.Errorf("order %v, want %v", got, tc.want)
+		}
 	}
 }
 
@@ -152,16 +160,6 @@ func TestLast(t *testing.T) {
 	}
 }
 
-func TestOrderNeedsInputFirst(t *testing.T) {
-	m := Build([]Agent{
-		ag("1", "limit", "limit_reached", 2*time.Hour), ag("2", "err", "errored", 7*time.Minute),
-		ag("3", "needs3m", "needs_input", 3*time.Minute), ag("4", "needs90s", "needs_input", 90*time.Second),
-	}, now)
-	if got := names(m); !slices.Equal(got, []string{"needs3m", "needs90s", "limit", "err"}) {
-		t.Fatalf("order %v", got)
-	}
-}
-
 func TestUnknownTime(t *testing.T) {
 	unk := Agent{Window: "1", Name: "unk", State: "working"}
 	m := Build([]Agent{unk, ag("2", "known", "working", 5*time.Minute)}, now)
@@ -186,16 +184,25 @@ func TestUnknownTime(t *testing.T) {
 	}
 }
 
+// A label is the name, else the folder, else the short id. A label that two agents share gets the short id.
 func TestLabel(t *testing.T) {
-	a := Agent{Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431", Name: "claude"}
-	b := Agent{Window: "dfbecb9b-0000", Name: "claude"}
-	c := Agent{Window: "11111111-2", Name: "solo"}
-	d := Agent{Window: "22222222-3", Cwd: "/work/x"}
-	e := Agent{Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431"}
-	m := Build([]Agent{a, b, c, d, e}, now)
-	for want, ag := range map[string]Agent{"claude 6df48c29": a, "claude dfbecb9b": b, "solo": c, "x": d, "6df48c29": e} {
-		if got := m.Label(ag); got != want {
-			t.Errorf("Label = %q, want %q", got, want)
+	for _, want := range []map[string]Agent{
+		{"claude 6df48c29": {Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431", Name: "claude"},
+			"claude dfbecb9b": {Window: "dfbecb9b-0000", Name: "claude"}, "solo": {Window: "11111111-2", Name: "solo"},
+			"x": {Window: "22222222-3", Cwd: "/work/x"}, "6df48c29": {Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431"}},
+		// the same last folder part, and a name equal to it
+		{"x 6df48c29": {Window: "6df48c29-1111", Cwd: "/work/x"}, "x dfbecb9b": {Window: "dfbecb9b-2222", Cwd: "/other/x"},
+			"x 11111111": {Window: "11111111-3333", Name: "x"}},
+	} {
+		var list []Agent
+		for _, a := range want {
+			list = append(list, a)
+		}
+		m := Build(list, now)
+		for l, a := range want {
+			if got := m.Label(a); got != l {
+				t.Errorf("Label(%+v) = %q, want %q", a, got, l)
+			}
 		}
 	}
 }
@@ -249,18 +256,6 @@ func TestUnknownTimeOverlayByWindow(t *testing.T) {
 	for _, list := range [][]Agent{{a, b}, {b, a}} {
 		if m := Build(list, now); m.Overlay.Name != "first" || m.MoreNeedYou != 1 {
 			t.Errorf("order %s%s: overlay %q more %d", list[0].Window, list[1].Window, m.Overlay.Name, m.MoreNeedYou)
-		}
-	}
-}
-
-func TestLabelSameFolder(t *testing.T) {
-	a := Agent{Window: "6df48c29-1111", Cwd: "/work/x"}
-	b := Agent{Window: "dfbecb9b-2222", Cwd: "/other/x"}
-	c := Agent{Window: "11111111-3333", Name: "x"}
-	m := Build([]Agent{a, b, c}, now)
-	for want, ag := range map[string]Agent{"x 6df48c29": a, "x dfbecb9b": b, "x 11111111": c} {
-		if got := m.Label(ag); got != want {
-			t.Errorf("Label = %q, want %q", got, want)
 		}
 	}
 }

@@ -100,11 +100,13 @@ func TestFitMiddle(t *testing.T) {
 	}
 }
 
+// FitMiddle drops a space next to the dots, on both sides.
 func TestFitMiddleSpaces(t *testing.T) {
-	p := "/work/app/src routes/settings/members dir/page.tsx"
-	for w := 40; w < 300; w++ {
-		if got := FitMiddle(bold21, p, w); strings.Contains(got, " ...") || strings.Contains(got, "... ") {
-			t.Fatalf("FitMiddle(%d) = %q: space next to the dots", w, got)
+	for _, s := range []string{"/work/app/src routes/settings/members dir/page.tsx", "a bcdefghijklmnopqrstuvwxyz0123456789"} {
+		for w := 20; w < textWidth(bold21, s); w++ {
+			if got := FitMiddle(bold21, s, w); strings.Contains(got, " ...") || strings.Contains(got, "... ") {
+				t.Fatalf("FitMiddle(%q, %d) = %q: space next to the dots", s, w, got)
+			}
 		}
 	}
 }
@@ -211,15 +213,5 @@ func TestFitTrimsSpaces(t *testing.T) {
 	}
 	if got := Fit(st, "    cdefgh", textWidth(st, "    ...")); got != "..." {
 		t.Errorf("Fit spaces first = %q, want %q", got, "...")
-	}
-}
-
-// FitMiddle drops a space before the dots on the left side too.
-func TestFitMiddleSpaceLeft(t *testing.T) {
-	s := "a bcdefghijklmnopqrstuvwxyz0123456789"
-	for w := 20; w < textWidth(bold21, s); w++ {
-		if got := FitMiddle(bold21, s, w); strings.Contains(got, " ...") {
-			t.Fatalf("FitMiddle(%d) = %q: space before the dots", w, got)
-		}
 	}
 }

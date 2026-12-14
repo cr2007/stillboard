@@ -36,20 +36,8 @@ func TestDrawStaysInBox(t *testing.T) {
 		for _, n := range []int{16, 20, 24, 32} {
 			c := draw(n, w)
 			box := image.Rect(8, 8, 8+n, 8+n)
-			ink := 0
-			for y := 0; y < 64; y++ {
-				for x := 0; x < 64; x++ {
-					if c.ColorIndexAt(x, y) != 1 {
-						continue
-					}
-					ink++
-					if !(image.Point{x, y}.In(box)) {
-						t.Errorf("word %d, n %d: ink at (%d, %d) outside %v", w, n, x, y, box)
-					}
-				}
-			}
-			if ink == 0 {
-				t.Errorf("word %d, n %d: no ink", w, n)
+			if all, in := inkIn(c, c.Bounds()), inkIn(c, box); all == 0 || all != in {
+				t.Errorf("word %d, n %d: ink %d, ink in %v %d", w, n, all, box, in)
 			}
 		}
 	}

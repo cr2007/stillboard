@@ -43,6 +43,16 @@ func Fit(st screen.Style, s string, w int) string {
 	return s[:b[i-1]] + "..."
 }
 
+// firstFit gives the first of forms that fits in w px in st, else the last form cut to w.
+func firstFit(st screen.Style, w int, forms ...string) string {
+	for _, s := range forms[:len(forms)-1] {
+		if textWidth(st, s) <= w {
+			return s
+		}
+	}
+	return Fit(st, forms[len(forms)-1], w)
+}
+
 // FitMiddle keeps the start and the end of s and puts "..." in the middle until it fits in w pixels.
 // The end gets two thirds of the kept clusters: in a path, the file name is at the end.
 func FitMiddle(st screen.Style, s string, w int) string {

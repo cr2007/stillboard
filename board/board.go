@@ -69,10 +69,7 @@ func moreText(st screen.Style, more, w int) string {
 	if more == 1 {
 		s = "1 more agent"
 	}
-	if st.Width(s) > w {
-		s = fmt.Sprintf("%d more", more)
-	}
-	return Fit(st, s, w)
+	return firstFit(st, w, s, fmt.Sprintf("%d more", more))
 }
 
 // tilesFit reports whether a tile w px wide holds its icon and each count.
@@ -359,11 +356,5 @@ func compactLine(m agents.Model, w int) string {
 		}
 		lines = append(lines, fmt.Sprintf("%d %s you, %d of %d working", n, verb, m.Working, m.Active), fmt.Sprintf("%d %s you", n, verb))
 	}
-	lines = append(lines, topLine(m, w))
-	for _, s := range lines {
-		if textWidth(titleBarText, s) <= w {
-			return s
-		}
-	}
-	return Fit(titleBarText, lines[len(lines)-1], w)
+	return firstFit(titleBarText, w, append(lines, topLine(m, w))...)
 }

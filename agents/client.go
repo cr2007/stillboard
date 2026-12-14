@@ -27,6 +27,7 @@ func SocketPath() string {
 
 // socketPath is [SocketPath] without TUIOS_SOCKET, for the OS goos and the environment getenv.
 func socketPath(goos string, getenv func(string) string) string {
+	// Step 1: the tuios folder of the OS.
 	var dir string
 	switch {
 	case goos == "windows":
@@ -51,6 +52,7 @@ func socketPath(goos string, getenv func(string) string) string {
 			dir = filepath.Join(run, "tuios")
 		}
 	}
+	// Step 2: the folder of a named server.
 	if name := getenv("TUIOS_SERVER"); name != "" {
 		if !validServer(name) {
 			return ""
@@ -144,6 +146,7 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
+// Error gives the code and the message of e.
 func (e *rpcError) Error() string { return "tuios " + e.Code + ": " + e.Message }
 
 // maxLine caps one reply or event line of tuios. A list of a few hundred agents is far below it.

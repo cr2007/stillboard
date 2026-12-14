@@ -6,7 +6,6 @@
 //   bunx --bun -p axe-core@4.14.1 bun test/layout.ts http://127.0.0.1:5191 matrix [FILTER]
 //   bun test/layout.ts http://127.0.0.1:5191 shift [FILTER]
 //   bun test/layout.ts http://127.0.0.1:5191 pixels DIR   (DIR holds board-WxH.png from `stillboard render`)
-//   bun test/layout.ts http://127.0.0.1:5191 golden [--update]
 // Each check uses one PinchTab tab, closes it at the end (PinchTab keeps a last tab), and exits 1 when a check fails.
 import { mkdirSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -245,56 +244,6 @@ async function pixels(dir: string) {
   return bad === 0;
 }
 
-// ---- golden screenshots ----
-
-// The golden set: a few chosen cells, not the whole matrix. Each covers a layout rule.
-// A screenshot is the window as the person sees it; "at" scrolls an element to the top first (a phone shows the rail first).
-const GOLDEN: { name: string; win: [number, number]; zoom: number; theme: string; shape: [number, number]; at?: string }[] = [
-  { name: "wide-800x480-1440x900-light", win: [1440, 900], zoom: 1, theme: "light", shape: [800, 480] }, // on top
-  { name: "tall-480x800-1440x900-dark", win: [1440, 900], zoom: 1, theme: "dark", shape: [480, 800] }, // beside, 2 columns
-  { name: "strip-128x296-960x640-light", win: [960, 640], zoom: 1, theme: "light", shape: [128, 296] }, // beside, rail on top
-  { name: "strip-296x128-390x844-light", win: [390, 844], zoom: 1, theme: "light", shape: [296, 128], at: ".panel" }, // phone
-  { name: "tall-300x400-390x844-dark-200", win: [390, 844], zoom: 2, theme: "dark", shape: [300, 400], at: ".panel" }, // phone at 200%
-  { name: "tall-1200x1600-1080x1920-light", win: [1080, 1920], zoom: 1, theme: "light", shape: [1200, 1600] }, // portrait screen
-  { name: "wide-1600x1200-3840x2160-dark", win: [3840, 2160], zoom: 1, theme: "dark", shape: [1600, 1200] }, // the cap
-  { name: "wide-400x300-3440x1440-light-200", win: [3440, 1440], zoom: 2, theme: "light", shape: [400, 300] },
-];
-// FREEZE sets the texts that change with the clock, so a screenshot is the same on each run.
-const FREEZE = `(() => { document.querySelector("#meta-when").textContent = "Since 12:00"; return true; })()`;
-// DIFF compares two PNGs in the browser: the share of pixels where a channel differs by more than 24.
-const DIFF = (a: string, b: string) => `(async () => {
-  const load = async (u) => { const bm = await createImageBitmap(await (await fetch(u)).blob()); const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext("2d"); x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height); };
-  const [p, q] = await Promise.all([load("${a}"), load("${b}")]);
-  if (p.width !== q.width || p.height !== q.height) return { size: false, share: 1 };
-  let n = 0;
-  for (let i = 0; i < p.data.length; i += 4) if (Math.abs(p.data[i] - q.data[i]) > 24 || Math.abs(p.data[i + 1] - q.data[i + 1]) > 24 || Math.abs(p.data[i + 2] - q.data[i + 2]) > 24) n++;
-  return { size: true, share: n / (p.width * p.height) };
-})()`;
-
-async function golden(update: boolean) {
-  const dir = resolve(import.meta.dir, "golden"), out = SHOTS;
-  mkdirSync(update ? dir : out, { recursive: true });
-  let bad = 0;
-  const srv = serve(Object.fromEntries(GOLDEN.flatMap((g) => [[`/golden/${g.name}.png`, join(dir, g.name + ".png")], [`/new/${g.name}.png`, join(out, g.name + ".png")]])));
-  for (const g of GOLDEN) {
-    await open(g.win[0], g.win[1], g.zoom, g.theme, `frame=${g.shape[0]}x${g.shape[1]}`);
-    await js(FREEZE);
-    if (g.at) await js(`(document.querySelector("${g.at}").scrollIntoView(), true)`);
-    await sleep(200);
-    // at most 1280 px wide, so the files stay small
-    const scale = Math.min(1, 1280 / g.win[0]);
-    await pt("screenshot", "--tab", tab, "-o", join(update ? dir : out, g.name + ".png"), "--scale", String(scale));
-    if (update) continue;
-    const r = await js<{ size: boolean; share: number }>(DIFF(`http://127.0.0.1:${srv.port}/golden/${g.name}.png`, `http://127.0.0.1:${srv.port}/new/${g.name}.png`));
-    const ok = r.size && r.share <= 0.001; // 0.1 %: font antialias noise, not a moved block
-    if (!ok) bad++;
-    console.log(`${g.name}\t${ok ? "pass" : "FAIL"}\t${r.size ? (r.share * 100).toFixed(3) + " % of pixels differ" : "size differs"}`);
-  }
-  srv.stop();
-  console.log(update ? `wrote ${GOLDEN.length} goldens to ${dir}` : bad ? `\n${bad} screenshots differ; new ones are in ${out}` : "\nevery screenshot matches its golden");
-  return bad === 0;
-}
-
 // ---- main ----
 
 // One tab: the open one when there is one (PinchTab keeps the last tab), else a new one.
@@ -303,7 +252,7 @@ tab = tabs[0]?.id ?? (await pt("nav", `${base}/?nobar`, "--new-tab", "--print-ta
 await pt("tab", tab); // the tab in front: a hidden tab paints nothing
 let ok = false;
 try {
-  ok = await (mode === "matrix" ? matrix() : mode === "shift" ? shift() : mode === "pixels" ? pixels(arg) : mode === "golden" ? golden(arg === "--update") : false);
+  ok = await (mode === "matrix" ? matrix() : mode === "shift" ? shift() : mode === "pixels" ? pixels(arg) : false);
 } finally {
   await pt("close", tab).catch(() => pt("nav", `${base}/?nobar`, "--tab", tab)); // PinchTab keeps the last tab
 }

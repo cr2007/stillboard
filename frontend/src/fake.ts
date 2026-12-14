@@ -6,6 +6,7 @@
 // ?frame=480x800 sets the frame and preview size of the scene. fake.frame(128, 296) sends a frame of a new size, as
 // a rotation or size change of the display does while the window is open.
 // ?startms=800 delays the first status, as the slower calls of the real app do at start.
+// ?nostart makes the first status call fail, as when the Go side cannot start.
 import type { Config, Frame, Status } from "./mygo";
 import { scenes } from "./fixtures";
 import board from "../../board/testdata/board-800x480.png?url";
@@ -140,7 +141,12 @@ function parse(c: Config) {
 }
 
 const service: Record<string, (...a: never[]) => unknown> = {
-  "Service.Status": async () => (startMs && (await wait(startMs), (startMs = 0)), st),
+  "Service.Status": async () => {
+    if (q.has("nostart")) throw new Error("the service did not answer");
+    if (startMs) await wait(startMs);
+    startMs = 0;
+    return st;
+  },
   "Service.Config": () => structuredClone(cfg),
   "Service.ConfigPath": () => scene.path ?? "/home/you/.config/stillboard/config.json",
   "Service.Address": () => scene.address ?? "C4:4F:33:1A:2B:3C",

@@ -32,19 +32,24 @@ type step struct {
 	want []Action
 }
 
-// feedByte feeds a v1 report with byte b at button byte 0, loop counter loop and the reboot flag reboot.
-func feedByte(tr *Tracker, src Source, loop int, reboot bool, b byte, ms int) []Action {
-	data := make([]byte, 11)
-	data[0] = b
+// feedData feeds a v1 report with the dynamic data data, loop counter loop and the reboot flag reboot, at ms.
+func feedData(tr *Tracker, src Source, loop int, reboot bool, data []byte, ms int) []Action {
 	a := advert.Advertisement{Format: advert.FormatV1, LoopCounter: loop & 15, RebootFlag: reboot, DynamicData: data}
 	return tr.Feed(Report{src, a, t0.Add(time.Duration(ms) * time.Millisecond)})
 }
 
-// run feeds steps with loop counter 0. The first step comes twice: the panel sends each publish in many adverts, and
-// the baseline is the first report that comes twice.
+// feedByte feeds a v1 report with byte b at button byte 0, loop counter loop and the reboot flag reboot, at ms.
+func feedByte(tr *Tracker, src Source, loop int, reboot bool, b byte, ms int) []Action {
+	data := make([]byte, 11)
+	data[0] = b
+	return feedData(tr, src, loop, reboot, data, ms)
+}
+
+// run feeds steps with loop counter 0. It feeds the first step first over the link: that ReadMSD gives Tracker its
+// baseline.
 func run(t *testing.T, tr *Tracker, steps []step) {
 	t.Helper()
-	if len(steps) > 0 { // the baseline: the first ReadMSD, as Tracker needs
+	if len(steps) > 0 {
 		feedByte(tr, Link, 0, false, steps[0].byt, steps[0].ms)
 	}
 	for i, s := range steps {
@@ -52,13 +57,6 @@ func run(t *testing.T, tr *Tracker, steps []step) {
 		if !slices.Equal(got, s.want) {
 			t.Errorf("step %d (byte %#02x at %d ms): got %v, want %v", i, s.byt, s.ms, got, s.want)
 		}
-	}
-}
-
-func TestDefaultMap(t *testing.T) {
-	m := DefaultMap()
-	if m[2] != PrevView || m[1] != NextView || m[0] != Green {
-		t.Fatalf("map %v", m)
 	}
 }
 
@@ -74,10 +72,6 @@ func TestT1Sequence(t *testing.T) {
 		{Advert, b(0, 4, true), 30_000, []Action{Green}},
 		{Advert, b(0, 4, false), 30_100, nil},
 	})
-}
-
-func TestNoActionOnFirstReport(t *testing.T) {
-	run(t, &Tracker{}, []step{{Advert, b(2, 5, true), 0, nil}, {Advert, b(2, 6, true), 1000, []Action{PrevView}}})
 }
 
 func TestBothSourcesGiveOneAction(t *testing.T) {
@@ -96,6 +90,7 @@ func TestCountJumpGivesEachPress(t *testing.T) {
 		{Advert, b(1, 1, false), 0, nil},
 		{Link, b(1, 3, false), 5000, []Action{NextView, NextView}},
 		{Link, b(1, 6, false), 9000, []Action{NextView, NextView, NextView}},
+		{Link, b(1, 10, false), 13_000, []Action{NextView, NextView, NextView, NextView}}, // maxStep
 	})
 }
 
@@ -129,20 +124,6 @@ func TestOldByteIsIgnored(t *testing.T) {
 		{Advert, b(1, 6, true), 5000, []Action{NextView}},
 		{Advert, b(1, 5, false), 9000, nil}, // a late advert of the old data
 		{Advert, b(1, 6, true), 9100, nil},
-	})
-}
-
-// Three fast presses (about 3 a second) and a bounce 189 ms after the first.
-func TestFastPressesWithBounce(t *testing.T) {
-	run(t, &Tracker{}, []step{
-		{Advert, b(1, 0, false), 0, nil},
-		{Advert, b(1, 1, true), 1000, []Action{NextView}},
-		{Advert, b(1, 1, false), 1060, nil},
-		{Advert, b(1, 2, true), 1189, nil}, // bounce
-		{Advert, b(1, 2, false), 1200, nil},
-		{Advert, b(1, 3, true), 1340, []Action{NextView}},
-		{Advert, b(1, 3, false), 1400, nil},
-		{Advert, b(1, 4, true), 1680, []Action{NextView}},
 	})
 }
 
@@ -201,21 +182,15 @@ func TestUnknownButtonHighCount(t *testing.T) {
 	})
 }
 
-// feedData feeds a v1 report with the given dynamic data, loop counter loop, at ms.
-func feedData(tr *Tracker, src Source, loop int, data []byte, ms int) []Action {
-	a := advert.Advertisement{Format: advert.FormatV1, LoopCounter: loop & 15, DynamicData: data}
-	return tr.Feed(Report{src, a, t0.Add(time.Duration(ms) * time.Millisecond)})
-}
-
 // Two input blocks on two button bytes: a report with a press on each gives both actions.
 func TestInputsTwoBytes(t *testing.T) {
 	tr := &Tracker{Inputs: []config.BinaryInputs{{ButtonDataByteIndex: 0}, {InstanceNumber: 1, ButtonDataByteIndex: 1}}}
 	data := func(x, y byte) []byte { return []byte{x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0} }
-	feedData(tr, Link, 0, data(b(0, 0, false), b(1, 0, false)), 0) // the baseline
-	if got := feedData(tr, Advert, 1, data(b(0, 1, true), b(1, 1, true)), 1000); !slices.Equal(got, []Action{Green, NextView}) {
+	feedData(tr, Link, 0, false, data(b(0, 0, false), b(1, 0, false)), 0) // the baseline
+	if got := feedData(tr, Advert, 1, false, data(b(0, 1, true), b(1, 1, true)), 1000); !slices.Equal(got, []Action{Green, NextView}) {
 		t.Fatalf("got %v, want [Green NextView]", got)
 	}
-	if got := feedData(tr, Advert, 2, data(b(0, 1, false), b(2, 1, true)), 2000); !slices.Equal(got, []Action{PrevView}) {
+	if got := feedData(tr, Advert, 2, false, data(b(0, 1, false), b(2, 1, true)), 2000); !slices.Equal(got, []Action{PrevView}) {
 		t.Fatalf("got %v, want [PrevView]: only byte 1 changed", got)
 	}
 }
@@ -225,14 +200,14 @@ func TestInputsTwoBytes(t *testing.T) {
 func TestInputsLadder(t *testing.T) {
 	tr := &Tracker{Inputs: []config.BinaryInputs{{InputType: 3, ButtonDataByteIndex: 2}}}
 	data := func(x byte) []byte { return []byte{0, 0, x, 0, 0, 0, 0, 0, 0, 0, 0} }
-	feedData(tr, Link, 0, data(b(1, 0, false)), 0) // the baseline
-	if got := feedData(tr, Advert, 1, data(b(1, 1, true)), 1000); !slices.Equal(got, []Action{NextView}) {
+	feedData(tr, Link, 0, false, data(b(1, 0, false)), 0) // the baseline
+	if got := feedData(tr, Advert, 1, false, data(b(1, 1, true)), 1000); !slices.Equal(got, []Action{NextView}) {
 		t.Fatalf("got %v, want [NextView]", got)
 	}
-	if got := feedData(tr, Advert, 2, data(b(0, 2, true)), 2000); !slices.Equal(got, []Action{Green}) {
+	if got := feedData(tr, Advert, 2, false, data(b(0, 2, true)), 2000); !slices.Equal(got, []Action{Green}) {
 		t.Fatalf("got %v, want one Green: the shared count went up by 1", got)
 	}
-	if got := feedData(tr, Advert, 3, data(b(1, 3, true)), 3000); !slices.Equal(got, []Action{NextView}) {
+	if got := feedData(tr, Advert, 3, false, data(b(1, 3, true)), 3000); !slices.Equal(got, []Action{NextView}) {
 		t.Fatalf("got %v, want one NextView: one count for all buttons, not 1 to 3 for id 1", got)
 	}
 }

@@ -25,6 +25,9 @@ func TestGreenTarget(t *testing.T) {
 	sub := ag("s", "working")
 	sub.Subagents = 2
 	focused := func(a agents.Agent) agents.Agent { a.Focused = true; return a }
+	x, y, z := ag("x", "errored"), ag("y", "errored"), ag("z", "errored") // errored rows give no overlay
+	y.StateAt += 10
+	z.StateAt += 20
 
 	cases := []struct {
 		name string
@@ -47,6 +50,8 @@ func TestGreenTarget(t *testing.T) {
 		{"overlay after the focus", model(a, focused(b), c), "b", "a"},
 		{"next after the focus", model(focused(a), b, c), "b", "c"},
 		{"wraps past the focus", model(a, b, focused(c)), "c", "a"},
+		{"first focused, no overlay", model(focused(x), y, z), "", "y"},
+		{"after last, focused, no overlay", model(x, focused(y), z), "x", "z"},
 		{"subagent row not a pane", model(sub, a), "a", "a"},
 	}
 	for _, tc := range cases {

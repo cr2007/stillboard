@@ -121,6 +121,7 @@ func (s *Service) SaveConfig(c config.Config) error {
 // save checks c and writes it to the config file. The caller holds s.mu.
 func (s *Service) save(c config.Config) error {
 	if msg := s.ConfigError(); msg != "" { // a save would overwrite a file that the person must fix
+		//lint:ignore ST1005 the window shows this error to the person as a whole sentence
 		return fmt.Errorf("The settings file has an error: %s. Fix the file, then try again.", msg)
 	}
 	b, err := json.MarshalIndent(c, "", "  ")

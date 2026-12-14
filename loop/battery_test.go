@@ -2,9 +2,7 @@ package loop
 
 import (
 	"context"
-	"log"
 	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -32,14 +30,7 @@ func TestSendWithNoBatteryReading(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.hooked()
-		ctx, cancel := context.WithCancel(context.Background())
-		done := make(chan error, 1)
-		go func() {
-			done <- Run(ctx, r.cfg, r.tu.List, nil, r.trig, noAdvertDisplay{r.d}, log.New(r.log, "", 0), r.hook)
-		}()
-		r.stop = sync.OnceValue(func() error { cancel(); return <-done })
-		t.Cleanup(func() { r.stop() })
-		synctest.Wait()
+		r.start(t, nil, noAdvertDisplay{r.d})
 		r.at(5 * time.Second)
 		r.tu.add(ag("b", "working", 0))
 		r.fire()

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -71,13 +70,7 @@ func gapRun(t *testing.T, evs []gapEvent) string {
 	r.d.size = display.Size{Width: 296, Height: 128} // a small panel paints fast; the rule does not depend on the size
 	var mu sync.Mutex
 	var tries []tryRec
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		done <- Run(ctx, r.cfg, r.tu.List, nil, r.trig, recDisplay{r.d, &mu, &tries}, log.New(r.log, "", 0), nil)
-	}()
-	defer func() { cancel(); <-done }()
-	synctest.Wait()
+	r.start(t, nil, recDisplay{r.d, &mu, &tries})
 	setErr := func(err error) { r.d.mu.Lock(); r.d.err = err; r.d.mu.Unlock() }
 	// Step 2: the timeline.
 	elapsed := time.Duration(0)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -72,12 +71,7 @@ func newBtnRig(t *testing.T) *btnRig {
 
 // run starts Run with the buttons, gives the baseline report and lets the first pass end.
 func (r *btnRig) run(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- Run(ctx, r.cfg, r.tu.List, r.fo.Focus, r.trig, r.b, log.New(r.log, "", 0), r.hook) }()
-	r.stop = sync.OnceValue(func() error { cancel(); return <-done })
-	t.Cleanup(func() { r.stop() })
-	synctest.Wait()
+	r.start(t, r.fo.Focus, r.b)
 	r.giveFrom(buttons.Link, 0, 0, 0) // the ReadMSD of the first send: the baseline (byte 0)
 }
 

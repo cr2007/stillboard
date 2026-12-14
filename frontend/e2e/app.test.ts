@@ -157,6 +157,8 @@ test("Tab moves down the page with a visible focus ring", async () => {
     seen.push(at.id);
   }
   expect(seen.length).toBeGreaterThan(20);
+  // the time field gets no :focus-visible in WebKit (3c58ade): CI runs this test on WebKit, so it must be reached
+  expect(seen).toContain("fetch-at");
   await ctx.close();
 });
 

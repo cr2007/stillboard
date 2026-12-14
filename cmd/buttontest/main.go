@@ -20,8 +20,8 @@ import (
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/advert"
+	"github.com/cr2007/go-opendisplay/devicelock"
 	"github.com/cr2007/go-opendisplay/transport/ble"
-	"github.com/cr2007/stillboard/lock"
 )
 
 // linkFor is the link time of one per-update cycle: about one send (connect 14 to 26 s, refresh 5 to 22 s).
@@ -47,9 +47,9 @@ func run(dur time.Duration, hold bool, cycle, poll time.Duration) error {
 	if hold && cycle > 0 {
 		return errors.New("give -hold or -cycle, not both")
 	}
-	if path := lock.DevicePath(); path != "" {
-		unlock, err := lock.Try(path)
-		if errors.Is(err, lock.ErrBusy) {
+	if path := devicelock.Path(); path != "" {
+		unlock, err := devicelock.Try(path)
+		if errors.Is(err, devicelock.ErrBusy) {
 			return errors.New("the display is in use by another program: quit stillboard first")
 		}
 		if err != nil {

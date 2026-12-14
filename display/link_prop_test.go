@@ -11,9 +11,9 @@ import (
 	"time"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
+	"github.com/cr2007/go-opendisplay/devicelock"
 	"github.com/cr2007/go-opendisplay/imaging"
 	"github.com/cr2007/go-opendisplay/transport/ble"
-	"github.com/cr2007/stillboard/lock"
 	"pgregory.net/rapid"
 )
 
@@ -74,7 +74,7 @@ func TestLinkProp(t *testing.T) {
 					rt.Fatalf("address %q, want the first one %q", l.Address(), pin)
 				}
 				if err != nil || o.Mode != "held" {
-					release, lerr := lock.Try(lockPath)
+					release, lerr := devicelock.Try(lockPath)
 					if lerr != nil {
 						rt.Fatalf("send (%v, %s): the lock is not free: %v", err, o.Mode, lerr)
 					}

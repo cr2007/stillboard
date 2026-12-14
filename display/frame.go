@@ -10,7 +10,6 @@ import (
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/config"
-	"github.com/cr2007/go-opendisplay/dither"
 	stillconfig "github.com/cr2007/stillboard/config"
 )
 
@@ -27,11 +26,11 @@ type Size struct {
 var DefaultSize = Size{Width: 800, Height: 480}
 
 // Canvas gives the size to paint: with rotation 90 or 270 it is Height x Width.
-func (s Size) Canvas() (w, h int) {
-	if s.Rotation%180 != 0 {
-		return s.Height, s.Width
-	}
-	return s.Width, s.Height
+func (s Size) Canvas() (w, h int) { return s.target().CanvasSize() }
+
+// target gives the [opendisplay.Target] of s. The ideal palette of [opendisplay.PrepareExact] needs no panel IC.
+func (s Size) target() opendisplay.Target {
+	return opendisplay.Target{Width: s.Width, Height: s.Height, Rotation: s.Rotation, PanelIC: -1}
 }
 
 // LoadSize reads path. A missing or bad file, a size that is not valid, or a scheme that is not monochrome gives DefaultSize.
@@ -78,14 +77,7 @@ func Prepare(img image.Image, s Size) (Frame, error) {
 	if s.Scheme != 0 {
 		return Frame{}, ErrNotMono
 	}
-	t := opendisplay.Target{Width: s.Width, Height: s.Height, Rotation: s.Rotation, PanelIC: -1}
-	if err := opendisplay.CheckExact(img, t, 0); err != nil {
-		return Frame{}, err
-	}
-	// the same options as "opendisplay upload -exact"; the ideal palette needs no panel IC
-	o := opendisplay.PrepareOptions{Dither: dither.DefaultOptions(), Ideal: true}
-	o.Dither.Mode = dither.None
-	data, idx, err := opendisplay.Prepare(img, t, o)
+	data, idx, err := opendisplay.PrepareExact(img, s.target(), 0)
 	if err != nil {
 		return Frame{}, err
 	}

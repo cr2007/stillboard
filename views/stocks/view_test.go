@@ -194,14 +194,6 @@ func TestCacheKeepsDataOverRestart(t *testing.T) {
 	}
 }
 
-func TestParseKeepsNewest30Sorted(t *testing.T) {
-	days, cl := walk(2, 50, 40, fri)
-	s, _, _ := parse([]byte(body("X", days, cl)))
-	if len(s.closes) != 30 || s.dates[29] != "2026-12-04" || s.closes[29] != math.Round(cl[39]*1e4)/1e4 {
-		t.Fatal(len(s.closes), s.dates[29])
-	}
-}
-
 func TestLineScale(t *testing.T) {
 	r := image.Rect(10, 20, 110, 60)
 	v := []float64{5, 9, 7, 1, 3}
@@ -677,13 +669,16 @@ func TestLoadLimits(t *testing.T) {
 	}
 }
 
-// parse keeps exactly 30 dates, and gives the newest 30 of 31.
-func TestParseDateCount(t *testing.T) {
-	for _, n := range []int{30, 31} {
+// parse keeps the newest 30 dates, oldest first, with their closes: all of 30, and the last 30 of 31 or 40.
+func TestParseKeepsNewest30(t *testing.T) {
+	for _, n := range []int{30, 31, 40} {
 		days, cl := walk(3, 50, n, fri)
 		s, _, _ := parse([]byte(body("X", days, cl)))
-		if len(s.dates) != 30 || s.dates[0] != days[n-30] || s.dates[29] != days[n-1] {
-			t.Errorf("%d dates: kept %d, first %s", n, len(s.dates), s.dates[0])
+		if len(s.dates) != 30 || len(s.closes) != 30 {
+			t.Fatalf("%d dates: kept %d dates, %d closes", n, len(s.dates), len(s.closes))
+		}
+		if s.dates[0] != days[n-30] || s.dates[29] != days[n-1] || s.closes[29] != math.Round(cl[n-1]*1e4)/1e4 {
+			t.Errorf("%d dates: first %s, last %s at %v", n, s.dates[0], s.dates[29], s.closes[29])
 		}
 	}
 }

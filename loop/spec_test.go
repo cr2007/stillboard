@@ -13,6 +13,7 @@ import (
 // works or waits, so no tick), three failed tries while the display is out of reach, then the display is back. No
 // trigger comes, so the frame must not wait for one forever: a new round starts one tick time after the last try.
 func TestSpecQuietBoardRetriesAfterRound(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const s = time.Second
 		r := newRig(t)
@@ -37,6 +38,7 @@ func TestSpecQuietBoardRetriesAfterRound(t *testing.T) {
 // (the link drops during the refresh), then the board goes back to the frame that l.st.Frame holds. The pass finds
 // the same frame and sends nothing, so the panel keeps the frame of the failed try.
 func TestSpecFailedTryThenRevert(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const s = time.Second
 		r := newRig(t)

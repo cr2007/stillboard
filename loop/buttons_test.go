@@ -126,6 +126,7 @@ func TestButtonViews(t *testing.T) {
 
 // With one view on, a white button sends nothing.
 func TestButtonOneView(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBtnRig(t)
 		r.run(t)
@@ -160,6 +161,7 @@ func TestButtonsJoin(t *testing.T) {
 // Green with panes that need you: the tuios focus goes to the next one in board order, round. The frame that
 // the focus causes skips the gap.
 func TestGreenFocus(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBtnRig(t)
 		a := ag("a", "needs_input", 2*time.Minute)
@@ -193,6 +195,7 @@ func TestGreenFocus(t *testing.T) {
 
 // A failed focus gives a log line.
 func TestGreenFocusFails(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBtnRig(t)
 		r.fo.err = errors.New("tuios window_not_found: no window a")
@@ -207,6 +210,7 @@ func TestGreenFocusFails(t *testing.T) {
 // Green with no pane that needs you: the next board page, at once, round. Back to page 1 after 2 min with no green
 // press, and at once on a new NEEDS YOU. All rows on one page: no action.
 func TestGreenPages(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBtnRig(t)
 		r.tu.list = nil
@@ -245,6 +249,7 @@ func TestGreenPages(t *testing.T) {
 
 // Every 1 s the loop polls the buttons. The same error gives one log line.
 func TestButtonPoll(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBtnRig(t)
 		r.b.pollErr = errors.New("bluetooth is off")
@@ -260,6 +265,7 @@ func TestButtonPoll(t *testing.T) {
 
 // The battery from the adverts: the median of 5 publishes, by the battery rule (1 h old, 2 min after an upload).
 func TestAdvertBattery(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBtnRig(t)
 		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)} // no ticks: no uploads after the start

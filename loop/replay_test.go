@@ -365,6 +365,7 @@ func costTable(sends []panelSend) string {
 
 // TestReplayTrace replays the trace of -replay through Run and logs the panel cost per hour and per cause.
 func TestReplayTrace(t *testing.T) {
+	t.Parallel()
 	if *traceFile == "" {
 		t.Skip("give a trace with -replay")
 	}
@@ -392,6 +393,7 @@ func TestReplayTrace(t *testing.T) {
 // harness keeps working. A wanted change of the board or the send rules changes this table: check the new table, then
 // copy it here.
 func TestReplayDay(t *testing.T) {
+	// not parallel: it sets time.Local
 	local := time.Local
 	time.Local = time.UTC // the clock text, and so the bytes, must not depend on the zone of the machine
 	t.Cleanup(func() { time.Local = local })

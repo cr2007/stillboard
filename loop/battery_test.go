@@ -27,6 +27,7 @@ func (d noAdvertDisplay) Send(ctx context.Context, f display.Frame, o display.Se
 
 // A send with no battery reading keeps the last reading: no "battery" log line and no change of the status.
 func TestSendWithNoBatteryReading(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.hooked()

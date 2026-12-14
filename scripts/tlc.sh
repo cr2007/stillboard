@@ -4,6 +4,7 @@
 # fault must keep its counterexample until the fault is fixed, so a change in either way fails.
 # It downloads the pinned tla2tools.jar once and checks its SHA-256. It needs java 11 or later.
 # Usage: scripts/tlc.sh [CFG...]. TLA_DIR sets the folder of the jar (default ~/.local/share/tla).
+# TLC_SHARD=I/N runs only shard I of N.
 set -eu
 
 # 1.7.4 is the newest stable release. The 1.8.0 pre-release jar is built again in place, so its hash moves.
@@ -28,6 +29,15 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 [ $# -gt 0 ] || set -- "$root"/spec/tla/*.cfg
+# TLC_SHARD=I/N keeps every Nth config from index I (0-based), so CI runs the models in N parallel jobs.
+if [ -n "${TLC_SHARD:-}" ]; then
+	i=${TLC_SHARD%/*} n=${TLC_SHARD#*/} k=0
+	for cfg in "$@"; do
+		[ $((k % n)) -eq "$i" ] && set -- "$@" "$cfg"
+		k=$((k + 1))
+	done
+	shift "$k"
+fi
 fail=0
 for cfg in "$@"; do
 	name=$(basename "$cfg" .cfg)

@@ -278,6 +278,7 @@ func noChirp(t *testing.T, r *rig, after time.Duration) {
 }
 
 func TestStartSendsFull(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -293,6 +294,7 @@ func TestStartSendsFull(t *testing.T) {
 }
 
 func TestGapJoins(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -308,6 +310,7 @@ func TestGapJoins(t *testing.T) {
 }
 
 func TestNeedsYouSkipsGap(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -329,6 +332,7 @@ func TestNeedsYouSkipsGap(t *testing.T) {
 }
 
 func TestAnswerInHold(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -345,6 +349,7 @@ func TestAnswerInHold(t *testing.T) {
 }
 
 func TestAnswerAfterFailedChirp(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -371,6 +376,7 @@ func TestAnswerAfterFailedChirp(t *testing.T) {
 
 // An unknown-start wait is answered; a new real wait of the same pane after the chirp gap chirps once.
 func TestUnknownStartThenNewWait(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const m, s = time.Minute, time.Second
 		r := newRig(t)
@@ -396,6 +402,7 @@ func TestUnknownStartThenNewWait(t *testing.T) {
 
 // An unknown-start wait is chirped, then its pane is focused and left with the wait still open: no second chirp.
 func TestUnknownStartFocusedThenLeft(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const m, s = time.Minute, time.Second
 		r := newRig(t)
@@ -422,6 +429,7 @@ func TestUnknownStartFocusedThenLeft(t *testing.T) {
 }
 
 func TestFocusedNoOverlay(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -437,6 +445,7 @@ func TestFocusedNoOverlay(t *testing.T) {
 }
 
 func TestFocusOnlyNoSend(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -451,6 +460,7 @@ func TestFocusOnlyNoSend(t *testing.T) {
 }
 
 func TestRevertInGap(t *testing.T) {
+	t.Parallel()
 	// the age of a turns from 4m to 5m (or 59m to 1h) between t0 and t0+8s; the frame must wait for the tick
 	for _, age := range []time.Duration{4*time.Minute + 55*time.Second, 59*time.Minute + 55*time.Second} {
 		synctest.Test(t, func(t *testing.T) {
@@ -470,6 +480,7 @@ func TestRevertInGap(t *testing.T) {
 }
 
 func TestTickInGap(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -482,6 +493,7 @@ func TestTickInGap(t *testing.T) {
 }
 
 func TestTickWaitSurvivesRevert(t *testing.T) {
+	t.Parallel()
 	const m, s = time.Minute, time.Second
 	for _, tc := range []struct {
 		name         string
@@ -514,6 +526,7 @@ func TestTickWaitSurvivesRevert(t *testing.T) {
 }
 
 func TestTickWaitClearsOnSend(t *testing.T) {
+	t.Parallel()
 	// b crosses 2m at 5m35s; after the tick send, a change and its revert in the next gap send nothing
 	for _, revert := range []bool{true, false} {
 		synctest.Test(t, func(t *testing.T) {
@@ -540,6 +553,7 @@ func TestTickWaitClearsOnSend(t *testing.T) {
 }
 
 func TestTick(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.hooked()
@@ -559,6 +573,7 @@ func TestTick(t *testing.T) {
 // The log tells when the overlay opens and closes, when the chirp plays and when the stop frame goes. It never
 // names the display.
 func TestEventLog(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -588,6 +603,7 @@ func TestEventLog(t *testing.T) {
 }
 
 func TestNoTickWhenIdle(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}
@@ -605,6 +621,7 @@ func TestNoTickWhenIdle(t *testing.T) {
 }
 
 func TestRetry(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.d.err = errors.New("the link is lost")
@@ -620,6 +637,7 @@ func TestRetry(t *testing.T) {
 
 // A new round of tries after a failed round waits the 30 s gap from the last try; its retries stay 10 s apart.
 func TestFailedTriesKeepGap(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const s = time.Second
 		r := newRig(t)
@@ -636,6 +654,7 @@ func TestFailedTriesKeepGap(t *testing.T) {
 }
 
 func TestRetryAfterSlowSend(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.d.err = errors.New("the link is lost")
@@ -647,6 +666,7 @@ func TestRetryAfterSlowSend(t *testing.T) {
 }
 
 func TestTuiosDown(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.tu.err = errors.New("tuios is not running")
@@ -667,6 +687,7 @@ func TestTuiosDown(t *testing.T) {
 }
 
 func TestQuit(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -687,6 +708,7 @@ func TestQuit(t *testing.T) {
 }
 
 func TestQuitSizeChange(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.tu.err = errors.New("tuios is not running") // no frame before the stop frame
@@ -707,6 +729,7 @@ func TestQuitSizeChange(t *testing.T) {
 }
 
 func TestBurst(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.d.block = 40 * time.Second
@@ -722,6 +745,7 @@ func TestBurst(t *testing.T) {
 }
 
 func TestSizeChange(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.d.resize = &display.Size{Width: 400, Height: 300}
@@ -738,6 +762,7 @@ func TestSizeChange(t *testing.T) {
 }
 
 func TestConfigInvalid(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		if err := os.WriteFile(r.cfg.Path, []byte(`{"display":{"mode":"held"}}`), 0o600); err != nil {
@@ -761,6 +786,7 @@ func TestConfigInvalid(t *testing.T) {
 }
 
 func TestNotMono(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.d.size.Scheme = 3
@@ -773,6 +799,7 @@ func TestNotMono(t *testing.T) {
 }
 
 func TestHookStatus(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.hooked()
@@ -797,6 +824,7 @@ func TestHookStatus(t *testing.T) {
 }
 
 func TestHookSendNow(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.hooked()
@@ -818,6 +846,7 @@ func TestHookSendNow(t *testing.T) {
 
 // Send now is the "Try again" of the window: it sends also after the 3 tries of a round failed.
 func TestHookSendNowAfterTries(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.d.err = ble.ErrNotFound
@@ -839,6 +868,7 @@ func TestHookSendNowAfterTries(t *testing.T) {
 }
 
 func TestHookChirpVolume(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.hooked()
@@ -870,6 +900,7 @@ func TestHookChirpVolume(t *testing.T) {
 // The window saves the config, then wakes the loop with "config", or with "volume" after it wrote alerts.volume.
 // Both read the config again: a write with the same size and mod time is not missed.
 func TestHookReadsConfig(t *testing.T) {
+	t.Parallel()
 	for _, c := range []Command{{Do: "config"}, {Do: "volume", Volume: 20}} {
 		synctest.Test(t, func(t *testing.T) {
 			r := newRig(t)
@@ -887,6 +918,7 @@ func TestHookReadsConfig(t *testing.T) {
 
 // A command that waits at a quit does not run with the canceled context.
 func TestHookNoCommandAfterQuit(t *testing.T) {
+	t.Parallel()
 	for range 20 { // Run takes the ready cases in a random order
 		synctest.Test(t, func(t *testing.T) {
 			r := newRig(t)
@@ -908,6 +940,7 @@ func TestHookNoCommandAfterQuit(t *testing.T) {
 
 // Done, errored and limit rows do not keep the 5-min tick running; a wait does.
 func TestTickOnlyForWork(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.tu.list = []agents.Agent{ag("a", "done", time.Minute), ag("b", "errored", time.Minute), ag("c", "limit_reached", time.Minute)}
@@ -926,6 +959,7 @@ func TestTickOnlyForWork(t *testing.T) {
 // With no agent working or waiting there is no tick and no timer, but a command from the app still runs
 // and the status callback still fires.
 func TestHookCommandsWithoutWork(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.tu.list = []agents.Agent{ag("a", "done", time.Minute)}
@@ -953,6 +987,7 @@ func TestHookCommandsWithoutWork(t *testing.T) {
 // TestStatusFrameRotation: for each rotation the status frame is the frame as painted, not the panel frame.
 // It must equal the frame of a display with rotation 0 and the same canvas size.
 func TestStatusFrameRotation(t *testing.T) {
+	t.Parallel()
 	frame := func(s display.Size) (f *image.Paletted, sent image.Point) {
 		synctest.Test(t, func(t *testing.T) {
 			r := newRig(t)
@@ -979,6 +1014,7 @@ func TestStatusFrameRotation(t *testing.T) {
 
 // A pass that sends nothing logs why once, and again only when the reason or its time changes.
 func TestSkipLog(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
@@ -1013,6 +1049,7 @@ func TestSkipLog(t *testing.T) {
 // A trigger that leaves the frame as it was sends nothing, and logs the event and the same frame. The frame line
 // logs once.
 func TestSameFrameLog(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)

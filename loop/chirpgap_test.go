@@ -10,6 +10,7 @@ import (
 
 // A new wait inside alerts.gap_min (5 min by default) after a chirp gets no chirp; a new wait after the gap does.
 func TestChirpGap(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const m, s = time.Minute, time.Second
 		r := newRig(t)

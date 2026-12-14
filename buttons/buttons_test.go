@@ -159,6 +159,11 @@ func TestStepLimit(t *testing.T) {
 	})
 }
 
+// A baseline report with the press bit set gives no action; the next count step does.
+func TestNoActionOnFirstReport(t *testing.T) {
+	run(t, &Tracker{}, []step{{Advert, b(2, 5, true), 0, nil}, {Advert, b(2, 6, true), 1000, []Action{PrevView}}})
+}
+
 // A press exactly Debounce after the last accepted press acts; one just under it is a bounce.
 func TestDebounceEdge(t *testing.T) {
 	gap := int(Debounce / time.Millisecond)

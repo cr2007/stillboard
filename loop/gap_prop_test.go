@@ -48,6 +48,7 @@ type gapEvent struct {
 }
 
 func TestSendGapProp(t *testing.T) {
+	t.Parallel()
 	rapid.Check(t, func(rt *rapid.T) {
 		// rapid draws outside the bubble: synctest refuses its deadline check
 		var evs []gapEvent

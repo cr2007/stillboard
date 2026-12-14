@@ -14,6 +14,7 @@ import (
 
 // SendStop is the crash watchdog path: one full frame with no chirp, a log line, and d stays open.
 func TestSendStop(t *testing.T) {
+	t.Parallel()
 	c := config.Default()
 	at := time.Date(2026, 12, 10, 14, 32, 0, 0, time.Local)
 	d := &fakeDisplay{t0: time.Now(), size: display.DefaultSize}

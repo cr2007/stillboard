@@ -16,6 +16,7 @@ const browser = await chromium.connectOverCDP(endpoint!).catch((e: Error) => fai
 // the app page is the one that has the app root (a WebView2 can also list other pages)
 const errors: string[] = [];
 const seen = new Set<Page>();
+/** watch collects the console errors and page errors of `p`, once per page. */
 const watch = (p: Page) => {
   if (seen.has(p)) return;
   seen.add(p);

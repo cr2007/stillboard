@@ -63,7 +63,7 @@ func newTest(t *testing.T, h http.HandlerFunc, tickers ...string) (*View, string
 		t.Fatal(err)
 	}
 	v := New(Config{Tickers: tickers, FetchAt: "06:00"}, dir, srv.Client())
-	v.BaseURL = srv.URL
+	v.base = srv.URL
 	return v, dir
 }
 
@@ -105,7 +105,7 @@ func TestEditFetchesOnlyNewSymbols(t *testing.T) {
 	}
 	edit := func(old *View, tickers ...string) *View {
 		n := New(Config{Tickers: tickers, FetchAt: "06:00"}, dir, old.client)
-		n.BaseURL = old.BaseURL
+		n.base = old.base
 		n.Carry(old)
 		return n
 	}
@@ -165,15 +165,15 @@ func TestStaleFetchesAllNow(t *testing.T) {
 func TestCacheKeepsDataOverRestart(t *testing.T) {
 	asked := 0
 	v, dir := newTest(t, func(w http.ResponseWriter, r *http.Request) { asked++; okHandler(w, r) }, "AAA", "BBB")
-	v.Cache = filepath.Join(t.TempDir(), "stillboard", "stocks.json")
+	v.cache = filepath.Join(t.TempDir(), "stillboard", "stocks.json")
 	if err := v.Fetch(context.Background(), fri); err != nil || asked != 2 {
 		t.Fatal(err, asked)
 	}
-	if fi, err := os.Stat(v.Cache); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+	if fi, err := os.Stat(v.cache); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("cache file: %v %v", fi, err)
 	}
 	again := New(Config{Tickers: []string{"BBB", "AAA", "CCC"}, FetchAt: "06:00"}, dir, v.client)
-	again.BaseURL, again.Cache = v.BaseURL, v.Cache
+	again.base, again.cache = v.base, v.cache
 	again.load()
 	if len(again.ticks[0].closes) == 0 || again.ticks[0].sym != "BBB" || len(again.ticks[2].closes) != 0 {
 		t.Fatalf("loaded ticks: %+v", again.ticks)
@@ -183,22 +183,14 @@ func TestCacheKeepsDataOverRestart(t *testing.T) {
 		t.Fatal("after a restart only the new symbol asks:", err, asked)
 	}
 	// a broken file gives empty tiles, not a crash
-	if err := os.WriteFile(v.Cache, []byte(`{"ticks":[{"sym":"AAA","dates":["x"],"closes":[1,2]}]}`), 0o600); err != nil {
+	if err := os.WriteFile(v.cache, []byte(`{"ticks":[{"sym":"AAA","dates":["x"],"closes":[1,2]}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	bad := New(Config{Tickers: []string{"AAA"}}, dir, v.client)
-	bad.Cache = v.Cache
+	bad.cache = v.cache
 	bad.load()
 	if len(bad.ticks[0].closes) != 0 {
 		t.Fatal("a cache entry with unequal dates and closes was loaded")
-	}
-}
-
-func TestParseKeepsNewest30Sorted(t *testing.T) {
-	days, cl := walk(2, 50, 40, fri)
-	s, _, _ := parse([]byte(body("X", days, cl)))
-	if len(s.closes) != 30 || s.dates[29] != "2026-12-04" || s.closes[29] != math.Round(cl[39]*1e4)/1e4 {
-		t.Fatal(len(s.closes), s.dates[29])
 	}
 }
 
@@ -274,7 +266,7 @@ func TestKeyMissingAndWrong(t *testing.T) {
 	v2, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"Error Message": "the parameter apikey is invalid or missing. Please claim your free API key"}`)
 	}, "AAPL")
-	if err := v2.Fetch(context.Background(), fri); err == nil || v2.notice() == "" {
+	if err := v2.Fetch(context.Background(), fri); err == nil || v2.st != stNoKey {
 		t.Fatal("wrong key must show the notice", err)
 	}
 }
@@ -571,9 +563,9 @@ func TestCacheWrittenOnlyWithAnswers(t *testing.T) {
 			if c.offline {
 				v.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) { return nil, errors.New("dial") })
 			}
-			v.Cache = filepath.Join(t.TempDir(), "stocks.json")
+			v.cache = filepath.Join(t.TempDir(), "stocks.json")
 			_ = v.Fetch(ctx, fri)
-			if _, err := os.Stat(v.Cache); (err == nil) != c.want {
+			if _, err := os.Stat(v.cache); (err == nil) != c.want {
 				t.Fatalf("cache written %v, want %v", err == nil, c.want)
 			}
 		})
@@ -666,8 +658,8 @@ func TestLoadLimits(t *testing.T) {
 		{"price 1", entry("1"), true},
 	} {
 		v := New(Config{Tickers: []string{"A"}}, t.TempDir(), nil)
-		v.Cache = filepath.Join(t.TempDir(), "stocks.json")
-		if err := os.WriteFile(v.Cache, []byte(c.file), 0o600); err != nil {
+		v.cache = filepath.Join(t.TempDir(), "stocks.json")
+		if err := os.WriteFile(v.cache, []byte(c.file), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		v.load()
@@ -677,13 +669,16 @@ func TestLoadLimits(t *testing.T) {
 	}
 }
 
-// parse keeps exactly 30 dates, and gives the newest 30 of 31.
-func TestParseDateCount(t *testing.T) {
-	for _, n := range []int{30, 31} {
+// parse keeps the newest 30 dates, oldest first, with their closes: all of 30, and the last 30 of 31 or 40.
+func TestParseKeepsNewest30(t *testing.T) {
+	for _, n := range []int{30, 31, 40} {
 		days, cl := walk(3, 50, n, fri)
 		s, _, _ := parse([]byte(body("X", days, cl)))
-		if len(s.dates) != 30 || s.dates[0] != days[n-30] || s.dates[29] != days[n-1] {
-			t.Errorf("%d dates: kept %d, first %s", n, len(s.dates), s.dates[0])
+		if len(s.dates) != 30 || len(s.closes) != 30 {
+			t.Fatalf("%d dates: kept %d dates, %d closes", n, len(s.dates), len(s.closes))
+		}
+		if s.dates[0] != days[n-30] || s.dates[29] != days[n-1] || s.closes[29] != math.Round(cl[n-1]*1e4)/1e4 {
+			t.Errorf("%d dates: first %s, last %s at %v", n, s.dates[0], s.dates[29], s.closes[29])
 		}
 	}
 }

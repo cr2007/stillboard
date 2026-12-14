@@ -121,6 +121,7 @@ func (s *Service) SaveConfig(c config.Config) error {
 // save checks c and writes it to the config file. The caller holds s.mu.
 func (s *Service) save(c config.Config) error {
 	if msg := s.ConfigError(); msg != "" { // a save would overwrite a file that the person must fix
+		//lint:ignore ST1005 the window shows this error to the person as a whole sentence
 		return fmt.Errorf("The settings file has an error: %s. Fix the file, then try again.", msg)
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
@@ -179,6 +180,7 @@ func (s *Service) ApplyVolume(v int) error {
 // Preview paints the view that is on the display now: the agent board, a data view or the mashup. With overlay true
 // and no agent that waits, it adds a sample overlay.
 func (s *Service) Preview(overlay bool) Frame {
+	// Step 1: read the display state and the agents.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	s.mu.Lock()
@@ -189,11 +191,13 @@ func (s *Service) Preview(overlay bool) Frame {
 	w, h := size.Canvas()
 	cv := screen.NewSize(w, h, false)
 	list, err := s.list(ctx)
+	// Step 2: build the agent rows, with a sample overlay when asked.
 	m := agents.Build(list, now)
 	if overlay && m.Overlay == nil {
 		m.Overlay = &agents.Agent{Window: "sample", Name: "sample", State: "needs_input",
 			StateAt: now.Add(-time.Minute).UnixNano(), Message: "Do you want to run this command?"}
 	}
+	// Step 3: paint the view on the display: a data view or the mashup, else the tuios notice or the board.
 	var v views.View
 	if set != nil && name != "agents" {
 		v = set.View(name, views.Agents{M: m, Down: err != nil})

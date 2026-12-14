@@ -56,8 +56,7 @@ func TestMashup(t *testing.T) {
 			if v.box.Empty() {
 				t.Errorf("%v: %s got no box", size, n)
 			}
-			// the quadrants get the compact layouts of the views (the box rule: under 180 px high or under 300 wide)
-			if v.box.Dy() >= 180 && v.box.Dx() >= 300 {
+			if !Compact(v.box) {
 				t.Errorf("%v: %s box %v is not compact", size, n, v.box)
 			}
 		}

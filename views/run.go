@@ -43,10 +43,9 @@ func NewSet(dir string, trig chan<- string, log *log.Logger) *Set {
 	return &Set{dir: dir, trig: trig, log: log, runs: map[string]*run{}}
 }
 
-// Sync starts a runner for each data view that is on, and for each data view that the mashup shows while the mashup
-// is on. It stops the other runners. A view whose config entry changed (not only "on") is made again and is ready at
-// once, so it holds no frame (the NEEDS YOU overlay). A view with a Carry method takes the data of the view it
-// replaces; another view paints with no data until its first fetch. The runners end with ctx.
+// Sync runs the data views that are on or that an on mashup shows, and stops the others. A view whose entry changed
+// (not only "on") is made again and is ready at once, so it holds no frame (the NEEDS YOU overlay). A view with a
+// Carry method takes the data of the old one; another paints no data until its first fetch. The runners end with ctx.
 func (s *Set) Sync(ctx context.Context, vs []config.View) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -74,13 +73,13 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 			delete(s.runs, name)
 		case !reflect.DeepEqual(v, old):
 			r.stop()
-			s.runs[name] = s.start(ctx, v, true, r.v, false)
+			s.runs[name] = s.start(ctx, v, r.v, false)
 		}
 	}
 	// Step 3: start the views that do not run yet.
 	for name, v := range need {
 		if s.runs[name] == nil {
-			s.runs[name] = s.start(ctx, v, false, nil, false)
+			s.runs[name] = s.start(ctx, v, nil, false)
 		}
 	}
 }
@@ -92,7 +91,7 @@ func (s *Set) Restart(ctx context.Context, name string) {
 	defer s.mu.Unlock()
 	if r := s.runs[name]; r != nil {
 		r.stop()
-		s.runs[name] = s.start(ctx, r.cfg, true, r.v, true)
+		s.runs[name] = s.start(ctx, r.cfg, r.v, true)
 	}
 }
 
@@ -152,9 +151,9 @@ func (s *Set) Shows(cur, name string) bool {
 	return cur == name || cur == "mashup" && slices.Contains(s.show, name)
 }
 
-// start makes the view of v and runs it until ctx ends or the run stops. ready marks a view made again. old is the
-// view that the new one replaces, or nil. stale makes the new view fetch all its data at once.
-func (s *Set) start(ctx context.Context, v config.View, ready bool, old View, stale bool) *run {
+// start makes the view of v and runs it until ctx ends or the run stops. old is the view that the new one replaces, or
+// nil; a view that replaces one is ready at once. stale makes the new view fetch all its data at once.
+func (s *Set) start(ctx context.Context, v config.View, old View, stale bool) *run {
 	ctx, stop := context.WithCancel(ctx)
 	nv := makers[v.Name](v, s.dir)
 	if c, ok := nv.(interface{ Carry(View) }); ok && old != nil {
@@ -164,7 +163,7 @@ func (s *Set) start(ctx context.Context, v config.View, ready bool, old View, st
 		f.Stale() // before the runner starts, so its first Next gives now
 	}
 	r := &run{cfg: v, v: nv, stop: stop}
-	r.ready.Store(ready)
+	r.ready.Store(old != nil)
 	go r.loop(ctx, s.trig, s.log)
 	return r
 }

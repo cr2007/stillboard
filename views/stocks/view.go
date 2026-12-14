@@ -18,11 +18,12 @@ import (
 	"github.com/cr2007/stillboard/views"
 )
 
+// init registers the stocks view. Its cache file is in the user cache folder, and the view reads it at once.
 func init() {
 	views.Register("stocks", func(cfg config.View, dir string) views.View {
 		v := New(Config{Tickers: cfg.Tickers, FetchAt: cfg.FetchAt}, dir, nil)
 		if d, err := os.UserCacheDir(); err == nil {
-			v.Cache = filepath.Join(d, "stillboard", "stocks.json")
+			v.cache = filepath.Join(d, "stillboard", "stocks.json")
 			v.load()
 		}
 		return v
@@ -61,12 +62,11 @@ var callGap = 1200 * time.Millisecond
 
 // View is the stock prices view. A mutex guards its data.
 type View struct {
-	BaseURL string // the API endpoint, changed by tests
-	Cache   string // the file that keeps the last answers over a restart; "" keeps none (tests)
-
 	cfg    Config
 	dir    string
 	client *http.Client
+	base   string // the API endpoint
+	cache  string // the file that keeps the last answers over a restart; "" keeps none
 
 	mu     sync.Mutex
 	ticks  []tick
@@ -84,7 +84,7 @@ func New(cfg Config, dir string, client *http.Client) *View {
 	if len(cfg.Tickers) > 6 {
 		cfg.Tickers = cfg.Tickers[:6]
 	}
-	v := &View{BaseURL: defaultBase, cfg: cfg, dir: dir, client: client}
+	v := &View{cfg: cfg, dir: dir, client: client, base: defaultBase}
 	for _, s := range cfg.Tickers {
 		v.ticks = append(v.ticks, tick{sym: s, missing: true})
 	}
@@ -99,51 +99,8 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		v.setState(now, stNoKey)
 		return err
 	}
-	// Step 2: ask for each ticker that is due. The first error stops the loop.
-	var failure error
-	st := stOK
-	got := make(map[int]tick)
-	due, asked := v.slot(now), 0
-loop:
-	for i, t := range v.snapshot() {
-		if !t.at.IsZero() && !t.at.Before(due) {
-			continue // fetched since the last fetch_at, for example before a reorder
-		}
-		if !t.at.IsZero() && usClosedSince(t.sym, t.at, now) {
-			continue // a weekend: the answer would be the same close
-		}
-		if asked++; asked > 1 && callGap > 0 { // the free key allows about one request a second
-			select {
-			case <-ctx.Done():
-				failure = ctx.Err()
-				break loop
-			case <-time.After(callGap):
-			}
-		}
-		body, err := v.get(ctx, key, t.sym)
-		if err != nil {
-			if ctx.Err() != nil {
-				failure = ctx.Err()
-				break
-			}
-			st, failure = stOffline, err
-			break
-		}
-		s, oc, perr := parse(body)
-		switch oc {
-		case okData:
-			got[i] = tick{sym: t.sym, at: now, series: s}
-			continue
-		case errKey:
-			st, failure = stNoKey, perr
-		case errLimit:
-			st, failure = stLimit, perr
-		case errUnknown:
-			got[i] = tick{sym: t.sym, at: now, missing: true}
-			continue
-		}
-		break
-	}
+	// Step 2: ask for each ticker that is due.
+	got, st, failure := v.ask(ctx, key, now)
 	// Step 3: keep the answers and the state, then write the cache.
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -171,13 +128,57 @@ loop:
 	return failure
 }
 
-// cacheFile is the form of the Cache file. It holds public prices only, never the key.
+// ask requests the series of each ticker that is due at now, [callGap] apart. The first error stops it. It gives the
+// answers by tick index, the state of the pass and its first error.
+func (v *View) ask(ctx context.Context, key string, now time.Time) (map[int]tick, state, error) {
+	got := make(map[int]tick)
+	due, asked := v.slot(now), 0
+	for i, t := range v.snapshot() {
+		// Step 1: skip a ticker that cannot have a new close.
+		if !t.at.IsZero() && !t.at.Before(due) {
+			continue // fetched since the last fetch_at, for example before a reorder
+		}
+		if !t.at.IsZero() && usClosedSince(t.sym, t.at, now) {
+			continue // a weekend: the answer would be the same close
+		}
+		// Step 2: wait for the gap after the last request, then ask.
+		if asked++; asked > 1 && callGap > 0 { // the free key allows about one request a second
+			select {
+			case <-ctx.Done():
+				return got, stOK, ctx.Err()
+			case <-time.After(callGap):
+			}
+		}
+		body, err := v.get(ctx, key, t.sym)
+		if err != nil {
+			if ctx.Err() != nil {
+				return got, stOK, ctx.Err()
+			}
+			return got, stOffline, err
+		}
+		// Step 3: keep the series, or the bad answer. A key or limit error ends the pass.
+		s, oc, err := parse(body)
+		switch oc {
+		case okData:
+			got[i] = tick{sym: t.sym, at: now, series: s}
+		case errUnknown:
+			got[i] = tick{sym: t.sym, at: now, missing: true}
+		case errKey:
+			return got, stNoKey, err
+		case errLimit:
+			return got, stLimit, err
+		}
+	}
+	return got, stOK, nil
+}
+
+// cacheFile is the form of the cache file. It holds public prices only, never the key.
 type cacheFile struct {
 	GoodAt time.Time    `json:"good_at"`
 	Ticks  []cachedTick `json:"ticks"`
 }
 
-// cachedTick is one tick in the Cache file.
+// cachedTick is one tick in the cache file.
 type cachedTick struct {
 	Sym     string    `json:"sym"`
 	At      time.Time `json:"at"`
@@ -186,10 +187,10 @@ type cachedTick struct {
 	Missing bool      `json:"missing,omitempty"`
 }
 
-// save writes the answers to Cache, so a restart shows them at once and asks only for what is due. Call it with v.mu
-// held. A failed write only costs requests after the next restart.
+// save writes the answers to the cache file, so a restart shows them at once and asks only for what is due. Call it
+// with v.mu held. A failed write only costs requests after the next restart.
 func (v *View) save() {
-	if v.Cache == "" {
+	if v.cache == "" {
 		return
 	}
 	f := cacheFile{GoodAt: v.goodAt}
@@ -197,13 +198,13 @@ func (v *View) save() {
 		f.Ticks = append(f.Ticks, cachedTick{t.sym, t.at, t.dates, t.closes, t.missing})
 	}
 	if b, err := json.Marshal(f); err == nil {
-		_ = config.WriteFile(v.Cache, b)
+		_ = config.WriteFile(v.cache, b)
 	}
 }
 
-// load fills the ticks from Cache. A symbol that the file does not hold, or holds with bad data, stays empty.
+// load fills the ticks from the cache file. A symbol that the file does not hold, or holds with bad data, stays empty.
 func (v *View) load() {
-	b, err := os.ReadFile(v.Cache)
+	b, err := os.ReadFile(v.cache)
 	if err != nil || len(b) > 1<<20 {
 		return
 	}
@@ -348,12 +349,7 @@ func (v *View) fetchAt() (int, int) {
 func (v *View) Bar(now time.Time) (string, string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	newest := ""
-	for _, t := range v.ticks {
-		if n := len(t.dates); n > 0 && t.dates[n-1] > newest {
-			newest = t.dates[n-1]
-		}
-	}
+	// Step 1: name a failure, with the time of the last good data.
 	switch v.st {
 	case stNoKey:
 		return "Stocks", "no key"
@@ -372,17 +368,16 @@ func (v *View) Bar(now time.Time) (string, string) {
 		}
 		return "Stocks", word + ", data " + w
 	}
+	// Step 2: else name the day of the newest close.
+	newest := ""
+	for _, t := range v.ticks {
+		if n := len(t.dates); n > 0 && t.dates[n-1] > newest {
+			newest = t.dates[n-1]
+		}
+	}
 	if newest == "" {
 		return "Stocks", ""
 	}
 	nt, _ := time.ParseInLocation("2006-01-02", newest, now.Location())
 	return "Stocks", "close " + nt.Format("Mon 2 Jan")
-}
-
-// notice gives the notice text for the frame, or "" when the view can paint data. Call it with v.mu held.
-func (v *View) notice() string {
-	if v.st == stNoKey {
-		return "Set the stock key in the app"
-	}
-	return ""
 }

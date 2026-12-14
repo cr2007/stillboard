@@ -1,6 +1,7 @@
 package views
 
 import (
+	"image"
 	"testing"
 	"time"
 
@@ -11,6 +12,17 @@ func TestComma(t *testing.T) {
 	for n, want := range map[int]string{0: "0", 999: "999", 1000: "1,000", 123456: "123,456", 1234567: "1,234,567"} {
 		if got := Comma(n); got != want {
 			t.Errorf("Comma(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestCompact(t *testing.T) {
+	for _, c := range []struct {
+		w, h int
+		want bool
+	}{{365, 173, true}, {500, 100, true}, {299, 400, true}, {400, 300, false}, {300, 180, false}} {
+		if got := Compact(image.Rect(0, 0, c.w, c.h)); got != c.want {
+			t.Errorf("Compact(%d x %d) = %v, want %v", c.w, c.h, got, c.want)
 		}
 	}
 }

@@ -90,6 +90,10 @@ func Frame(c *screen.Canvas, v View, now time.Time) {
 	v.Paint(c, box, now)
 }
 
+// Compact reports whether a data view paints its compact layout in box: under 180 px high or 300 px wide, as on a
+// strip panel or in a mashup quadrant.
+func Compact(box image.Rectangle) bool { return box.Dy() < 180 || box.Dx() < 300 }
+
 // Margin is the extra space, in px, between the full layout box and the title bar edge. The data views share it, so
 // they keep off the panel edge by the same amount (screen.Gap + Margin).
 const Margin = 6

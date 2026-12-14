@@ -1,13 +1,10 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"os/exec"
-	"os/signal"
 	"runtime"
 	"strings"
 	"syscall"
@@ -22,16 +19,7 @@ import (
 
 func TestSignalSequences(t *testing.T) {
 	if os.Getenv("STILLBOARD_SIG_CHILD") == "1" {
-		ctx, stop := signal.NotifyContext(context.Background(), quitSignals...)
-		defer stop()
-		os.Stdout.WriteString("ready\n")
-		os.Exit(serve(ctx, stop, log.New(os.Stderr, "", 0), 10*time.Second, os.Exit, func() error {
-			<-ctx.Done()
-			// The stop frame. A loaded CI runner can start the stop hook late, so the frame must outlast that delay.
-			time.Sleep(3 * time.Second)
-			os.Stdout.WriteString("stop frame sent\n")
-			return nil
-		}))
+		serveChild(3 * time.Second) // a loaded CI runner can start the stop hook late: the frame must outlast that delay
 	}
 	if runtime.GOOS == "windows" {
 		t.Skip("no SIGHUP on Windows")
@@ -54,20 +42,7 @@ func TestSignalSequences(t *testing.T) {
 	for _, seq := range seqs {
 		t.Run(fmt.Sprint(seq), func(t *testing.T) {
 			t.Parallel()
-			cmd := exec.Command(os.Args[0], "-test.run=^TestSignalSequences$")
-			cmd.Env = append(os.Environ(), "STILLBOARD_SIG_CHILD=1")
-			var out syncBuf
-			cmd.Stdout, cmd.Stderr = &out, &out
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			for deadline := time.Now().Add(30 * time.Second); !strings.Contains(out.String(), "ready"); {
-				if time.Now().After(deadline) {
-					_ = cmd.Process.Kill()
-					t.Fatalf("the child is not ready after 30 s; output %q", out.String())
-				}
-				time.Sleep(10 * time.Millisecond)
-			}
+			cmd, out := startChild(t, "TestSignalSequences", "STILLBOARD_SIG_CHILD")
 			quitNow := false
 			for i, s := range seq {
 				if err := cmd.Process.Signal(s); err != nil && !errors.Is(err, os.ErrProcessDone) {
@@ -75,25 +50,11 @@ func TestSignalSequences(t *testing.T) {
 				}
 				quitNow = quitNow || i > 0 && s != syscall.SIGHUP
 				if i == 0 { // Unix merges two pending signals of one kind: the next goes only after the child took this one
-					for deadline := time.Now().Add(30 * time.Second); !strings.Contains(out.String(), "stopping"); {
-						if time.Now().After(deadline) {
-							_ = cmd.Process.Kill()
-							t.Fatalf("the child did not start the stop frame after 30 s; output %q", out.String())
-						}
-						time.Sleep(5 * time.Millisecond)
-					}
+					waitOutput(t, cmd, out, "stopping")
 				}
 				time.Sleep(80 * time.Millisecond)
 			}
-			done := make(chan error, 1)
-			go func() { done <- cmd.Wait() }()
-			var err error
-			select {
-			case err = <-done:
-			case <-time.After(30 * time.Second):
-				_ = cmd.Process.Kill()
-				t.Fatalf("the child did not end 30 s after the signals; output %q", out.String())
-			}
+			err := waitExit(t, cmd, out)
 			var ee *exec.ExitError
 			signaled := errors.As(err, &ee) && ee.Sys().(syscall.WaitStatus).Signaled()
 			sent := strings.Contains(out.String(), "stop frame sent")

@@ -138,24 +138,20 @@ func spark(c *screen.Canvas, r image.Rectangle, v []float64, fill bool) {
 	c.Fill(image.Rect(r.Max.X-3, ly-2, r.Max.X+2, ly+3), screen.Black, 2)
 }
 
-// small reports whether a box gets a compact layout (strip panels and mashup quadrants).
-func small(b image.Rectangle) bool { return b.Dy() < 180 || b.Dx() < 300 }
-
-// Paint draws the tiles in box. A small box gets the compact layout.
+// Paint draws the tiles in box, or a compact layout when [views.Compact] says so.
 func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
-	ts := append([]tick(nil), v.ticks...)
-	note := v.notice()
+	ts, noKey := append([]tick(nil), v.ticks...), v.st == stNoKey
 	v.mu.Unlock()
-	if note != "" {
-		paintNotice(c, box, note)
+	if noKey {
+		paintNotice(c, box, "Set the stock key in the app")
 		return
 	}
 	if len(ts) == 0 {
 		return
 	}
 	switch {
-	case !small(box):
+	case !views.Compact(box):
 		paintTiles(c, box, ts)
 	case box.Dx() >= 340 || box.Dy() > box.Dx() && box.Dx() >= 180: // a wide or a tall mashup quadrant
 		paintCells(c, box, ts)
@@ -237,6 +233,7 @@ func tile(c *screen.Canvas, r image.Rectangle, pad, radius int, lab, vs screen.S
 // wide and one column gives cells under 50 px high. A wide cell has the text at the left and a filled line at the
 // right; a tall cell is a small tile, with the line under the text.
 func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
+	// Step 1: find the columns, the cell count and the cell height.
 	const gap, minH, leftW = 4, 50, 84
 	n := len(ts)
 	cols := 1
@@ -247,6 +244,7 @@ func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
 	rows := (n + cols - 1) / cols
 	colR := screen.Columns(box, cols, gap)
 	ch := (box.Dy() - (rows-1)*gap) / rows
+	// Step 2: paint each cell: a small tile when it is tall, else the text at the left and the line at the right.
 	for i, t := range ts[:n] {
 		col := colR[i%cols]
 		y := box.Min.Y + i/cols*(ch+gap)

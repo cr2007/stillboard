@@ -82,6 +82,18 @@ func TestUpdate(t *testing.T) {
 	if s.Address() != "AA:BB:CC:DD:EE:FF" {
 		t.Errorf("Address() = %q", s.Address())
 	}
+	if q := decodeFrame(t, f); q.Bounds() != p.Bounds() || q.Pix[3] != 1 || len(q.Palette) != 2 {
+		t.Errorf("frame PNG %v, %d colors", q.Bounds(), len(q.Palette))
+	}
+	s.update(loop.Status{Link: "failed", Err: "the link is lost", Frame: p, BatteryPct: -1})
+	if st := s.Status(); st.Frame != f || st.Error != "the link is lost" || st.BatteryAt != 0 {
+		t.Errorf("status %+v, want the same frame", st)
+	}
+}
+
+// decodeFrame gives the image of the PNG data URL of f.
+func decodeFrame(t *testing.T, f Frame) *image.Paletted {
+	t.Helper()
 	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(f.PNG, "data:image/png;base64,"))
 	if err != nil {
 		t.Fatal(err)
@@ -90,13 +102,11 @@ func TestUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q, ok := img.(*image.Paletted); !ok || q.Bounds() != p.Bounds() || q.Pix[3] != 1 || len(q.Palette) != 2 {
-		t.Errorf("frame PNG %T %v", img, img.Bounds())
+	p, ok := img.(*image.Paletted)
+	if !ok {
+		t.Fatalf("frame PNG is a %T, want *image.Paletted", img)
 	}
-	s.update(loop.Status{Link: "failed", Err: "the link is lost", Frame: p, BatteryPct: -1})
-	if st := s.Status(); st.Frame != f || st.Error != "the link is lost" || st.BatteryAt != 0 {
-		t.Errorf("status %+v, want the same frame", st)
-	}
+	return p
 }
 
 func TestPreview(t *testing.T) {
@@ -113,7 +123,6 @@ func TestPreview(t *testing.T) {
 // boxView is a data view for the preview test: a black box under its title bar.
 type boxView struct{}
 
-func (boxView) Name() string                           { return "stocks" }
 func (boxView) Fetch(context.Context, time.Time) error { return nil }
 func (boxView) Next(now time.Time) time.Time           { return now.Add(time.Hour) }
 func (boxView) Bar(time.Time) (string, string)         { return "Stocks", "close Mon 7 Dec" }
@@ -273,17 +282,6 @@ func TestPreviewRotation(t *testing.T) {
 	list := func(context.Context) ([]agents.Agent, error) {
 		return []agents.Agent{{Window: "a", Name: "a", State: "working", StateAt: time.Now().Add(-time.Minute).UnixNano()}}, nil
 	}
-	decode := func(t *testing.T, f Frame) *image.Paletted {
-		b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(f.PNG, "data:image/png;base64,"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		img, err := png.Decode(bytes.NewReader(b))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return img.(*image.Paletted)
-	}
 	for _, rot := range []int{0, 90, 180, 270} {
 		t.Run(fmt.Sprint(rot), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) { // one fixed time for both paints
@@ -295,7 +293,7 @@ func TestPreviewRotation(t *testing.T) {
 				if got.W != w || got.H != h {
 					t.Errorf("rotation %d: preview %dx%d, want %dx%d", rot, got.W, got.H, w, h)
 				}
-				if g, x := decode(t, got), decode(t, want); g.Bounds() != x.Bounds() || !bytes.Equal(g.Pix, x.Pix) {
+				if g, x := decodeFrame(t, got), decodeFrame(t, want); g.Bounds() != x.Bounds() || !bytes.Equal(g.Pix, x.Pix) {
 					t.Errorf("rotation %d: preview is not the painted frame", rot)
 				}
 			})

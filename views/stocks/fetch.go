@@ -76,6 +76,7 @@ type series struct {
 
 // parse reads one TIME_SERIES_DAILY body and keeps the newest 30 closes.
 func parse(body []byte) (series, outcome, error) {
+	// Step 1: decode the answer. With no series it is a limit, a key error or an unknown symbol.
 	var r struct {
 		Err    string                       `json:"Error Message"`
 		Note   string                       `json:"Note"`
@@ -94,6 +95,7 @@ func parse(body []byte) (series, outcome, error) {
 		}
 		return series{}, errUnknown, errors.New("no series")
 	}
+	// Step 2: keep the newest 30 dates, oldest first, each with a valid close.
 	var s series
 	for d := range r.Series {
 		s.dates = append(s.dates, d)
@@ -115,7 +117,7 @@ func parse(body []byte) (series, outcome, error) {
 // get makes one call. Errors never carry the URL, so the key stays out of logs.
 func (v *View) get(ctx context.Context, key, sym string) ([]byte, error) {
 	q := url.Values{"function": {"TIME_SERIES_DAILY"}, "symbol": {sym}, "apikey": {key}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.BaseURL+"?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.base+"?"+q.Encode(), nil)
 	if err != nil {
 		return nil, errors.New("bad request")
 	}

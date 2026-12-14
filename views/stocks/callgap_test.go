@@ -28,7 +28,7 @@ func TestRequestGap(t *testing.T) {
 			return rec.Result(), nil
 		})}
 		v := New(Config{Tickers: []string{"A.BSE", "B.BSE", "C.BSE"}, FetchAt: "06:00"}, dir, client)
-		v.BaseURL = "http://stocks.test/query"
+		v.base = "http://stocks.test/query"
 		if err := v.Fetch(t.Context(), fri); err != nil {
 			t.Fatal(err)
 		}

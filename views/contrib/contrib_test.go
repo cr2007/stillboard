@@ -6,10 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -50,10 +47,10 @@ func calendar() []byte {
 	return b
 }
 
-func ok200(context.Context, string, ...string) ([]byte, error) { return calendar(), nil }
+func ok200(context.Context, ...string) ([]byte, error) { return calendar(), nil }
 
-func fail(err error) Runner {
-	return func(context.Context, string, ...string) ([]byte, error) { return nil, err }
+func fail(err error) views.GHRunner {
+	return func(context.Context, ...string) ([]byte, error) { return nil, err }
 }
 
 func TestThresholdsAndLevels(t *testing.T) {
@@ -101,9 +98,6 @@ func TestMonthLayout(t *testing.T) {
 	if n := monthTotal(idx, ms[3]); n != 3 {
 		t.Errorf("month total %d", n)
 	}
-	if !small(image.Rect(0, 0, 365, 173)) || !small(image.Rect(0, 0, 500, 100)) || small(image.Rect(0, 0, 400, 300)) {
-		t.Error("compact rule")
-	}
 }
 
 // A fetch late in the day comes back at midnight, so the today ring moves then.
@@ -137,14 +131,14 @@ func TestFailureStates(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		err  error
-		want failure
+		want views.GHState
 		inst string
 		wait time.Duration // to the next try
 	}{
-		{"offline", errors.New("dial tcp: no route"), offline, "offline, data 10:00", retry},
-		{"rate limit", errors.New("API rate limit exceeded"), rateLimit, "rate limit, data 10:00", 30 * time.Minute},
-		{"no gh", &exec.Error{Name: "gh", Err: exec.ErrNotFound}, noGH, "updated 10:00", retry},
-		{"no login", fakeExit(t, 4), noLogin, "updated 10:00", retry},
+		{"offline", errors.New("dial tcp: no route"), views.GHOffline, "offline, data 10:00", retry},
+		{"rate limit", errors.New("API rate limit exceeded"), views.GHRateLimit, "rate limit, data 10:00", 30 * time.Minute},
+		{"no gh", &exec.Error{Name: "gh", Err: exec.ErrNotFound}, views.GHMissing, "updated 10:00", retry},
+		{"no login", fakeExit(t, 4), views.GHNoLogin, "updated 10:00", retry},
 	} {
 		v.run = fail(c.err)
 		if err := v.Fetch(ctx, later); err == nil {
@@ -170,16 +164,18 @@ func TestFailureStates(t *testing.T) {
 		t.Errorf("old data instance %q", inst)
 	}
 	// a spent rate limit sets the next try after resetAt
-	v2 := New(func(context.Context, string, ...string) ([]byte, error) {
+	v2 := New(func(context.Context, ...string) ([]byte, error) {
 		return []byte(strings.Replace(string(calendar()), `"remaining":4999`, `"remaining":0`, 1)), nil
 	})
 	_ = v2.Fetch(ctx, now)
 	if want := time.Date(2026, 12, 8, 11, 0, 0, 0, time.UTC); v2.next != want {
 		t.Errorf("next after limit %v", v2.next)
 	}
-	// bad JSON is an offline-style error, not a crash
-	if err := New(func(context.Context, string, ...string) ([]byte, error) { return []byte("{"), nil }).Fetch(ctx, now); err == nil {
-		t.Error("bad JSON: want an error")
+	// bad JSON, or an answer with no calendar days, is an offline-style error, not a crash
+	for _, b := range []string{"{", `{"data":{}}`} {
+		if err := New(func(context.Context, ...string) ([]byte, error) { return []byte(b), nil }).Fetch(ctx, now); err == nil {
+			t.Errorf("%s: want an error", b)
+		}
 	}
 }
 
@@ -202,7 +198,7 @@ func TestSameDataSameFrame(t *testing.T) {
 	if !slices.Equal(paint(later).Pix, before.Pix) {
 		t.Error("a fetch with the same data changed the frame")
 	}
-	v.run = func(context.Context, string, ...string) ([]byte, error) {
+	v.run = func(context.Context, ...string) ([]byte, error) {
 		return []byte(strings.Replace(string(calendar()), `"contributionCount":20`, `"contributionCount":21`, 1)), nil
 	}
 	if err := v.Fetch(ctx, later); err != nil {
@@ -278,21 +274,5 @@ func TestFirstFetchFails(t *testing.T) {
 		if _, inst := v.Bar(now); inst != c.inst {
 			t.Errorf("%v: instance %q, want %q", c.err, inst, c.inst)
 		}
-	}
-}
-
-// ExecRunner runs "gh" through [views.GHPath]: a gh on PATH runs and its output comes back.
-func TestExecRunnerRunsGH(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake gh is a shell script")
-	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\necho \"$1\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	out, err := ExecRunner(context.Background(), "gh", "api")
-	if err != nil || string(out) != "api\n" {
-		t.Fatalf("got %q, %v", out, err)
 	}
 }

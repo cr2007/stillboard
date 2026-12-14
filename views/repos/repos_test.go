@@ -5,10 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -50,7 +47,7 @@ func sample() []string {
 	}
 }
 
-func fake(out []byte, err error) Runner {
+func fake(out []byte, err error) views.GHRunner {
 	return func(context.Context, ...string) ([]byte, error) { return out, err }
 }
 
@@ -107,6 +104,9 @@ func TestSortAndCI(t *testing.T) {
 	if line, prs, issues, stars := topLine(v.repos); line != "1 repo failing, 1 running" || prs != 4 || issues != 4 || stars != 68 {
 		t.Errorf("top: %q %d %d %d", line, prs, issues, stars)
 	}
+	if line, _, _, _ := topLine(nil); line != "No active repos" {
+		t.Errorf("no repos: %q", line)
+	}
 }
 
 func TestAge(t *testing.T) {
@@ -127,12 +127,12 @@ func TestFailureStates(t *testing.T) {
 	for _, c := range []struct {
 		err  error
 		inst string
-		st   state
+		st   views.GHState
 	}{
-		{errors.New("dial tcp: no route"), "offline, data 14:32", stOffline},
-		{errors.New("API rate limit exceeded"), "rate limit, data 14:32", stRate},
-		{exec.ErrNotFound, "", stNoGH},
-		{exitErr(t, 4), "", stNoAuth},
+		{errors.New("dial tcp: no route"), "offline, data 14:32", views.GHOffline},
+		{errors.New("API rate limit exceeded"), "rate limit, data 14:32", views.GHRateLimit},
+		{exec.ErrNotFound, "", views.GHMissing},
+		{exitErr(t, 4), "", views.GHNoLogin},
 	} {
 		v.run = fake(nil, c.err)
 		if v.Fetch(context.Background(), later) == nil {
@@ -161,7 +161,7 @@ func TestFailureStates(t *testing.T) {
 	// recovery
 	v.run = fake(reply1(100, sample()...), nil)
 	v.Fetch(context.Background(), now)
-	if v.st != stOK || !v.Next(now).Equal(now.Add(every)) {
+	if v.st != views.GHOK || !v.Next(now).Equal(now.Add(every)) {
 		t.Errorf("recovery: state %d, next %v", v.st, v.Next(now))
 	}
 }
@@ -223,7 +223,7 @@ func TestGoldenNotice(t *testing.T) {
 	c := screen.NewSize(296, 128, false)
 	views.Frame(c, v, now)
 	golden.Check(t, c, "repos-nogh-296x128.png")
-	v.st = stNoAuth
+	v.st = views.GHNoLogin
 	c = screen.NewSize(800, 480, false)
 	views.Frame(c, v, now)
 	golden.Check(t, c, "repos-noauth-800x480.png")
@@ -271,23 +271,7 @@ func TestGraphQLError(t *testing.T) {
 	if err := v.Fetch(context.Background(), later); err == nil {
 		t.Fatal("no error")
 	}
-	if v.st != stRate || len(v.repos) != 6 || !v.Next(later).Equal(later.Add(every)) {
+	if v.st != views.GHRateLimit || len(v.repos) != 6 || !v.Next(later).Equal(later.Add(every)) {
 		t.Errorf("state %d, %d repos, next %v", v.st, len(v.repos), v.Next(later))
-	}
-}
-
-// ExecRunner runs gh through [views.GHPath]: a gh on PATH runs and its output comes back.
-func TestExecRunnerRunsGH(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake gh is a shell script")
-	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\necho \"$1\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	out, err := ExecRunner(context.Background(), "api")
-	if err != nil || string(out) != "api\n" {
-		t.Fatalf("got %q, %v", out, err)
 	}
 }

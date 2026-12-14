@@ -24,7 +24,7 @@ const zooms = (w: number) => (w > 1920 ? [1] : ZOOMS);
 
 // ---- PinchTab ----
 
-// pt runs the PinchTab CLI. It is async, so the file server of the check keeps answering while a call waits.
+/** pt runs the PinchTab CLI. It is async, so the file server of the check keeps answering while a call waits. */
 async function pt(...args: string[]): Promise<string> {
   const r = Bun.spawn(["pinchtab", ...args], { stdout: "pipe", stderr: "pipe" });
   const [out, err, code] = await Promise.all([new Response(r.stdout).text(), new Response(r.stderr).text(), r.exited]);
@@ -32,7 +32,7 @@ async function pt(...args: string[]): Promise<string> {
   return out.trim();
 }
 let tab = "";
-// js runs expr in the page and gives its result; expr returns JSON text, or a promise of it.
+/** js runs `expr` in the page and gives its result; `expr` returns JSON text, or a promise of it. */
 async function js<T>(expr: string): Promise<T> {
   const out = JSON.parse(await pt("eval", "--tab", tab, "--json", "--await-promise", `Promise.resolve(${expr}).then(JSON.stringify)`));
   return JSON.parse(out.result) as T;
@@ -41,14 +41,14 @@ const sleep = (ms: number) => Bun.sleep(ms);
 // failure screenshots go here, out of git (build/ is ignored)
 const SHOTS = resolve(import.meta.dir, "../../build/layout-shots");
 
-// open sets the window (zoom 2 is half the CSS px at 2 device px each) and the colour scheme, then loads the page.
+/** open sets the window (zoom 2 is half the CSS px at 2 device px each) and the colour scheme, then loads the page. */
 async function open(w: number, h: number, zoom: number, theme: string, query: string) {
   await pt("set", "viewport", String(Math.round(w / zoom)), String(Math.round(h / zoom)), "--dpr", String(zoom), "--tab", tab);
   await pt("set", "media", "prefers-color-scheme", theme, "--tab", tab);
   await pt("nav", `${base}/?nobar&${query}`, "--tab", tab);
   await ready();
 }
-// ready waits for the fonts and the frame on the canvas.
+/** ready waits for the fonts and the frame on the canvas. */
 async function ready() {
   for (let i = 0; i < 100; i++) {
     if (await js<boolean>(`document.fonts.status === "loaded" && !!document.documentElement.dataset.shape && !!window.fake`)) break;
@@ -57,7 +57,7 @@ async function ready() {
   await sleep(400); // the PNG decode and paint
 }
 
-// A small localhost server for files the page cannot reach: axe-core from the bunx cache, and render PNGs.
+/** serve starts a small localhost server for files the page cannot reach: axe-core from the bunx cache, and render PNGs. */
 function serve(files: Record<string, string>) {
   return Bun.serve({
     hostname: "127.0.0.1",
@@ -101,8 +101,9 @@ const AXE = (url: string) => `(async () => {
   return r.violations.map((v) => v.id + " (" + v.nodes.length + ")");
 })()`;
 
+/** matrix checks the overflow, the reach of each control and axe-core in each shape, window, theme and zoom. */
 async function matrix() {
-  // bunx -p axe-core puts its package bin folder first in PATH; axe-core is not a dependency of the page
+  // Step 1: serve axe-core. bunx -p axe-core puts its bin folder first in PATH; it is not a dependency of the page.
   const bin = process.env.PATH!.split(":").find((p) => /\/axe-core@[^/]+\/node_modules\/\.bin$/.test(p));
   const axePath = bin ? resolve(bin, "../axe-core/axe.min.js") : "";
   if (!existsSync(axePath)) throw new Error("run the matrix through: bunx --bun -p axe-core@4.14.1 bun test/layout.ts URL matrix");
@@ -110,6 +111,7 @@ async function matrix() {
   const axeUrl = `http://127.0.0.1:${srv.port}/axe.js`;
   const rows: string[] = [];
   let bad = 0;
+  // Step 2: check one cell, and keep a screenshot of a failing one
   const cell = async (label: string, w: number, h: number, zoom: number, theme: string, shape: [number, number]) => {
     if (arg && !label.includes(arg)) return; // a filter, for example "390x844"
     await open(w, h, zoom, theme, `frame=${shape[0]}x${shape[1]}`);
@@ -122,6 +124,7 @@ async function matrix() {
     rows.push(`${label}\t${fails.length ? "FAIL " + fails.join("; ") : "pass"}`);
     console.log(rows.at(-1));
   };
+  // Step 3: check every cell, then the reflow cells
   for (const shape of SHAPES)
     for (const [w, h] of WINDOWS)
       for (const theme of THEMES)
@@ -161,6 +164,7 @@ const SAMPLE = (f: string) => `(async () => {
   return out;
 })()`;
 
+/** shift checks that a rotation, a new frame size or a resize in the refresh replay moves no box after the first move. */
 async function shift() {
   let bad = 0;
   const report = (label: string, ok: boolean, detail: string) => {
@@ -173,18 +177,18 @@ async function shift() {
       const at = `${w}x${h} ${zoom * 100}%`;
       if (arg && !at.includes(arg)) continue;
       for (const [a, b] of [[[800, 480], [480, 800]], [[296, 128], [128, 296]], [[400, 300], [1600, 1200]]] as [number, number][][]) {
-        // a rotation of 180 degrees: the same canvas size, a new frame with the full refresh replay. Nothing moves.
+        // Step 1: a rotation of 180 degrees: the same canvas size, a new frame with the full refresh replay. Nothing moves.
         await open(w, h, zoom, "light", `frame=${a[0]}x${a[1]}`);
         if ((await js<string>(MARK)) !== "visible") throw new Error("the tab is hidden: bring it to the front");
         let s = await js<string[][]>(SAMPLE(`fake.frame(${a[0]}, ${a[1]}, "full")`));
         report(`${at}\trotate 0 to 180, ${a.join("x")}`, s.every((x) => !x.length), s.flat().slice(0, 3).join("; ") || "nothing moved");
-        // a rotation of 90 degrees or a new size: the layout changes once, when the frame comes; nothing moves after it
+        // Step 2: a rotation of 90 degrees or a new size: the layout changes once, when the frame comes; nothing moves after it
         await js(MARK);
         s = await js<string[][]>(SAMPLE(`fake.frame(${b[0]}, ${b[1]}, "full")`));
         const i = s.findIndex((x) => x.length);
         const once = i < 0 || s.slice(i).every((x) => same(x, s[i]!));
         report(`${at}\t${a.join("x")} to ${b.join("x")}`, once, i < 0 ? "nothing moved" : `${s[i]!.length} boxes moved once, by ${[0, 50, 100, 200, 400, 700, 1000, 1400][i]} ms, then held`);
-        // a resize while the replay runs: after the resize, the replay moves nothing
+        // Step 3: a resize while the replay runs: after the resize, the replay moves nothing
         await open(w, h, zoom, "light", `frame=${a[0]}x${a[1]}`);
         await js(`(fake.frame(${a[0]}, ${a[1]}, "full"), true)`);
         await sleep(150);
@@ -225,6 +229,7 @@ const PIX = (url: string, w: number, h: number) => `(async () => {
   return { size: c.width + "x" + c.height, png: bm.width + "x" + bm.height, diff, ink, scale: parseFloat(c.style.width) / c.width };
 })()`;
 
+/** pixels checks that the canvas shows each render PNG in `dir` pixel for pixel, at a whole scale. */
 async function pixels(dir: string) {
   const files: Record<string, string> = {};
   for (const [w, h] of SHAPES) files[`/board-${w}x${h}.png`] = resolve(dir, `board-${w}x${h}.png`);

@@ -1,0 +1,98 @@
+// The preview: the sent frame or a board preview on the canvas, with its time, refresh kind and size below.
+import { Service, type Frame } from "./mygo";
+import { $, $in } from "./dom";
+import { Panel } from "./panel";
+
+const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
+const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+/** when gives the time of `ms`, and the day too when it is not today. */
+const when = (ms: number) => (new Date(ms).toDateString() === new Date().toDateString() ? hm(ms) : `${day.format(ms)} ${hm(ms)}`);
+
+const canvas = $<HTMLCanvasElement>("#frame"), ov = $in("#ov"), sheet = $(".sheet"), side = $(".side");
+const stage = canvas.closest<HTMLElement>(".stage")!;
+const panel = new Panel(canvas);
+let sent: Frame; // the last sent frame
+let shown: [Frame, boolean] | undefined; // what meta shows, so the time texts can age
+let drawN = 0; // a slow preview call must not win over a newer draw
+
+/**
+ * fit scales the panel into the stage: its width and the window height. At 1 or more the scale is a whole
+ * number, so 1-bit pixels stay sharp. Below 1 it scales down smooth, and meta says "Scaled".
+ */
+export function fit() {
+  // the room is the stage less its padding, the glass padding and border, and the settings column when app.css
+  // puts it beside a tall panel
+  const st = getComputedStyle(stage), g = getComputedStyle(canvas.parentElement!);
+  const sh = getComputedStyle(sheet), beside = sh.getPropertyValue("--beside").trim() === "1";
+  const sum = (...v: string[]) => v.reduce((a, x) => a + parseFloat(x), 0);
+  const w = stage.clientWidth - sum(st.paddingLeft, st.paddingRight, g.paddingLeft, g.paddingRight, g.borderLeftWidth, g.borderRightWidth) - 8 // 8: the shadow
+    - (beside ? sum(getComputedStyle(side).minWidth, sh.columnGap) : 0);
+  const k = Math.min(w / canvas.width, (innerHeight * 0.7) / canvas.height);
+  const s = k >= 1 ? Math.floor(k) : k;
+  canvas.style.width = `${canvas.width * Math.max(s, 0.05)}px`;
+  canvas.classList.toggle("is-scaled", s < 1);
+  $("#meta-scale").textContent = s < 1 && !canvas.hidden ? "Scaled" : "";
+}
+new ResizeObserver(fit).observe(stage);
+addEventListener("resize", fit);
+
+/** watchScale calls {@link fit} again when the device pixel ratio changes, as on a move to another screen. */
+export function watchScale() {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (fit(), watchScale()), { once: true });
+}
+
+/** meta writes the time, the refresh kind and the size of frame `f` under the panel. */
+function meta(f: Frame, preview: boolean) {
+  shown = [f, preview];
+  const how: Record<string, string> = {
+    full: `Full refresh, ${f.Secs.toFixed(1)} s`,
+    partial: `Partial refresh, ${f.Secs.toFixed(1)} s`,
+    unchanged: "No change",
+  };
+  $("#meta-when").textContent = !f.PNG ? "No frame yet" : preview ? "Preview only, not sent" : `Since ${when(f.At)}`;
+  $("#meta-how").textContent = preview ? "" : (how[f.Refresh] ?? "");
+  $("#meta-size").textContent = f.PNG ? `${f.W} x ${f.H}, 1 bit` : "";
+}
+
+/** ageMeta writes the frame texts again, so "Since" follows the date with no new frame. */
+export const ageMeta = () => shown && meta(...shown);
+
+/** draw shows the sent frame, or a preview when the overlay switch is on or nothing was sent yet. */
+async function draw(refresh: string) {
+  // Step 1: get the frame
+  const n = ++drawN;
+  let f: Frame;
+  try {
+    f = ov.checked || !sent.PNG ? await Service.preview(ov.checked) : sent;
+  } catch {
+    if (n !== drawN) return;
+    canvas.hidden = true;
+    $("#no-frame").hidden = false;
+    $("#meta-when").textContent = "No frame to show";
+    return;
+  }
+  if (n !== drawN) return;
+  // Step 2: label it and size the canvas
+  const preview = f !== sent;
+  canvas.setAttribute("aria-label", ov.checked ? "Preview of the needs you overlay" : preview ? "Preview of the board" : "The frame on the display");
+  meta(f, preview);
+  canvas.hidden = !f.PNG;
+  $("#no-frame").hidden = !!f.PNG;
+  // the frame gives the size before its PNG is decoded, so the panel does not jump
+  if (f.W && f.H) document.documentElement.dataset.shape = f.H > f.W ? "tall" : "wide";
+  if (f.W && f.H && (canvas.width !== f.W || canvas.height !== f.H)) {
+    canvas.width = f.W;
+    canvas.height = f.H;
+    fit();
+  }
+  // Step 3: paint it, with the refresh replay
+  if (f.PNG) await panel.show(f.PNG, refresh);
+}
+ov.addEventListener("change", () => draw("")); // a preview is not sent, so no refresh replay
+
+/** showFrame draws the sent frame `f` with its refresh replay, when it is not the frame on the canvas already. */
+export function showFrame(f: Frame) {
+  if (f.At === sent?.At) return;
+  sent = f;
+  void draw(f.Refresh);
+}

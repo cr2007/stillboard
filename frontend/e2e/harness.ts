@@ -39,8 +39,11 @@ export const launch = (): Promise<Browser> => {
   return (engine === "webkit" ? webkit : chromium).launch();
 };
 
-/** open loads the page with `query` in a new context and waits for the first frame. `problems` collects the page errors. */
-export async function open(browser: Browser, url: string, query = "nobar", size = { width: 1280, height: 800 }) {
+/**
+ * open loads the page with `query` in a new context and, when `wait` is true, waits for the first frame.
+ * `problems` collects the page errors.
+ */
+export async function open(browser: Browser, url: string, query = "nobar", size = { width: 1280, height: 800 }, wait = true) {
   const ctx = await browser.newContext({ viewport: size });
   const page: Page = await ctx.newPage();
   const problems: string[] = [];
@@ -50,7 +53,7 @@ export async function open(browser: Browser, url: string, query = "nobar", size 
   page.on("requestfailed", (r) => problems.push(`request failed: ${r.url()}`));
   page.on("response", (r) => r.status() >= 400 && problems.push(`http ${r.status()}: ${r.url()}`));
   await page.goto(`${url}?${query}`);
-  await page.waitForFunction(() => !!document.documentElement.dataset.shape);
+  if (wait) await page.waitForFunction(() => !!document.documentElement.dataset.shape);
   return { ctx, page, problems };
 }
 

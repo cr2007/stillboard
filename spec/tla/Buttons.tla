@@ -1,6 +1,6 @@
 ------------------------------ MODULE Buttons ------------------------------
 (***************************************************************************)
-(* The press-count protocol of the display buttons and the press tracker *)
+(* The press-count protocol of the display buttons and the press tracker   *)
 (* (advert.PressTracker of go-opendisplay, fed by buttons.Tracker.Feed).   *)
 (*                                                                         *)
 (* The panel (firmware 2.27.1, device_control.cpp:795-806, 663-674, and a  *)
@@ -40,10 +40,11 @@ CONSTANTS
                       \* "pt2m": "pt2", and stillboard (0e62fb6) acts once for each press of a count step of 2 to 4,
                       \*         and once for a step of 5 or more. "pt2mr": "pt2m" with the baseline of "pt2r"
 
+ASSUME Rule \in {"pt2", "pt2r", "pt2m", "pt2mr"}
+
 None == 99
 Byte(b, n, p) == [b |-> b, n |-> n, p |-> p]
 Zero == Byte(0, 0, FALSE)   \* raw 0: the tracker reads it as a panel restart
-Green == 0                  \* buttons.DefaultMap: id 0 is Green, 1 and 2 switch the view
 
 VARIABLES
     cnt, down, cur, rf, loop, pubs, hist, \* the panel: counts, the button down, the byte, the reboot flag,

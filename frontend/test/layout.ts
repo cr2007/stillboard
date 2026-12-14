@@ -38,7 +38,7 @@ async function js<T>(expr: string): Promise<T> {
   return JSON.parse(out.result) as T;
 }
 const sleep = (ms: number) => Bun.sleep(ms);
-// new screenshots go here, out of git (build/ is ignored)
+// failure screenshots go here, out of git (build/ is ignored)
 const SHOTS = resolve(import.meta.dir, "../../build/layout-shots");
 
 // open sets the window (zoom 2 is half the CSS px at 2 device px each) and the colour scheme, then loads the page.

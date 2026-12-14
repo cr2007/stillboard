@@ -43,6 +43,7 @@ func main() {
 // run takes the device lock and runs the test for dur: a scan only, or a held link (hold), or a link each cycle.
 // poll is the time between two link reads.
 func run(dur time.Duration, hold bool, cycle, poll time.Duration) error {
+	// Step 1: check the flags and take the device lock.
 	if hold && cycle > 0 {
 		return errors.New("give -hold or -cycle, not both")
 	}
@@ -56,6 +57,7 @@ func run(dur time.Duration, hold bool, cycle, poll time.Duration) error {
 		}
 		defer unlock()
 	}
+	// Step 2: run the test until dur ends or Ctrl-C.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, dur)
@@ -68,6 +70,7 @@ func run(dur time.Duration, hold bool, cycle, poll time.Duration) error {
 	if ctx.Err() != nil {
 		err = nil // the end of the run, not a failure
 	}
+	// Step 3: print the press counts. The error goes out scrubbed.
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.line(time.Now(), "", fmt.Sprintf("end: presses seen in adverts %d, over the link %d", p.presses["advert"], p.presses["link"]))

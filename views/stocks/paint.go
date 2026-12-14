@@ -233,6 +233,7 @@ func tile(c *screen.Canvas, r image.Rectangle, pad, radius int, lab, vs screen.S
 // wide and one column gives cells under 50 px high. A wide cell has the text at the left and a filled line at the
 // right; a tall cell is a small tile, with the line under the text.
 func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
+	// Step 1: find the columns, the cell count and the cell height.
 	const gap, minH, leftW = 4, 50, 84
 	n := len(ts)
 	cols := 1
@@ -243,6 +244,7 @@ func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
 	rows := (n + cols - 1) / cols
 	colR := screen.Columns(box, cols, gap)
 	ch := (box.Dy() - (rows-1)*gap) / rows
+	// Step 2: paint each cell: a small tile when it is tall, else the text at the left and the line at the right.
 	for i, t := range ts[:n] {
 		col := colR[i%cols]
 		y := box.Min.Y + i/cols*(ch+gap)

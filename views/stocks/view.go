@@ -134,12 +134,14 @@ func (v *View) ask(ctx context.Context, key string, now time.Time) (map[int]tick
 	got := make(map[int]tick)
 	due, asked := v.slot(now), 0
 	for i, t := range v.snapshot() {
+		// Step 1: skip a ticker that cannot have a new close.
 		if !t.at.IsZero() && !t.at.Before(due) {
 			continue // fetched since the last fetch_at, for example before a reorder
 		}
 		if !t.at.IsZero() && usClosedSince(t.sym, t.at, now) {
 			continue // a weekend: the answer would be the same close
 		}
+		// Step 2: wait for the gap after the last request, then ask.
 		if asked++; asked > 1 && callGap > 0 { // the free key allows about one request a second
 			select {
 			case <-ctx.Done():
@@ -154,6 +156,7 @@ func (v *View) ask(ctx context.Context, key string, now time.Time) (map[int]tick
 			}
 			return got, stOffline, err
 		}
+		// Step 3: keep the series, or the bad answer. A key or limit error ends the pass.
 		s, oc, err := parse(body)
 		switch oc {
 		case okData:
@@ -346,12 +349,7 @@ func (v *View) fetchAt() (int, int) {
 func (v *View) Bar(now time.Time) (string, string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	newest := ""
-	for _, t := range v.ticks {
-		if n := len(t.dates); n > 0 && t.dates[n-1] > newest {
-			newest = t.dates[n-1]
-		}
-	}
+	// Step 1: name a failure, with the time of the last good data.
 	switch v.st {
 	case stNoKey:
 		return "Stocks", "no key"
@@ -369,6 +367,13 @@ func (v *View) Bar(now time.Time) (string, string) {
 			w = at.Format("2 Jan")
 		}
 		return "Stocks", word + ", data " + w
+	}
+	// Step 2: else name the day of the newest close.
+	newest := ""
+	for _, t := range v.ticks {
+		if n := len(t.dates); n > 0 && t.dates[n-1] > newest {
+			newest = t.dates[n-1]
+		}
 	}
 	if newest == "" {
 		return "Stocks", ""

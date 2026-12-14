@@ -43,10 +43,9 @@ func NewSet(dir string, trig chan<- string, log *log.Logger) *Set {
 	return &Set{dir: dir, trig: trig, log: log, runs: map[string]*run{}}
 }
 
-// Sync starts a runner for each data view that is on, and for each data view that the mashup shows while the mashup
-// is on. It stops the other runners. A view whose config entry changed (not only "on") is made again and is ready at
-// once, so it holds no frame (the NEEDS YOU overlay). A view with a Carry method takes the data of the view it
-// replaces; another view paints with no data until its first fetch. The runners end with ctx.
+// Sync runs the data views that are on or that an on mashup shows, and stops the others. A view whose entry changed
+// (not only "on") is made again and is ready at once, so it holds no frame (the NEEDS YOU overlay). A view with a
+// Carry method takes the data of the old one; another paints no data until its first fetch. The runners end with ctx.
 func (s *Set) Sync(ctx context.Context, vs []config.View) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

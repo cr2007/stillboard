@@ -95,6 +95,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 
 // parse reads the gh output. It gives the reset time only when the rate limit is spent.
 func parse(out []byte) ([]day, time.Time, error) {
+	// Step 1: decode the answer.
 	var r struct {
 		Data struct {
 			Viewer struct {
@@ -118,6 +119,7 @@ func parse(out []byte) ([]day, time.Time, error) {
 	if err := json.Unmarshal(out, &r); err != nil {
 		return nil, time.Time{}, err
 	}
+	// Step 2: list the days. An answer with no day is an error.
 	var days []day
 	for _, w := range r.Data.Viewer.ContributionsCollection.ContributionCalendar.Weeks {
 		for _, d := range w.ContributionDays {
@@ -127,6 +129,7 @@ func parse(out []byte) ([]day, time.Time, error) {
 	if len(days) == 0 {
 		return nil, time.Time{}, errors.New("contrib: no calendar days in the answer")
 	}
+	// Step 3: give the reset time when the limit is spent.
 	var reset time.Time
 	if r.Data.RateLimit.Remaining == 0 {
 		reset = r.Data.RateLimit.ResetAt
@@ -321,7 +324,8 @@ func layout(area image.Rectangle, nm, labH, gapX, gapY int) (cols, p int) {
 	return cols, min(best, 26)
 }
 
-// paint: month tiles as wall-calendar grids (weeks are rows, Sunday first), the month total above each tile.
+// paint draws the month tiles as wall-calendar grids (weeks are rows, Sunday first), with the month total above each
+// tile, under the year total and the streak.
 func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	// Step 1: get the counts and the level thresholds.
 	sm := views.Compact(box)

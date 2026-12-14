@@ -187,7 +187,7 @@ func (l *Link) listen() error {
 	return err
 }
 
-// scanStopLimit is how long [Link.stopScan] waits. The library bounds each D-Bus call of the scan stop at 30 s; a send waits less.
+// scanStopLimit is how long [Link.stopScan] waits. The library bounds each D-Bus call of the stop at 30 s.
 var scanStopLimit = 10 * time.Second
 
 // stopScan stops the scan and waits for its end. One process can run one scan, so a connect needs it stopped.

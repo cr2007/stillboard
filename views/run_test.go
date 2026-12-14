@@ -26,9 +26,10 @@ type fake struct {
 	mu      sync.Mutex
 	fetches []time.Time
 	last    time.Time
-	dead    bool // the fetch context had no deadline
-	carried View // the view that Carry took data from
-	stale   bool // Stale was called
+	dead    bool          // the fetch context had no deadline
+	carried View          // the view that Carry took data from
+	stale   bool          // Stale was called
+	gate    chan struct{} // nil, or a fetch waits until it closes
 }
 
 func (f *fake) Carry(old View) { f.carried = old }
@@ -36,6 +37,9 @@ func (f *fake) Carry(old View) { f.carried = old }
 func (f *fake) Stale() { f.stale = true }
 
 func (f *fake) Fetch(ctx context.Context, now time.Time) error {
+	if f.gate != nil {
+		<-f.gate
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := ctx.Deadline(); !ok {
@@ -72,6 +76,7 @@ type rig struct {
 	made  []*fake
 	every time.Duration
 	err   error
+	gate  chan struct{} // given to each fake made after it is set
 	trig  chan string
 	log   strings.Builder
 	set   *Set
@@ -85,7 +90,7 @@ func newRig(t *testing.T) *rig {
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		f := &fake{name: cfg.Name, cfg: cfg, every: r.every, err: r.err}
+		f := &fake{name: cfg.Name, cfg: cfg, every: r.every, err: r.err, gate: r.gate}
 		r.made = append(r.made, f)
 		return f
 	}
@@ -229,10 +234,14 @@ func TestSyncMashup(t *testing.T) {
 		if r.set.Ready("mashup") {
 			t.Fatal("the mashup is ready before Sync")
 		}
+		// the fetches wait at a gate: the runners start at once, so a free fetch could end before this check
+		r.gate = make(chan struct{})
 		r.set.Sync(ctx, views("mashup"))
+		synctest.Wait()
 		if r.set.Ready("mashup") {
 			t.Fatal("the mashup is ready before its views fetched")
 		}
+		close(r.gate)
 		synctest.Wait()
 		for _, n := range []string{"contributions", "repos", "stocks"} {
 			if r.view(n) == nil {

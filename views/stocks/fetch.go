@@ -115,7 +115,7 @@ func parse(body []byte) (series, outcome, error) {
 // get makes one call. Errors never carry the URL, so the key stays out of logs.
 func (v *View) get(ctx context.Context, key, sym string) ([]byte, error) {
 	q := url.Values{"function": {"TIME_SERIES_DAILY"}, "symbol": {sym}, "apikey": {key}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.BaseURL+"?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.base+"?"+q.Encode(), nil)
 	if err != nil {
 		return nil, errors.New("bad request")
 	}

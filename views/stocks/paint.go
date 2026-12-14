@@ -141,11 +141,10 @@ func spark(c *screen.Canvas, r image.Rectangle, v []float64, fill bool) {
 // Paint draws the tiles in box, or a compact layout when [views.Compact] says so.
 func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
-	ts := append([]tick(nil), v.ticks...)
-	note := v.notice()
+	ts, noKey := append([]tick(nil), v.ticks...), v.st == stNoKey
 	v.mu.Unlock()
-	if note != "" {
-		paintNotice(c, box, note)
+	if noKey {
+		paintNotice(c, box, "Set the stock key in the app")
 		return
 	}
 	if len(ts) == 0 {

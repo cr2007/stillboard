@@ -49,6 +49,32 @@ jobs:
             go test -race -count=1 -timeout 20m ./...
           fi
 
+  test-32bit:
+    # 32-bit builds: x86 runs natively on the x86-64 runner; 32-bit ARM (older Raspberry Pi) runs under QEMU.
+    # No cgo, so the window code and the race detector are out; the board, loop and views code is in.
+    name: test (linux ${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ['386', arm]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - if: matrix.arch == 'arm'
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm
+      - name: Test
+        env:
+          CGO_ENABLED: '0'
+          GOARCH: ${{ matrix.arch }}
+          GOARM: '7'
+        run: go test -count=1 -timeout 25m ./...
+
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

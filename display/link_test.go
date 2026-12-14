@@ -454,7 +454,7 @@ func TestChemistryNeedsAdvert(t *testing.T) {
 
 func TestScrubName(t *testing.T) {
 	l, _, _ := linkNew(t)
-	l.known = []string{"AA:BB:CC:DD:EE:FF", "AABBCCDDEEFF"}
+	l.addr = "AA:BB:CC:DD:EE:FF"
 	for _, c := range []struct{ name, in, want string }{
 		{"Board", "write Board failed", "write <display> failed"},
 		{"Board", "write board failed", "write <display> failed"},

@@ -34,7 +34,7 @@ func FuzzScrub(f *testing.F) {
 			b[i] = fmt.Sprintf("%02X", byte(mac>>(8*(5-i))))
 		}
 		addr := strings.Join(b, ":")
-		l := &Link{name: name, known: []string{addr, strings.ReplaceAll(addr, ":", "")}}
+		l := &Link{name: name, addr: addr}
 		// Step 1: the name with edge characters, as is, in capitals or in small letters.
 		forms := []string{name, low}
 		if up := strings.ToUpper(name); strings.EqualFold(up, name) && utf8.RuneCountInString(up) == utf8.RuneCountInString(name) {

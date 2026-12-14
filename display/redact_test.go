@@ -10,7 +10,7 @@ import (
 
 // No form of the address and no copy of the name gets through scrub, and the error chain stays.
 func TestScrubHidesAll(t *testing.T) {
-	l := &Link{known: []string{"0A:1B:2C:3D:4E:5F", "0A1B2C3D4E5F"}, name: "Desk Panel"}
+	l := &Link{addr: "0A:1B:2C:3D:4E:5F", name: "Desk Panel"}
 	for _, s := range []string{
 		"connect 0A:1B:2C:3D:4E:5F: refused",
 		"connect 0a:1b:2c:3d:4e:5f: refused",

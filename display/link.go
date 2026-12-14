@@ -48,8 +48,8 @@ type Link struct {
 
 	dev      device
 	unlock   func()
-	known    []string // the address of the last connect, in two forms, in memory only
-	name     string   // the device name of the last connect, in memory only, for scrub
+	addr     string // the address of the last connect, in memory only
+	name     string // the device name of the last connect, in memory only, for scrub
 	upload   opendisplay.UploadOptions
 	compress bool
 	rebooted bool
@@ -213,12 +213,7 @@ func (l *Link) Size() Size { return l.size }
 func (l *Link) Name() string { return l.name }
 
 // Address is the address of the last connect, or "". Show it only in the app window.
-func (l *Link) Address() string {
-	if len(l.known) == 0 {
-		return ""
-	}
-	return l.known[0]
-}
+func (l *Link) Address() string { return l.addr }
 
 // Chirp plays the chirp with no frame. Its error is scrubbed.
 func (l *Link) Chirp(ctx context.Context) error { return l.fresh(ctx, l.buzz) }
@@ -351,8 +346,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		return errors.New("another display answered; restart stillboard to use it")
 	}
 	if found.Address != "" {
-		// the key file name holds the address with no colons
-		l.known = []string{found.Address, strings.ReplaceAll(found.Address, ":", "")}
+		l.addr = found.Address
 	}
 	if found.Name != "" {
 		l.name = found.Name
@@ -429,8 +423,8 @@ func (l *Link) release() error {
 	return err
 }
 
-// scrub gives err with the known address (also in its key file form), the name (4 or more characters) and every
-// MAC address as "<display>", by [ble.Redact]. The result wraps err.
+// scrub gives err with the address of the last connect (also in its key file form), the name (4 or more
+// characters) and every MAC address as "<display>", by [ble.Redact]. The result wraps err.
 func (l *Link) scrub(err error) error {
 	// Redact matches the name as runes and also as raw bytes, so a name with invalid UTF-8 goes raw
 	return ble.Redact(err, ble.Found{Address: l.Address(), Name: l.name})

@@ -466,7 +466,8 @@ func TestScrubName(t *testing.T) {
 		{"Disp+", "dev Disp+ gone", "dev <display> gone"},
 		{"(Desk)", "dev (Desk) gone", "dev <display> gone"},
 		{"\u00c9co1", "\u00c9co1 gone", "<display> gone"},
-		{"Tag", "a Tag here", "a Tag here"}, // under 4 characters: not scrubbed
+		{"000\x83", "dev 000\x83 gone", "dev <display> gone"}, // the advert name is raw bytes: invalid UTF-8 must not panic
+		{"Tag", "a Tag here", "a Tag here"},                   // under 4 characters: often a common word, not scrubbed
 	} {
 		l.name = c.name
 		if got := l.scrub(errors.New(c.in)).Error(); got != c.want {
@@ -486,13 +487,21 @@ func TestKeyFileAddress(t *testing.T) {
 	}
 }
 
+// A config that does not parse, or that has no display, gives an error (not a panic) and frees the lock.
 func TestConfigErrorFreesLock(t *testing.T) {
-	l, d, lockPath := linkNew(t)
-	d.cfg = []byte{1}
-	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err == nil || err == ErrSize {
-		t.Fatalf("Send = %v, want a config error", err)
+	noDisplay, err := config.Serialize(&config.Config{System: &config.SystemConfig{}, Manufacturer: &config.ManufacturerData{},
+		Power: &config.PowerOption{}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	linkLockFree(t, lockPath)
+	for _, cfg := range [][]byte{{1}, noDisplay} {
+		l, d, lockPath := linkNew(t)
+		d.cfg = cfg
+		if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err == nil || err == ErrSize {
+			t.Fatalf("config %x: Send = %v, want a config error", cfg, err)
+		}
+		linkLockFree(t, lockPath)
+	}
 }
 
 func TestSizeChangedHeld(t *testing.T) {

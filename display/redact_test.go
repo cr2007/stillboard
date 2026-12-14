@@ -33,19 +33,3 @@ func TestScrubHidesAll(t *testing.T) {
 		}
 	}
 }
-
-// The advert name is raw bytes. A name with invalid UTF-8 must not panic, and it is hidden.
-func TestScrubInvalidName(t *testing.T) {
-	l := &Link{name: "000\x83"}
-	if got := l.scrub(errors.New("dev 000\x83 gone")).Error(); got != "dev <display> gone" {
-		t.Errorf("got %q, want %q", got, "dev <display> gone")
-	}
-}
-
-// A name under 4 characters is often a common word: scrub keeps it.
-func TestScrubShortName(t *testing.T) {
-	l := &Link{name: "Tag"}
-	if got := l.scrub(errors.New("a Tag here")).Error(); got != "a Tag here" {
-		t.Errorf("got %q", got)
-	}
-}

@@ -138,10 +138,7 @@ func spark(c *screen.Canvas, r image.Rectangle, v []float64, fill bool) {
 	c.Fill(image.Rect(r.Max.X-3, ly-2, r.Max.X+2, ly+3), screen.Black, 2)
 }
 
-// small reports whether a box gets a compact layout (strip panels and mashup quadrants).
-func small(b image.Rectangle) bool { return b.Dy() < 180 || b.Dx() < 300 }
-
-// Paint draws the tiles in box. A small box gets the compact layout.
+// Paint draws the tiles in box, or a compact layout when [views.Compact] says so.
 func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
 	ts := append([]tick(nil), v.ticks...)
@@ -155,7 +152,7 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 		return
 	}
 	switch {
-	case !small(box):
+	case !views.Compact(box):
 		paintTiles(c, box, ts)
 	case box.Dx() >= 340 || box.Dy() > box.Dx() && box.Dx() >= 180: // a wide or a tall mashup quadrant
 		paintCells(c, box, ts)

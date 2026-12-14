@@ -98,9 +98,6 @@ func TestMonthLayout(t *testing.T) {
 	if n := monthTotal(idx, ms[3]); n != 3 {
 		t.Errorf("month total %d", n)
 	}
-	if !small(image.Rect(0, 0, 365, 173)) || !small(image.Rect(0, 0, 500, 100)) || small(image.Rect(0, 0, 400, 300)) {
-		t.Error("compact rule")
-	}
 }
 
 // A fetch late in the day comes back at midnight, so the today ring moves then.

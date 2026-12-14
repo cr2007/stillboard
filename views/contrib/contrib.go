@@ -184,9 +184,6 @@ func notice(c *screen.Canvas, box image.Rectangle, line string) {
 	c.Text(box.Min.X+(box.Dx()-st.Width(line))/2, box.Min.Y+(box.Dy()-st.LineHeight)/2, st, line)
 }
 
-// small reports whether a box gets the compact layout (strip panels and mashup quadrants).
-func small(b image.Rectangle) bool { return b.Dy() < 180 || b.Dx() < 300 }
-
 // thresholds are the quartiles of the days with contributions. GitHub's own levels follow the maximum, so one
 // busy day puts most days in level 1. Quartiles spread the four greys.
 func thresholds(days []day) [3]int {
@@ -327,7 +324,7 @@ func layout(area image.Rectangle, nm, labH, gapX, gapY int) (cols, p int) {
 // paint: month tiles as wall-calendar grids (weeks are rows, Sunday first), the month total above each tile.
 func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	// Step 1: get the counts and the level thresholds.
-	sm := small(box)
+	sm := views.Compact(box)
 	idx, th := index(days), thresholds(days)
 	nm := 12
 	if sm {

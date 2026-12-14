@@ -131,7 +131,7 @@ func topLine(rs []repo) (line string, prs, issues, stars int) {
 	return
 }
 
-// Paint draws the view in box: the full layout, or the compact one under 180 px high or 300 px wide.
+// Paint draws the view in box: the full layout, or the compact one when [views.Compact] says so.
 func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
 	rs, have, st := append([]repo(nil), v.repos...), v.have, v.st
@@ -142,7 +142,7 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	case st == views.GHNoLogin:
 		notice(c, box, "Run gh auth login on this machine")
 	case have:
-		if box.Dy() < 180 || box.Dx() < 300 {
+		if views.Compact(box) {
 			compact(c, box, rs, now)
 		} else {
 			full(c, box, rs, now)

@@ -25,15 +25,16 @@ var (
 	ink   = color.NRGBA{31, 34, 38, 255}
 )
 
-// glyph draws the board icon at n px. Under 20 px its three dots join.
+// glyph draws the board icon at n px and gives a test for ink at (x, y).
 func glyph(n int) func(x, y int) bool {
 	g := screen.NewSize(n, n, false)
 	icons.Draw(g, 0, 0, n, agents.Working)
 	return func(x, y int) bool { return g.ColorIndexAt(x, y) == 1 }
 }
 
+// main writes resources/icon.png and app/tray.png.
 func main() {
-	// The app icon: 1024 px, the 20 px board icon 28 times on a paper tile with the corners of the MyGo default icon.
+	// Step 1: the app icon: the 20 px board icon 28 times on a 1024 px paper tile with the MyGo icon corners.
 	const size, n, scale, inset, radius = 1024, 20, 28, 100.0, 185.0
 	on := glyph(n)
 	app := image.NewNRGBA(image.Rect(0, 0, size, size))
@@ -58,7 +59,7 @@ func main() {
 	}
 	write("resources/icon.png", app)
 
-	// The tray icon: the 32 px board icon, black on clear, so that macOS can tint it.
+	// Step 2: the tray icon: the 32 px board icon, black on clear, so that macOS can tint it.
 	on = glyph(32)
 	tray := image.NewNRGBA(image.Rect(0, 0, 32, 32))
 	for y := range 32 {
@@ -71,6 +72,7 @@ func main() {
 	write("app/tray.png", tray)
 }
 
+// write saves img as a PNG file at path, or stops the program.
 func write(path string, img image.Image) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		log.Fatal(err)

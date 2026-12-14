@@ -250,13 +250,8 @@ type fitTree struct {
 	cut         bool  // the tree is off the board
 }
 
-// rows gives the board rows of t: 0 when it is cut.
-func (t *fitTree) rows() int {
-	if t.cut {
-		return 0
-	}
-	return 1 + t.k + t.kb + t.keep
-}
+// rows gives the board rows of t.
+func (t *fitTree) rows() int { return 1 + t.k + t.kb + t.keep }
 
 // Page gives the rows and the "N more agents" count of board page k (0 is page 1, k wraps round) and the page
 // count. A page exists only when fit cuts whole trees at the end: page k+1 is fit on the trees that page k cut,
@@ -369,10 +364,7 @@ func fit(rows []Row, slots int) (shown []Row, more int, cut []Row) {
 			}
 		}
 		total -= last.rows()
-		more += 1 + len(last.busy)
-		if last.keep > 0 { // else its idle panes are in more already
-			more += len(last.idle)
-		}
+		more += 1 + len(last.busy) // rule 4 counted its idle panes
 		last.cut = true
 	}
 	// Step 4: make the rows of the trees that stay, with the fold rows.

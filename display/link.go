@@ -28,7 +28,7 @@ const foundFor = time.Minute
 
 // device is what Link uses of *opendisplay.Device.
 type device interface {
-	ReadConfig() ([]byte, error)
+	Config() (*config.Config, error)
 	ReadMSD() ([]byte, error)
 	Update(p *image.Paletted, f opendisplay.Frame, state *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error)
 	Buzzer(instance byte, cfg payload.BuzzerActivateConfig) error
@@ -233,11 +233,7 @@ func (l *Link) buzz() error {
 // CLI "volume -set" does. The raw config holds the device key: it stays in memory. Its error is scrubbed.
 func (l *Link) SetVolume(ctx context.Context, v int) error {
 	return l.fresh(ctx, func() error {
-		raw, err := l.dev.ReadConfig()
-		if err != nil {
-			return err
-		}
-		c, err := config.Parse(raw, false)
+		c, err := l.dev.Config()
 		if err != nil {
 			return err
 		}
@@ -358,17 +354,12 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	}
 	// Step 3: read the advert of the connect for the reboot flag and the battery.
 	l.dev = dev
-	a, aerr := advert.Parse(found.MSD)
-	l.rebooted = aerr == nil && a.RebootFlag
-	if aerr == nil {
+	l.rebooted = found.Rebooted()
+	if a, err := advert.Parse(found.MSD); err == nil {
 		sent.MV, sent.Seen = a.BatteryMV, time.Now()
 	}
-	// Step 4: read the device config and set the upload options from it. ReadConfig also sets the session timeout.
-	raw, err := dev.ReadConfig()
-	if err != nil {
-		return err
-	}
-	cfg, err := config.Parse(raw, false)
+	// Step 4: read the device config and set the upload options from it. Config also sets the session timeout.
+	cfg, err := dev.Config()
 	if err != nil {
 		return err
 	}
@@ -381,11 +372,8 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	}
 	l.inputs = cfg.BinaryInputs
 	d := cfg.Displays[0] // Capabilities checked that there is one
-	l.upload = opendisplay.UploadOptions{
-		Pipe: d.SupportsPipeWrite(), StreamingDecompress: d.SupportsStreamingDecompression(),
-		Partial: imaging.PartialUpdateSupport(d.PartialUpdateSupport), Scheme: imaging.ColorScheme(caps.ColorScheme),
-	}
-	l.compress = d.SupportsZip() || d.SupportsStreamingDecompression()
+	l.upload = opendisplay.UploadOptionsFor(d)
+	l.compress = d.SupportsZlib()
 	// Step 5: check the size. A new size gives ErrSize, so the caller paints again.
 	s := Size{Width: int(caps.Width), Height: int(caps.Height), Rotation: caps.Rotation, Scheme: int(caps.ColorScheme),
 		Buttons: len(cfg.BinaryInputs) > 0}

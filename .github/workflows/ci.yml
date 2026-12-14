@@ -90,9 +90,14 @@ jobs:
 
   tlc:
     # The TLA+ models of the loop and the buttons (spec/tla). Each config must give the result it names.
-    name: TLA+ models
+    # Two shards: tlc.sh takes every second config, so a new config always runs in one of them.
+    name: TLA+ models (${{ matrix.shard }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -100,6 +105,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - run: scripts/tlc.sh
+        env:
+          TLC_SHARD: ${{ matrix.shard }}/2
 
   ui:
     # The page tests run in the engine each system ships: WebKitGTK, WKWebView or WebView2.

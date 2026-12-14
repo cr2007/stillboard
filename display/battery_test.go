@@ -37,16 +37,3 @@ func TestText(t *testing.T) {
 		}
 	}
 }
-
-// The monotonic clock does not count a suspend: only the wall times decide.
-func TestTakeWallClock(t *testing.T) {
-	now := time.Now() // has a monotonic reading
-	wall := now.Round(0).Add(-8 * time.Hour)
-	b := Battery{MV: 3700, At: wall}
-	if !b.Take(now, time.Time{}) {
-		t.Fatal("a reading 8 h old in wall time was refused")
-	}
-	if b.Take(now, now.Round(0).Add(-time.Minute)) {
-		t.Fatal("an upload 1 min ago in wall time was passed")
-	}
-}

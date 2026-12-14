@@ -163,10 +163,14 @@ func newRig(t *testing.T) *rig {
 }
 
 // run starts Run and lets its first pass end. Run stops at the end of the test.
-func (r *rig) run(t *testing.T) {
+func (r *rig) run(t *testing.T) { r.start(t, nil, r.d) }
+
+// start starts Run with the focus function focus and the display d, and lets its first pass end. Run stops at the
+// end of the test.
+func (r *rig) start(t *testing.T, focus func(context.Context, agents.Agent) error, d Display) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, r.cfg, r.tu.List, nil, r.trig, r.d, log.New(r.log, "", 0), r.hook) }()
+	go func() { done <- Run(ctx, r.cfg, r.tu.List, focus, r.trig, d, log.New(r.log, "", 0), r.hook) }()
 	r.stop = sync.OnceValue(func() error { cancel(); return <-done })
 	r.cancel = cancel
 	t.Cleanup(func() { r.stop() })
@@ -429,17 +433,6 @@ func TestFocusedNoOverlay(t *testing.T) {
 		r.at(4 * time.Minute)
 		r.wantTimes(t, 0, 5*time.Second)
 		noChirp(t, r, -1)
-	})
-}
-
-func TestEqualFrame(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		r.run(t)
-		r.at(10 * time.Second)
-		r.fire()
-		r.at(4 * time.Minute)
-		r.wantTimes(t, 0)
 	})
 }
 
@@ -874,19 +867,22 @@ func TestHookChirpVolume(t *testing.T) {
 	})
 }
 
-// The window saves the config and wakes the loop: a write with the same size and mod time is not missed.
-func TestHookConfig(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		r.writeCfg(t, `{"display":{"mode":"per_update"}}`)
-		r.hooked()
-		r.run(t)
-		r.writeCfg(t, `{"display":{"mode":"held"}}      `)
-		r.do(Command{Do: "config"})
-		if s := r.last(t); s.Mode != "held" {
-			t.Fatalf("mode %q, want held", s.Mode)
-		}
-	})
+// The window saves the config, then wakes the loop with "config", or with "volume" after it wrote alerts.volume.
+// Both read the config again: a write with the same size and mod time is not missed.
+func TestHookReadsConfig(t *testing.T) {
+	for _, c := range []Command{{Do: "config"}, {Do: "volume", Volume: 20}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.writeCfg(t, `{"display":{"mode":"per_update"}}`)
+			r.hooked()
+			r.run(t)
+			r.writeCfg(t, `{"display":{"mode":"held"}}      `)
+			r.do(c)
+			if s := r.last(t); s.Mode != "held" {
+				t.Fatalf("%s: mode %q, want held", c.Do, s.Mode)
+			}
+		})
+	}
 }
 
 // A command that waits at a quit does not run with the canceled context.
@@ -908,21 +904,6 @@ func TestHookNoCommandAfterQuit(t *testing.T) {
 			}
 		})
 	}
-}
-
-// The volume command also reads the config again: the app wrote alerts.volume before it.
-func TestHookVolumeReadsConfig(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		r.writeCfg(t, `{"display":{"mode":"per_update"}}`)
-		r.hooked()
-		r.run(t)
-		r.writeCfg(t, `{"display":{"mode":"held"}}      `)
-		r.do(Command{Do: "volume", Volume: 20})
-		if s := r.last(t); s.Mode != "held" {
-			t.Fatalf("mode %q, want held", s.Mode)
-		}
-	})
 }
 
 // Done, errored and limit rows do not keep the 5-min tick running; a wait does.
@@ -1029,7 +1010,8 @@ func TestSkipLog(t *testing.T) {
 	})
 }
 
-// A trigger that leaves the frame as it was logs the event and the same frame. The frame line logs once.
+// A trigger that leaves the frame as it was sends nothing, and logs the event and the same frame. The frame line
+// logs once.
 func TestSameFrameLog(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
@@ -1044,6 +1026,8 @@ func TestSameFrameLog(t *testing.T) {
 		if count("tuios event\n") != 2 || count("frame is the same as the last send\n") != 1 {
 			t.Fatalf("want two event lines and one same-frame line\nlog:\n%s", r.log)
 		}
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0)
 	})
 }
 

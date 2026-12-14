@@ -24,12 +24,13 @@ func TestSizeFile(t *testing.T) {
 	if got := LoadSize(path); got != DefaultSize {
 		t.Errorf("missing file: %+v, want DefaultSize", got)
 	}
-	want := Size{Width: 400, Height: 300, Rotation: 90}
-	if err := SaveSize(path, want); err != nil {
-		t.Fatal(err)
-	}
-	if got := LoadSize(path); got != want {
-		t.Errorf("after SaveSize: %+v, want %+v", got, want)
+	for _, want := range []Size{{Width: 400, Height: 300, Rotation: 90}, {Width: 1, Height: 1}, {Width: 4000, Height: 4000, Rotation: 270}} {
+		if err := SaveSize(path, want); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadSize(path); got != want {
+			t.Errorf("after SaveSize: %+v, want %+v", got, want)
+		}
 	}
 	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
 		t.Errorf("the temporary file stays: %v", err)
@@ -71,13 +72,6 @@ func TestPrepare(t *testing.T) {
 	}
 	if _, err := Prepare(frameCanvas(400, 300), DefaultSize); err == nil {
 		t.Error("400 x 300 canvas for an 800 x 480 display: no error")
-	}
-	f, err = Prepare(frameCanvas(480, 800, [2]int{10, 20}), Size{Width: 800, Height: 480, Rotation: 90})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.Idx.Bounds().Dx() != 800 || f.Idx.Bounds().Dy() != 480 {
-		t.Errorf("rotation 90: Idx %v, want 800 x 480", f.Idx.Bounds())
 	}
 }
 

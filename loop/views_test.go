@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -140,13 +141,9 @@ func (r *rig) writeViews(t *testing.T, on ...string) {
 	}
 }
 
+// sawView reports whether a status had View v.
 func (r *rig) sawView(v string) bool {
-	for _, s := range r.statuses() {
-		if s.View == v {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(r.statuses(), func(s Status) bool { return s.View == v })
 }
 
 // Next view and Show view switch at once, past the gap, with a full refresh. A view that is off does not show.

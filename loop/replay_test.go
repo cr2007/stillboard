@@ -226,7 +226,7 @@ func replay(t *testing.T, lines []traceLine, cfg string, start time.Time) []pane
 		if !start.IsZero() && start.Before(first) {
 			first = start
 		}
-		shift := first.Sub(time.Now()) / week * week
+		shift := time.Until(first) / week * week
 		time.Sleep(time.Until(first.Add(-shift)))
 		at := func(l traceLine) time.Time { return time.Unix(0, l.T).Add(-shift) }
 		moved := func(l traceLine) []agents.Agent {

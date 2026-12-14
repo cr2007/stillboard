@@ -51,6 +51,7 @@ func (l *loop) buttons(ctx context.Context, r buttons.Report) string {
 
 // press runs the action of a press. It gives "send" or "full" for a frame at once, else "".
 func (l *loop) press(ctx context.Context, a buttons.Action) string {
+	// Step 1: a white button switches the view.
 	if a == buttons.PrevView || a == buttons.NextView {
 		c := Command{Do: "next"}
 		if a == buttons.PrevView {
@@ -60,6 +61,7 @@ func (l *loop) press(ctx context.Context, a buttons.Action) string {
 		l.log.Printf("button: %s view, now %s", c.Do, l.view)
 		return force
 	}
+	// Step 2: green focuses the next pane that needs the person.
 	now := time.Now()
 	if p, ok := buttons.GreenTarget(l.m, l.btn.last); ok {
 		l.btn.last, l.btn.focusAt = p.Window, now
@@ -69,6 +71,7 @@ func (l *loop) press(ctx context.Context, a buttons.Action) string {
 		}
 		return "" // the window-focused event of tuios gives the frame
 	}
+	// Step 3: else green shows the next board page.
 	if l.view != "agents" {
 		l.log.Print("button: no pane to focus, and the board is not on the display")
 		return ""

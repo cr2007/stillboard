@@ -32,7 +32,7 @@ func TestScheduleProp(t *testing.T) {
 		spent := rapid.Bool().Draw(t, "spent")
 		reset := now.Add(time.Duration(rapid.Int64Range(-2*3600, 3*365*24*3600).Draw(t, "reset")) * time.Second)
 		answer := rapid.SampledFrom([]string{"ok", "offline", "rate limit"}).Draw(t, "answer")
-		run := func(context.Context, string, ...string) ([]byte, error) {
+		run := func(context.Context, ...string) ([]byte, error) {
 			switch answer {
 			case "offline":
 				return nil, errors.New("dial tcp: lookup api.github.com: no such host")

@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -30,7 +31,7 @@ func TestGHFailure(t *testing.T) {
 		name string
 		err  error
 		out  string
-		want int
+		want GHState
 	}{
 		{"not installed", fmt.Errorf("run: %w", exec.ErrNotFound), "", GHMissing},
 		{"no login", run("exit 4"), "", GHNoLogin},
@@ -69,5 +70,21 @@ func TestLookGH(t *testing.T) {
 	wantPath := fake(onPath)
 	if got := lookGH(brew); got != wantPath {
 		t.Errorf("PATH: got %q, want %q", got, wantPath)
+	}
+}
+
+// RunGH runs gh through [GHPath]: a gh on PATH runs and its output comes back. Both gh views use it.
+func TestRunGH(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake gh is a shell script")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\necho \"$1\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	out, err := RunGH(context.Background(), "api")
+	if err != nil || string(out) != "api\n" {
+		t.Fatalf("got %q, %v", out, err)
 	}
 }

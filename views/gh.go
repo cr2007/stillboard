@@ -1,6 +1,7 @@
 package views
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"path/filepath"
@@ -8,13 +9,28 @@ import (
 	"time"
 )
 
-// Kinds of a failed gh run, for the notices of the contributions and repos views.
+// GHState is the result of the last gh run of the contributions or repos view.
+type GHState int
+
+// The states of [GHState]. [GHFailure] gives all but GHOK.
 const (
-	GHOffline   = iota // any other failure, such as no network
-	GHMissing          // gh is not installed
-	GHNoLogin          // gh exits with code 4: no login
-	GHRateLimit        // the answer or the error text names a rate limit
+	GHOK        GHState = iota // the run gave data
+	GHOffline                  // any other failure, such as no network
+	GHMissing                  // gh is not installed
+	GHNoLogin                  // gh exits with code 4: no login
+	GHRateLimit                // the answer or the error text names a rate limit
 )
+
+// GHRunner runs gh with args and gives its standard output. Tests give a fake one.
+type GHRunner func(ctx context.Context, args ...string) ([]byte, error)
+
+// RunGH is the [GHRunner] of the real gh from [GHPath]. The error of a failed run keeps the stderr text. gh keeps
+// the token: stillboard never reads it.
+func RunGH(ctx context.Context, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, GHPath(), args...)
+	cmd.WaitDelay = 5 * time.Second // a child of gh that keeps the pipe open cannot hold the fetch after ctx ends
+	return cmd.Output()
+}
 
 // ResetBy gives the GitHub rate limit reset time, at most 1 h after now: GitHub resets each hour, so a later time is
 // wrong data, and it must not stop the fetches until a restart.
@@ -26,7 +42,7 @@ func ResetBy(reset, now time.Time) time.Time {
 }
 
 // GHFailure sorts the error of a gh run. out is its standard output; the standard error of an exit error counts too.
-func GHFailure(err error, out []byte) int {
+func GHFailure(err error, out []byte) GHState {
 	var ee *exec.ExitError
 	isExit := errors.As(err, &ee)
 	text := strings.ToLower(err.Error() + string(out))

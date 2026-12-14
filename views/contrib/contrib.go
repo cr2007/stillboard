@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"os/exec"
 	"slices"
 	"sort"
 	"sync"
@@ -23,32 +22,8 @@ func init() {
 	views.Register("contributions", func(config.View, string) views.View { return New(nil) })
 }
 
-// Runner runs a command and gives its output. Tests give a fake one.
-type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)
-
-// ExecRunner runs the real command. The error of a failed run keeps the stderr text.
-func ExecRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
-	if name == "gh" {
-		name = views.GHPath()
-	}
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.WaitDelay = 5 * time.Second // a child of gh that keeps the pipe open cannot hold the fetch after ctx ends
-	return cmd.Output()
-}
-
 // query asks for the calendar of the gh user and the rate limit.
 const query = `query { viewer { contributionsCollection { contributionCalendar { weeks { contributionDays { date contributionCount } } } } } rateLimit { remaining resetAt } }`
-
-// failure is the state of the last fetch. Only noGH and noLogin replace the graph with a notice.
-type failure int
-
-const (
-	ok failure = iota
-	offline
-	rateLimit
-	noGH
-	noLogin
-)
 
 const (
 	refresh = 60 * time.Minute
@@ -63,21 +38,21 @@ type day struct {
 
 // View is the contribution graph. A mutex guards its data.
 type View struct {
-	run Runner
+	run views.GHRunner
 
 	mu    sync.Mutex
 	days  []day
-	got   time.Time // time of the last good data
-	upd   time.Time // time of the last fetch that changed the data: "updated" shows it, so the same data paints the same frame
-	fail  failure
+	got   time.Time     // time of the last good data
+	upd   time.Time     // time of the last fetch that changed the data: "updated" shows it, so the same data paints the same frame
+	fail  views.GHState // only GHMissing and GHNoLogin replace the graph with a notice
 	next  time.Time
 	fresh bool // a first fetch has ended
 }
 
 // New makes a view. A nil runner runs the real gh.
-func New(run Runner) *View {
+func New(run views.GHRunner) *View {
 	if run == nil {
-		run = ExecRunner
+		run = views.RunGH
 	}
 	return &View{run: run}
 }
@@ -85,7 +60,7 @@ func New(run Runner) *View {
 // Fetch gets the calendar. On error it keeps the last good data and sets the failure state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	// Step 1: run gh and read the answer.
-	out, err := v.run(ctx, "gh", "api", "graphql", "--hostname", "github.com", "-f", "query="+query)
+	out, err := v.run(ctx, "api", "graphql", "--hostname", "github.com", "-f", "query="+query)
 	var days []day
 	var reset time.Time
 	if err == nil {
@@ -96,9 +71,9 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	v.fresh = true
 	// Step 2: on an error, keep the data and retry later.
 	if err != nil {
-		v.fail = classify(err, out)
+		v.fail = views.GHFailure(err, out)
 		v.next = now.Add(retry)
-		if v.fail == rateLimit {
+		if v.fail == views.GHRateLimit {
 			v.next = now.Add(30 * time.Minute)
 		}
 		return err
@@ -107,7 +82,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	if !slices.Equal(days, v.days) {
 		v.upd = now
 	}
-	v.days, v.got, v.fail = days, now, ok
+	v.days, v.got, v.fail = days, now, views.GHOK
 	v.next = now.Add(refresh)
 	if mid := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location()); mid.Before(v.next) {
 		v.next = mid // the today ring moves at 00:00, and only a fetch makes the runner repaint
@@ -116,19 +91,6 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		v.next = views.ResetBy(reset, now)
 	}
 	return nil
-}
-
-// classify gives the failure state of a failed gh run. See [views.GHFailure].
-func classify(err error, out []byte) failure {
-	switch views.GHFailure(err, out) {
-	case views.GHMissing:
-		return noGH
-	case views.GHNoLogin:
-		return noLogin
-	case views.GHRateLimit:
-		return rateLimit
-	}
-	return offline
 }
 
 // parse reads the gh output. It gives the reset time only when the rate limit is spent.
@@ -188,13 +150,13 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	defer v.mu.Unlock()
 	title = "Contributions"
 	if v.got.IsZero() { // a failed first fetch shows its sign with no data time
-		return title, map[failure]string{offline: "offline", rateLimit: "rate limit"}[v.fail]
+		return title, map[views.GHState]string{views.GHOffline: "offline", views.GHRateLimit: "rate limit"}[v.fail]
 	}
 	stamp := views.Stamp(v.got, now)
 	switch v.fail {
-	case offline:
+	case views.GHOffline:
 		return title, "offline, data " + stamp
-	case rateLimit:
+	case views.GHRateLimit:
 		return title, "rate limit, data " + stamp
 	}
 	return title, "updated " + views.Stamp(v.upd, now)
@@ -206,9 +168,9 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	days, fail, fresh := v.days, v.fail, v.fresh
 	v.mu.Unlock()
 	switch {
-	case fail == noGH:
+	case fail == views.GHMissing:
 		notice(c, box, "Install the GitHub CLI (gh)")
-	case fail == noLogin:
+	case fail == views.GHNoLogin:
 		notice(c, box, "Run gh auth login on this machine")
 	case fresh && len(days) > 0:
 		paint(c, box, days, now)

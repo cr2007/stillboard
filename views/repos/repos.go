@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"slices"
 	"sort"
 	"sync"
@@ -18,7 +17,7 @@ import (
 
 func init() {
 	views.Register("repos", func(cfg config.View, _ string) views.View {
-		return New(Config{Private: cfg.Private, ActiveDays: cfg.ActiveDays}, ExecRunner)
+		return New(Config{Private: cfg.Private, ActiveDays: cfg.ActiveDays}, views.RunGH)
 	})
 }
 
@@ -26,16 +25,6 @@ func init() {
 type Config struct {
 	Private    bool // show private repositories too
 	ActiveDays int  // show repositories pushed in the last N days: 1 to 365, 0 means 30
-}
-
-// Runner runs gh with args and gives its standard output. Tests give a fake one.
-type Runner func(ctx context.Context, args ...string) ([]byte, error)
-
-// ExecRunner runs the real gh binary. gh keeps the token: stillboard never reads it.
-func ExecRunner(ctx context.Context, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, views.GHPath(), args...)
-	cmd.WaitDelay = 5 * time.Second // a child of gh that keeps the pipe open cannot hold the fetch after ctx ends
-	return cmd.Output()
 }
 
 // ci is the CI state of the default branch.
@@ -58,17 +47,6 @@ type repo struct {
 	pushed     time.Time
 }
 
-// state is the state of the last fetch.
-type state int
-
-const (
-	stOK state = iota
-	stOffline
-	stRate
-	stNoGH   // gh is not installed
-	stNoAuth // gh is not logged in
-)
-
 const (
 	every = 15 * time.Minute // the time between two fetches
 	query = `query {
@@ -90,7 +68,7 @@ const (
 // View is the repositories view. It satisfies the views.View interface by its method set.
 type View struct {
 	cfg Config
-	run Runner
+	run views.GHRunner
 
 	mu      sync.Mutex
 	repos   []repo
@@ -99,11 +77,11 @@ type View struct {
 	changed time.Time // time of the last fetch that changed the data: "updated" shows it, so a fetch with the same data paints the same frame
 	tried   time.Time // time of the last fetch try
 	retryAt time.Time // set by a rate limit: the next try
-	st      state
+	st      views.GHState
 }
 
 // New makes the view. It limits ActiveDays to 1..365 (0 means 30).
-func New(cfg Config, run Runner) *View {
+func New(cfg Config, run views.GHRunner) *View {
 	switch {
 	case cfg.ActiveDays == 0:
 		cfg.ActiveDays = 30
@@ -202,16 +180,9 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	}
 	// Step 2: on an error, keep the data and set the state.
 	if err != nil {
-		switch views.GHFailure(err, out) {
-		case views.GHMissing:
-			v.st = stNoGH
-		case views.GHNoLogin:
-			v.st = stNoAuth
-		case views.GHRateLimit:
-			v.st = stRate
+		v.st = views.GHFailure(err, out)
+		if v.st == views.GHRateLimit {
 			v.retryAt = now.Add(every) // the reset time is not known here
-		default:
-			v.st = stOffline
 		}
 		return err
 	}
@@ -220,9 +191,9 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	if !v.have || !slices.Equal(rs, v.repos) {
 		v.changed = now
 	}
-	v.repos, v.have, v.dataAt, v.st = rs, true, now, stOK
+	v.repos, v.have, v.dataAt, v.st = rs, true, now, views.GHOK
 	if r.Data.RateLimit.Remaining == 0 && !r.Data.RateLimit.ResetAt.IsZero() {
-		v.st, v.retryAt = stRate, views.ResetBy(r.Data.RateLimit.ResetAt, now)
+		v.st, v.retryAt = views.GHRateLimit, views.ResetBy(r.Data.RateLimit.ResetAt, now)
 	}
 	return nil
 }
@@ -232,17 +203,17 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	title = "Repositories"
-	if v.st == stNoGH || v.st == stNoAuth {
+	if v.st == views.GHMissing || v.st == views.GHNoLogin {
 		return title, ""
 	}
 	if !v.have { // a failed first fetch shows its sign with no data time
-		return title, map[state]string{stOffline: "offline", stRate: "rate limit"}[v.st]
+		return title, map[views.GHState]string{views.GHOffline: "offline", views.GHRateLimit: "rate limit"}[v.st]
 	}
 	when := views.Stamp(v.dataAt, now)
 	switch v.st {
-	case stOffline:
+	case views.GHOffline:
 		return title, "offline, data " + when
-	case stRate:
+	case views.GHRateLimit:
 		return title, "rate limit, data " + when
 	}
 	return title, fmt.Sprintf("pushed in %d days  |  updated %s", v.cfg.ActiveDays, views.Stamp(v.changed, now)) // board.Layout keeps the last part on a narrow bar

@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cr2007/go-opendisplay/devicelock"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
@@ -50,7 +51,7 @@ func Run(stderr io.Writer) int {
 		return 1
 	}
 	// Step 2: make the display link and the service that the window calls.
-	d := display.NewLink(filepath.Dir(path), lock.DevicePath()) // the instance lock is in the cache folder
+	d := display.NewLink(filepath.Dir(path), devicelock.Path()) // the instance lock is in the cache folder
 	sock := agents.SocketPath()
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
 	s := newService(cfgPath, list, d.Size())

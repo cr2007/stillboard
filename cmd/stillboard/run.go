@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cr2007/go-opendisplay/devicelock"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
@@ -66,7 +67,7 @@ func run(args []string, stderr io.Writer) int {
 	sock := agents.SocketPath()
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
 	focus := func(ctx context.Context, a agents.Agent) error { return agents.Focus(ctx, sock, a) }
-	d := display.NewLink(filepath.Dir(path), lock.DevicePath()) // the instance lock is in the cache folder
+	d := display.NewLink(filepath.Dir(path), devicelock.Path()) // the instance lock is in the cache folder
 	guard := watchdog.Start(logger, "")                         // run keeps stderr
 	code := serve(ctx, stop, logger, loop.StopWait, os.Exit, func() error {
 		return loop.Run(ctx, &config.File{Path: cfgPath}, list, focus, agents.Triggers(ctx, sock), d, logger, nil)

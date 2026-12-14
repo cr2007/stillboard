@@ -3,7 +3,6 @@ package lock
 import (
 	"bufio"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -18,21 +17,6 @@ func TestTryMakesFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	rel()
-}
-
-func TestDevicePath(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("linux only")
-	}
-	t.Setenv("XDG_RUNTIME_DIR", "/r")
-	if got := DevicePath(); got != "/r/opendisplay-device.lock" {
-		t.Fatalf("got %q", got)
-	}
-	// with no XDG_RUNTIME_DIR the path is in the runtime folder of the user
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	if got, want := DevicePath(), fmt.Sprintf("/run/user/%d/opendisplay-device.lock", os.Getuid()); got != want {
-		t.Fatalf("no XDG_RUNTIME_DIR: got %q, want %q", got, want)
-	}
 }
 
 func TestInstancePath(t *testing.T) {

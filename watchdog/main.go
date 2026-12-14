@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cr2007/go-opendisplay/devicelock"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/lock"
@@ -53,7 +54,7 @@ func Main(args []string) int {
 			if err != nil {
 				logger.Printf("watchdog: config: %v", err)
 			}
-			link := display.NewLink(filepath.Dir(path), lock.DevicePath()) // takes the device lock in Send
+			link := display.NewLink(filepath.Dir(path), devicelock.Path()) // takes the device lock in Send
 			defer link.Close()
 			return loop.SendStop(context.Background(), link, c, at, logger)
 		},

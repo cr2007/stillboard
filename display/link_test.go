@@ -16,10 +16,10 @@ import (
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/config"
+	"github.com/cr2007/go-opendisplay/devicelock"
 	"github.com/cr2007/go-opendisplay/imaging"
 	"github.com/cr2007/go-opendisplay/payload"
 	"github.com/cr2007/go-opendisplay/transport/ble"
-	"github.com/cr2007/stillboard/lock"
 )
 
 // linkFake is the display and the Bluetooth scan in one. It records each call.
@@ -169,7 +169,7 @@ func linkFrame() Frame {
 // linkLockFree fails the test when the lock at path is held.
 func linkLockFree(t *testing.T, path string) {
 	t.Helper()
-	release, err := lock.Try(path)
+	release, err := devicelock.Try(path)
 	if err != nil {
 		t.Fatalf("the lock is not free: %v", err)
 	}
@@ -205,8 +205,8 @@ func TestHeld(t *testing.T) {
 	if d.opens != 1 || d.count("close") != 0 {
 		t.Fatalf("%d opens, %d closes, want 1, 0", d.opens, d.count("close"))
 	}
-	if _, err := lock.Try(lockPath); !errors.Is(err, lock.ErrBusy) {
-		t.Fatalf("lock.Try while held = %v, want ErrBusy", err)
+	if _, err := devicelock.Try(lockPath); !errors.Is(err, devicelock.ErrBusy) {
+		t.Fatalf("devicelock.Try while held = %v, want ErrBusy", err)
 	}
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
@@ -329,7 +329,7 @@ func TestSizeBad(t *testing.T) {
 
 func TestBusy(t *testing.T) {
 	l, d, lockPath := linkNew(t)
-	release, err := lock.Try(lockPath)
+	release, err := devicelock.Try(lockPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,7 +522,7 @@ func TestBusyKeepsState(t *testing.T) {
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
-	release, err := lock.Try(lockPath)
+	release, err := devicelock.Try(lockPath)
 	if err != nil {
 		t.Fatal(err)
 	}

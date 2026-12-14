@@ -1,12 +1,10 @@
-// Package lock holds the device lock and the instance lock.
+// Package lock holds the instance lock. The device lock is [devicelock].
 package lock
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 )
 
 // ErrBusy means another holder has the lock.
@@ -19,21 +17,6 @@ func Try(path string) (release func(), err error) {
 		return nil, err
 	}
 	return tryLock(path)
-}
-
-// DevicePath is the shared display lock. It is empty on Windows (no device lock in v1).
-func DevicePath() string {
-	switch runtime.GOOS {
-	case "windows":
-		return ""
-	case "darwin":
-		return filepath.Join(os.TempDir(), "opendisplay-device.lock")
-	}
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if dir == "" {
-		dir = fmt.Sprintf("/run/user/%d", os.Getuid())
-	}
-	return filepath.Join(dir, "opendisplay-device.lock")
 }
 
 // InstancePath is the lock that lets one of run and app drive the display.

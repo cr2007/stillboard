@@ -13,11 +13,11 @@ import (
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/advert"
 	"github.com/cr2007/go-opendisplay/config"
+	"github.com/cr2007/go-opendisplay/devicelock"
 	"github.com/cr2007/go-opendisplay/imaging"
 	"github.com/cr2007/go-opendisplay/payload"
 	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/buttons"
-	"github.com/cr2007/stillboard/lock"
 )
 
 // chirp is the melody of a new overlay.
@@ -323,8 +323,8 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		return err
 	}
 	if l.lockPath != "" {
-		unlock, err := lock.Try(l.lockPath)
-		if errors.Is(err, lock.ErrBusy) {
+		unlock, err := devicelock.Try(l.lockPath)
+		if errors.Is(err, devicelock.ErrBusy) {
 			return errors.New("the display is in use by another program")
 		}
 		if err != nil {

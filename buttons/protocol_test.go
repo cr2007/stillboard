@@ -2,10 +2,11 @@ package buttons
 
 import "testing"
 
-// These tests replay the TLC counterexamples of spec/tla/Buttons.tla (see docs/spec/loop.md). Pairs of them get the
-// same button bytes and want opposite answers: no rule on the button byte alone passes both. The loop counter and
-// the reboot flag of each report tell them apart. The baseline is the first report that comes twice. An advert 5
-// or more publishes old that the tracker never saw stays a known limit of the 4-bit loop counter.
+// These tests replay the TLC counterexamples of spec/tla/Buttons.tla (see docs/spec/loop.md). The configs that they
+// name are of retired rules; git history keeps them. Pairs of them get the same button bytes and want opposite answers:
+// no rule on the button byte alone passes both. The loop counter and the reboot flag of each report tell them apart.
+// The baseline is the first report that comes twice. An advert 5 or more publishes old that the tracker never saw stays
+// a known limit of the 4-bit loop counter.
 
 // Buttons_restart.cfg: green is down at the start, the release is the baseline, the panel restarts and its raw 0
 // is lost, then a new green press has the same count. It must act. The firmware sets the reboot flag in each report

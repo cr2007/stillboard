@@ -99,25 +99,10 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 - An advert can be old: BlueZ can replay a cached advert at the start of a scan, and the live panel kept an old
   advert for up to 60 s after a link closed (commits `db6c5f5`, `2690f9e`).
 
-## The two tracker rules (spec/tla/Buttons.tla)
+## The tracker rules (spec/tla/Buttons.tla)
 
-Rule `code` is `buttons.Tracker.Feed`. Rule `pt` is `advert.PressTracker` of go-opendisplay (local commit
-`88e0252`, not released): its state is for the byte index, not for the id, so the first report of a new id
-counts, also a release; it drops a report 1 to 4 loop steps behind the last report; after a new reboot flag it
-counts the wake click; it has no time debounce.
-
-| Config | Rule | Old adverts | Result | Trace |
-|---|---|---|---|---|
-| `Buttons.cfg` | code | none | ok | |
-| `Buttons_live.cfg` | code | none | ReleaseActs violated | lost press: the first report of an id is a release, so it does nothing (the live fault: baseline id 1, then a release of id 2) |
-| `Buttons_restart.cfg` | code | none | PressActs violated | lost press: a panel restart that the tracker does not see, then a press with the old count |
-| `Buttons_stale.cfg` | code | any age | NoPhantom violated | phantom: an old advert is the baseline, then a press from before the start acts |
-| `Buttons_db6c5f5.cfg` | db6c5f5 | any age | NoReleasePhantom violated | phantom: an old release of a new id acts |
-| `Buttons_pt.cfg` | pt | 4 publishes | NoPhantom violated | phantom: a cached advert is the baseline, then a press from before the start acts |
-| `Buttons_ptb.cfg` | pt + A | 4 publishes | NoPhantom violated | phantom: a stale advert sets the loop back, so its repeat is not stale and acts |
-| `Buttons_ptr.cfg` | pt + A, B | 4 publishes | ok | |
-| `Buttons_ptr_old.cfg` | pt + A, B | 5 publishes | NoPhantom violated | phantom: an advert 5 publishes old is not stale |
-| `Buttons_ptr_restart.cfg` | pt + A, B | 4, with a panel restart | NoPhantom violated | phantom: a restart that only ReadMSD sees gives raw 0, read as a first green report. With raw 0 as a restart, TLC gives a duplicate: an old advert with the reboot flag clears the counts, so a press that ReadMSD gave acts again |
+The models of the retired rules (`code`, `db6c5f5`, `pt`, `ptb`, `ptr`) are in the git history before
+the commit that removed them. Their counterexamples stay as Go replays in `buttons/protocol_test.go`.
 
 Rule `pt2` is `advert.PressTracker` of go-opendisplay commit `27e727c`: the baseline is the first report that comes
 twice in a row; a report 1 to 4 loop steps behind, or equal to one of the last 8 kept reports, changes nothing; a

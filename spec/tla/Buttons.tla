@@ -1,7 +1,7 @@
 ------------------------------ MODULE Buttons ------------------------------
 (***************************************************************************)
-(* The press-count protocol of the display buttons and the stillboard      *)
-(* tracker (buttons/buttons.go, Tracker.Feed).                             *)
+(* The press-count protocol of the display buttons and the press tracker *)
+(* (advert.PressTracker of go-opendisplay, fed by buttons.Tracker.Feed).   *)
 (*                                                                         *)
 (* The panel (firmware 2.27.1, device_control.cpp:795-806, 663-674, and a  *)
 (* scan of the live panel on 2026-12-10) keeps a 4-bit press count for     *)
@@ -34,11 +34,7 @@ CONSTANTS
     Stale,            \* TRUE: an advert can hold an older publish
     StaleAge,         \* an old advert is at most this many publishes old (15: any age the counter allows)
     StaleBoot,        \* TRUE: an old advert can be from before the last panel restart
-    Rule              \* "code": Tracker.Feed now. "db6c5f5": a first release of a view button acts.
-                      \* "pt": advert.PressTracker of go-opendisplay (local, not released; see PtFeed)
-                      \* "ptb": "pt", and an advert before the first ReadMSD does nothing (no baseline from a replay)
-                      \* "ptr": "ptb", and a stale report keeps the loop of the last report that was not stale
-                      \* "pt2": advert.PressTracker of go-opendisplay 27e727c (see Pt2Feed)
+    Rule              \* "pt2": advert.PressTracker of go-opendisplay 27e727c (see Pt2Feed)
                       \* "pt2r": "pt2", and stillboard drops each advert before the first ReadMSD and feeds that
                       \*         ReadMSD twice, so it is the baseline
                       \* "pt2m": "pt2", and stillboard (0e62fb6) acts once for each press of a count step of 2 to 4,
@@ -56,7 +52,7 @@ VARIABLES
     presses, ticks, restarts, connects,   \* the bounds
     running, starts,                      \* the app
     started, tc, lastLoop, lastByte,      \* the tracker
-    lastRF,                               \* the tracker: the reboot flag of the last report (rule pt)
+    lastRF,                               \* the tracker: the reboot flag of the last kept report
     pending, recent,                      \* the tracker (rule pt2): the first report that waits for its
                                           \* repeat, the keys of the last 8 kept reports
     pno, ackd,                            \* ghost: the presses of each button so far, the last press that
@@ -77,37 +73,6 @@ Publish(e, f, l, k) ==
     \* keep only the publishes that an advert can still give: fewer states, the same behaviours
     /\ hist' = {p \in hist \cup {Pub(e, f, l, pubs + 1, k)} : Stale /\ p.seq + StaleAge >= pubs + 1}
 Now == Pub(cur, rf, loop, pubs, curK)
-
-(* Tracker.Feed of the code and of db6c5f5. *)
-CodeFeed(r) ==
-    LET e == r.e
-        base == ~started
-        first == tc[e.b] = None
-        act == e # Zero /\ started /\
-               IF first THEN e.p \/ (Rule = "db6c5f5" /\ e.b # Green) ELSE Diff(e.n, tc[e.b]) \in 1..8
-        store == first \/ Diff(e.n, tc[e.b]) \in 1..8
-    IN  [started |-> TRUE, lastLoop |-> lastLoop, lastByte |-> lastByte, act |-> act, base |-> base,
-         tc |-> CASE e = Zero -> [b \in Btns |-> None]
-                  [] base     -> [b \in Btns |-> IF b = e.b THEN e.n ELSE None]
-                  [] store    -> [tc EXCEPT ![e.b] = e.n]
-                  [] OTHER    -> tc]
-
-(* advert.PressTracker.Feed (go-opendisplay advert/press.go): state for the byte, not for the id. A report 1 to
-   4 loop steps behind the last one is old and does nothing, but it still sets the loop. A rise of the reboot flag
-   gives the boot state (byte 0, all counts 0). An id with no count acts on any byte, also a release. A new count
-   acts. A press after the release of the same count acts (the wake click). The first report is the baseline. *)
-PtFeed(r) ==
-    LET e == r.e
-        rebooted == started /\ r.rf /\ ~lastRF
-        stale == started /\ ~rebooted /\ Diff(lastLoop, r.lc) \in 1..4
-        tc1 == IF rebooted THEN [b \in Btns |-> 0] ELSE tc
-        raw1 == IF rebooted THEN Zero ELSE lastByte
-        act == started /\ ~stale /\
-               (tc1[e.b] = None \/ e.n # tc1[e.b] \/ (e.p /\ raw1 = Byte(e.b, e.n, FALSE)))
-    IN  [started |-> TRUE, act |-> act, base |-> ~started, lastRF |-> r.rf,
-         lastLoop |-> IF stale /\ Rule = "ptr" THEN lastLoop ELSE r.lc,   \* the library sets it also when stale
-         lastByte |-> IF stale THEN lastByte ELSE e,
-         tc |-> IF stale THEN tc ELSE [tc1 EXCEPT ![e.b] = e.n]]
 
 (* advert.PressTracker.Feed of go-opendisplay 27e727c. The key of a report is its loop counter, reboot flag and
    byte. The baseline is the first report whose key comes twice in a row; a report before it does nothing. A
@@ -145,27 +110,21 @@ Pt2Feed(r, link) ==
                   [] zero  -> [b \in Btns |-> IF b = 0 THEN 0 ELSE None]
                   [] OTHER -> [tc1 EXCEPT ![e.b] = e.n]]
 
-P2 == {"pt2", "pt2r", "pt2m", "pt2mr"}
-
 (* Apply one report: the tracker state, the ghost of the owed presses, and the record for the properties. *)
 Take(r, link) ==
-    LET \* ptb, ptr: an advert before the first ReadMSD can be a BlueZ replay, so it does nothing (a documented loss)
-        drop == Rule \in {"ptb", "ptr", "pt2r", "pt2mr"} /\ ~started /\ ~link
-        o == CASE drop -> [started |-> FALSE, act |-> FALSE, base |-> TRUE, lastLoop |-> lastLoop,
+    LET \* pt2r, pt2mr: an advert before the first ReadMSD can be a BlueZ replay, so it does nothing (a documented loss)
+        drop == Rule \in {"pt2r", "pt2mr"} /\ ~started /\ ~link
+        o == IF drop THEN [started |-> FALSE, act |-> FALSE, base |-> TRUE, lastLoop |-> lastLoop,
                            lastRF |-> lastRF, lastByte |-> lastByte, tc |-> tc,
                            pending |-> pending, recent |-> recent]
-               [] Rule \in {"pt", "ptb", "ptr"} -> PtFeed(r)
-               [] Rule \in P2 -> Pt2Feed(r, link)
-               [] OTHER -> CodeFeed(r) IN
+             ELSE Pt2Feed(r, link) IN
     /\ started' = o.started /\ tc' = o.tc /\ lastLoop' = o.lastLoop /\ lastByte' = o.lastByte
-    /\ lastRF' = IF Rule \in {"pt", "ptb", "ptr"} \cup P2 THEN o.lastRF ELSE lastRF
-    /\ pending' = IF Rule \in P2 THEN o.pending ELSE pending
-    /\ recent' = IF Rule \in P2 THEN o.recent ELSE recent
+    /\ lastRF' = o.lastRF /\ pending' = o.pending /\ recent' = o.recent
     \* the baseline takes a press that it holds: the documented loss of the first report after the start
     /\ ackd' = IF (o.act \/ o.base) /\ r.k > ackd[r.e.b] THEN [ackd EXCEPT ![r.e.b] = r.k] ELSE ackd
     /\ last' = [e |-> r.e, fresh |-> r.e = cur /\ r.k = curK, base |-> o.base, act |-> o.act,
                 owed |-> IF r.k > ackd[r.e.b] THEN r.k - ackd[r.e.b] ELSE 0,
-                nact |-> IF ~o.act THEN 0 ELSE IF Rule \in P2 THEN o.n ELSE 1]
+                nact |-> IF o.act THEN o.n ELSE 0]
 
 Init ==
     /\ cnt \in [Btns -> InitCnt]
@@ -257,9 +216,6 @@ TypeOK ==
 
 (* No action comes without a press: each action needs its own press after the start that got no action yet. *)
 NoPhantom == last.nact <= last.owed
-
-(* The same for an action that comes from a release byte: the phantom press of db6c5f5 (see 2690f9e). *)
-NoReleasePhantom == (last.act /\ ~last.e.p) => last.owed > 0
 
 (* A press that the tracker sees as it happens gives its action. The first report after the start is the
    baseline: no action (a documented rule). *)

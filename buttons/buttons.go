@@ -64,9 +64,10 @@ type Tracker struct {
 func (t *Tracker) Feed(r Report) []Action {
 	// Step 1: find the press. A new button byte starts a new baseline.
 	if t.presses == nil || !slices.Equal(t.inputs, t.Inputs) {
-		t.presses = advert.NewPressTracker(0)
 		if t.Inputs != nil {
 			t.presses = advert.PressTrackerFor(t.Inputs)
+		} else {
+			t.presses = advert.NewPressTracker(0)
 		}
 		t.inputs, t.acted, t.based = slices.Clone(t.Inputs), map[[2]int]time.Time{}, false
 	}

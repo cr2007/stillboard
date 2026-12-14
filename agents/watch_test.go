@@ -138,6 +138,19 @@ func TestWatchRefused(t *testing.T) {
 	}
 }
 
+// A reply that does not come, or that is not JSON, keeps the cursor for the next try.
+func TestWatchBadReply(t *testing.T) {
+	from := Cursor{5, "b1"}
+	for _, lines := range [][]string{nil, {"not json"}} {
+		path, _ := streamServer(t, lines, false)
+		n := 0
+		cur, err := Watch(t.Context(), path, from, func() { n++ })
+		if n != 0 || cur != from || err == nil || !strings.Contains(err.Error(), "tuios reply") {
+			t.Errorf("reply %q: n=%d cur=%+v err=%v", lines, n, cur, err)
+		}
+	}
+}
+
 func TestWatchNoDaemon(t *testing.T) {
 	_, err := Watch(t.Context(), filepath.Join(t.TempDir(), "none", "none.sock"), Cursor{}, func() {})
 	if err == nil || !strings.Contains(err.Error(), "tuios is not running") {

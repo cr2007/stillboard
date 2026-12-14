@@ -24,6 +24,7 @@ func TestMask(t *testing.T) {
 		`echo '{"password": "hunter2"}'`:                   `echo '{"password": "***"}'`,
 		"mkdir -p a/b && git log -u":                       "mkdir -p a/b && git log -u",
 		"see https://example.com/a:b@c":                    "see https://example.com/a:b@c",
+		"echo ghp_a1B2c3D4e5F6g7H8i9J0k":                   "echo ***",
 	}
 	for in, want := range cases {
 		if got := Mask(in); got != want {

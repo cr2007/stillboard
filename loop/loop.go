@@ -83,10 +83,8 @@ type Status struct {
 }
 
 // Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. The display buttons act
-// through focus (the green button) and the view commands. It returns
-// display.ErrNotMono at once for a display that is not monochrome, else nil.
-// tuios sends no heartbeat after the subscribe ack: with every agent idle there is no pass, so a hung daemon
-// keeps the last board with no notice.
+// through focus (the green button) and the view commands. It returns [display.ErrNotMono] at once for a display
+// that is not monochrome, else nil.
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
 	focus func(context.Context, agents.Agent) error, triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
 	// Step 1: set up the loop state, the view runners and the timers.
@@ -105,6 +103,8 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
 	// Step 2: run a pass, then wait for the next event.
+	// tuios sends no heartbeat after the subscribe ack: with every agent idle there is no pass, so a hung daemon
+	// keeps the last board with no notice.
 	force := ""
 	for trig, shown := true, false; ; {
 		now := time.Now()
@@ -274,10 +274,9 @@ type loop struct {
 // pass reads the config and the agents, paints and sends by the policy. force "send" or "full" sends at once,
 // past the gap and the change checks. Its only error is from display.Prepare.
 func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force string) error {
-	// a fetch of the shown view is a tick: its new data or time values do not wait for the agent tick
 	// Step 1: find the triggers and read the config, the view and the agents.
 	agentTick := l.ticks() && !now.Before(l.nextTick)
-	tick := agentTick || shown
+	tick := agentTick || shown // a fetch of the shown view: its new data or time values do not wait for the agent tick
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
 	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
 	// a spent round also starts again after the tick time: a quiet board gets no trigger (spec/tla/Loop.tla Converge)

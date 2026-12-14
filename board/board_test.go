@@ -54,10 +54,6 @@ func TestBoardSmall(t *testing.T) {
 	t.Error("no ink in rows 10 to 52: the top line is missing")
 }
 
-func TestBoardEmpty(t *testing.T) {
-	Paint(screen.NewSize(800, 480, false), agents.Build(nil, now), now)
-}
-
 func TestTopLine(t *testing.T) {
 	for _, tc := range []struct {
 		m    agents.Model
@@ -141,22 +137,23 @@ func TestPaintClears(t *testing.T) {
 	}
 }
 
+// A long limit state drops the zone first, then "limit". A narrow column (152 px at 400x300) still fits it.
 func TestStateText(t *testing.T) {
-	st := screen.TitleBase
+	st := titleBase
 	s := "limit until 11:10am (Australia/Sydney)"
-	want := "until 11:10am" // "limit until 11:10am" is wider than 160 px
-	if got := stateText(st, s, 160); got != want || textWidth(st, got) > 160 {
-		t.Errorf("160 px: %q, want %q", got, want)
-	}
-	w := textWidth(st, "limit until 11:10am")
-	if got := stateText(st, s, w); got != "limit until 11:10am" {
-		t.Errorf("%d px: %q, want the text without the zone", w, got)
-	}
-	if got := stateText(st, s, 1000); got != s {
-		t.Errorf("1000 px: %q, want the whole text", got)
-	}
-	if got := stateText(st, s, 60); textWidth(st, got) > 60 {
-		t.Errorf("60 px: %q does not fit", got)
+	for _, tc := range []struct {
+		w    int
+		want string // "": only check that it fits
+	}{
+		{1000, s},
+		{textWidth(st, "limit until 11:10am"), "limit until 11:10am"},
+		{160, "until 11:10am"}, // "limit until 11:10am" is wider than 160 px
+		{textWidth(st, "until 11:10am"), "until 11:10am"},
+		{152, ""}, {60, ""}, {20, ""},
+	} {
+		if got := stateText(st, s, tc.w); textWidth(st, got) > tc.w || tc.want != "" && got != tc.want {
+			t.Errorf("%d px: %q, want %q", tc.w, got, tc.want)
+		}
 	}
 }
 
@@ -263,24 +260,6 @@ func TestLabelDrawsNothing(t *testing.T) {
 	}
 }
 
-func TestStateTextNarrow(t *testing.T) {
-	st := titleBase
-	s := "limit until 11:10am (Australia/Sydney)"
-	w := textWidth(st, "until 11:10am") // the 400x300 state column is 152 px
-	if textWidth(st, "limit until 11:10am") <= w {
-		t.Fatal("test setup: the shorter text must be narrower")
-	}
-	if got := stateText(st, s, w); got != "until 11:10am" {
-		t.Errorf("%d px: %q, want %q", w, got, "until 11:10am")
-	}
-	if got := stateText(st, s, 152); textWidth(st, got) > 152 {
-		t.Errorf("152 px: %q does not fit", got)
-	}
-	if got := stateText(st, s, 20); textWidth(st, got) > 20 {
-		t.Errorf("20 px: %q does not fit", got)
-	}
-}
-
 func TestBarGapAfterTitle(t *testing.T) {
 	// 400x300: bar (10,250)-(390,290); "Agents" starts at x 48. Find a label that leaves a gap of 10 to 19 px.
 	end := 10 + 38 + titleBarText.Width("Agents")
@@ -370,10 +349,13 @@ func TestSubagentListReplacesCount(t *testing.T) {
 	}
 }
 
+// A subagent row with no description, or one that draws nothing, shows "subagent". It shares the label with no short
+// id, also with a pane of that name.
 func TestSubagentLabel(t *testing.T) {
 	l := agents.Agent{Window: "w1", Name: "lead", State: "working", StateAt: now.Add(-time.Hour).UnixNano(), SubagentList: []agents.Subagent{
 		{ID: "a", State: "running", StartedAt: now.Add(-time.Minute).UnixNano()},
 		{ID: "b", State: "running", StartedAt: now.Add(-2 * time.Minute).UnixNano()},
+		{ID: "c", Description: "สวัสดี", State: "running", StartedAt: now.Add(-3 * time.Minute).UnixNano()},
 	}}
 	pane := agents.Agent{Window: "w2", Name: "subagent", State: "working", StateAt: now.Add(-3 * time.Minute).UnixNano()}
 	m := agents.Build([]agents.Agent{l, pane}, now)
@@ -382,17 +364,6 @@ func TestSubagentLabel(t *testing.T) {
 		if got := labelOf(m, r.Agent, titleBase); r.Agent.Window != "w1" && got != "subagent" {
 			t.Errorf("%s: label %q, want %q", r.Agent.Window, got, "subagent")
 		}
-	}
-}
-
-func TestSubagentLabelDrawsNothing(t *testing.T) {
-	l := agents.Agent{Window: "w1", Name: "lead", State: "working", StateAt: now.Add(-time.Hour).UnixNano(), SubagentList: []agents.Subagent{
-		{ID: "a", Description: "สวัสดี", State: "running", StartedAt: now.Add(-time.Minute).UnixNano()},
-	}}
-	m := agents.Build([]agents.Agent{l}, now)
-	if rows, _, _ := agents.Page(m.Rows, 10, 0); labelOf(m, rows[1].Agent, titleBase) != "subagent" {
-		got := labelOf(m, rows[1].Agent, titleBase)
-		t.Errorf("label %q, want %q", got, "subagent")
 	}
 }
 

@@ -66,10 +66,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		c.StrokeRounded(r.Inset(i), 12-i)
 	}
 	icons.Draw(c, r.Min.X+p-2, r.Min.Y+14, 24, agents.NeedsYou)
-	age := ""
-	if a.StateAt != 0 {
-		age = Coarse(now.Sub(time.Unix(0, a.StateAt)))
-	}
+	age := ageText(a, now)
 	room := r.Max.X - p - hx
 	// The label and the text after it draw apart: a right-to-left label must not reorder the age and the words.
 	if small {
@@ -158,12 +155,7 @@ func actText(buttons bool, w int) string {
 		forms = []string{"Press green to go to the pane, or review it on the machine.", "Press green to go to the pane.",
 			"Green: go to the pane."}
 	}
-	for _, s := range forms[:len(forms)-1] {
-		if screen.LabelBase.Width(s) <= w {
-			return s
-		}
-	}
-	return Fit(screen.LabelBase, forms[len(forms)-1], w)
+	return firstFit(screen.LabelBase, w, forms...)
 }
 
 // headText gives the head text right of the icon in room px: the words "NEEDS YOU", the label, and the age after it.
@@ -210,10 +202,5 @@ func moreNeedText(more, w int) string {
 	if more == 1 {
 		full = "1 more agent needs you"
 	}
-	for _, s := range []string{full, fmt.Sprintf("%d more need you", more)} {
-		if screen.LabelBase.Width(s) <= w {
-			return s
-		}
-	}
-	return Fit(screen.LabelBase, fmt.Sprintf("%d more", more), w)
+	return firstFit(screen.LabelBase, w, full, fmt.Sprintf("%d more need you", more), fmt.Sprintf("%d more", more))
 }

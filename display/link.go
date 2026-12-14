@@ -145,6 +145,7 @@ func (l *Link) report(src buttons.Source, msd []byte) {
 // listen starts the scan when no link is open, a connect found the display and no scan runs. It gives the error
 // of a scan that ended by itself.
 func (l *Link) listen() error {
+	// Step 1: stop when a link is open, no display is known or a scan runs. Take the error of a scan that ended.
 	addr := l.Address()
 	if l.dev != nil || addr == "" {
 		return nil
@@ -158,6 +159,7 @@ func (l *Link) listen() error {
 			return nil // it runs
 		}
 	}
+	// Step 2: start a new scan that gives the reports of the display to Buttons.
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	l.scanStop, l.scanDone = stop, done
@@ -227,8 +229,8 @@ func (l *Link) buzz() error {
 	return l.dev.Buzzer(0, m)
 }
 
-// SetVolume writes the buzzer duty v (1 to 50) into the device config and restarts the display, with the
-// library helper that the opendisplay CLI "volume -set" also uses. The raw config holds the device key: it stays in memory. Its error is scrubbed.
+// SetVolume writes the buzzer duty v (1 to 50) into the device config and restarts the display, as the opendisplay
+// CLI "volume -set" does. The raw config holds the device key: it stays in memory. Its error is scrubbed.
 func (l *Link) SetVolume(ctx context.Context, v int) error {
 	return l.fresh(ctx, func() error {
 		raw, err := l.dev.ReadConfig()

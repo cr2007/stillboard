@@ -18,8 +18,10 @@ import (
 	"strings"
 )
 
+// version is the Unicode version of the input files.
 const version = "18.0.0"
 
+// lines calls f with the trimmed fields of each data line of the UCD file at path. It drops comments and empty lines.
 func lines(path string, f func(fields []string)) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -43,6 +45,7 @@ func lines(path string, f func(fields []string)) {
 	}
 }
 
+// hex parses the code point s, such as "0644".
 func hex(s string) rune {
 	r, err := strconv.ParseUint(s, 16, 32)
 	if err != nil {
@@ -51,6 +54,7 @@ func hex(s string) rune {
 	return rune(r)
 }
 
+// keys gives the keys of m in ascending order.
 func keys[V any](m map[rune]V) []rune {
 	k := make([]rune, 0, len(m))
 	for r := range m {
@@ -60,13 +64,15 @@ func keys[V any](m map[rune]V) []rune {
 	return k
 }
 
+// main reads the two UCD files and writes the joining types, the presentation forms and the lam-alef ligatures.
 func main() {
 	if len(os.Args) != 4 {
 		log.Fatal("usage: go run gen_arabic.go <ArabicShaping.txt> <UnicodeData.txt> <out.go>")
 	}
+	// Step 1: the joining type of each code point in ArabicShaping.txt.
 	join := map[rune]string{}
 	lines(os.Args[1], func(f []string) { join[hex(f[0])] = f[2] })
-
+	// Step 2: the presentation forms of each letter and the lam-alef ligatures, from the decompositions.
 	forms := map[rune]*[4]rune{}
 	lamAlef := map[rune]*[2]rune{}
 	slot := map[string]int{"<isolated>": 0, "<final>": 1, "<initial>": 2, "<medial>": 3}
@@ -99,7 +105,7 @@ func main() {
 			lamAlef[alef][i] = c
 		}
 	})
-
+	// Step 3: write the three tables as formatted Go source.
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "// Code generated from Unicode ArabicShaping.txt and UnicodeData.txt; DO NOT EDIT.\n\n")
 	fmt.Fprintf(&b, "// Sources (Unicode %s):\n", version)
@@ -142,6 +148,7 @@ func main() {
 	}
 }
 
+// h gives r as a Go hex literal, or "0" for no form.
 func h(r rune) string {
 	if r == 0 {
 		return "0"

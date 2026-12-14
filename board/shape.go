@@ -148,11 +148,13 @@ func near(rs []rune, i, d int) int {
 func join(rs []rune) []rune {
 	out := make([]rune, 0, len(rs))
 	for i := 0; i < len(rs); i++ {
+		// Step 1: a rune with no forms stays as it is.
 		forms, ok := arabicForms[rs[i]]
 		if !ok || joinType(rs[i]) == 'U' { // HarfBuzz keeps a non-joining letter (hamza) as it is
 			out = append(out, rs[i])
 			continue
 		}
+		// Step 2: the form from the joins with the letters before and after it.
 		t, p, n := joinType(rs[i]), near(rs, i, -1), near(rs, i, 1)
 		f := 0 // the index in forms: isolated, final, initial, medial
 		if p >= 0 && strings.IndexByte("RDC", t) >= 0 && strings.IndexByte("LDC", joinType(rs[p])) >= 0 {
@@ -161,6 +163,7 @@ func join(rs []rune) []rune {
 		if n >= 0 && strings.IndexByte("LDC", t) >= 0 && strings.IndexByte("RDC", joinType(rs[n])) >= 0 {
 			f += 2
 		}
+		// Step 3: a lam and the alef after it make one ligature.
 		if rs[i] == 0x0644 && n >= 0 {
 			if lig, ok := lamAlef[rs[n]]; ok {
 				out = append(out, lig[f&1])     // final if the lam joins the letter before it
@@ -169,6 +172,7 @@ func join(rs []rune) []rune {
 				continue
 			}
 		}
+		// Step 4: else the letter in that form, or as it is when it has no such form.
 		if forms[f] == 0 {
 			out = append(out, rs[i])
 		} else {

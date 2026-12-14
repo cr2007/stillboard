@@ -96,7 +96,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		low = bottom
 		return true
 	}
-
+	// Step 3.1: the first question line. With no command, the question can take two lines.
 	msg := a.Message
 	if mask {
 		msg = agents.Mask(msg)
@@ -109,7 +109,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	if show(r.Min.Y+66, r.Min.Y+66+screen.ValueSmall.LineHeight) {
 		drawText(c, x, r.Min.Y+66, valueSmall, q1)
 	}
-
+	// Step 3.2: the second question line and the folder, or the command box with the folder in it.
 	folder := ""
 	if f := a.Folder(); f != "" {
 		folder = "in " + f
@@ -137,11 +137,10 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 			drawText(c, x+p*6/10, r.Min.Y+146, labelBase, Fit(labelBase, folder, cut-p*12/10))
 		}
 	}
-
+	// Step 3.3: the other agents that need you, and the last line.
 	if more > 0 && show(r.Min.Y+180, r.Min.Y+180+screen.LabelBase.LineHeight) {
 		c.Text(x, r.Min.Y+180, screen.LabelBase, moreNeedText(more, cut))
 	}
-
 	if show(r.Max.Y-40, r.Max.Y-40+screen.LabelBase.LineHeight) {
 		c.Text(x, r.Max.Y-40, screen.LabelBase, actText(buttons, cut))
 	}

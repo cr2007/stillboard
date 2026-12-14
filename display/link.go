@@ -171,7 +171,7 @@ func (l *Link) listen() error {
 			if f.Address != addr { // another display
 				return
 			}
-			l.found, l.foundAt = f, time.Now()
+			l.found, l.foundAt = f, time.Now().Round(0) // wall clock: the age must count a suspend
 			if f.Cached {
 				return // BlueZ data from before this scan, of any age: a press tracker must not see it
 			}

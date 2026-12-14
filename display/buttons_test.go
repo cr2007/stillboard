@@ -114,6 +114,10 @@ func TestConnectFromScan(t *testing.T) {
 	linkLockFree(t, lockPath)
 	// a report 60 s old or older: ble.Open scans again
 	l.stopScan()
+	// the age is wall time: the monotonic clock stops in a suspend, so an old report looked fresh after a wake
+	if strings.Contains(l.foundAt.String(), "m=") {
+		t.Fatalf("foundAt %v has a monotonic reading", l.foundAt)
+	}
 	l.foundAt = l.foundAt.Add(-time.Minute)
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)

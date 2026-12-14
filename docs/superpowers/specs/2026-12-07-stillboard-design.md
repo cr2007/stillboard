@@ -586,7 +586,7 @@ Design: `2026-12-08-stillboard-views.md`. The person chose the layouts on 2026-1
   (100 %), light and dark, and 320 px reflow: no horizontal overflow, every control reachable, and
   axe-core (WCAG 2.2 AA and best practice) with no violation. A rotation of 180 moves nothing; a size
   change moves the layout once; a resize during the refresh replay moves nothing after the resize.
-  The canvas equals the render PNG, pixel for pixel. A small set of golden screenshots with a diff.
+  The canvas equals the render PNG, pixel for pixel.
 - Live tests, with the device lock, after phase 2:
   - End to end on this display: agent changes give the expected frames, refresh types and chirps.
     Check what the tuios `message` field holds for a real question and command.

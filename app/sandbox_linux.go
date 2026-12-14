@@ -24,6 +24,7 @@ var runBwrap = func(ctx context.Context, bin string, args ...string) (string, er
 // sandboxProblem returns a message when WebKitGTK cannot start its bwrap sandbox, else "".
 // Ubuntu 24.04 blocks user namespaces for a program without an AppArmor profile.
 func sandboxProblem() string {
+	// Step 1: skip the check when the sandbox is off or bwrap is missing.
 	if os.Getenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS") != "" {
 		return ""
 	}
@@ -31,6 +32,7 @@ func sandboxProblem() string {
 	if err != nil {
 		return ""
 	}
+	// Step 2: start a user namespace as WebKitGTK does. Only a refused namespace is a problem.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	out, err := runBwrap(ctx, bin, "--unshare-user", "--ro-bind", "/", "/", "true")
@@ -41,6 +43,7 @@ func sandboxProblem() string {
 		!strings.Contains(out, "Permission denied") {
 		return ""
 	}
+	// Step 3: give the fixes, with the path of this program for an AppArmor profile.
 	exe, err := os.Executable()
 	if err != nil {
 		exe = os.Args[0]

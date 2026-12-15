@@ -17,6 +17,7 @@
 - The app window needs the binary from `go tool mygo build`. A plain `go build` gives an empty window.
 
 ## Browser (PinchTab)
+- The e2e suite (`frontend/e2e`) uses Playwright: CI needs WebKit and WebView2, which PinchTab cannot drive. Use PinchTab for manual checks and `frontend/test/layout.ts`.
 - PinchTab may open only localhost.
 - Start its server in a capped scope. Close the tabs when done.
 - Run one browser at a time.
@@ -45,11 +46,12 @@
 - Merge a branch locally with a signed merge commit (`git merge --no-ff`), then push. A merge on GitHub is signed with the GitHub key, not the person's.
 
 ## Code style
-- GoDoc on each exported name and each non-trivial function: 1 to 3 lines that start with the name, with doc links ([Name], [pkg.Name]). TypeScript uses a short TSDoc block with {@link name}.
-- A function with several phases marks them with one-line `// Step 1: ...` and `// Step 1.1: ...` comments. Short functions get none.
-- No em dashes, no emoji, no comment that repeats the code. Keep the "why" comments.
-- `go tool mygo build` writes `frontend/src/mygo.ts` from the bound Go types and their GoDoc. After a change to them, build and commit that file too.
-- Before a test is removed, check that another test has each of its assertions. Keep every regression test of a fix commit. Coverage per package must not drop.
+- `go test ./internal/codelint` checks the doc rules: a GoDoc on each exported function and each function of more than 6 lines, 1 to 3 lines that start with the name; `// Step N:` and `// Step N.M:` labels in order, and in each function of more than 40 lines; no em dash, en dash or emoji in a tracked text file. Fix the code, not the limits.
+- Use doc links ([Name], [pkg.Name]) in GoDoc. TypeScript uses a short TSDoc block with {@link name}.
+- No comment that repeats the code or excuses a workaround: fix the cause. Keep a one-line "why" where the code cannot show it.
+- `go tool mygo build` (or `go tool mygo generate`) writes `frontend/src/mygo.ts` from the bound Go types and their GoDoc. After a change to them, commit that file too; CI checks it.
+- Before a test is removed, check that another test has each of its assertions. Keep every regression test of a fix commit. Coverage per package and mutation efficacy (gremlins) must not drop.
+- Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `dom.ts`.
 
 ## Goldens
 - The stocks goldens update with `UPDATE=1 go test ./views/stocks`. The other packages use the `-update` flag.

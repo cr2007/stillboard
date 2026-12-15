@@ -4,6 +4,7 @@ Usage, in fonts/subset: uv run python -I sets.py <fusion-pixel-12px-proportional
 
 han-union.txt: the hanzi of GB2312, Big5 level 1 and JIS X 0208 level 1 (9,237 code points).
 fusion-gaps.txt: the code points of han-union.txt that the Fusion font has no glyph for.
+hangul-common.txt: the 2,350 Hangul syllables of KS X 1001. The other 8,822 are rare in names.
 """
 
 import sys
@@ -35,9 +36,12 @@ big5 = {c for c in decode_set("big5", range(0xA4, 0xC7), [*range(0x40, 0x7F), *r
 jis = decode_set("euc_jp", range(0xB0, 0xD0), range(0xA1, 0xFF))
 assert (len(gb2312), len(big5), len(jis)) == (6763, 5401, 2965), (len(gb2312), len(big5), len(jis))
 han = gb2312 | big5 | jis
+# KS X 1001 rows 16 to 40 are the Hangul syllables.
+hangul = decode_set("euc_kr", range(0xB0, 0xC9), range(0xA1, 0xFF))
+assert len(hangul) == 2350, len(hangul)
 
 here = Path(__file__).parent
 cmap = set(TTFont(sys.argv[1], lazy=True).getBestCmap())
-for name, s in [("han-union.txt", han), ("fusion-gaps.txt", han - cmap)]:
+for name, s in [("han-union.txt", han), ("fusion-gaps.txt", han - cmap), ("hangul-common.txt", hangul)]:
     (here / name).write_text(",".join(f"U+{c:04X}" for c in sorted(s)))
     print(name, len(s))

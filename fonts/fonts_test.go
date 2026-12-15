@@ -70,7 +70,7 @@ func TestCoverage(t *testing.T) {
 	if len(hanzi) != 50 {
 		t.Fatalf("hanzi sample has %d runes, want 50", len(hanzi))
 	}
-	gaps := readGaps(t)
+	gaps := readSet(t, "fusion-gaps.txt")
 	if len(gaps) != 36 {
 		t.Fatalf("gap list has %d runes, want 36", len(gaps))
 	}
@@ -81,7 +81,7 @@ func TestCoverage(t *testing.T) {
 	}{
 		{"hiragana", rng(0x3041, 0x3096, nil), cjk},
 		{"katakana", rng(0x30A1, 0x30FA, nil), cjk},
-		{"hangul", rng(0xAC00, 0xD7A3, nil), cjk},
+		{"hangul", readSet(t, "hangul-common.txt"), cjk},
 		{"vietnamese", vietnamese(), cjk},
 		{"hanzi", hanzi, cjk},
 		{"arabic", rng(0x0621, 0x064A, nil), ar},
@@ -104,10 +104,10 @@ func TestCoverage(t *testing.T) {
 	}
 }
 
-// readGaps reads the hanzi that Fusion does not have from subset/fusion-gaps.txt.
-func readGaps(t *testing.T) []rune {
+// readSet reads the code points of a list in subset/.
+func readSet(t *testing.T, name string) []rune {
 	t.Helper()
-	data, err := os.ReadFile("subset/fusion-gaps.txt")
+	data, err := os.ReadFile("subset/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}

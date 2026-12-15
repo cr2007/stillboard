@@ -28,6 +28,7 @@
 - Check `MemAvailable` first.
 - The live log gives each send as `sent X frame in N s, B bytes` and the battery as `battery N mV, P%`. Compare battery runs only from the same level.
 - The go-opendisplay agent (tuios mail) asks for the display before its hardware tests. Stop the live copy, reply OK, and start it again when it says so.
+- `bluetoothctl` prints the adapter address. Mask it: `| sed -E 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/XX:XX/g'`.
 
 ## Performance
 - `docs/performance.md` holds the numbers. Bench with `go test -bench . -count 10` and compare with `benchstat` (`~/go/bin/benchstat`) on a quiet machine: no other build or test at the same time.
@@ -44,6 +45,7 @@
 ## Git
 - tuios keeps checkpoint commits under `refs/tuios/`. They hold conversation text. Push only `main` and the release tags the person asks for. Never use `git push --all`, `--mirror` or `--tags`.
 - Merge a branch locally with a signed merge commit (`git merge --no-ff`), then push. A merge on GitHub is signed with the GitHub key, not the person's.
+- Auto mode blocks a force push, also on a PR branch. Check the commit message before the first push; after it, use a follow-up commit.
 
 ## Code style
 - `go test ./internal/codelint` checks the doc rules: a GoDoc on each exported function and each function of more than 6 lines, 1 to 3 lines that start with the name; `// Step N:` and `// Step N.M:` labels in order, and in each function of more than 40 lines; no em dash, en dash or emoji in a tracked text file. Fix the code, not the limits.
@@ -51,6 +53,8 @@
 - No comment that repeats the code or excuses a workaround: fix the cause. Keep a one-line "why" where the code cannot show it.
 - `go tool mygo build` (or `go tool mygo generate`) writes `frontend/src/mygo.ts` from the bound Go types and their GoDoc. After a change to them, commit that file too; CI checks it.
 - Before a test is removed, check that another test has each of its assertions. Keep every regression test of a fix commit. Coverage per package and mutation efficacy (gremlins) must not drop.
+- A test that sets `time.Local` cannot call `t.Parallel()`: it races with the other tests.
+- Strip the monotonic clock with `Round(0)` from a time whose age must include a suspend. The monotonic clock stops while the machine sleeps.
 - Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `dom.ts`.
 
 ## Goldens
@@ -67,6 +71,7 @@
 - The release job pins appimagetool and the AppImage runtimes by SHA-256. To update one, take the digest from `gh release view TAG -R AppImage/... --json assets` and change the URL and the hash together.
 - The page has a Content-Security-Policy (`frontend/index.html`), and the window refuses navigation off its origin (`app.sameOrigin`). A new image, font or fetch source needs a CSP change; the e2e console check fails on a CSP report.
 - `gh run view --log` refuses until the whole run ends. Read one job: `gh api --allow-escape-sequences repos/cr2007/stillboard/actions/jobs/JOB_ID/logs`.
+- A new push to `main` cancels the older CI run. Check the newest commit with its full SHA: `gh run list -w CI -c "$(git rev-parse HEAD)" -L 1`. A short SHA finds nothing.
 
 ## Icons
 - Centre an icon on whole pixels: even widths on an even size. `icons.TestMarksCentred` keeps each mark within half a pixel; a change to an icon shape must pass it, then update the goldens.

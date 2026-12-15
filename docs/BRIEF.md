@@ -1,6 +1,6 @@
 # stillboard: brainstorming brief
 
-Status: idea stage. No code yet. Start the next session with `/superpowers:brainstorming` and this file.
+Status: built. This is the first brief. It stays for the hardware facts.
 
 ## Goal
 

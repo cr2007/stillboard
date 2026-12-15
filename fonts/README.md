@@ -52,6 +52,17 @@ pyftsubset unifont-18.0.02.otf \
 
 `subset/fusion-gaps.txt` is `han-union.txt` minus the Fusion cmap (36 code points).
 
+## Inter (the app window)
+
+`frontend/public/fonts/Inter.ttf` is a Latin subset of Inter 4.001 (877 KB before, 167 KB now), with both axes.
+Other scripts in the window use the system font.
+
+```sh
+pyftsubset Inter.ttf \
+  --unicodes=U+0020-007E,U+00A0-017F,U+0218-021B,U+2000-2026,U+202F,U+2030,U+2039-203A,U+20A0-20C0,U+2122,U+2190-2193,U+2212 \
+  --layout-features=kern,tnum,ccmp,locl,mark,mkmk,calt --output-file=Inter-latin.ttf
+```
+
 ## Sources
 
 `subset/sets.py` makes `han-union.txt`, `fusion-gaps.txt` and `hangul-common.txt` from the Python codecs and the Fusion TTF.

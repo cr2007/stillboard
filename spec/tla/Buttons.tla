@@ -34,13 +34,13 @@ CONSTANTS
     Stale,            \* TRUE: an advert can hold an older publish
     StaleAge,         \* an old advert is at most this many publishes old (15: any age the counter allows)
     StaleBoot,        \* TRUE: an old advert can be from before the last panel restart
-    Rule              \* "pt2": advert.PressTracker of go-opendisplay 27e727c (see Pt2Feed)
-                      \* "pt2r": "pt2", and stillboard drops each advert before the first ReadMSD and feeds that
-                      \*         ReadMSD twice, so it is the baseline
-                      \* "pt2m": "pt2", and stillboard (0e62fb6) acts once for each press of a count step of 2 to 4,
-                      \*         and once for a step of 5 or more. "pt2mr": "pt2m" with the baseline of "pt2r"
+    Rule              \* "pt2mr": the live rule. advert.PressTracker of go-opendisplay (see Pt2Feed), and stillboard
+                      \*          drops each advert before the first ReadMSD and feeds that ReadMSD twice, so it
+                      \*          is the baseline. One action for each press of a count step of 2 to 4, and one
+                      \*          for a step of 5 or more
+                      \* "pt2m": "pt2mr" without that baseline. It shows why the baseline is necessary
 
-ASSUME Rule \in {"pt2", "pt2r", "pt2m", "pt2mr"}
+ASSUME Rule \in {"pt2m", "pt2mr"}
 
 None == 99
 Byte(b, n, p) == [b |-> b, n |-> n, p |-> p]
@@ -54,7 +54,7 @@ VARIABLES
     running, starts,                      \* the app
     started, tc, lastLoop, lastByte,      \* the tracker
     lastRF,                               \* the tracker: the reboot flag of the last kept report
-    pending, recent,                      \* the tracker (rule pt2): the first report that waits for its
+    pending, recent,                      \* the tracker: the first report that waits for its
                                           \* repeat, the keys of the last 8 kept reports
     pno, ackd,                            \* ghost: the presses of each button so far, the last press that
                                           \* got its action (or was before the start)
@@ -86,7 +86,7 @@ Contains(s, x) == \E i \in 1..Len(s) : s[i] = x
 Pt2Feed(r, link) ==
     LET e == r.e
         k == Key(r)
-        wait == ~started /\ k # pending /\ ~(Rule \in {"pt2r", "pt2mr"} /\ link)
+        wait == ~started /\ k # pending /\ ~(Rule = "pt2mr" /\ link)
         rise == r.rf /\ ~lastRF
         old == started /\ k # recent[Len(recent)] /\ Contains(recent, k)
         stale == started /\ (old \/ (~rise /\ Diff(lastLoop, r.lc) \in 1..4))
@@ -102,7 +102,7 @@ Pt2Feed(r, link) ==
                ELSE IF Len(recent) = 8 THEN Append(Tail(recent), k) ELSE Append(recent, k)
         step == IF tc1[e.b] = None THEN 1 ELSE Diff(e.n, tc1[e.b])
     IN  [started |-> started \/ keep, act |-> act, base |-> wait \/ (keep /\ base),
-         n |-> IF Rule \in {"pt2m", "pt2mr"} /\ step \in 2..4 THEN step ELSE 1,
+         n |-> IF step \in 2..4 THEN step ELSE 1,
          pending |-> IF wait THEN k ELSE pending,
          recent |-> IF keep THEN rec ELSE recent,
          lastLoop |-> IF keep THEN r.lc ELSE lastLoop, lastRF |-> IF keep THEN r.rf ELSE lastRF,
@@ -113,8 +113,8 @@ Pt2Feed(r, link) ==
 
 (* Apply one report: the tracker state, the ghost of the owed presses, and the record for the properties. *)
 Take(r, link) ==
-    LET \* pt2r, pt2mr: an advert before the first ReadMSD can be a BlueZ replay, so it does nothing (a documented loss)
-        drop == Rule \in {"pt2r", "pt2mr"} /\ ~started /\ ~link
+    LET \* pt2mr: an advert before the first ReadMSD can be a BlueZ replay, so it does nothing (a documented loss)
+        drop == Rule = "pt2mr" /\ ~started /\ ~link
         o == IF drop THEN [started |-> FALSE, act |-> FALSE, base |-> TRUE, lastLoop |-> lastLoop,
                            lastRF |-> lastRF, lastByte |-> lastByte, tc |-> tc,
                            pending |-> pending, recent |-> recent]

@@ -45,8 +45,8 @@ Each one has its input as a seed or in `testdata/fuzz`, and a fix commit.
   the line kept the raw name (`FuzzPrinterScrub`).
 - H: `"tickers": []` did not save and parse back the same, so `Sync` saw a change (`FuzzConfigParse`).
 - T: two window faults came up when the e2e tests were joined into one test per task. A good save of a control
-  that had failed kept its old error (97ed936), and a failed save reset the number field that the person typed in,
-  so the typed value was lost (001c525). The failed-save task test in `frontend/e2e/app.test.ts` has both.
+  that had failed kept its old error (41d5a43), and a failed save reset the number field that the person typed in,
+  so the typed value was lost (6781ec2). The failed-save task test in `frontend/e2e/app.test.ts` has both.
 
 Two failures were in a test, not in the code. `FuzzShape` compared the text under NFKC, which composed a moved mark
 with its new neighbour; it now compares under NFKD. `FuzzPrinterScrub` read the end of a `<display>` marker and the

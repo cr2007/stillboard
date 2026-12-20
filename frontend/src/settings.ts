@@ -50,15 +50,18 @@ export function mark(el: Element, text: string, error = false, by = idOf(el)) {
   if (!error) s.dataset.t = String(setTimeout(() => s.removeAttribute("data-on"), 1800));
 }
 
-/** fill puts the config values into the settings controls. */
+/** fill puts the config values into the settings controls. A number field that has the focus keeps what the person types. */
 function fill() {
+  const num = (id: string, v: number) => {
+    if ($in(id) !== document.activeElement) $in(id).value = String(v);
+  };
   renderViews();
   $in("#chirp-on").checked = cfg.alerts.chirp;
   document.querySelectorAll<HTMLInputElement>('input[name="gap"]').forEach((r) => (r.checked = Number(r.value) === cfg.alerts.gap_min));
   volume(cfg.alerts.volume);
   document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) => (r.checked = r.value === cfg.display.mode));
-  $in("#gap-s").value = String(cfg.display.refresh_gap_s);
-  $in("#full-after").value = String(cfg.display.full_after);
+  num("#gap-s", cfg.display.refresh_gap_s);
+  num("#full-after", cfg.display.full_after);
   $in("#mask").checked = cfg.board.mask_secrets;
   document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((r) => (r.checked = r.value === cfg.app.theme));
 }

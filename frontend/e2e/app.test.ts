@@ -455,3 +455,18 @@ test("a good save after a failed save of the same control shows Saved", async ()
   await eventually(async () => expect(await markOf(page, "gap-s")).toEqual({ tone: "", text: "Saved" }));
   await ctx.close();
 });
+
+// A failed save of one control puts the controls back, but not the field that the person types in now.
+test("a failed save does not undo the typing in another field", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  await page.locator("#gap-s").fill("45"); // the focus stays in the field
+  await page.evaluate(() => {
+    (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device");
+    document.querySelector<HTMLInputElement>("#mask")!.click(); // a click with no focus change
+  });
+  await eventually(async () => expect((await markOf(page, "mask")).tone).toBe("error"));
+  expect(await page.locator("#gap-s").inputValue()).toBe("45");
+  await page.locator("#gap-s").blur();
+  await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s)).toBe(45));
+  await ctx.close();
+});

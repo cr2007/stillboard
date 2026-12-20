@@ -27,7 +27,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | start | a pass with `trig` | `Run` |
 | tuios change | a pass with `trig`; the channel holds 1, so changes join | `Run`, `agents.Triggers` |
 | view fetch | a pass; a fetch of the shown view is a tick | `Run`, `loop.pass` |
-| timer | a pass at the earliest wake time | `Run`, `loop.wake` |
+| timer | a pass at the earliest wake time, 60 s after the last pass at most (10 s while tuios is down): it reads the list, and a change with no event is a trigger | `Run`, `loop.wake` |
 | app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass | `Run`, `loop.command` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass | `Run`, `loop.poll`, `Link.Poll` |
@@ -57,7 +57,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | Two good sends are the refresh gap apart. Only a new waiting agent and a new overlay go out before that. | `Policy.SendAt` | `Loop` GapKept |
 | No send of a frame that the panel shows already. | `loop.pass` | `Loop` NoWaste |
 | After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
-| Time passes only while the panel is right, or while a gap or a retry time runs. | `loop.wake` | `Loop` Prompt |
+| Time passes only while the panel is right, while a gap or a retry time runs, or until the next read of the list after a change with no event. | `loop.wake` | `Loop` Prompt |
 | A quit tries the stop frame each 3 s for 45 s (ErrSize resend in a try). After a good one nothing more goes out. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
 | A quit with no good stop frame ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
 | A crash gives tries of the stop frame, 5 s apart, for 60 s. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |

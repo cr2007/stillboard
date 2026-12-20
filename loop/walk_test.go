@@ -67,6 +67,8 @@ func (d *walkDisplay) Send(ctx context.Context, f display.Frame, _ display.SendO
 		case "size":
 			d.size = walkSizes[1]
 			return display.Sent{}, display.ErrSize
+		case "":
+			return display.Sent{}, display.ErrNotMono
 		case "ok", "lost":
 			d.shown = d.frame
 		}
@@ -111,7 +113,7 @@ func TestSpecWalks(t *testing.T) {
 			return
 		}
 	}
-	for _, k := range []string{"change", "drop", "back", "advance", "trigger", "timer", "quit", "stop", "stopped ok",
+	for _, k := range []string{"change", "drop", "back", "silent", "poll", "advance", "trigger", "timer", "quit", "stop", "stopped ok",
 		"stopped size", "stopped fail", "end ok", "end size", "end fail", "end lost"} {
 		if seen[k] < 5 {
 			t.Errorf("the walks do %q %d times, want 5 or more", k, seen[k])
@@ -151,7 +153,7 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 			if err := l.pass(ctx, now, trig, false, ""); err != nil {
 				t.Error(err)
 			}
-			if wake = l.wake(now); wake.Sub(now) > 4*time.Minute { // the events after 5 min are not in the walks
+			if wake = l.wake(now); wake.Sub(now) >= listEvery { // the model does not count the 60 s and the 5 min
 				wake = time.Time{}
 			}
 		}()
@@ -160,15 +162,15 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 		// Step 2: do the step.
 		kind := s.act
 		switch s.act {
-		case "change":
-			queued = true
+		case "change", "silent":
+			queued = queued || s.act == "change"
 			if s.waitN != prev.waitN {
 				waitAt = time.Now().UnixNano()
 			}
 		case "advance": // some µs more for each step: a timer that is due in the model is due here too
 			n++
 			time.Sleep(time.Until(t0.Add(time.Duration(n) * (10*time.Second + time.Microsecond))))
-		case "trigger", "timer":
+		case "trigger", "timer", "poll":
 			if s.act == "timer" && wake.After(time.Now()) {
 				t.Fatalf("walk %d step %d: the timer is due in the model, but the loop waits %s more", walk, i+1, time.Until(wake))
 			}
@@ -216,8 +218,9 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 	}
 	// Step 4: end a send that is still in flight, and the tries of the stop frame.
 	cancel()
-	close(d.result) // each later try fails
-	time.Sleep(2 * StopWait)
+	synctest.Wait()
+	close(d.result) // ErrNotMono ends the tries of the stop frame
+	time.Sleep(2 * stopEvery)
 }
 
 // walkGot reads the state of the loop in the terms of the model.

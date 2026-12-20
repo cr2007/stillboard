@@ -29,6 +29,8 @@ import (
 const (
 	tickEvery = 5 * time.Minute
 	downAfter = 5 * time.Minute // tuios down this long gives the notice frame
+	listEvery = time.Minute      // the most time between two reads of the tuios list: no event tells of each change
+	downEvery = 10 * time.Second // the same while tuios is down
 )
 
 // StopWait is how long the quit can take from the signal. Run gives up the stop frame after it.
@@ -106,8 +108,6 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
 	// Step 2: run a pass, then wait for the next event.
-	// tuios sends no heartbeat after the subscribe ack: with every agent idle there is no pass, so a hung daemon
-	// keeps the last board with no notice.
 	force := ""
 	for trig, shown := true, false; ; {
 		now := time.Now()
@@ -251,6 +251,7 @@ type loop struct {
 	view      string    // the name of the current view
 	start     time.Time // the tick grid starts here
 	nextTick  time.Time
+	listed    []agents.Agent // the list of the last pass
 	m         agents.Model // the last built model; zero while tuios is down
 	overlay   string       // the window of the overlay of m, for the log; "" for none
 	downSince time.Time
@@ -281,10 +282,6 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	tick := agentTick || shown // a fetch of the shown view: its new data or time values do not wait for the agent tick
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
 	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
-	// a spent round also starts again after the tick time: a quiet board gets no trigger (spec/tla/Loop.tla Converge)
-	if trig || tick || hold || l.retry.Spent() && !now.Before(l.lastTry.Add(tickEvery)) {
-		l.retry.Trigger()
-	}
 	c, err := l.cfg.Get()
 	if err != nil {
 		l.log.Printf("config: %s; the last good config stays", strings.TrimPrefix(err.Error(), "config: "))
@@ -296,6 +293,12 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	list, err := l.list(ctx)
 	if ctx.Err() != nil {
 		return nil
+	}
+	changed := !reflect.DeepEqual(list, l.listed) // a change with no tuios event is a trigger too
+	l.listed = list
+	// a spent round also starts again after the tick time: a quiet board gets no trigger (spec/tla/Loop.tla Converge)
+	if trig || tick || hold || changed || l.retry.Spent() && !now.Before(l.lastTry.Add(tickEvery)) {
+		l.retry.Trigger()
 	}
 	down := err != nil
 	if down {
@@ -590,7 +593,12 @@ func (l *loop) wake(now time.Time) time.Time {
 			add(l.lastTry.Add(tickEvery))
 		}
 	}
-	add(l.downSince.Add(downAfter))
+	if l.downSince.IsZero() {
+		add(now.Add(listEvery))
+	} else {
+		add(now.Add(downEvery))
+		add(l.downSince.Add(downAfter))
+	}
 	if l.btn.page > 0 {
 		add(l.btn.pageAt.Add(pageFor))
 	}

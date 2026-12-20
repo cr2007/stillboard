@@ -10,10 +10,12 @@ PROPERTY NoWaste	go == ~same /\ sa = 0	go == sa = 0
 PROPERTY HoldKept	Paint == Frame(Body, Wait, Eligible, lsize)	Paint == Frame(Body, Wait, waits, lsize)
 INVARIANT Prompt	(f.ov /\ ~shownOv) \/ (f.wt	(f.wt
 INVARIANT Prompt	\/ (f.wt # 0 /\ ~shownWt)	
-INVARIANT Prompt	Min(Pos(waits /\ waitLeft > 0, waitLeft), 	Min(None, 
-INVARIANT Prompt	ELSE Wake(~same, sa, f1, r1)	ELSE Wake(FALSE, sa, f1, r1)
+INVARIANT Prompt	Min(Pos(h # None, h), 	Min(None, 
+INVARIANT Prompt	ELSE Wake(h, ~same, sa, f1, r1)	ELSE Wake(h, FALSE, sa, f1, r1)
 INVARIANT SizeKnown	lsize' = psize /\ fly' = [fly EXCEPT !.sz = psize]	lsize' = lsize /\ fly' = [fly EXCEPT !.sz = psize]
-PROPERTY Converge	IF trig /\ fails >= RetryTries THEN 0 ELSE fails 	fails 
+PROPERTY Converge	IF new /\ fails >= RetryTries THEN 0 ELSE fails 	fails 
+PROPERTY Converge	Idle /\ trigQ = FALSE	FALSE /\ Idle /\ trigQ = FALSE
+PROPERTY OverlayFollows	Idle /\ trigQ = FALSE	FALSE /\ Idle /\ trigQ = FALSE
 INVARIANT BeliefIsShown	everSent' = FALSE 	everSent' = everSent 
 PROPERTY Converge	Fix /\ Idle /\ ~trigQ	FALSE /\ Idle /\ ~trigQ
 PROPERTY OverlayFollows	Fix /\ Idle /\ ~trigQ	FALSE /\ Idle /\ ~trigQ

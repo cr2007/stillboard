@@ -16,7 +16,8 @@ State(step) == <<step, ver, waits, waitN, F(shown), lsize, everSent, waiting, fa
 Do(step, action) == action /\ line' = ToString(State(step)')
 Rare(n) == RandomElement(1..n) = 1   \* so that the display stays away for a time, and a walk is long
 Step ==
-    \/ Do("change", ~trigQ /\ Change /\ busy' = waits')   \* a second change before the pass is nothing new
+    \/ Do("change", ~trigQ /\ Change /\ trigQ' /\ busy' = waits')   \* a second change before the pass is nothing new
+    \/ Do("silent", Rare(2) /\ ~trigQ /\ Change /\ ~trigQ' /\ busy' = waits') \/ Do("poll", Rare(3) /\ Poll)
     \/ Do("drop", Drop) \/ Do("back", Rare(4) /\ Back) \/ Do("advance", Advance)
     \/ Do("trigger", TakeTrigger) \/ Do("timer", TakeTimer) \/ Do("end", SendEnd)
     \/ Do("quit", Rare(12) /\ Quit) \/ Do("stop", StopSend) \/ Do("stopped", StopEnd)

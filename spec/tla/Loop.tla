@@ -4,8 +4,9 @@
 (* wake, stopAt; display/policy.go SendAt, Retry, Same; the watchdog).     *)
 (*                                                                         *)
 (* Time is in steps of 10 s. A timer holds the time that is left. The 5    *)
-(* min agent tick, and the new round 5 min after a spent round (Fix), are  *)
-(* fair events: their length changes only the delay, not the order.       *)
+(* min agent tick, the read of the list each 60 s, and the new round 5 min *)
+(* after a spent round (Fix), are fair events: their length changes only   *)
+(* the delay, not the order.                                              *)
 (*                                                                         *)
 (* A frame is [ver, wt, ov, sz]: the tuios content (0 or 1, so a change    *)
 (* can go back), the row of a waiting agent (0: none, else the number of   *)
@@ -39,9 +40,10 @@ VARIABLES
     waits, waitN, waitLeft, busy, \* a needs_input agent, the number of its wait, its hold time left, ticks on
     reach, drops, psize,          \* the display: in reach, the drops so far, its real size
     phase, trigQ,                 \* "run", "quit", "crashed", "done"; a trigger waits in the channel
+    stale,                        \* the list changed after the last pass read it, with or without an event
     shown,                        \* the frame on the panel
     lsize, belief, everSent,      \* the loop: l.d.Size(), l.st.Frame, l.last # nil
-    shownOv, shownWt, prevHeld,   \* l.shown has an overlay, a waiting agent; l.m had a held agent (for the hold trigger)
+    shownOv, shownWt, holdLeft,   \* l.shown has an overlay, a waiting agent; l.m.NextHold - now (None: no held agent)
     waiting, fails, retryLeft,    \* l.waiting, l.retry.Fails, l.retry.At - now
     gapLeft, tryLeft, tryAfter,   \* l.lastSent + gap - now, l.lastTry + gap - now, l.lastTry after l.lastSent
     sendAtLeft, wakeLeft,         \* l.sendAt - now, the loop timer (None: stopped)
@@ -49,8 +51,8 @@ VARIABLES
     stops, wdTries,               \* the failed stop frame tries of the loop and of the watchdog
     sinceSend, sinceTry           \* only for the rules: time since the last good send (None: never) and the last try
 
-env   == <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, phase, trigQ>>
-lvars == <<lsize, belief, everSent, shownOv, shownWt, prevHeld, waiting, fails, retryLeft, gapLeft, tryLeft, tryAfter,
+env   == <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, phase, trigQ, stale>>
+lvars == <<lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft, tryAfter,
            sendAtLeft, wakeLeft, inflight, fly, resent, stops, wdTries, sinceSend, sinceTry>>
 vars  == <<env, shown, lvars>>
 
@@ -63,16 +65,16 @@ Paint == Frame(Body, Wait, Eligible, lsize)           \* what a pass paints
 (* loop.wake: the earliest of the hold end, and, while a frame waits, sendAt and the retry time. *)
 Min(a, b) == IF a = None THEN b ELSE IF b = None THEN a ELSE IF a < b THEN a ELSE b
 Pos(c, t) == IF c /\ t > 0 THEN t ELSE None
-Wake(wt, sa, f, r) ==
-    Min(Pos(waits /\ waitLeft > 0, waitLeft), Min(Pos(wt, sa), Pos(wt /\ f \in 1..(RetryTries - 1), r)))
+Wake(h, wt, sa, f, r) ==
+    Min(Pos(h # None, h), Min(Pos(wt, sa), Pos(wt /\ f \in 1..(RetryTries - 1), r)))
 
 Init ==
     /\ ver = 0 /\ changes = 0 /\ waits = FALSE /\ waitN = 0 /\ waitLeft = 0 /\ busy \in BOOLEAN
     /\ reach \in BOOLEAN /\ drops = 0 /\ psize = 1
-    /\ phase = "run" /\ trigQ = TRUE      \* Run starts with a pass (trig true)
+    /\ phase = "run" /\ trigQ = TRUE /\ stale = TRUE  \* Run starts with a pass (trig true)
     /\ shown = Boot
     /\ lsize \in {1, 2}                   \* display.json can hold an old size: the first send gives ErrSize
-    /\ belief = Boot /\ everSent = FALSE /\ shownOv = FALSE /\ shownWt = FALSE /\ prevHeld = FALSE
+    /\ belief = Boot /\ everSent = FALSE /\ shownOv = FALSE /\ shownWt = FALSE /\ holdLeft = None
     /\ waiting = FALSE /\ fails = 0 /\ retryLeft = 0
     /\ gapLeft = 0 /\ tryLeft = 0 /\ tryAfter = FALSE
     /\ sendAtLeft = 0 /\ wakeLeft = None
@@ -83,7 +85,8 @@ Init ==
 -----------------------------------------------------------------------------
 (* The environment. *)
 
-(* tuios changes: the content changes or goes back, a wait starts (held for Hold) or ends, ticks go on or off. *)
+(* tuios changes, with or without an event: the content changes or goes back, a wait starts (held for Hold) or ends,
+   ticks go on or off. *)
 Change ==
     /\ phase = "run" /\ changes < MaxChanges
     /\ changes' = changes + 1
@@ -92,50 +95,52 @@ Change ==
           /\ waits' = w /\ waitN' = IF w /\ ~waits THEN waitN + 1 ELSE waitN
           /\ waitLeft' = IF w /\ ~waits THEN Hold ELSE IF w THEN waitLeft ELSE 0
           /\ busy' = (b \/ w)             \* loop.ticks: an agent works or waits
-    /\ trigQ' = TRUE
+    /\ trigQ' \in {trigQ, TRUE} /\ stale' = TRUE
     /\ UNCHANGED <<reach, drops, psize, phase, shown, lvars>>
 
 Drop ==
     /\ reach /\ drops < MaxDrops
     /\ reach' = FALSE /\ drops' = drops + 1
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, psize, phase, trigQ, shown, lvars>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, psize, phase, trigQ, stale, shown, lvars>>
 
 Back ==
     /\ ~reach /\ reach' = TRUE
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, drops, psize, phase, trigQ, shown, lvars>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, drops, psize, phase, trigQ, stale, shown, lvars>>
 
 (* 10 s pass while the loop waits in select. An event that is ready goes first. *)
 Advance ==
     /\ phase = "run" /\ inflight = "none" /\ ~trigQ /\ wakeLeft # 0
     /\ waitLeft' = Dec(waitLeft)
     /\ gapLeft' = Dec(gapLeft) /\ tryLeft' = Dec(tryLeft) /\ retryLeft' = Dec(retryLeft)
-    /\ sendAtLeft' = Dec(sendAtLeft)
+    /\ sendAtLeft' = Dec(sendAtLeft) /\ holdLeft' = IF holdLeft = None THEN None ELSE Dec(holdLeft)
     /\ wakeLeft' = IF wakeLeft = None THEN None ELSE wakeLeft - 1
     /\ sinceSend' = Inc(sinceSend) /\ sinceTry' = Inc(sinceTry)
-    /\ UNCHANGED <<ver, changes, waits, waitN, busy, reach, drops, psize, phase, trigQ, shown,
-                   lsize, belief, everSent, shownOv, shownWt, prevHeld, waiting, fails, tryAfter, inflight, fly, resent,
+    /\ UNCHANGED <<ver, changes, waits, waitN, busy, reach, drops, psize, phase, trigQ, stale, shown,
+                   lsize, belief, everSent, shownOv, shownWt, waiting, fails, tryAfter, inflight, fly, resent,
                    stops, wdTries>>
 
 Quit ==
     /\ phase = "run"
     /\ phase' = "quit"
     /\ inflight' = "none"                 \* the ctx ends: a send in flight fails, and it is not a failed try
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ, shown,
-                   lsize, belief, everSent, shownOv, shownWt, prevHeld, waiting, fails, retryLeft, gapLeft, tryLeft,
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ, stale, shown,
+                   lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
                    tryAfter, sendAtLeft, wakeLeft, fly, resent, stops, wdTries, sinceSend, sinceTry>>
 
 Crash ==
     /\ phase = "run"
     /\ phase' = "crashed" /\ inflight' = "none"
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ, shown,
-                   lsize, belief, everSent, shownOv, shownWt, prevHeld, waiting, fails, retryLeft, gapLeft, tryLeft,
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ, stale, shown,
+                   lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
                    tryAfter, sendAtLeft, wakeLeft, fly, resent, stops, wdTries, sinceSend, sinceTry>>
 
 -----------------------------------------------------------------------------
-(* The loop: one pass (loop.pass), with trig for a trigger, a tick, a hold end or the new round of Fix. *)
+(* The loop: one pass (loop.pass), with trig for a trigger, a tick or the new round of Fix. A hold end and another
+   list than the one of the last pass are triggers too. *)
 Pass(trig) ==
-    LET f1 == IF trig /\ fails >= RetryTries THEN 0 ELSE fails        \* Retry.Trigger
-        r1 == IF trig /\ fails >= RetryTries THEN 0 ELSE retryLeft
+    LET new == trig \/ stale \/ holdLeft = 0
+        f1 == IF new /\ fails >= RetryTries THEN 0 ELSE fails         \* Retry.Trigger
+        r1 == IF new /\ fails >= RetryTries THEN 0 ELSE retryLeft
         f  == Paint
         same == everSent /\ f = belief                                 \* display.Same with l.st.Frame
         urgent == (f.ov /\ ~shownOv) \/ (f.wt # 0 /\ ~shownWt)          \* display.Urgent
@@ -143,14 +148,15 @@ Pass(trig) ==
         sa  == IF f1 = 0 /\ tryAfter /\ tryLeft > sa0 THEN tryLeft ELSE sa0 \* a new round waits the gap
         ready == f1 = 0 \/ (f1 < RetryTries /\ r1 = 0)                 \* Retry.Ready
         go == ~same /\ sa = 0 /\ ready
+        h == IF waits /\ waitLeft > 0 THEN waitLeft ELSE None
     IN  /\ fails' = f1 /\ retryLeft' = r1
         /\ waiting' = ~same
         /\ sendAtLeft' = IF same THEN 0 ELSE sa
-        /\ prevHeld' = (waits /\ waitLeft > 0)
+        /\ holdLeft' = h /\ stale' = FALSE
         /\ inflight' = IF go THEN "loop" ELSE "none"
         /\ fly' = IF go THEN f ELSE fly
         /\ resent' = FALSE
-        /\ wakeLeft' = IF go THEN None ELSE Wake(~same, sa, f1, r1)
+        /\ wakeLeft' = IF go THEN None ELSE Wake(h, ~same, sa, f1, r1)
         /\ UNCHANGED <<lsize, belief, everSent, shownOv, shownWt, gapLeft, tryLeft, tryAfter, stops, wdTries, sinceSend, sinceTry>>
 
 Idle == phase = "run" /\ inflight = "none"
@@ -163,13 +169,19 @@ TakeTrigger ==
 
 TakeTimer ==
     /\ Idle /\ ~trigQ /\ wakeLeft = 0
-    /\ Pass(prevHeld /\ waitLeft = 0)     \* the hold of a waiting agent ended: a trigger
+    /\ Pass(FALSE)
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, phase, trigQ, shown>>
 
 (* The 5 min agent tick: only while an agent works or waits. *)
 AgentTick ==
     /\ Idle /\ ~trigQ /\ busy
     /\ Pass(TRUE)
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, phase, trigQ, shown>>
+
+(* The read of the list, 60 s after the last pass when nothing else wakes the loop. *)
+Poll ==
+    /\ Idle /\ trigQ = FALSE
+    /\ Pass(FALSE)
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, phase, trigQ, shown>>
 
 (* Fix: after the last try of a round, a new round starts after the tick time, also with no agent at work. *)
@@ -189,7 +201,7 @@ SendEnd ==
           /\ shown' = fly /\ belief' = fly /\ everSent' = TRUE /\ shownOv' = fly.ov /\ shownWt' = (fly.wt # 0)
           /\ fails' = 0 /\ retryLeft' = 0 /\ gapLeft' = Gap /\ tryAfter' = FALSE /\ tryLeft' = 0
           /\ waiting' = FALSE /\ sendAtLeft' = 0
-          /\ wakeLeft' = Wake(FALSE, 0, 0, 0)
+          /\ wakeLeft' = Wake(holdLeft, FALSE, 0, 0, 0)
           /\ sinceSend' = 0 /\ sinceTry' = 0
           /\ inflight' = "none"
           /\ UNCHANGED <<lsize, fly, resent, drops>>
@@ -199,21 +211,21 @@ SendEnd ==
           /\ fails' = fails + 1
           /\ retryLeft' = IF fails + 1 < RetryTries THEN RetryGap ELSE 0
           /\ tryLeft' = Gap /\ tryAfter' = TRUE
-          /\ wakeLeft' = Wake(waiting, 0, fails + 1, IF fails + 1 < RetryTries THEN RetryGap ELSE 0)
+          /\ wakeLeft' = Wake(holdLeft, waiting, 0, fails + 1, IF fails + 1 < RetryTries THEN RetryGap ELSE 0)
           /\ inflight' = "none"
           /\ everSent' = FALSE                                  \* l.last = nil: what the panel shows is not known
           /\ drops' = IF reach /\ fly.sz = psize THEN drops + 1 ELSE drops
           /\ sinceTry' = 0
           /\ UNCHANGED <<lsize, belief, shownOv, shownWt, waiting, gapLeft, sendAtLeft, fly, resent, sinceSend>>
-    /\ UNCHANGED <<prevHeld, stops, wdTries>>
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, psize, phase, trigQ>>
+    /\ UNCHANGED <<holdLeft, stops, wdTries>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, psize, phase, trigQ, stale>>
 
 (* loop.stopAt: tries until one is good or the time ends, each with an ErrSize resend. Then Run gives its error, the app
    tells the watchdog no "ok", and its end starts the watchdog as a crash does. *)
 StopSend ==
     /\ phase = "quit" /\ inflight = "none"
     /\ inflight' = "stop" /\ fly' = Stop(lsize) /\ resent' = FALSE
-    /\ UNCHANGED <<env, shown, lsize, belief, everSent, shownOv, shownWt, prevHeld, waiting, fails, retryLeft, gapLeft,
+    /\ UNCHANGED <<env, shown, lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft,
                    tryLeft, tryAfter, sendAtLeft, wakeLeft, stops, wdTries, sinceSend, sinceTry>>
 
 StopEnd ==
@@ -228,7 +240,7 @@ StopEnd ==
           /\ stops' = stops + 1 /\ phase' = IF stops + 1 >= StopTries THEN "crashed" ELSE "quit"
           /\ inflight' = "none"
           /\ UNCHANGED <<shown, lsize, fly, resent>>
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ, belief, everSent, shownOv, shownWt, prevHeld,
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ, stale, belief, everSent, shownOv, shownWt, holdLeft,
                    waiting, fails, retryLeft, gapLeft, tryLeft, tryAfter, sendAtLeft, wakeLeft, wdTries,
                    sinceSend, sinceTry>>
 
@@ -239,17 +251,17 @@ WatchdogTry ==
        THEN shown' = Stop(psize) /\ phase' = "done" /\ UNCHANGED wdTries
        ELSE /\ wdTries' = wdTries + 1 /\ phase' = IF wdTries + 1 >= StopTries THEN "done" ELSE "crashed"
             /\ UNCHANGED shown
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ,
-                   lsize, belief, everSent, shownOv, shownWt, prevHeld, waiting, fails, retryLeft, gapLeft, tryLeft,
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ, stale,
+                   lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
                    tryAfter, sendAtLeft, wakeLeft, inflight, fly, resent, stops, sinceSend, sinceTry>>
 
 Next ==
     \/ Change \/ Drop \/ Back \/ Advance \/ Quit \/ Crash
-    \/ TakeTrigger \/ TakeTimer \/ AgentTick \/ NewRound \/ SendEnd
+    \/ TakeTrigger \/ TakeTimer \/ AgentTick \/ Poll \/ NewRound \/ SendEnd
     \/ StopSend \/ StopEnd \/ WatchdogTry
 
 Fairness ==
-    /\ WF_vars(TakeTrigger) /\ WF_vars(TakeTimer) /\ WF_vars(AgentTick) /\ WF_vars(NewRound)
+    /\ WF_vars(TakeTrigger) /\ WF_vars(TakeTimer) /\ WF_vars(AgentTick) /\ WF_vars(Poll) /\ WF_vars(NewRound)
     /\ WF_vars(SendEnd) /\ WF_vars(StopSend) /\ WF_vars(StopEnd) /\ WF_vars(WatchdogTry)
     /\ WF_vars(Advance)
 
@@ -308,6 +320,7 @@ Prompt ==
         \/ fails > 0 /\ sinceTry < RetryGap
         \/ fails = 0 /\ tryAfter /\ sinceTry < Gap
         \/ sinceSend < Gap /\ ~NewNeed
+        \/ stale                              \* no event told of the change: the next Poll finds it
 
 (* Liveness. *)
 

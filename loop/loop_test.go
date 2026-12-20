@@ -1124,3 +1124,62 @@ func TestSendNowViewNotReady(t *testing.T) {
 		close(v.gate)
 	})
 }
+
+// tuios gives no event for each change (a closed session, a new question of the same wait, a hung stream), so the loop
+// reads the list each 60 s. A quiet night sends nothing.
+func TestChangeWithNoEvent(t *testing.T) {
+	t.Parallel()
+	const m, s = time.Minute, time.Second
+	for name, edit := range map[string]func([]agents.Agent) []agents.Agent{
+		"quiet night":  nil,
+		"closed":       func(l []agents.Agent) []agents.Agent { return l[:1] },
+		"new question": func(l []agents.Agent) []agents.Agent { l[1].Message = "approve Bash: two"; return l },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t)
+				r.tu.list = []agents.Agent{ag("a", "idle", m), ag("b", "errored", m)}
+				if name == "new question" {
+					r.tu.list[1] = ag("x", "needs_input", m)
+				}
+				r.run(t)
+				r.at(2*m + 30*s)
+				if edit == nil {
+					r.at(10 * time.Hour)
+					r.wantTimes(t, 0)
+					return
+				}
+				r.tu.edit(edit)
+				r.at(4 * m)
+				r.wantTimes(t, 0, 3*m)
+			})
+		})
+	}
+}
+
+// tuios hangs, its event stream stays open and it works again: the loop finds it in 10 s, after the notice and also
+// before it, when the end of the hold meets the one failed list.
+func TestTuiosBackWithNoEvent(t *testing.T) {
+	t.Parallel()
+	const m, s = time.Minute, time.Second
+	for _, tc := range []struct{ down, back, want time.Duration }{{4 * m, 11*m + 5*s, 11*m + 10*s}, {m + 19*s, m + 21*s, m + 30*s}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.tu.list = []agents.Agent{ag("a", "idle", m)}
+			r.run(t)
+			r.at(m)
+			r.tu.add(ag("x", "needs_input", 0))
+			r.fire()
+			r.at(tc.down)
+			r.tu.mu.Lock()
+			r.tu.err = errors.New("tuios reply: i/o timeout")
+			r.tu.mu.Unlock()
+			r.at(tc.back)
+			r.tu.edit(func(l []agents.Agent) []agents.Agent { return l })
+			r.at(tc.want)
+			if sends := r.sends(); sends[len(sends)-1].at != tc.want {
+				t.Fatalf("back at %v: sends %+v, want the last at %v\nlog:\n%s", tc.back, sends, tc.want, r.log)
+			}
+		})
+	}
+}

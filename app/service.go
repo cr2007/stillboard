@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -92,8 +93,11 @@ func (s *Service) Config() config.Config {
 // ConfigError gives the error of the config file, or "" when the file is valid or missing.
 func (s *Service) ConfigError() string {
 	b, err := os.ReadFile(s.path)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return ""
+	}
+	if err != nil { // the file can hold good settings: a save must not replace it
+		return err.Error()
 	}
 	if _, err := config.Parse(b); err != nil {
 		return strings.TrimPrefix(err.Error(), "config: ")

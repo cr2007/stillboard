@@ -405,3 +405,10 @@ func TestRunStartAfterCrash(t *testing.T) {
 	}
 	_, _ = p.wait(t)
 }
+
+// The page process dies (out of memory): the window loads its page again (A16).
+func TestRunPageCrash(t *testing.T) {
+	t.Parallel()
+	_, out := start(t, "pagecrash").wait(t)
+	want(t, out, []string{"page loads after the crash: true"})
+}

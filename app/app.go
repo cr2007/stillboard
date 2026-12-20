@@ -192,6 +192,10 @@ func Run(stderr io.Writer) int {
 				e.PreventDefault()
 			}
 		})
+		win.Page().OnRenderProcessGone(func(reason string) { // else the window stays empty until a restart
+			logger.Printf("the window page ended (%s): loading it again", reason)
+			win.Page().Reload()
+		})
 		win.Page().SetWindowOpenHandler(func(mygo.WindowOpenRequest) *mygo.WindowOptions { return nil })
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if running { // a close keeps the app in the tray

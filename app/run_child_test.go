@@ -197,19 +197,17 @@ func runCase(name string) {
 			s := runService
 			c := s.Config()
 			c.App.Theme = "dark"
-			started := make(chan struct{})
-			done := make(chan struct{})
-			go mygo.RunOnMain(func() { // a tray click that comes while SaveConfig runs
+			started, saving, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			go mygo.RunOnMain(func() { // a tray click that comes while SaveConfig changes the theme
 				close(started)
-				for s.mu.TryLock() {
-					s.mu.Unlock()
-					time.Sleep(time.Millisecond)
-				}
+				<-saving
+				sleep(200)
 				_ = s.SendNow()
 				close(done)
 			})
 			<-started
-			go func() { _ = s.SaveConfig(c) }()
+			close(saving)
+			go func() { _ = s.SaveConfig(c, s.ConfigRev()) }()
 			select {
 			case <-done:
 				say("NO DEADLOCK")

@@ -34,14 +34,14 @@ func TestSaveConfig(t *testing.T) {
 	s := newService(path, nil, display.DefaultSize)
 	c := config.Default()
 	c.Alerts.Volume = 99
-	if err := s.SaveConfig(c); err == nil || !strings.Contains(err.Error(), "alerts.volume") {
+	if err := s.SaveConfig(c, s.ConfigRev()); err == nil || !strings.Contains(err.Error(), "alerts.volume") {
 		t.Fatalf("SaveConfig(volume 99) = %v", err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("a bad config was written: %v", err)
 	}
 	c.Alerts.Volume, c.Display.Mode = 20, "held"
-	if err := s.SaveConfig(c); err != nil {
+	if err := s.SaveConfig(c, s.ConfigRev()); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.Config(); got.Display.Mode != "held" || got.Alerts.Volume != 20 {
@@ -184,7 +184,7 @@ func TestSaveConfigStale(t *testing.T) {
 	same := time.Unix(1e9, 0)
 	c := config.Default()
 	c.Alerts.GapMin = 1
-	if err := s.SaveConfig(c); err != nil {
+	if err := s.SaveConfig(c, s.ConfigRev()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(path, time.Time{}, same); err != nil {
@@ -192,7 +192,7 @@ func TestSaveConfigStale(t *testing.T) {
 	}
 	_ = s.Config()
 	c.Alerts.GapMin = 5
-	if err := s.SaveConfig(c); err != nil {
+	if err := s.SaveConfig(c, s.ConfigRev()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(path, time.Time{}, same); err != nil {
@@ -220,7 +220,7 @@ func TestSaveConfigSymlink(t *testing.T) {
 	s := newService(link, nil, display.DefaultSize)
 	c := config.Default()
 	c.Display.Mode = "held"
-	if err := s.SaveConfig(c); err != nil {
+	if err := s.SaveConfig(c, s.ConfigRev()); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
@@ -240,7 +240,7 @@ func TestSaveRefusesBadFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newService(path, nil, display.DefaultSize)
-	for name, err := range map[string]error{"SaveConfig": s.SaveConfig(config.Default()), "ApplyVolume": s.ApplyVolume(20)} {
+	for name, err := range map[string]error{"SaveConfig": s.SaveConfig(config.Default(), s.ConfigRev()), "ApplyVolume": s.ApplyVolume(20)} {
 		if err == nil || !strings.HasPrefix(err.Error(), "The settings file has an error: ") || !strings.HasSuffix(err.Error(), ". Fix the file, then try again.") {
 			t.Errorf("%s = %v", name, err)
 		}
@@ -261,7 +261,7 @@ func TestSaveKeepsUnreadableFile(t *testing.T) {
 	if s.ConfigError() == "" {
 		t.Error("ConfigError is empty")
 	}
-	if err := s.SaveConfig(s.Config()); err == nil || !strings.Contains(err.Error(), "The settings file has an error") {
+	if err := s.SaveConfig(s.Config(), s.ConfigRev()); err == nil || !strings.Contains(err.Error(), "The settings file has an error") {
 		t.Errorf("SaveConfig = %v", err)
 	}
 	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
@@ -281,7 +281,7 @@ func TestConfigError(t *testing.T) {
 	if got := s.ConfigError(); got == "" || strings.HasPrefix(got, "config:") {
 		t.Errorf("bad file: %q", got)
 	}
-	if err := s.SaveConfig(config.Default()); err == nil || strings.Contains(err.Error(), "config: ") {
+	if err := s.SaveConfig(config.Default(), s.ConfigRev()); err == nil || strings.Contains(err.Error(), "config: ") {
 		t.Errorf("SaveConfig = %v", err)
 	}
 	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
@@ -431,4 +431,28 @@ func TestPreviewNoTuios(t *testing.T) {
 			t.Error("the preview is not the notice")
 		}
 	})
+}
+
+// A save from an old read of the file must not overwrite a hand edit, or a volume, that came in between (A6, A7).
+func TestSaveConfigRefusesOldRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	s := newService(path, nil, display.DefaultSize)
+	rev, c := s.ConfigRev(), s.Config()
+	hand := `{"display":{"mode":"held","refresh_gap_s":120}}`
+	if err := os.WriteFile(path, []byte(hand), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveConfig(c, rev); !errors.Is(err, errChanged) || s.Config().Display.RefreshGapS != 120 {
+		t.Fatalf("a hand edit in between: SaveConfig = %v, refresh_gap_s %d", err, s.Config().Display.RefreshGapS)
+	}
+	rev, c = s.ConfigRev(), s.Config()
+	if err := s.ApplyVolume(30); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveConfig(c, rev); !errors.Is(err, errChanged) || s.Config().Alerts.Volume != 30 {
+		t.Fatalf("a volume in between: SaveConfig = %v, volume %d", err, s.Config().Alerts.Volume)
+	}
+	if err := s.SaveConfig(s.Config(), s.ConfigRev()); err != nil {
+		t.Fatalf("a save from a fresh read: %v", err)
+	}
 }

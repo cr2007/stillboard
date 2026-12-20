@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -18,6 +19,9 @@ import (
 	"testing"
 	"time"
 )
+
+// hupSink takes the SIGHUP that the test process catches.
+var hupSink = make(chan os.Signal, 1)
 
 var (
 	childOnce sync.Once
@@ -86,6 +90,8 @@ func start(t *testing.T, name string, env ...string) *proc {
 // startIn runs a case with the exact environment env. argv replaces the command when it is not nil.
 func startIn(t *testing.T, bin, name string, env, argv []string) *proc {
 	t.Helper()
+	// TestQuitOnHangup ignores SIGHUP in this process, and a child would inherit that: Notify makes the signal caught again
+	signal.Notify(hupSink, syscall.SIGHUP)
 	cmd := exec.Command(bin, "-test.run=^$")
 	if argv != nil {
 		cmd = exec.Command(argv[0], argv[1:]...)
@@ -165,7 +171,7 @@ func TestRunQuits(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := start(t, "idle")
-			ms(1500)
+			ms(2500)
 			_ = p.cmd.Process.Signal(sig)
 			code, out := p.wait(t)
 			want(t, out, []string{"Run returned 0", `WATCHDOG pipe ended with "ok"`})
@@ -340,4 +346,19 @@ func TestRunStuckEventLoop(t *testing.T) {
 	t.Parallel()
 	_, out := start(t, "stuckloop").wait(t)
 	want(t, out, []string{`WATCHDOG pipe ended with "ok"`})
+}
+
+// A save of the theme does not hold the service mutex while the main thread changes the theme: a tray click at that
+// time must not wait for the save for ever (A23).
+func TestRunThemeSaveNoDeadlock(t *testing.T) {
+	t.Parallel()
+	_, out := start(t, "deadlock").wait(t)
+	want(t, out, []string{"NO DEADLOCK"})
+}
+
+// A hand edit of app.theme gives the window the new theme at the next status (A9).
+func TestRunThemeHandEdit(t *testing.T) {
+	t.Parallel()
+	_, out := start(t, "themeedit").wait(t)
+	want(t, out, []string{"theme after the hand edit: dark"})
 }

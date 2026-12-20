@@ -4,7 +4,9 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +42,7 @@ type Status struct {
 	BatteryAt  int64  // unix ms of the reading
 	Frame      Frame  // the last sent frame; empty before the first send
 	View       string // the view on the display: agents, contributions, repos, stocks or mashup
+	ConfigRev  string // the revision of config.json at this status: the window reads the settings again when it changes
 }
 
 // Frame is one board frame for the preview.
@@ -105,21 +108,57 @@ func (s *Service) ConfigError() string {
 	return ""
 }
 
-// SaveConfig checks c, writes it to the config file and tells the loop to read it.
-func (s *Service) SaveConfig(c config.Config) error {
+// errChanged is the error of a save that was made from an old read of the file. The window reads again and retries.
+var errChanged = errors.New("the settings file changed; try again")
+
+// ConfigRev gives the revision of the config file: the window reads it before it reads the config, and gives it back
+// to [Service.SaveConfig].
+func (s *Service) ConfigRev() string { return fileRev(s.path) }
+
+// fileRev gives a short hash of the file at path, or "" when it cannot be read.
+func fileRev(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:8])
+}
+
+// SaveConfig checks c, writes it to the config file and tells the loop to read it. rev is the [Service.ConfigRev] from
+// before c was read. When the file has changed since, nothing is written and the error says "changed": a hand edit or
+// a volume that came in between is not lost.
+func (s *Service) SaveConfig(c config.Config, rev string) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.save(c); err != nil {
+	err := s.saveAt(c, rev)
+	s.mu.Unlock()
+	if err != nil {
 		return err
 	}
-	if src := themeSource(c.App.Theme); src != mygo.Theme.Source() { // SetSource runs on the main thread by itself
-		mygo.Theme.SetSource(src)
+	setTheme(c.App.Theme) // not under s.mu: SetSource waits for the main thread, and a tray click waits for s.mu
+	return nil
+}
+
+// saveAt writes c when the file still has the revision rev, then asks the loop to read it. The caller holds s.mu.
+func (s *Service) saveAt(c config.Config, rev string) error {
+	if rev != fileRev(s.path) {
+		return errChanged
+	}
+	if err := s.save(c); err != nil {
+		return err
 	}
 	select {
 	case s.cmds <- loop.Command{Do: "config"}:
 	default: // a full queue only delays it: the loop sees the new file at its next pass
 	}
 	return nil
+}
+
+// setTheme makes the window theme the app.theme value v.
+func setTheme(v string) {
+	if src := themeSource(v); src != mygo.Theme.Source() { // SetSource runs on the main thread by itself
+		mygo.Theme.SetSource(src)
+	}
 }
 
 // save checks c and writes it to the config file. The caller holds s.mu.
@@ -294,9 +333,10 @@ func (s *Service) queue(c loop.Command) error {
 
 // update takes a status from the loop, on the loop goroutine, and gives it to the window.
 func (s *Service) update(ls loop.Status) {
+	rev := fileRev(s.path) // before s.mu: no file read under the lock
 	s.mu.Lock()
 	st := Status{Link: ls.Link, Busy: ls.Busy, Error: ls.Err, Name: ls.Name, Mode: ls.Mode,
-		BatteryMV: ls.Battery.MV, BatteryPct: ls.BatteryPct, Frame: s.st.Frame, View: ls.View}
+		BatteryMV: ls.Battery.MV, BatteryPct: ls.BatteryPct, Frame: s.st.Frame, View: ls.View, ConfigRev: rev}
 	if !ls.Battery.At.IsZero() {
 		st.BatteryAt = ls.Battery.At.UnixMilli()
 	}
@@ -306,6 +346,7 @@ func (s *Service) update(ls loop.Status) {
 	}
 	s.st, s.size, s.addr, s.views = st, ls.Size, ls.Address, ls.Views
 	s.mu.Unlock()
+	setTheme(s.Config().App.Theme) // a hand edit of app.theme: the loop has read it, so the window follows
 	_ = StatusChanged.Broadcast(st)
 }
 

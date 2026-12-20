@@ -12,6 +12,7 @@
 - Free RAM is often under 4 GiB. Run builds and tests through `~/.local/bin/capped -m 2G -f 4` (a 4 GiB floor since the 2026-12-08 memory crash).
 
 ## Run and stop
+- A start of the app waits up to 60 s for the instance lock only while the crash watchdog holds it. `lock.Try` writes the first argument of the holder to `instance.lock.holder`; any other holder gives "already running" at once.
 - Stop a running stillboard with SIGTERM. A copy that starts with `cmd &` from a non-interactive shell ignores SIGINT.
 - Start live copies as tracked background tasks. Do not use nohup.
 - The app window needs the binary from `go tool mygo build`. A plain `go build` gives an empty window.
@@ -55,6 +56,7 @@
 - Before a test is removed, check that another test has each of its assertions. Keep every regression test of a fix commit. Coverage per package and mutation efficacy (gremlins) must not drop.
 - A test that sets `time.Local` cannot call `t.Parallel()`: it races with the other tests.
 - Strip the monotonic clock with `Round(0)` from a time whose age must include a suspend. The monotonic clock stops while the machine sleeps.
+- The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved".
 - Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `dom.ts`.
 
 ## Goldens

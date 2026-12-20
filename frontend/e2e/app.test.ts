@@ -96,6 +96,9 @@ test("a failed save puts the control back and shows the whole error", async () =
   const saved = display.locator('.saved[data-tone="error"]');
   await eventually(async () => expect(await saved.textContent()).toMatch(/^Not saved: open \/home\/.*\/config-2718281828\.tmp: read-only file system$/));
   expect(await mask.isChecked()).toBe(true);
+  // a view row is drawn again after the failure, and still shows it
+  await page.locator('[data-key="stocks-on"] + span').click();
+  await page.getByRole("region", { name: "Views" }).locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
   await ctx.close();
 });
 
@@ -271,6 +274,37 @@ test("a ticker adds, refuses a bad or repeated symbol, moves and removes", async
   await stocks.getByRole("button", { name: "Remove AAPL" }).click();
   await eventually(async () => expect(await rows()).toEqual(["MSFT"]));
   await eventually(async () => expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Remove MSFT"));
+  await ctx.close();
+});
+
+// The pressed button of a row leaves the page at once. That once stopped every later save with no message.
+test("a save works after a press on a control that leaves the page", async () => {
+  const { ctx, page, problems } = await open(browser, site.url);
+  const stocks = page.getByRole("region", { name: "Stocks" }), views = page.getByRole("region", { name: "Views" });
+  const display = page.getByRole("region", { name: "Display" });
+  const saved = () => page.evaluate(() => {
+    let c!: { display: { refresh_gap_s: number } };
+    (window as unknown as { fake: { edit(f: (x: typeof c) => void): void } }).fake.edit((x) => (c = x));
+    return c.display.refresh_gap_s;
+  });
+  const gap = async (n: number) => {
+    await display.getByLabel("Refresh gap").fill(String(n));
+    await display.getByLabel("Refresh gap").press("Tab");
+    await eventually(async () => expect(await saved()).toBe(n), 1500);
+  };
+  await stocks.getByRole("textbox", { name: "Add a ticker" }).fill("AAPL");
+  await stocks.getByRole("button", { name: "Add" }).click();
+  await stocks.getByRole("button", { name: "Remove AAPL" }).click();
+  await stocks.getByText("Saved").waitFor();
+  await gap(41);
+  // two presses in the list before the first save ends
+  await views.evaluate((el) => {
+    const down = () => el.querySelector<HTMLButtonElement>('[data-key="agents-down"]')!;
+    down().click();
+    down().click();
+  });
+  await gap(42);
+  expect(problems).toEqual([]);
   await ctx.close();
 });
 

@@ -253,6 +253,22 @@ func TestSaveRefusesBadFile(t *testing.T) {
 	}
 }
 
+// A file that cannot be read can hold good settings: a save must refuse it, not replace it with the defaults.
+func TestSaveKeepsUnreadableFile(t *testing.T) {
+	t.Parallel()
+	path := t.TempDir() // a folder in the place of the file: no read works, for root and on Windows too
+	s := newService(path, nil, display.DefaultSize)
+	if s.ConfigError() == "" {
+		t.Error("ConfigError is empty")
+	}
+	if err := s.SaveConfig(s.Config()); err == nil || !strings.Contains(err.Error(), "The settings file has an error") {
+		t.Errorf("SaveConfig = %v", err)
+	}
+	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
+		t.Errorf("the path changed: %v, %v", fi, err)
+	}
+}
+
 func TestConfigError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	s := newService(path, nil, display.DefaultSize)

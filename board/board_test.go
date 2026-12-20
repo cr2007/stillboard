@@ -7,7 +7,6 @@ import (
 	"image"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -78,6 +77,9 @@ func TestInstance(t *testing.T) {
 		Name: "billing sync", State: "limit_reached", LimitResets: "2026-12-07T15:00:00Z",
 		StateAt: time.Date(2026, 12, 7, 13, 52, 0, 0, time.UTC).UnixNano(),
 	}}
+	done := func(ago time.Duration) agents.Model {
+		return agents.Build([]agents.Agent{{Window: "w", Name: "web", State: "done", FinishedUnread: true, StateAt: now.Add(-ago).UnixNano()}}, now)
+	}
 	for _, tc := range []struct {
 		name        string
 		m           agents.Model
@@ -86,6 +88,9 @@ func TestInstance(t *testing.T) {
 		{"fixture", fixture(t), "audit fixes", " done 14:31  |  updated Mon 14:32"},
 		{"empty", agents.Model{}, "", "updated Mon 14:32"},
 		{"limit", limit, "billing sync", " needs you 13:52  |  updated Mon 14:32"},
+		// the day of the last event when it is not from today
+		{"3 days", done(71 * time.Hour), "web", " done Fri 15:32  |  updated Mon 14:32"},
+		{"10 days", done(10 * 24 * time.Hour), "web", " done 27 Nov  |  updated Mon 14:32"},
 	} {
 		if l, r := instance(tc.m, now); l != tc.label || r != tc.rest {
 			t.Errorf("%s: %q, %q, want %q, %q", tc.name, l, r, tc.label, tc.rest)
@@ -114,19 +119,44 @@ func TestTopStyle(t *testing.T) {
 	}
 }
 
-func TestBoardLongRow(t *testing.T) {
-	var rows []agents.Agent
-	for _, a := range fixture(t).Rows {
-		if a.Agent.Window == "w12" && !a.Child {
-			rows = append(rows, a.Agent)
+// TestBoardGoldens paints lists other than the fixture: one long row, emoji and shared labels, and subagent rows that
+// shrink to fit the board.
+func TestBoardGoldens(t *testing.T) {
+	var long []agents.Agent
+	for _, r := range fixture(t).Rows {
+		if r.Agent.Window == "w12" && !r.Child {
+			long = append(long, r.Agent)
 		}
 	}
-	if len(rows) != 1 {
-		t.Fatalf("%d rows for w12, want 1", len(rows))
+	if len(long) != 1 {
+		t.Fatalf("%d rows for w12, want 1", len(long))
 	}
-	c := screen.NewSize(800, 480, false)
-	Paint(c, agents.Build(rows, now), now)
-	golden.Check(t, c, "board-long-800x480.png")
+	ago := func(d time.Duration) int64 { return now.Add(-d).UnixNano() }
+	emoji := []agents.Agent{
+		{Window: "w1", Name: "\U0001F98A fox review", State: "working", Cwd: "/work/fox", StateAt: ago(3 * time.Minute)},
+		{Window: "w2", Name: "J", State: "idle", Cwd: "/work/j", StateAt: ago(9 * time.Minute)},
+		{Window: "w3", Name: "", State: "idle", Cwd: "/work/untitled", StateAt: ago(20 * time.Minute)},
+		{Window: "6df48c29-1111-4111-8111-111111111111", Name: "claude", State: "working", Cwd: "/work/a", StateAt: ago(2 * time.Minute)},
+		{Window: "dfbecb9b-2222-4222-8222-222222222222", Name: "claude", State: "idle", Cwd: "/work/b", StateAt: ago(4 * time.Minute)},
+		{Window: "w6", Name: "unknown time", State: "working", Cwd: "/work/u"},
+	}
+	wide := []image.Point{{800, 480}}
+	for _, tc := range []struct {
+		name  string
+		list  []agents.Agent
+		sizes []image.Point
+	}{
+		{"long", long, wide},
+		{"emoji", emoji, wide},
+		{"subagents", subagentPanes(), wide},
+		{"subrows", subrowPanes(), []image.Point{{800, 480}, {480, 800}, {480, 640}, {128, 296}}},
+	} {
+		for _, s := range tc.sizes {
+			c := screen.NewSize(s.X, s.Y, false)
+			Paint(c, agents.Build(tc.list, now), now)
+			golden.Check(t, c, fmt.Sprintf("board-%s-%dx%d.png", tc.name, s.X, s.Y))
+		}
+	}
 }
 
 func TestPaintClears(t *testing.T) {
@@ -166,20 +196,6 @@ func TestAgeText(t *testing.T) {
 	if got := ageText(a, now); got != "5m" {
 		t.Errorf("5 minutes: %q", got)
 	}
-}
-
-func TestBoardEmoji(t *testing.T) {
-	as := []agents.Agent{
-		{Window: "w1", Name: "\U0001F98A fox review", State: "working", Cwd: "/work/fox", StateAt: now.Add(-3 * time.Minute).UnixNano()},
-		{Window: "w2", Name: "J", State: "idle", Cwd: "/work/j", StateAt: now.Add(-9 * time.Minute).UnixNano()},
-		{Window: "w3", Name: "", State: "idle", Cwd: "/work/untitled", StateAt: now.Add(-20 * time.Minute).UnixNano()},
-		{Window: "6df48c29-1111-4111-8111-111111111111", Name: "claude", State: "working", Cwd: "/work/a", StateAt: now.Add(-2 * time.Minute).UnixNano()},
-		{Window: "dfbecb9b-2222-4222-8222-222222222222", Name: "claude", State: "idle", Cwd: "/work/b", StateAt: now.Add(-4 * time.Minute).UnixNano()},
-		{Window: "w6", Name: "unknown time", State: "working", Cwd: "/work/u"},
-	}
-	c := screen.NewSize(800, 480, false)
-	Paint(c, agents.Build(as, now), now)
-	golden.Check(t, c, "board-emoji-800x480.png")
 }
 
 func TestBarEmoji(t *testing.T) {
@@ -326,12 +342,6 @@ func subagentPanes() []agents.Agent {
 	}
 }
 
-func TestBoardSubagents(t *testing.T) {
-	c := screen.NewSize(800, 480, false)
-	Paint(c, agents.Build(subagentPanes(), now), now)
-	golden.Check(t, c, "board-subagents-800x480.png")
-}
-
 func TestSubagentListReplacesCount(t *testing.T) {
 	as := subagentPanes()
 	want := screen.NewSize(800, 480, false)
@@ -397,14 +407,6 @@ func subrowPanes() []agents.Agent {
 		pane("w4", "api-tests", "working", "/work/api", 22*time.Minute, "find flaky tests"),
 		pane("w5", "review queue", "done", "/work/site", 40*time.Minute),
 		brief,
-	}
-}
-
-func TestBoardSubagentRows(t *testing.T) {
-	for _, s := range []image.Point{{800, 480}, {480, 800}, {480, 640}, {128, 296}} {
-		c := screen.NewSize(s.X, s.Y, false)
-		Paint(c, agents.Build(subrowPanes(), now), now)
-		golden.Check(t, c, fmt.Sprintf("board-subrows-%dx%d.png", s.X, s.Y))
 	}
 }
 
@@ -577,19 +579,6 @@ func TestNarrowLimitRow(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: no %q at the right end", tc.name, s)
-		}
-	}
-}
-
-// The title bar gives the day of the last event when it is not from today.
-func TestInstanceEventDay(t *testing.T) {
-	for _, tc := range []struct {
-		ago  time.Duration
-		want string
-	}{{time.Minute, " done 14:31  |  updated Mon 14:32"}, {71 * time.Hour, " done Fri 15:32  |  updated Mon 14:32"}, {10 * 24 * time.Hour, " done 27 Nov  |  updated Mon 14:32"}} {
-		m := agents.Build([]agents.Agent{{Window: "w", Name: "web", State: "done", FinishedUnread: true, StateAt: now.Add(-tc.ago).UnixNano()}}, now)
-		if _, r := instance(m, now); !strings.HasSuffix(r, tc.want) {
-			t.Errorf("%v old: %q, want %q", tc.ago, r, tc.want)
 		}
 	}
 }

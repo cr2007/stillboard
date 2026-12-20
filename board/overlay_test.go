@@ -85,12 +85,35 @@ func shows(c *screen.Canvas, x, top, x1 int, st screen.Style, s string) bool {
 	return true
 }
 
-func TestOverlayNameFirst(t *testing.T) {
-	c := screen.NewSize(400, 300, false)
-	Frame(c, fixture(t), now, true, false)
-	// box (20,20)-(380,280): the head text starts at x 72, top 37, and stops at x 360
-	if !shows(c, 72, 37, 360, bold21, "release prep  4m") {
-		t.Error("the head does not show the full label and the age")
+// TestOverlayLines checks single lines of the overlay: the head shows the full label and the age, a one-line box adds
+// "needs you" when it fits, and the folder line takes the second place under a one-line question.
+func TestOverlayLines(t *testing.T) {
+	m := fixture(t)
+	head := *m.Overlay
+	short := head
+	short.Name, short.StateAt = "ab", now.Add(-4*time.Minute).UnixNano()
+	empty := head
+	empty.Message, empty.BlockedBy = "", "question"
+	for _, tc := range []struct {
+		name       string
+		a          agents.Agent
+		w, h       int
+		x, top, x1 int
+		st         screen.Style
+		want       string
+	}{
+		// box (20,20)-(380,280): the head text starts at x 72, top 37, and stops at x 360
+		{"head", head, 400, 300, 72, 37, 360, bold21, "release prep  4m"},
+		// one-line box (20,34)-(380,86): the text starts at x 72, top 51
+		{"one line", short, 400, 120, 72, 51, 360, bold21, "ab needs you 4m"},
+		// box (90,110)-(710,370): the folder line under one question line, top 208
+		{"folder up", empty, 800, 480, 110, 208, 690, screen.LabelBase, "in " + head.Folder()},
+	} {
+		c := screen.NewSize(tc.w, tc.h, false)
+		Overlay(c, tc.a, m.Label(tc.a), 0, now, true, false)
+		if !shows(c, tc.x, tc.top, tc.x1, tc.st, tc.want) {
+			t.Errorf("%s: the line is not %q", tc.name, tc.want)
+		}
 	}
 }
 
@@ -103,18 +126,6 @@ func TestOverlayOneLine(t *testing.T) {
 	}
 	if !shows(c, 72, 55, 272, bold21, "release prep 4m") {
 		t.Error("the one-line box does not show the label and the age")
-	}
-}
-
-func TestOverlayEmptyMessageFolderUp(t *testing.T) {
-	m := fixture(t)
-	a := *m.Overlay
-	a.Message, a.BlockedBy = "", "question"
-	c := screen.NewSize(800, 480, false)
-	Overlay(c, a, m.Label(a), 0, now, true, false)
-	// box (90,110)-(710,370): with one question line, the folder line takes the second line place, top 208
-	if !shows(c, 110, 208, 690, screen.LabelBase, "in "+a.Folder()) {
-		t.Error("the folder line is not under the one-line question")
 	}
 }
 
@@ -146,18 +157,6 @@ func TestLineText(t *testing.T) {
 	}
 	if l, r := lineText("a-long-agent-name", "4m", 150); strings.Contains(r, "needs you") || r != " 4m" || !strings.HasSuffix(l, "...") {
 		t.Errorf("narrow room: %q, %q", l, r)
-	}
-}
-
-func TestOverlayOneLineNeedsYou(t *testing.T) {
-	m := fixture(t)
-	a := *m.Overlay
-	a.Name, a.StateAt = "ab", now.Add(-4*time.Minute).UnixNano()
-	c := screen.NewSize(400, 120, false)
-	Overlay(c, a, "ab", 0, now, true, false)
-	// one-line box (20,34)-(380,86): the text starts at x 72, top 51
-	if !shows(c, 72, 51, 360, bold21, "ab needs you 4m") {
-		t.Error("the one-line box does not show the label, needs you and the age")
 	}
 }
 

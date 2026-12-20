@@ -661,6 +661,30 @@ func TestFailedTriesKeepGap(t *testing.T) {
 	})
 }
 
+// After a failed round a NEEDS YOU frame waits 30 s from the last try, not a long refresh gap. Another change waits it.
+func TestUrgentAfterFailedRound(t *testing.T) {
+	t.Parallel()
+	for state, want := range map[string]time.Duration{"needs_input": 11*time.Minute + 50*time.Second, "working": 21*time.Minute + 20*time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			const m, s = time.Minute, time.Second
+			r := newRig(t)
+			r.writeCfg(t, `{"display":{"refresh_gap_s":600}}`)
+			r.tu.list = []agents.Agent{ag("a", "idle", m)}
+			r.run(t)
+			r.at(11 * m)
+			r.fail(errors.New("the link is lost"))
+			r.tu.add(ag("b", "done", 0))
+			r.fire()
+			r.at(11*m + 25*s)
+			r.fail(nil)
+			r.tu.add(ag("x", state, m))
+			r.fire()
+			r.at(want)
+			r.wantTimes(t, 0, 11*m, 11*m+10*s, 11*m+20*s, want)
+		})
+	}
+}
+
 func TestRetryAfterSlowSend(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

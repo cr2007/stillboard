@@ -20,6 +20,7 @@ CONSTANTS
     RetryTries,  \* display.retryTries: 3
     RetryGap,    \* display.retryGap: 10 s = 1 step
     Gap,         \* config display.refresh_gap_s: 30 s = 3 steps
+    UrgentGap,   \* loop.urgentGap: 30 s = 3 steps. The configs have 2, less than Gap, as with a long refresh_gap_s
     Hold,        \* agents.Hold: 20 s = 2 steps
     MaxChanges,  \* the most tuios changes in one behaviour
     MaxDrops,    \* the most times the display goes out of reach
@@ -32,6 +33,7 @@ None == 99
 Frame(v, w, o, s) == [ver |-> v, wt |-> w, ov |-> o, sz |-> s]
 Stop(s) == Frame(None, 0, FALSE, s)
 Boot == Frame(None, 0, TRUE, 0)   \* what the panel shows before the first send
+Max0(t) == IF t > 0 THEN t ELSE 0
 Dec(t) == IF t > 0 THEN t - 1 ELSE 0
 Inc(t) == IF t < Gap THEN t + 1 ELSE t   \* a clock stops at Gap, and None stays None
 
@@ -152,7 +154,8 @@ PassWith(trig, last) ==
         same == last /\ f = belief                                 \* display.Same with l.st.Frame
         urgent == (f.ov /\ ~shownOv) \/ (f.wt # 0 /\ ~shownWt)          \* display.Urgent
         sa0 == IF urgent \/ sinceSend = None THEN 0 ELSE gapLeft       \* Policy.SendAt: a failed try keeps lastSent
-        sa  == IF f1 = 0 /\ tryAfter /\ tryLeft > sa0 THEN tryLeft ELSE sa0 \* a new round waits the gap
+        tl  == IF urgent THEN Max0(tryLeft - (Gap - UrgentGap)) ELSE tryLeft
+        sa  == IF f1 = 0 /\ tryAfter /\ tl > sa0 THEN tl ELSE sa0      \* a new round waits the gap
         ready == f1 = 0 \/ (f1 < RetryTries /\ r1 = 0)                 \* Retry.Ready
         go == ~same /\ sa = 0 /\ ready
         h == IF waits /\ waitLeft > 0 THEN waitLeft ELSE None
@@ -322,9 +325,10 @@ NewNeed == (Eligible /\ ~shownOv) \/ (waits /\ ~shownWt)
 
 (* Two good sends are Gap apart, but a new waiting agent and a new overlay do not wait. *)
 GapKept == [][Starts => \/ sinceSend = None \/ sinceSend >= Gap \/ NewNeed]_vars
-(* The tries of a round are RetryGap apart. A new round after a failed try waits Gap. *)
+(* The tries of a round are RetryGap apart. A new round after a failed try waits Gap, or UrgentGap for NewNeed. *)
+RoundGap == IF NewNeed THEN UrgentGap ELSE Gap
 TriesApart == [][Starts /\ tryAfter =>
-                    sinceTry >= (IF fails' = 0 THEN Gap ELSE RetryGap)]_vars
+                    sinceTry >= (IF fails' = 0 THEN RoundGap ELSE RetryGap)]_vars
 (* No send of a frame that the panel shows already: each refresh costs battery. *)
 NoWaste == [][Starts /\ everSent => fly' # shown]_vars
 (* The overlay goes out only for an agent that waited for Hold, and then always. *)
@@ -336,7 +340,7 @@ Prompt ==
         \/ everSent /\ shown = Paint
         \/ fails >= RetryTries
         \/ fails > 0 /\ sinceTry < RetryGap
-        \/ fails = 0 /\ tryAfter /\ sinceTry < Gap
+        \/ fails = 0 /\ tryAfter /\ sinceTry < RoundGap
         \/ sinceSend < Gap /\ ~NewNeed
         \/ flag                               \* the display restarted: its next advert tells it
         \/ stale                              \* no event told of the change: the next Poll finds it

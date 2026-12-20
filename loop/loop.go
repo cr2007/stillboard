@@ -31,6 +31,7 @@ const (
 	downAfter = 5 * time.Minute  // tuios down this long gives the notice frame
 	listEvery = time.Minute      // the most time between two reads of the tuios list: no event tells of each change
 	downEvery = 10 * time.Second // the same while tuios is down
+	urgentGap = 30 * time.Second // the most wait of an urgent frame after a failed round: the refresh gap can be 1 h
 )
 
 // StopWait is how long the quit can take from the signal. Run gives up the stop frame after it.
@@ -406,9 +407,13 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.chirp = false
 	}
 	p := display.Policy{Gap: time.Duration(c.Display.RefreshGapS) * time.Second, FullShare: c.Display.FullShare}
-	l.sendAt = p.SendAt(l.lastSent, display.Urgent(l.shown, l.m) || now.Sub(l.btn.focusAt) < pressWait, now)
+	urgent, gap := display.Urgent(l.shown, l.m) || now.Sub(l.btn.focusAt) < pressWait, p.Gap
+	l.sendAt = p.SendAt(l.lastSent, urgent, now)
+	if urgent {
+		gap = min(gap, urgentGap)
+	}
 	// a new round of tries after a failed try also waits the gap; the retries of a round stay 10 s apart
-	if t := l.lastTry.Add(p.Gap); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
+	if t := l.lastTry.Add(gap); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
 		l.sendAt = t
 	}
 	if force == "" && (now.Before(l.sendAt) || !l.retry.Ready(now)) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -774,5 +775,34 @@ func TestFetchJustAfterClose(t *testing.T) {
 	v.Fetch(context.Background(), at.AddDate(0, 0, 1)) // Saturday: no new close
 	if n != 2 {
 		t.Errorf("%d requests, the weekend asked again", n)
+	}
+}
+
+// The context ends right after the last answer came. The pass still returns the cancel, and keeps the answer. The
+// transport cancels after it makes the answer, so no race decides what the client sees.
+func TestCancelAfterLastAnswer(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	v, _ := newTest(t, okHandler, "A.BSE")
+	days, cl := walk(1, 100, 40, fri)
+	v.client = &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		cancel()
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body("A.BSE", days, cl)))}, nil
+	})}
+	if err := v.Fetch(ctx, fri); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v, want context.Canceled", err)
+	}
+	if !v.ticks[0].hasData() || !v.last.IsZero() {
+		t.Errorf("answer kept %v, state changed %v", v.ticks[0].hasData(), !v.last.IsZero())
+	}
+}
+
+// LoadKey reads at most 4 KiB of the file that it opened and checked.
+func TestLoadKeyLimit(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "stocks.key"), []byte(strings.Repeat("k", 10000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if k, err := LoadKey(dir); err != nil || len(k) != 4096 {
+		t.Errorf("key of %d bytes, err %v", len(k), err)
 	}
 }

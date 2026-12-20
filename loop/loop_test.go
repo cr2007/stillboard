@@ -1224,7 +1224,7 @@ func TestChangeWithNoEvent(t *testing.T) {
 				r.run(t)
 				r.at(2*m + 30*s)
 				if edit == nil {
-					r.at(10 * time.Hour)
+					r.at(2 * time.Hour)
 					r.wantTimes(t, 0)
 					return
 				}

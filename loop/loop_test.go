@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"image"
@@ -77,7 +78,7 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 	if first {
 		time.Sleep(block)
 	}
-	if err != nil {
+	if err = cmp.Or(ctx.Err(), err); err != nil {
 		return display.Sent{}, err
 	}
 	return display.Sent{MV: 3730, Seen: time.Now()}, nil
@@ -238,6 +239,13 @@ func (r *rig) last(t *testing.T) Status {
 // sawBusy reports whether a status had Busy b.
 func (r *rig) sawBusy(b string) bool {
 	return slices.ContainsFunc(r.statuses(), func(s Status) bool { return s.Busy == b })
+}
+
+// fail makes each later Send fail with err; nil: the display works.
+func (r *rig) fail(err error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	r.d.err = err
 }
 
 func (r *rig) sends() []fakeSend {
@@ -705,6 +713,30 @@ func TestQuit(t *testing.T) {
 			t.Fatalf("Close called %d times", r.d.closed)
 		}
 	})
+}
+
+// The quit tries the stop frame again each 3 s, for example while another program has the display. With no good try
+// in StopWait, Run gives the error, so the caller leaves the stop frame to the watchdog.
+func TestQuitTriesAgain(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		busy  time.Duration // how long each send fails after the quit
+		sends int           // the tries of the stop frame
+	}{{5 * time.Second, 3}, {time.Hour, 15}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.run(t)
+			r.at(time.Minute)
+			busy := errors.New("the display is in use by another program")
+			r.fail(busy)
+			time.AfterFunc(tc.busy, func() { r.fail(nil) })
+			err := r.stop()
+			if n := len(r.sends()) - 1; n != tc.sends || (tc.sends == 15) != errors.Is(err, busy) {
+				t.Fatalf("busy for %v: %d tries, Run = %v, want %d tries\nlog:\n%s", tc.busy, n, err, tc.sends, r.log)
+			}
+			time.Sleep(tc.busy)
+		})
+	}
 }
 
 func TestQuitSizeChange(t *testing.T) {

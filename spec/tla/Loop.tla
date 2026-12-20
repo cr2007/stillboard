@@ -22,6 +22,8 @@ CONSTANTS
     Hold,        \* agents.Hold: 20 s = 2 steps
     MaxChanges,  \* the most tuios changes in one behaviour
     MaxDrops,    \* the most times the display goes out of reach
+    StopTries,   \* the most tries of the stop frame of the loop, and of the watchdog. A quit has 15 tries in 45 s and
+                 \* the watchdog 12 in 60 s: a smaller number keeps the model small and changes no order
     Fix,         \* TRUE: after the last try of a round, a new round starts after the tick time (the code now)
     LostAck      \* TRUE: a failed try can still show its frame (the link drops after the refresh starts)
 
@@ -44,7 +46,7 @@ VARIABLES
     gapLeft, tryLeft, tryAfter,   \* l.lastSent + gap - now, l.lastTry + gap - now, l.lastTry after l.lastSent
     sendAtLeft, wakeLeft,         \* l.sendAt - now, the loop timer (None: stopped)
     inflight, fly, resent,        \* "none", "loop", "stop", "wd"; the frame in flight; the ErrSize resend is done
-    stops, wdTries,               \* the stop frame tries of the loop and of the watchdog
+    stops, wdTries,               \* the failed stop frame tries of the loop and of the watchdog
     sinceSend, sinceTry           \* only for the rules: time since the last good send (None: never) and the last try
 
 env   == <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, phase, trigQ>>
@@ -206,35 +208,36 @@ SendEnd ==
     /\ UNCHANGED <<prevHeld, stops, wdTries>>
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, psize, phase, trigQ>>
 
-(* loop.stopAt: one try, an ErrSize resend in it, no retry. *)
+(* loop.stopAt: tries until one is good or the time ends, each with an ErrSize resend. Then Run gives its error, the app
+   tells the watchdog no "ok", and its end starts the watchdog as a crash does. *)
 StopSend ==
     /\ phase = "quit" /\ inflight = "none"
-    /\ inflight' = "stop" /\ fly' = Stop(lsize) /\ resent' = FALSE /\ stops' = stops + 1
+    /\ inflight' = "stop" /\ fly' = Stop(lsize) /\ resent' = FALSE
     /\ UNCHANGED <<env, shown, lsize, belief, everSent, shownOv, shownWt, prevHeld, waiting, fails, retryLeft, gapLeft,
-                   tryLeft, tryAfter, sendAtLeft, wakeLeft, wdTries, sinceSend, sinceTry>>
+                   tryLeft, tryAfter, sendAtLeft, wakeLeft, stops, wdTries, sinceSend, sinceTry>>
 
 StopEnd ==
     /\ phase = "quit" /\ inflight = "stop"
     /\ \/ /\ reach /\ fly.sz # psize /\ ~resent
           /\ lsize' = psize /\ fly' = Stop(psize) /\ resent' = TRUE
-          /\ UNCHANGED <<shown, phase, inflight>>
+          /\ UNCHANGED <<shown, phase, inflight, stops>>
        \/ /\ reach /\ fly.sz = psize
           /\ shown' = fly /\ phase' = "done" /\ inflight' = "none"
-          /\ UNCHANGED <<lsize, fly, resent>>
+          /\ UNCHANGED <<lsize, fly, resent, stops>>
        \/ /\ ~reach \/ (fly.sz # psize /\ resent)
-          /\ phase' = "done" /\ inflight' = "none"
+          /\ stops' = stops + 1 /\ phase' = IF stops + 1 >= StopTries THEN "crashed" ELSE "quit"
+          /\ inflight' = "none"
           /\ UNCHANGED <<shown, lsize, fly, resent>>
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ, belief, everSent, shownOv, shownWt, prevHeld,
-                   waiting, fails, retryLeft, gapLeft, tryLeft, tryAfter, sendAtLeft, wakeLeft, stops, wdTries,
+                   waiting, fails, retryLeft, gapLeft, tryLeft, tryAfter, sendAtLeft, wakeLeft, wdTries,
                    sinceSend, sinceTry>>
 
-(* watchdog.Watch: after a crash, up to 3 tries of the stop frame (SendStop, with its ErrSize resend). *)
+(* watchdog.Watch: after a crash, or a quit with no stop frame, the tries of the stop frame (SendStop, with its ErrSize resend). *)
 WatchdogTry ==
     /\ phase = "crashed" /\ inflight = "none"
-    /\ wdTries' = wdTries + 1
     /\ IF reach
-       THEN shown' = Stop(psize) /\ phase' = "done"
-       ELSE /\ phase' = IF wdTries + 1 >= RetryTries THEN "done" ELSE "crashed"
+       THEN shown' = Stop(psize) /\ phase' = "done" /\ UNCHANGED wdTries
+       ELSE /\ wdTries' = wdTries + 1 /\ phase' = IF wdTries + 1 >= StopTries THEN "done" ELSE "crashed"
             /\ UNCHANGED shown
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, psize, trigQ,
                    lsize, belief, everSent, shownOv, shownWt, prevHeld, waiting, fails, retryLeft, gapLeft, tryLeft,
@@ -269,9 +272,13 @@ BeliefIsShown == phase = "run" /\ everSent => belief = shown
 (* The panel shows only frames of its own size (ErrSize paints again). *)
 SizeOK == shown # Boot => shown.sz = psize
 
-(* A quit sends the stop frame once, and no board frame comes after it. *)
-StopOnce == stops <= 1
-NothingAfterStop == shown.ver = None /\ shown # Boot => phase # "run"
+(* After a good stop frame nothing more goes out, and no board frame comes after it. *)
+Stopped == shown.ver = None /\ shown # Boot
+StopOnce == [][Stopped => inflight' = "none" /\ shown' = shown]_vars
+NothingAfterStop == Stopped => phase # "run"
+
+(* The app or the watchdog ends with no stop frame only after all its tries failed. *)
+StopShown == phase = "done" => Stopped \/ wdTries = StopTries
 
 (* A failed round has at most RetryTries tries. *)
 RetryBound == fails <= RetryTries

@@ -19,6 +19,7 @@ PROPERTY Converge	Fix /\ Idle /\ ~trigQ	FALSE /\ Idle /\ ~trigQ
 PROPERTY OverlayFollows	Fix /\ Idle /\ ~trigQ	FALSE /\ Idle /\ ~trigQ
 INVARIANT SizeOK	/\ reach /\ fly.sz = psize                          \* sent	/\ reach
 INVARIANT OneSender	phase' = "crashed" /\ inflight' = "none"	phase' = "crashed" /\ inflight' = inflight
-INVARIANT StopOnce	shown' = fly /\ phase' = "done"	shown' = fly /\ phase' = phase
+PROPERTY StopOnce	shown' = fly /\ phase' = "done"	shown' = fly /\ phase' = phase
+INVARIANT StopShown	inflight' = "stop" /\ fly' = Stop(lsize)	inflight' = "stop" /\ fly' = Paint
 INVARIANT NothingAfterStop	shown' = fly /\ phase' = "done"	shown' = fly /\ phase' = "run"
 PROPERTY Ends	phase = "crashed" /\ inflight = "none"	phase = "crashed" /\ reach /\ inflight = "none"

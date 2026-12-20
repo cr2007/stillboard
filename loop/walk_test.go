@@ -142,7 +142,8 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 		log: quiet, views: views.NewSet(t.TempDir(), make(chan string, 8), quiet), start: t0}
 	d.l = l
 	var wake time.Time // the timer of Run
-	queued := true     // a trigger waits: it goes before the timer, so the timer has no meaning then
+	seenStop := false
+	queued := true // a trigger waits: it goes before the timer, so the timer has no meaning then
 	pass := func(trig bool) {
 		go func() {
 			now := time.Now()
@@ -176,7 +177,12 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 		case "quit":
 			cancel()
 		case "stop":
-			go l.stopAt(ctx, time.Now())
+			if seenStop { // stopAt waits before the next try
+				time.Sleep(stopEvery)
+			} else {
+				seenStop = true
+				go l.stopAt(ctx, time.Now())
+			}
 		case "end", "stopped":
 			r := "fail"
 			switch {
@@ -208,12 +214,10 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 			break
 		}
 	}
-	// Step 4: end a send that is still in flight.
+	// Step 4: end a send that is still in flight, and the tries of the stop frame.
 	cancel()
-	if synctest.Wait(); d.inflight {
-		d.result <- "fail"
-		time.Sleep(2)
-	}
+	close(d.result) // each later try fails
+	time.Sleep(2 * StopWait)
 }
 
 // walkGot reads the state of the loop in the terms of the model.

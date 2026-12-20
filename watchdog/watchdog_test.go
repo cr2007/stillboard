@@ -161,32 +161,23 @@ func TestCrashStopsOnLockError(t *testing.T) {
 	}
 }
 
-// A failed send gets 3 tries, and the log gives the real result.
-func TestCrashTriesTheSendThreeTimes(t *testing.T) {
-	r := rig{fails: 2}
-	if code := Watch(strings.NewReader(""), r.deps(time.Now())); code != 0 || r.sends.Load() != 3 {
-		t.Fatalf("code %d, sends %d", code, r.sends.Load())
+// A failed send gets a new try 5 s after it until Wait ends, for example while another program has the display. The log
+// gives the real result.
+func TestCrashTriesUntilWait(t *testing.T) {
+	for _, tc := range []struct{ fails, code, sends int }{{3, 0, 4}, {1 << 30, 1, 7}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := rig{fails: tc.fails, sendTime: 4 * time.Second} // tries at 0, 9, 18, ... 54 s
+			d := r.deps(time.Now())
+			d.Wait = Wait
+			if code := Watch(strings.NewReader(""), d); code != tc.code || int(r.sends.Load()) != tc.sends {
+				t.Fatalf("code %d, sends %d; want %d and %d", code, r.sends.Load(), tc.code, tc.sends)
+			}
+			l := r.log.String()
+			if strings.Contains(l, "sent the stop frame") != (tc.code == 0) || strings.Contains(l, "not found") != (tc.code == 1) {
+				t.Fatalf("log %q", l)
+			}
+		})
 	}
-	if !strings.Contains(r.log.String(), "sent the stop frame") {
-		t.Fatalf("log %q", r.log.String())
-	}
-	r = rig{fails: 1 << 30}
-	if code := Watch(strings.NewReader(""), r.deps(time.Now())); code != 1 || r.sends.Load() != 3 {
-		t.Fatalf("code %d, sends %d", code, r.sends.Load())
-	}
-	if l := r.log.String(); strings.Contains(l, "sent the stop frame") || !strings.Contains(l, "not found") {
-		t.Fatalf("log %q", l)
-	}
-}
-
-// The tries stop at Wait.
-func TestCrashSendStopsAtWait(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := rig{fails: 1 << 30, sendTime: 150 * time.Millisecond}
-		if code := Watch(strings.NewReader(""), r.deps(time.Now())); code != 1 || r.sends.Load() != 2 {
-			t.Fatalf("code %d, sends %d; want 1 and 2", code, r.sends.Load())
-		}
-	})
 }
 
 // In an AppImage the child runs the AppImage file: the mount of the parent can end when the parent dies.

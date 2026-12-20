@@ -16,6 +16,7 @@ CONSTANTS
   Hold = 2
   MaxChanges = 12
   MaxDrops = 3
+  StopTries = 3
   Fix = FALSE
   LostAck = TRUE
 SPECIFICATION WalkSpec

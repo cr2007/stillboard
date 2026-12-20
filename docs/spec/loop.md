@@ -31,7 +31,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass | `Run`, `loop.command` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass | `Run`, `loop.poll`, `Link.Poll` |
-| quit (ctx ends) | the stop frame, then Run returns | `Run`, `loop.stopAt` |
+| quit (ctx ends) | the stop frame, with new tries for 45 s, then Run returns | `Run`, `loop.stopAt` |
 | send result | ok, failed try, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
 
 ## Transitions of a pass
@@ -58,8 +58,9 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | No send of a frame that the panel shows already. | `loop.pass` | `Loop` NoWaste |
 | After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
 | Time passes only while the panel is right, or while a gap or a retry time runs. | `loop.wake` | `Loop` Prompt |
-| A quit sends the stop frame once (one try, ErrSize resend in it), and nothing after it. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
-| A crash gives at most 3 tries of the stop frame within 60 s. | `watchdog.Watch` | `Loop` action WatchdogTry, Ends |
+| A quit tries the stop frame each 3 s for 45 s (ErrSize resend in a try). After a good one nothing more goes out. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
+| A quit with no good stop frame ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
+| A crash gives tries of the stop frame, 5 s apart, for 60 s. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |
 | No button action without a press of that button that waits for its action. | `Tracker.Feed` | `Buttons` NoPhantom |
 | A press that the tracker sees down gives its action (not the first report after the start). | `Tracker.Feed` | `Buttons` PressActs |
 | A press seen in both sources, or in many adverts, gives one action. | `Tracker.Feed` | `Buttons` NoPhantom |
@@ -87,7 +88,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 - A full report channel (64) drops a report (`Link.report`).
 - Only the per_update mode reads the buttons at the end of a send (`Link.Send`).
 - The green button never focuses the pane that has the focus (`buttons.GreenTarget`).
-- Run gives up the stop frame 45 s after the quit (`StopWait`, `loop.stopAt`).
+- Run gives up the stop frame 45 s after the quit (`StopWait`, `loop.stopAt`) and gives its last error.
 
 ## What the panel does (firmware 2.27.1, and a 3 min scan of the live panel on 2026-12-10)
 

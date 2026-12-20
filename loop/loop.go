@@ -34,6 +34,9 @@ const (
 // StopWait is how long the quit can take from the signal. Run gives up the stop frame after it.
 const StopWait = 45 * time.Second
 
+// stopEvery is the wait after a failed try of the stop frame.
+const stopEvery = 3 * time.Second
+
 // Display is what the loop needs of the display. *display.Link has these methods.
 type Display interface {
 	Size() display.Size
@@ -82,9 +85,9 @@ type Status struct {
 	Views         *views.Set      // the data views of the loop, for the app preview; the same for the whole run
 }
 
-// Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. The display buttons act
-// through focus (the green button) and the view commands. It returns [display.ErrNotMono] at once for a display
-// that is not monochrome, else nil.
+// Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. The green button calls focus.
+// It returns nil after a good stop frame, the last error when none went out (the watchdog can still send it), and
+// [display.ErrNotMono] at once for a display that is not monochrome.
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
 	focus func(context.Context, agents.Agent) error, triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
 	// Step 1: set up the loop state, the view runners and the timers.
@@ -123,8 +126,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	wait:
 		select {
 		case <-ctx.Done():
-			_ = l.stopAt(ctx, time.Now())
-			return nil
+			return l.stopAt(ctx, time.Now())
 		case <-triggers:
 			trig, shown = true, false
 			if !l.heard { // one line per quiet time: a settle clears it
@@ -595,11 +597,21 @@ func (l *loop) wake(now time.Time) time.Time {
 	return w
 }
 
-// stopAt sends the stop frame with the time now once (again at a new size after ErrSize). It gives up after
-// [StopWait] and gives the error of the send.
+// stopAt sends the stop frame with the time now. After a failed try it tries again each [stopEvery] until [StopWait]
+// ends, then it gives the error of the last try.
 func (l *loop) stopAt(ctx context.Context, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), StopWait)
 	defer cancel()
+	end := time.Now().Add(StopWait)
+	err := l.stopTry(ctx, now)
+	for ; err != nil && !errors.Is(err, display.ErrNotMono) && time.Until(end) > stopEvery; err = l.stopTry(ctx, now) {
+		time.Sleep(stopEvery)
+	}
+	return err
+}
+
+// stopTry sends the stop frame with the time now once (again at a new size after ErrSize) and logs the result.
+func (l *loop) stopTry(ctx context.Context, now time.Time) error {
 	line := func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "stillboard stopped at "+t.Format("15:04"), t) }
 	f, err := l.paint(line, now)
 	if err == nil {

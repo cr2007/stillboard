@@ -7,8 +7,9 @@ PROPERTY GapKept	sinceSend = None THEN 0 ELSE gapLeft	~everSent THEN 0 ELSE gapL
 PROPERTY TriesApart	THEN tryLeft ELSE sa0	THEN sa0 ELSE sa0
 PROPERTY TriesApart	(f1 < RetryTries /\ r1 = 0)	f1 < RetryTries
 PROPERTY NoWaste	go == ~same /\ sa = 0	go == sa = 0
-PROPERTY HoldKept	Paint == Frame(ver, Eligible, lsize)	Paint == Frame(ver, waits, lsize)
-INVARIANT Prompt	urgent == f.ov /\ ~shownOv	urgent == FALSE
+PROPERTY HoldKept	Paint == Frame(Body, Wait, Eligible, lsize)	Paint == Frame(Body, Wait, waits, lsize)
+INVARIANT Prompt	(f.ov /\ ~shownOv) \/ (f.wt	(f.wt
+INVARIANT Prompt	\/ (f.wt # 0 /\ ~shownWt)	
 INVARIANT Prompt	Min(Pos(waits /\ waitLeft > 0, waitLeft), 	Min(None, 
 INVARIANT Prompt	ELSE Wake(~same, sa, f1, r1)	ELSE Wake(FALSE, sa, f1, r1)
 INVARIANT SizeKnown	lsize' = psize /\ fly' = [fly EXCEPT !.sz = psize]	lsize' = lsize /\ fly' = [fly EXCEPT !.sz = psize]

@@ -1,9 +1,10 @@
 # How the loop behaves
 
-This is the behaviour that the code keeps. Each rule gives its code place. The TLA+ models in `spec/tla` check
-the rules marked with a property name; `scripts/tlc.sh` runs them. `spec/tla/Loop.faults` lists faults that those rules
-must catch. Code places are function and type names, so
-they stay right when lines move.
+This is the behaviour that the code keeps. Each rule gives its code place. The TLA+ models in `spec/tla` check the
+rules marked with a property name; `scripts/tlc.sh` runs them. `spec/tla/Loop.faults` lists faults that those rules must
+catch. `TestSpecWalks` does random walks of the `Loop` model on the real loop and compares the state after each step, so
+the model stays equal to the code. After a change of `Loop.tla`, run `scripts/tlc-walks.sh`. Code places are function and
+type names, so they stay right when lines move.
 
 ## State of one Run
 
@@ -53,7 +54,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | `l.st.Frame` is the last frame that a send finished. | `loop.send` | `Loop` BeliefIsShown |
 | The panel shows only frames painted at its size. | `Link.Send`, `loop.resend` | `Loop` SizeOK |
 | A round has at most 3 tries, 10 s apart. A new round waits the refresh gap. | `display.Retry`, `loop.pass` | `Loop` RetryBound, TriesApart |
-| Two good sends are the refresh gap apart. Only a new overlay goes out before that. | `Policy.SendAt` | `Loop` GapKept |
+| Two good sends are the refresh gap apart. Only a new waiting agent and a new overlay go out before that. | `Policy.SendAt` | `Loop` GapKept |
 | No send of a frame that the panel shows already. | `loop.pass` | `Loop` NoWaste |
 | After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
 | Time passes only while the panel is right, or while a gap or a retry time runs. | `loop.wake` | `Loop` Prompt |

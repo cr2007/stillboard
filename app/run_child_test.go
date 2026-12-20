@@ -2,8 +2,8 @@
 
 package app
 
-// The child side of the tests of [Run]. The parent test builds this package with the tag runchild and the overlay of
-// testdata/mygo_fake.go.txt, then runs the binary once for each case. The case is in SB_CASE. The binary uses the
+// The child side of the tests of [Run]. The parent test builds this package with the tag runchild and the fake MyGo
+// backend of testdata/mygo_fake.go.txt, then runs the binary once for each case. The case is in SB_CASE. The binary uses the
 // fake MyGo backend and a fake display: no window, no Bluetooth.
 
 import (
@@ -172,9 +172,9 @@ func runCase(name string) {
 			p, _ := config.Path()
 			logs, _ := mygo.App.Path(mygo.PathLogs)
 			for _, f := range []string{filepath.Dir(p), logs, filepath.Join(logs, "crash.log")} {
-				st, err := os.Stat(f)
-				say("mode %s %v", filepath.Base(f), st.Mode().Perm())
-				_ = err
+				if st, err := os.Stat(f); err == nil {
+					say("mode %s %v", filepath.Base(f), st.Mode().Perm())
+				}
 			}
 			say("runtime dir %q", os.Getenv("XDG_RUNTIME_DIR"))
 			click("Quit")

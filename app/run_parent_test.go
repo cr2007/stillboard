@@ -2,8 +2,8 @@
 
 package app
 
-// Tests of [Run]. Each case is a child process: this package built with the tag runchild and the overlay of
-// testdata/mygo_fake.go.txt, which gives the fake MyGo backend. See run_child_test.go for the cases.
+// Tests of [Run]. Each case is a child process: this package built with the tag runchild against a copy of MyGo
+// that has testdata/mygo_fake.go.txt, the fake backend (see [fakeMyGo]). run_child_test.go has the cases.
 
 import (
 	"bytes"
@@ -284,14 +284,7 @@ func TestRunFolders(t *testing.T) {
 func TestRunNohup(t *testing.T) {
 	t.Parallel()
 	bin := childBinary(t)
-	dir := t.TempDir()
-	env := append(os.Environ(), "XDG_RUNTIME_DIR="+dir, "XDG_CACHE_HOME="+dir, "XDG_CONFIG_HOME="+dir,
-		"HOME="+dir, "TUIOS_SOCKET="+filepath.Join(dir, "none.sock"), "APPIMAGE=", "APPDIR=",
-		"WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1")
-	if err := os.Chmod(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	p := startIn(t, bin, "idle", env, []string{"sh", "-c", `trap "" HUP; exec "$0" -test.run='^$'`, bin})
+	p := startIn(t, bin, "idle", freshEnv(t), []string{"sh", "-c", `trap "" HUP; exec "$0" -test.run='^$'`, bin})
 	ms(1500)
 	_ = p.cmd.Process.Signal(syscall.SIGHUP)
 	ms(1000)

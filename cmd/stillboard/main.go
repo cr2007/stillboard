@@ -28,13 +28,12 @@ import (
 // usage is the command line help, printed for an unknown command.
 const usage = "usage: stillboard render -o FILE.png [-w W -h H] [-agents FILE.json -at TIME] | stillboard run | stillboard [app]"
 
-// main runs the command in os.Args[1]. The packaged apps start it with no command: that is "app".
+// main starts the app with no command, else runs the command in os.Args[1].
 func main() {
-	cmd := "app"
-	if len(os.Args) > 1 {
-		cmd = os.Args[1]
+	if len(os.Args) < 2 { // the packaged apps start it so
+		os.Exit(app.Run(os.Stderr))
 	}
-	switch cmd {
+	switch os.Args[1] {
 	case "render":
 		os.Exit(render(os.Args[2:], os.Stderr))
 	case "run":

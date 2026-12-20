@@ -1,7 +1,8 @@
 # How the loop behaves
 
 This is the behaviour that the code keeps. Each rule gives its code place. The TLA+ models in `spec/tla` check
-the rules marked with a property name; `scripts/tlc.sh` runs them. Code places are function and type names, so
+the rules marked with a property name; `scripts/tlc.sh` runs them. `spec/tla/Loop.faults` lists faults that those rules
+must catch. Code places are function and type names, so
 they stay right when lines move.
 
 ## State of one Run
@@ -51,13 +52,17 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | At most one send is in flight; the watchdog sends only after the app died. | `Run`, `watchdog.Watch` | `Loop` OneSender |
 | `l.st.Frame` is the last frame that a send finished. | `loop.send` | `Loop` BeliefIsShown |
 | The panel shows only frames painted at its size. | `Link.Send`, `loop.resend` | `Loop` SizeOK |
-| A round has at most 3 tries, 10 s apart. | `display.Retry` | `Loop` RetryBound |
+| A round has at most 3 tries, 10 s apart. A new round waits the refresh gap. | `display.Retry`, `loop.pass` | `Loop` RetryBound, TriesApart |
+| Two good sends are the refresh gap apart. Only a new overlay goes out before that. | `Policy.SendAt` | `Loop` GapKept |
+| No send of a frame that the panel shows already. | `loop.pass` | `Loop` NoWaste |
+| After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
+| Time passes only while the panel is right, or while a gap or a retry time runs. | `loop.wake` | `Loop` Prompt |
 | A quit sends the stop frame once (one try, ErrSize resend in it), and nothing after it. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
 | A crash gives at most 3 tries of the stop frame within 60 s. | `watchdog.Watch` | `Loop` action WatchdogTry, Ends |
 | No button action without a press of that button that waits for its action. | `Tracker.Feed` | `Buttons` NoPhantom |
 | A press that the tracker sees down gives its action (not the first report after the start). | `Tracker.Feed` | `Buttons` PressActs |
 | A press seen in both sources, or in many adverts, gives one action. | `Tracker.Feed` | `Buttons` NoPhantom |
-| The overlay agent waits for input, is not focused, and waited 20 s (Hold) or has no start time. | `agents.Build`, `needsInput` | `Loop` Eligible |
+| The overlay agent waits for input, is not focused, and waited 20 s (Hold) or has no start time. | `agents.Build`, `needsInput` | `Loop` HoldKept |
 | A chirp needs a new overlay wait, `alerts.chirp` on, and `alerts.gap_min` since the last chirp. | `Chirps.Decide` | not modelled |
 
 ## Liveness

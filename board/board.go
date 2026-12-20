@@ -258,17 +258,33 @@ func barText(m agents.Model, now time.Time, w int) (label, rest string) {
 	if label, rest = instance(m, now); textWidth(titleBarText, label)+textWidth(titleBarText, rest) <= w {
 		return label, rest
 	}
-	return "", Fit(titleBarText, "updated "+now.Format("15:04"), w)
+	return "", Fit(titleBarText, Updated(now), w)
+}
+
+// Updated gives the "updated" text of the agent title bar: always with the weekday, so a board that stays on the panel
+// after a sleep shows its age.
+func Updated(now time.Time) string { return "updated " + now.Format("Mon 15:04") }
+
+// eventTime gives the time of the last event: "15:04" on the day of now, "Mon 15:04" in the last 6 days, else "2 Jan".
+func eventTime(at, now time.Time) string {
+	at = at.In(now.Location())
+	switch y, m, d := at.Date(); {
+	case y == now.Year() && m == now.Month() && d == now.Day():
+		return at.Format("15:04")
+	case now.Sub(at) < 6*24*time.Hour:
+		return at.Format("Mon 15:04")
+	}
+	return at.Format("2 Jan")
 }
 
 // instance is the title bar text in two parts: the label of the last event, and the rest with the paint time.
 // They draw apart, so a right-to-left label does not reorder the rest.
 func instance(m agents.Model, now time.Time) (label, rest string) {
-	updated := "updated " + now.Format("15:04")
+	updated := Updated(now)
 	if m.Last == nil {
 		return "", updated
 	}
-	at := time.Unix(0, m.Last.StateAt).In(now.Location()).Format("15:04")
+	at := eventTime(time.Unix(0, m.Last.StateAt), now)
 	return labelOf(m, *m.Last, titleBarText), fmt.Sprintf(" %s %s  |  %s", agents.WordOf(*m.Last), at, updated)
 }
 
@@ -298,8 +314,11 @@ func paintCompact(c *screen.Canvas, m agents.Model, now time.Time) int {
 	title := pageTitle(m.Page, pages)
 	room := compactBar.room(bar, title, agents.Working)
 	label, rest := barText(m, now, room)
-	if textWidth(titleBarText, "updated 00:00") > room {
-		rest = now.Format("15:04")
+	if textWidth(titleBarText, "updated Mon 00:00") > room { // drop the word, then the day
+		rest = now.Format("Mon 15:04")
+		if textWidth(titleBarText, rest) > room {
+			rest = now.Format("15:04")
+		}
 	}
 	drawBar(c, bar, compactBar, title, agents.Working, label, rest)
 	return pages

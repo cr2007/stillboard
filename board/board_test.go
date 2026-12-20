@@ -7,6 +7,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,9 +83,9 @@ func TestInstance(t *testing.T) {
 		m           agents.Model
 		label, rest string
 	}{
-		{"fixture", fixture(t), "audit fixes", " done 14:31  |  updated 14:32"},
-		{"empty", agents.Model{}, "", "updated 14:32"},
-		{"limit", limit, "billing sync", " needs you 13:52  |  updated 14:32"},
+		{"fixture", fixture(t), "audit fixes", " done 14:31  |  updated Mon 14:32"},
+		{"empty", agents.Model{}, "", "updated Mon 14:32"},
+		{"limit", limit, "billing sync", " needs you 13:52  |  updated Mon 14:32"},
 	} {
 		if l, r := instance(tc.m, now); l != tc.label || r != tc.rest {
 			t.Errorf("%s: %q, %q, want %q, %q", tc.name, l, r, tc.label, tc.rest)
@@ -98,7 +99,7 @@ func TestBarText(t *testing.T) {
 	if wl, wr := instance(m, now); l != wl || r != wr {
 		t.Errorf("wide: %q, %q, want %q, %q", l, r, wl, wr)
 	}
-	if l, r := barText(m, now, 150); l != "" || r != "updated 14:32" {
+	if l, r := barText(m, now, 150); l != "" || r != "updated Mon 14:32" {
 		t.Errorf("150 px: %q, %q, want the update time alone", l, r)
 	}
 }
@@ -223,7 +224,7 @@ func TestBarArabicLabel(t *testing.T) {
 		c := screen.NewSize(800, 480, false)
 		Paint(c, agents.Build([]agents.Agent{a}, now), now)
 		// bar (10,430)-(790,470): the shaped label, then the rest, end 10 px before the edge
-		rest := " working 14:31  |  updated 14:32"
+		rest := " working 14:31  |  updated Mon 14:32"
 		want := screen.NewSize(800, 480, false)
 		want.FullView("", " ") // the bar background, as Paint draws it
 		x := 780 - st.Width(shape(label)) - st.Width(rest)
@@ -261,13 +262,13 @@ func TestLabelDrawsNothing(t *testing.T) {
 }
 
 func TestBarGapAfterTitle(t *testing.T) {
-	// 400x300: bar (10,250)-(390,290); "Agents" starts at x 48. Find a label that leaves a gap of 10 to 19 px.
+	// 440x300: bar (10,250)-(430,290); "Agents" starts at x 48. Find a label that leaves a gap of 10 to 19 px.
 	end := 10 + 38 + titleBarText.Width("Agents")
 	label, gap := "J", 1000
 	for n := 0; n < 100; n++ {
 		label += "i"
 		l, r := instance(agents.Build([]agents.Agent{{Window: "w1", Name: label, State: "working", Cwd: "/work/j", StateAt: now.Add(-time.Minute).UnixNano()}}, now), now)
-		gap = 380 - 10 - textWidth(titleBarText, l) - textWidth(titleBarText, r) - 38 - titleBarText.Width("Agents")
+		gap = 420 - 10 - textWidth(titleBarText, l) - textWidth(titleBarText, r) - 38 - titleBarText.Width("Agents")
 		if gap < 20 {
 			break
 		}
@@ -276,9 +277,9 @@ func TestBarGapAfterTitle(t *testing.T) {
 		t.Fatalf("test setup: gap %d, label %q", gap, label)
 	}
 	a := agents.Agent{Window: "w1", Name: label, State: "working", Cwd: "/work/j", StateAt: now.Add(-time.Minute).UnixNano()}
-	c := screen.NewSize(400, 300, false)
+	c := screen.NewSize(440, 300, false)
 	Paint(c, agents.Build([]agents.Agent{a}, now), now)
-	want := screen.NewSize(400, 300, false)
+	want := screen.NewSize(440, 300, false)
 	Paint(want, agents.Build(nil, now), now)
 	for y := 250; y < 290; y++ {
 		for x := end; x < end+20; x++ {
@@ -576,6 +577,19 @@ func TestNarrowLimitRow(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: no %q at the right end", tc.name, s)
+		}
+	}
+}
+
+// The title bar gives the day of the last event when it is not from today.
+func TestInstanceEventDay(t *testing.T) {
+	for _, tc := range []struct {
+		ago  time.Duration
+		want string
+	}{{time.Minute, " done 14:31  |  updated Mon 14:32"}, {71 * time.Hour, " done Fri 15:32  |  updated Mon 14:32"}, {10 * 24 * time.Hour, " done 27 Nov  |  updated Mon 14:32"}} {
+		m := agents.Build([]agents.Agent{{Window: "w", Name: "web", State: "done", FinishedUnread: true, StateAt: now.Add(-tc.ago).UnixNano()}}, now)
+		if _, r := instance(m, now); !strings.HasSuffix(r, tc.want) {
+			t.Errorf("%v old: %q, want %q", tc.ago, r, tc.want)
 		}
 	}
 }

@@ -138,7 +138,7 @@ func TestOverlayPick(t *testing.T) {
 		ag("3", "C", "needs_input", 10*time.Second), d, ag("5", "E", "errored", 10*time.Minute),
 		ag("6", "F", "needs_input", -time.Minute),
 	}, now)
-	if m.Overlay == nil || m.Overlay.Name != "B" || m.MoreNeedYou != 1 {
+	if m.Overlay == nil || m.Overlay.Name != "B" || m.MoreNeedYou != 2 { // F starts in the future: it counts as passed
 		t.Fatalf("overlay %+v more %d", m.Overlay, m.MoreNeedYou)
 	}
 }
@@ -282,7 +282,7 @@ func TestNextHold(t *testing.T) {
 		{"already past", []Agent{ag("1", "a", "needs_input", 30*time.Second)}, time.Time{}},
 		{"no time", []Agent{unknown}, time.Time{}},
 		{"errored", []Agent{ag("1", "a", "errored", 5*time.Second)}, time.Time{}},
-		{"future", []Agent{ag("1", "a", "needs_input", -time.Minute)}, at("14:33:20")},
+		{"future", []Agent{ag("1", "a", "needs_input", -time.Minute)}, time.Time{}},
 	}
 	for _, c := range cases {
 		if got := Build(c.list, now).NextHold; !got.Equal(c.want) {
@@ -652,5 +652,13 @@ func TestBuildLongChain(t *testing.T) {
 	}
 	if len(m.Rows) == 0 || m.Rows[0].Agent.Window != "w0" {
 		t.Fatalf("the chain does not sit under w0: %d rows", len(m.Rows))
+	}
+}
+
+// The wall clock stepped back after the agent began to wait: a start in the future counts as passed, so the overlay opens.
+func TestClockStepBackOpensOverlay(t *testing.T) {
+	l := []Agent{{Window: "w", Name: "x", State: "needs_input", StateAt: now.Add(4 * time.Hour).UnixNano()}}
+	if Build(l, now).Overlay == nil {
+		t.Error("a wait that starts in the future holds the overlay")
 	}
 }

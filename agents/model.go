@@ -484,8 +484,9 @@ func (a Agent) label() string {
 }
 
 // needsInput says if an agent counts for the overlay (needs_input, not focused) and if it is
-// held (a known time less than Hold old). Both Build rules use it, so they cannot drift.
+// held (a known time less than Hold old, and not in the future). Both Build rules use it, so they cannot drift.
 func needsInput(a Agent, now time.Time) (waits, held bool) {
 	waits = a.State == "needs_input" && !a.Focused
-	return waits, waits && a.StateAt != 0 && now.UnixNano()-a.StateAt < int64(Hold)
+	age := now.UnixNano() - a.StateAt // a start in the future (the clock stepped back) counts as passed
+	return waits, waits && a.StateAt != 0 && age >= 0 && age < int64(Hold)
 }

@@ -139,7 +139,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			trig, shown = false, false
 		case c := <-cmds:
 			trig, shown = true, false
-			force = l.command(ctx, c)
+			force = l.commandsFrom(ctx, c, cmds)
 		case r := <-d.Buttons():
 			var pass bool
 			if force, pass = l.buttons(ctx, r); !pass {
@@ -150,6 +150,22 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 		case <-poll.C:
 			l.poll()
 			goto wait
+		}
+	}
+}
+
+// commandsFrom runs c and the commands that wait in cmds, in order. They join: one pass sends the last view once.
+func (l *loop) commandsFrom(ctx context.Context, c Command, cmds <-chan Command) string {
+	force := ""
+	for {
+		if f := l.command(ctx, c); f != "" && force != "full" {
+			force = f
+		}
+		select {
+		case c = <-cmds:
+		default:
+			l.st.Busy = force // a chirp or volume after a view cleared it
+			return force
 		}
 	}
 }

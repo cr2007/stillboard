@@ -28,7 +28,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | tuios change | a pass with `trig`; the channel holds 1, so changes join | `Run`, `agents.Triggers` |
 | view fetch | a pass; a fetch of the shown view is a tick | `Run`, `loop.pass` |
 | timer | a pass at the earliest wake time, 60 s after the last pass at most (10 s while tuios is down): it reads the list, and a change with no event is a trigger | `Run`, `loop.wake` |
-| app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass | `Run`, `loop.command` |
+| app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass; commands that wait join in one pass | `Run`, `loop.commandsFrom` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
 | poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass. With no advert and no connect for 3 min the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |

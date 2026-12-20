@@ -177,6 +177,26 @@ func TestViewSwitch(t *testing.T) {
 	})
 }
 
+// View commands that wait during a send join: only the last view goes out, with one full refresh. The other commands
+// between them still run.
+func TestCommandsJoin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "agents", "contributions", "repos")
+		r.d.block = 10 * time.Second // the first send
+		r.hooked()
+		r.run(t)
+		for _, do := range []string{"next", "chirp", "next", "send"} {
+			r.cmds <- Command{Do: do}
+		}
+		r.at(time.Minute)
+		r.wantTimes(t, 0, 10*time.Second)
+		if s := r.last(t); !r.sends()[1].o.Full || r.d.chirps != 1 || s.View != "repos" || s.Busy != "" || !r.sawBusy("full") {
+			t.Fatalf("sends %+v, %d chirps, status %+v", r.sends(), r.d.chirps, s)
+		}
+	})
+}
+
 // On a data view an agent change sends nothing: the frame does not change. The agent tick sends nothing either.
 func TestDataViewIgnoresAgents(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

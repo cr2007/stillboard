@@ -411,6 +411,36 @@ func TestRebooted(t *testing.T) {
 	}
 }
 
+// The firmware clears the reboot flag at each connect, also at one that sends no frame (a chirp, a failed send). The
+// link keeps the flag until a good Update: else Update takes the same frame as unchanged, and the boot screen stays.
+func TestRebootedKept(t *testing.T) {
+	l, d, _ := linkNew(t)
+	for i := range 3 {
+		d.found.MSD = linkAdvert(0x01)
+		if i == 1 {
+			d.found.MSD = linkAdvert(0x03)
+			if err := l.Chirp(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			d.found.MSD = linkAdvert(0x01)
+			d.updateErrs = []error{errors.New("panel busy")}
+			if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil {
+				t.Fatal("no error")
+			}
+		}
+		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []bool
+	for _, o := range d.opts {
+		got = append(got, o.Rebooted)
+	}
+	if want := []bool{false, true, true, false}; !slices.Equal(got, want) {
+		t.Fatalf("Rebooted = %v, want %v", got, want)
+	}
+}
+
 func TestBattery(t *testing.T) {
 	l, _, _ := linkNew(t)
 	before := time.Now()

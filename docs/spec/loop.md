@@ -30,6 +30,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | timer | a pass at the earliest wake time, 60 s after the last pass at most (10 s while tuios is down): it reads the list, and a change with no event is a trigger | `Run`, `loop.wake` |
 | app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass | `Run`, `loop.command` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
+| advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
 | poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass | `Run`, `loop.poll`, `Link.Poll` |
 | quit (ctx ends) | the stop frame, with new tries for 45 s, then Run returns | `Run`, `loop.stopAt` |
 | send result | ok, failed try, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
@@ -81,6 +82,8 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 - A failed try does not change `l.st.Frame`, but it clears `l.last`: a failed try can still show its frame (a lost
   end ack, a link drop in the refresh; go-opendisplay confirmed it), so the next pass sends in full, also when the
   board goes back to the recorded frame. `Loop_lostack.cfg` checks it; before the fix it gave a Converge trace.
+- The firmware clears the reboot flag at each connect, so the link keeps it until a good Update (`Link.connect`,
+  `Link.Send`). The loop ignores the flag for 1 min after a try: an advert can be older than the try.
 - The baseline comes from the first ReadMSD, fed twice. Each advert before it does nothing (`Tracker.Feed`).
 - A count difference of 9 to 15 is "older", so a tracker count that is ahead of the panel drops up to 8 later
   presses of that button (`Tracker.Feed`).

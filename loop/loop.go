@@ -141,7 +141,8 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			trig, shown = true, false
 			force = l.command(ctx, c)
 		case r := <-d.Buttons():
-			if force = l.buttons(ctx, r); force == "" {
+			var pass bool
+			if force, pass = l.buttons(ctx, r); !pass {
 				l.report() // a battery reading from the adverts
 				goto wait
 			}

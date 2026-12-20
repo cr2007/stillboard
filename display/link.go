@@ -52,7 +52,7 @@ type Link struct {
 	name     string // the device name of the last connect, in memory only, for scrub
 	upload   opendisplay.UploadOptions
 	compress bool
-	rebooted bool
+	rebooted bool                  // the display restarted after the last good Update
 	state    imaging.PartialState  // in memory only: it holds pane names and the overlay text
 	inputs   []config.BinaryInputs // the binary inputs of the last connect
 	reports  chan buttons.Report   // to Buttons
@@ -354,7 +354,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	}
 	// Step 3: read the advert of the connect for the reboot flag and the battery.
 	l.dev = dev
-	l.rebooted = found.Rebooted()
+	l.rebooted = l.rebooted || found.Rebooted() // the connect clears the flag of the display: keep it until a good Update
 	if a, err := advert.Parse(found.MSD); err == nil {
 		sent.MV, sent.Seen = a.BatteryMV, time.Now()
 	}

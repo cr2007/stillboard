@@ -14,6 +14,7 @@ INVARIANT Prompt	Min(Pos(h # None, h), 	Min(None,
 INVARIANT Prompt	ELSE Wake(h, ~same, sa, f1, r1)	ELSE Wake(h, FALSE, sa, f1, r1)
 INVARIANT SizeKnown	lsize' = psize /\ fly' = [fly EXCEPT !.sz = psize]	lsize' = lsize /\ fly' = [fly EXCEPT !.sz = psize]
 PROPERTY Converge	IF new /\ fails >= RetryTries THEN 0 ELSE fails 	fails 
+PROPERTY Converge	reach /\ flag /\ everSent	FALSE /\ flag /\ everSent
 PROPERTY Converge	Idle /\ trigQ = FALSE	FALSE /\ Idle /\ trigQ = FALSE
 PROPERTY OverlayFollows	Idle /\ trigQ = FALSE	FALSE /\ Idle /\ trigQ = FALSE
 INVARIANT BeliefIsShown	everSent' = FALSE 	everSent' = everSent 

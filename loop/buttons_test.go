@@ -263,6 +263,40 @@ func TestButtonPoll(t *testing.T) {
 	})
 }
 
+// The display restarts on a quiet board and shows its boot screen: an advert with the reboot flag sends the board in full
+// once. An advert within 1 min of a send can be older than the send, and a display with no good send yet has its tries.
+func TestRebootAdvertSendsBoard(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const m = time.Minute
+		r := newBtnRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", m)}
+		r.run(t)
+		reboot := func() {
+			r.b.ch <- buttons.Report{Source: buttons.Advert, At: time.Now(), Advert: advert.Advertisement{
+				Format: advert.FormatV1, DynamicData: make([]byte, 11), RebootFlag: true}}
+			synctest.Wait()
+		}
+		r.at(10 * m)
+		r.give(0, 0, 1) // no flag
+		r.at(20 * m)
+		reboot()
+		r.at(20*m + 30*time.Second)
+		reboot()
+		r.at(30 * m)
+		r.wantTimes(t, 0, 20*m)
+		if !r.sends()[1].o.Full {
+			t.Fatalf("send %+v, want Full", r.sends()[1])
+		}
+		r.fail(errors.New("the link is lost"))
+		for i := range 4 {
+			r.at(time.Duration(40+i) * m)
+			reboot()
+		}
+		r.wantTimes(t, 0, 20*m, 40*m, 40*m+10*time.Second, 40*m+20*time.Second)
+	})
+}
+
 // The battery from the adverts: the median of 5 publishes, by the battery rule (1 h old, 2 min after an upload).
 func TestAdvertBattery(t *testing.T) {
 	t.Parallel()

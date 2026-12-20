@@ -2,9 +2,9 @@
 (***************************************************************************)
 (* Random walks of Loop for TestSpecWalks (loop/walk_test.go), which does  *)
 (* each step on the real loop and compares the state after it.             *)
-(* scripts/tlc-walks.sh runs it. The 5 min events and the crash are not in *)
-(* the walks: the model does not count those 5 min, and the watchdog is    *)
-(* another process.                                                        *)
+(* scripts/tlc-walks.sh runs it. The 5 min events, the restart and the     *)
+(* crash are not in the walks: the model does not count those 5 min or the *)
+(* 1 min of oldAdvert, and the watchdog is another process.                *)
 (***************************************************************************)
 EXTENDS Loop, TLC
 

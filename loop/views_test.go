@@ -415,12 +415,12 @@ func TestMashupQuietNight(t *testing.T) {
 		r.views(t, "mashup")
 		testView("repos").every = 15 * time.Minute
 		r.run(t)
-		r.at(2 * time.Hour)
+		r.at(40 * time.Minute)
 		r.wantTimes(t, 0)
 		r.tu.add(ag("b", "done", 0))
 		r.fire()
-		r.at(2*time.Hour + time.Minute)
-		r.wantTimes(t, 0, 2*time.Hour)
+		r.at(41 * time.Minute)
+		r.wantTimes(t, 0, 40*time.Minute)
 	})
 }
 

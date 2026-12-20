@@ -1,0 +1,25 @@
+-------------------------------- MODULE Walk --------------------------------
+(***************************************************************************)
+(* Random walks of Loop for TestSpecWalks (loop/walk_test.go), which does  *)
+(* each step on the real loop and compares the state after it.             *)
+(* scripts/tlc-walks.sh runs it. The 5 min events and the crash are not in *)
+(* the walks: the model does not count those 5 min, and the watchdog is    *)
+(* another process.                                                        *)
+(***************************************************************************)
+EXTENDS Loop, TLC
+
+VARIABLE line   \* the step and the state after it, in the order of the fields of walkState in loop/walk_test.go
+
+F(f) == <<f.ver, f.wt, f.ov, f.sz>>
+State(step) == <<step, ver, waits, waitN, F(shown), lsize, everSent, waiting, fails, retryLeft, gapLeft, tryLeft,
+                 tryAfter, sendAtLeft, wakeLeft, inflight, shownOv, shownWt>>
+Do(step, action) == action /\ line' = ToString(State(step)')
+Rare(n) == RandomElement(1..n) = 1   \* so that the display stays away for a time, and a walk is long
+Step ==
+    \/ Do("change", ~trigQ /\ Change /\ busy' = waits')   \* a second change before the pass is nothing new
+    \/ Do("drop", Drop) \/ Do("back", Rare(4) /\ Back) \/ Do("advance", Advance)
+    \/ Do("trigger", TakeTrigger) \/ Do("timer", TakeTimer) \/ Do("end", SendEnd)
+    \/ Do("quit", Rare(12) /\ Quit) \/ Do("stop", StopSend) \/ Do("stopped", StopEnd)
+
+WalkSpec == Init /\ line = ToString(State("start")) /\ [][Step]_<<vars, line>>
+=============================================================================

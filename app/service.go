@@ -130,27 +130,21 @@ func fileRev(path string) string {
 // a volume that came in between is not lost.
 func (s *Service) SaveConfig(c config.Config, rev string) error {
 	s.mu.Lock()
-	err := s.saveAt(c, rev)
+	err := errChanged
+	if rev == fileRev(s.path) {
+		err = s.save(c)
+	}
+	if err == nil {
+		select {
+		case s.cmds <- loop.Command{Do: "config"}:
+		default: // a full queue only delays it: the loop sees the new file at its next pass
+		}
+	}
 	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
 	setTheme(c.App.Theme) // not under s.mu: SetSource waits for the main thread, and a tray click waits for s.mu
-	return nil
-}
-
-// saveAt writes c when the file still has the revision rev, then asks the loop to read it. The caller holds s.mu.
-func (s *Service) saveAt(c config.Config, rev string) error {
-	if rev != fileRev(s.path) {
-		return errChanged
-	}
-	if err := s.save(c); err != nil {
-		return err
-	}
-	select {
-	case s.cmds <- loop.Command{Do: "config"}:
-	default: // a full queue only delays it: the loop sees the new file at its next pass
-	}
 	return nil
 }
 

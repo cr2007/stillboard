@@ -892,6 +892,23 @@ func TestNotMono(t *testing.T) {
 	})
 }
 
+// The display becomes a colour display in a run: the paint at the new size ends Run with the reason.
+func TestNotMonoInRun(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.resize = &display.Size{Width: 800, Height: 480, Scheme: 3}
+		r.run(t)
+		if r.d.closed != 1 {
+			t.Fatal("Run did not end at once")
+		}
+		if err := r.stop(); !errors.Is(err, display.ErrNotMono) {
+			t.Fatalf("Run = %v, want ErrNotMono", err)
+		}
+		r.wantTimes(t, 0)
+	})
+}
+
 func TestHookStatus(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

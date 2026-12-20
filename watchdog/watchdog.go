@@ -36,9 +36,7 @@ func Start(logger *log.Logger, logPath string) *Guard {
 		logger.Printf("watchdog: %v", err)
 		return nil
 	}
-	cmd := exec.Command(exe, childArgs(logPath)...)
-	cmd.Stderr = os.Stderr
-	detach(cmd)
+	cmd := childCmd(exe, logPath)
 	in, err := cmd.StdinPipe()
 	if err == nil {
 		err = cmd.Start()
@@ -49,6 +47,14 @@ func Start(logger *log.Logger, logPath string) *Guard {
 	}
 	go cmd.Wait() // no zombie when the child ends before the parent
 	return &Guard{in}
+}
+
+// childCmd gives the command of the child, in its own session.
+func childCmd(exe, logPath string) *exec.Cmd {
+	cmd := exec.Command(exe, childArgs(logPath)...)
+	cmd.Stderr = os.Stderr
+	detach(cmd)
+	return cmd
 }
 
 // childPath gives the program of the child: appImage (the APPIMAGE variable) when exe is in appDir (APPDIR, the

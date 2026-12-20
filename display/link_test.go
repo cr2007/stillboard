@@ -342,6 +342,19 @@ func TestBusy(t *testing.T) {
 	}
 }
 
+// The lock folder cannot be made: the send gives the reason and does not use the display with no lock.
+func TestLockFolderFails(t *testing.T) {
+	l, d, _ := linkNew(t)
+	file := filepath.Join(l.dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l.lockPath = filepath.Join(file, "opendisplay-device.lock")
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil || d.opens != 0 {
+		t.Fatalf("Send = %v with %d opens, want an error and 0", err, d.opens)
+	}
+}
+
 func TestScrub(t *testing.T) {
 	l, d, lockPath := linkNew(t)
 	d.openErr = errors.New("connect AA:BB:CC:DD:EE:FF: le-connection-abort-by-local")

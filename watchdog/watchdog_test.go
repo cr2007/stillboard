@@ -61,6 +61,26 @@ func TestStartChildHandlesAClosedPipe(t *testing.T) {
 	}
 }
 
+// A send that hangs must not keep the child, and so the instance lock: it exits 5 s after Wait.
+func TestHungSendEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var code atomic.Int32
+		exit = func(c int) { code.Store(int32(c)) }
+		defer func() { exit = os.Exit }()
+		realDeps(log.New(io.Discard, "", 0), "", "").OnCrash()
+		time.Sleep(Wait)
+		synctest.Wait()
+		if code.Load() != 0 {
+			t.Fatal("the child exits before the end of Wait")
+		}
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		if code.Load() != 1 {
+			t.Fatalf("exit code %d 65 s after the crash, want 1", code.Load())
+		}
+	})
+}
+
 // rig counts the sends and the lock takes. busy is how many lock tries fail first.
 type rig struct {
 	busy         int

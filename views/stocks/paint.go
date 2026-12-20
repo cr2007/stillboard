@@ -66,8 +66,32 @@ func currency(sym string) string {
 // last gives the last close with its currency sign.
 func (t tick) last() string { return currency(t.sym) + price(t.closes[len(t.closes)-1]) }
 
-// pctText gives the change of t in percent with its sign: "+1.25%".
-func pctText(t tick) string { _, p := t.change(); return fmt.Sprintf("%+.2f%%", p) }
+// pctText gives the change of t in percent with its sign: "+1.25%", or the date of its last close when it is older
+// than the newest close of another symbol (the bar names only that one).
+func pctText(t tick) string {
+	if t.old != "" {
+		return t.old
+	}
+	_, p := t.change()
+	return fmt.Sprintf("%+.2f%%", p)
+}
+
+// markOld sets old on each tick whose last close is older than the newest one of ts.
+func markOld(ts []tick) {
+	newest := ""
+	for _, t := range ts {
+		if n := len(t.dates); n > 0 && t.dates[n-1] > newest {
+			newest = t.dates[n-1]
+		}
+	}
+	for i, t := range ts {
+		if n := len(t.dates); n > 0 && t.dates[n-1] < newest {
+			if d, err := time.Parse("2006-01-02", t.dates[n-1]); err == nil {
+				ts[i].old = d.Format("2 Jan")
+			}
+		}
+	}
+}
 
 // fit cuts s until it is not wider than w.
 func fit(st screen.Style, s string, w int) string {
@@ -143,6 +167,7 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
 	ts, noKey := append([]tick(nil), v.ticks...), v.st == stNoKey
 	v.mu.Unlock()
+	markOld(ts)
 	if noKey {
 		paintNotice(c, box, "Set the stock key in the app")
 		return

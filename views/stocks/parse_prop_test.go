@@ -22,7 +22,7 @@ func FuzzStockParse(f *testing.F) {
 	f.Add([]byte(`{"Information": "x"}`), "spreading out your free API requests more sparingly (1 request per second). premium plans")
 	f.Add([]byte(`{"Error Message": "the parameter apikey is invalid"}`), "")
 	f.Fuzz(func(t *testing.T, body []byte, note string) {
-		s, oc, err := parse(body)
+		s, oc, err := parse(body, "")
 		if (err == nil) != (oc == okData) {
 			t.Fatalf("parse(%q): outcome %v with error %v", body, oc, err)
 		}

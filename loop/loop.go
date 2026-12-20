@@ -212,6 +212,7 @@ func (l *loop) connecting() {
 
 // result records the link state after a try.
 func (l *loop) result(ctx context.Context, err error) {
+	l.silent = false
 	switch {
 	case err == nil:
 		l.st.Link, l.st.Err = "connected", ""
@@ -246,6 +247,7 @@ type loop struct {
 	focus func(context.Context, agents.Agent) error // the green button moves the tuios focus
 
 	st, reported Status
+	silent       bool // st.Link is "not_found" because the adverts stopped, not from a try
 
 	c         config.Config // from the last pass
 	views     *views.Set

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/config"
@@ -212,6 +213,35 @@ func TestScanEnds(t *testing.T) {
 		t.Fatalf("Poll = %v, want the scan error", err)
 	}
 	scans(t, d, 2)
+}
+
+// A display that sends no advert for 3 min is not in reach, with the cause when the scan ends by itself. Its next advert
+// ends that. An advert from the BlueZ cache is no sign of it.
+func TestPollSilentDisplay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, d, _ := linkKnown(t)
+		defer l.Close()
+		poll := func(after time.Duration, want string) {
+			t.Helper()
+			time.Sleep(after)
+			synctest.Wait()
+			err := l.Poll()
+			if errors.Is(err, ble.ErrNotFound) != (want != "") || err != nil && !strings.Contains(err.Error(), want) {
+				t.Fatalf("Poll = %v, want %q", err, want)
+			}
+		}
+		poll(silentFor, "")
+		d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), Cached: true}
+		poll(time.Second, "no advert for 3 min")
+		d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09)}
+		poll(0, "")
+		if err := l.stopScan(); err != nil {
+			t.Fatal(err)
+		}
+		d.scanErr = errors.New("bluetooth is off")
+		_ = l.Poll()
+		poll(silentFor+time.Second, "bluetooth is off")
+	})
 }
 
 // Close stops the scan.

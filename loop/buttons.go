@@ -2,10 +2,12 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/advert"
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/board"
 	"github.com/cr2007/stillboard/buttons"
@@ -118,10 +120,19 @@ func (l *loop) advertBattery(r buttons.Report) {
 	}
 }
 
-// poll reads the buttons over a held link, or keeps the scan on. It logs each new error once.
+// poll reads the buttons over a held link, or keeps the scan on. It logs each new error once. A display that went silent
+// must not look connected: its status is "not_found" until it is there again.
 func (l *loop) poll() {
-	if err := l.d.Poll(); err != nil && err.Error() != l.btn.pollErr {
+	err := l.d.Poll()
+	if err != nil && err.Error() != l.btn.pollErr {
 		l.btn.pollErr = err.Error()
 		l.log.Printf("buttons: %v", err)
 	}
+	switch {
+	case errors.Is(err, ble.ErrNotFound) && l.st.Link == "connected":
+		l.silent, l.st.Link, l.st.Err = true, "not_found", err.Error()
+	case err == nil && l.silent:
+		l.silent, l.st.Link, l.st.Err = false, "connected", ""
+	}
+	l.report()
 }

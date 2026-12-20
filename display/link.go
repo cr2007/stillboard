@@ -2,12 +2,14 @@ package display
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"image"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
@@ -25,6 +27,9 @@ const chirp = "C7:60 R:20 G7:80"
 
 // foundFor is how long a scan report is good for a connect. An older one: ble.Open scans again.
 const foundFor = time.Minute
+
+// silentFor is how long the display can be silent: it sends a new advert each 60 s.
+const silentFor = 3 * time.Minute
 
 // device is what Link uses of *opendisplay.Device.
 type device interface {
@@ -56,6 +61,8 @@ type Link struct {
 	state    imaging.PartialState  // in memory only: it holds pane names and the overlay text
 	inputs   []config.BinaryInputs // the binary inputs of the last connect
 	reports  chan buttons.Report   // to Buttons
+
+	heard atomic.Pointer[time.Time] // the last sign of the display: a connect, an advert or ReadMSD
 
 	// The scan goroutine writes these. The other methods read them only after the scan ends (scanDone).
 	scanStop context.CancelFunc
@@ -107,11 +114,15 @@ func (l *Link) Buttons() <-chan buttons.Report { return l.reports }
 func (l *Link) ButtonInputs() []config.BinaryInputs { return l.inputs }
 
 // Poll keeps the buttons read between sends. Call it every 1 s. A held link: it reads the advert data over the
-// link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it starts
-// the scan when none runs, and gives the error of a scan that ended by itself. Its error is scrubbed.
+// link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it keeps the scan
+// on. It gives the scrubbed error of a scan that ended, and [ble.ErrNotFound] after [silentFor] with no advert.
 func (l *Link) Poll() error {
 	if l.dev == nil {
-		return l.scrub(l.listen())
+		err := l.listen()
+		if t := l.heard.Load(); t != nil && time.Since(*t) > silentFor {
+			err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, errSilent))
+		}
+		return l.scrub(err)
 	}
 	if err := l.readMSD(); err != nil {
 		_ = l.release()
@@ -121,10 +132,19 @@ func (l *Link) Poll() error {
 	return nil
 }
 
+var errSilent = errors.New("no advert for 3 min")
+
+// hear records a sign of the display. The monotonic clock stops in a suspend, so a wake does not look like a silence.
+func (l *Link) hear() {
+	now := time.Now()
+	l.heard.Store(&now)
+}
+
 // readMSD reads the advert data over the link and gives it to Buttons.
 func (l *Link) readMSD() error {
 	msd, err := l.dev.ReadMSD()
 	if err == nil {
+		l.hear()
 		l.report(buttons.Link, msd)
 	}
 	return err
@@ -175,6 +195,7 @@ func (l *Link) listen() error {
 			if f.Cached {
 				return // BlueZ data from before this scan, of any age: a press tracker must not see it
 			}
+			l.hear()
 			// the same data comes again with each RSSI change: give new data twice, because the press tracker
 			// takes its baseline from a report that comes twice (a single report can be a BlueZ cache replay)
 			if !bytes.Equal(f.MSD, last) {
@@ -352,6 +373,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if found.Name != "" {
 		l.name = found.Name
 	}
+	l.hear()
 	// Step 3: read the advert of the connect for the reboot flag and the battery.
 	l.dev = dev
 	l.rebooted = l.rebooted || found.Rebooted() // the connect clears the flag of the display: keep it until a good Update

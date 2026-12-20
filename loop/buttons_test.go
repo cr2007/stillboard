@@ -13,6 +13,7 @@ import (
 
 	"github.com/cr2007/go-opendisplay/advert"
 	"github.com/cr2007/go-opendisplay/config"
+	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/buttons"
 )
@@ -27,11 +28,22 @@ type btnDisplay struct {
 	*fakeDisplay
 	ch      chan buttons.Report
 	polls   atomic.Int32
-	pollErr error // set before run
+	pollErr error // of Poll; mu guards it
 }
 
 func (d *btnDisplay) Buttons() <-chan buttons.Report { return d.ch }
-func (d *btnDisplay) Poll() error                    { d.polls.Add(1); return d.pollErr }
+func (d *btnDisplay) Poll() error {
+	d.polls.Add(1)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.pollErr
+}
+
+func (r *btnRig) setPollErr(err error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	r.b.pollErr = err
+}
 
 // fakeFocus records the focus calls.
 type fakeFocus struct {
@@ -294,6 +306,36 @@ func TestRebootAdvertSendsBoard(t *testing.T) {
 			reboot()
 		}
 		r.wantTimes(t, 0, 20*m, 40*m, 40*m+10*time.Second, 40*m+20*time.Second)
+	})
+}
+
+// A silent display must not look connected, and it looks connected again when it is back. The status of a failed try
+// stays.
+func TestSilentDisplayStatus(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const m = time.Minute
+		r := newBtnRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", m)}
+		r.hooked()
+		r.run(t)
+		want := func(at time.Duration, link, text string) {
+			t.Helper()
+			r.at(at)
+			if s := r.last(t); s.Link != link || s.Err != text {
+				t.Fatalf("status %q %q at %v, want %q %q", s.Link, s.Err, at, link, text)
+			}
+		}
+		r.setPollErr(ble.ErrNotFound)
+		want(10*m, "not_found", ble.ErrNotFound.Error())
+		r.setPollErr(nil)
+		want(20*m, "connected", "")
+		r.fail(errors.New("the link is lost"))
+		r.do(Command{Do: "send"})
+		r.setPollErr(ble.ErrNotFound)
+		want(20*m+5*time.Second, "failed", "the link is lost")
+		r.setPollErr(nil)
+		want(20*m+9*time.Second, "failed", "the link is lost")
 	})
 }
 

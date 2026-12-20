@@ -31,7 +31,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass | `Run`, `loop.command` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
-| poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass | `Run`, `loop.poll`, `Link.Poll` |
+| poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass. With no advert and no connect for 3 min the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
 | quit (ctx ends) | the stop frame, with new tries for 45 s, then Run returns | `Run`, `loop.stopAt` |
 | send result | ok, failed try, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
 

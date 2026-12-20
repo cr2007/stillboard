@@ -48,8 +48,8 @@ type Link struct {
 
 	dev      device
 	unlock   func()
-	addr     string // the address of the last connect, in memory only
-	name     string // the device name of the last connect, in memory only, for scrub
+	addr     string // the address of the last good connect, in memory only
+	name     string // the device name of the last good connect, in memory only, for scrub
 	upload   opendisplay.UploadOptions
 	compress bool
 	rebooted bool                  // the display restarted after the last good Update
@@ -343,14 +343,14 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		}
 		return errors.New("another display answered; restart stillboard to use it")
 	}
-	if found.Address != "" {
+	if err != nil {
+		return ble.Redact(err, found) // scrub does not know this display
+	}
+	if found.Address != "" { // only now: a display that refuses us can be the display of another person
 		l.addr = found.Address
 	}
 	if found.Name != "" {
 		l.name = found.Name
-	}
-	if err != nil {
-		return err
 	}
 	// Step 3: read the advert of the connect for the reboot flag and the battery.
 	l.dev = dev

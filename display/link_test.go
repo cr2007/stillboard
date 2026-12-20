@@ -398,6 +398,26 @@ func TestChirp(t *testing.T) {
 	}
 }
 
+// The first connect finds the display of another person, and its key refuses us. The link is not pinned to it: the next
+// connect takes the only display in range.
+func TestNoPinOnFailedConnect(t *testing.T) {
+	l, d, _ := linkNew(t)
+	const other = "1A2B3C4D-0000-4000-8000-00805F9B34FB" // an address on macOS
+	d.found.Address, d.found.Name = other, "Other board"
+	d.openErr = fmt.Errorf("open %s (Other board): %w", other, opendisplay.ErrAuthRequired)
+	_, err := l.Send(t.Context(), linkFrame(), linkPer)
+	if !errors.Is(err, opendisplay.ErrAuthRequired) || strings.Contains(err.Error(), other) || strings.Contains(err.Error(), "Other") {
+		t.Fatalf("Send = %v, want the refusal with no address and no name", err)
+	}
+	if l.Address() != "" || l.Name() != "" {
+		t.Fatal("the link keeps the display that refused it")
+	}
+	d.openErr, d.found.Address = nil, linkAddr
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Address() != linkAddr {
+		t.Fatalf("send to the own display: %v", err)
+	}
+}
+
 func TestRebooted(t *testing.T) {
 	l, d, _ := linkNew(t)
 	d.found.MSD = linkAdvert(0x03)

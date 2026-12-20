@@ -254,15 +254,19 @@ type File struct {
 	have    bool // good holds a parsed config
 	missing bool
 	statErr bool // a stat error was reported and the file has not been seen since
+	gone    bool // one read found the file missing and gave the last good config
 }
 
-// Get gives the last good config. A missing file gives Default(). When the
-// file changed and is invalid, Get gives the last good config (Default() at
-// first) and the error, once for that change.
+// Get gives the last good config. A file that is missing for one read keeps it; a second read in a row gives Default().
+// When the file changed and is invalid, Get gives the last good config (Default() at first) and the error, once.
 func (f *File) Get() (Config, error) {
 	st, err := os.Stat(f.Path)
 	if err != nil {
 		if os.IsNotExist(err) {
+			if f.read && !f.missing && !f.gone {
+				f.gone = true
+				return f.lastGood(), nil
+			}
 			f.good, f.have, f.read, f.missing = Default(), true, true, true
 			return f.good, nil
 		}
@@ -272,7 +276,7 @@ func (f *File) Get() (Config, error) {
 		f.statErr = true
 		return f.lastGood(), err
 	}
-	f.statErr = false
+	f.statErr, f.gone = false, false
 	// shortcut: a hand edit with the same size in the same mod time tick is missed; the app calls Stale after its writes.
 	if f.read && !f.missing && st.Size() == f.size && st.ModTime().Equal(f.mod) {
 		return f.good, nil

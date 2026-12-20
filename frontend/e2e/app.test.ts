@@ -360,3 +360,78 @@ test("the settings file error goes after a good save", async () => {
   await eventually(async () => expect(await note.count()).toBe(0));
   await ctx.close();
 });
+
+
+/** The console handle of the fake page (src/fake.ts). */
+type Fake = { fake: { file(): { display: { refresh_gap_s: number }; alerts: { volume: number } }; edit(f: (c: never) => void): void; afterNextRead(f: (c: never) => void): void; failNextSave(t: string): void; lost: boolean } };
+
+// The second change is the last one the person made: it must reach the file, and the field must show it (A4).
+test("a failed change and a fast second change: the field and the file hold the second value", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  await page.evaluate(() => {
+    const k = (window as unknown as Fake).fake, el = document.querySelector<HTMLInputElement>("#gap-s")!;
+    k.failNextSave("write config.json: no space left on device");
+    for (const v of ["40", "50"]) {
+      el.value = v;
+      el.dispatchEvent(new Event("change"));
+    }
+  });
+  const display = page.getByRole("region", { name: "Display" });
+  await display.getByText("Saved").waitFor();
+  expect(await page.locator("#gap-s").inputValue()).toBe("50");
+  expect(await page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s)).toBe(50);
+  await ctx.close();
+});
+
+// A good save of another control must not hide the error of a failed save (A4).
+test("a good save does not hide the error of another control", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  const display = page.getByRole("region", { name: "Display" });
+  await page.evaluate(() => (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device"));
+  await display.getByText("Hide secrets in commands").click();
+  await display.locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
+  await page.locator("#gap-s").fill("45");
+  await page.locator("#gap-s").blur();
+  await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s)).toBe(45));
+  expect(await display.locator('.saved[data-tone="error"]').count()).toBe(1);
+  await ctx.close();
+});
+
+// A hand edit between the read and the save of a change stays in the file (A6).
+test("a hand edit between the read and the save is kept", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c: { display: { refresh_gap_s: number } }) => (c.display.refresh_gap_s = 120)));
+  const display = page.getByRole("region", { name: "Display" });
+  await display.getByText("Hide secrets in commands").click();
+  await display.getByText("Saved").waitFor();
+  const file = await page.evaluate(() => (window as unknown as Fake).fake.file() as unknown as { display: { refresh_gap_s: number }; board: { mask_secrets: boolean } });
+  expect(file.display.refresh_gap_s).toBe(120);
+  expect(file.board.mask_secrets).toBe(false);
+  await ctx.close();
+});
+
+// A hand edit while the window is open shows in the form at the next status (A9).
+test("a hand edit of the file shows in the open form", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  await page.evaluate(() => (window as unknown as Fake).fake.edit((c: { display: { refresh_gap_s: number } }) => (c.display.refresh_gap_s = 120)));
+  await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("120"));
+  await ctx.close();
+});
+
+// A volume that the display did not take is not saved: the error shows, and Apply works again (A8).
+test("a volume that the display does not take shows the error and can be applied again", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  const alerts = page.getByRole("region", { name: "Alerts" });
+  const vol = page.locator("#vol"), apply = alerts.getByRole("button", { name: "Apply and restart" });
+  const set = (v: number) => vol.evaluate((el, v) => ((el as HTMLInputElement).value = String(v), el.dispatchEvent(new Event("input"))), v);
+  await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
+  await set(20);
+  await apply.click();
+  await alerts.locator('.saved[data-tone="error"]').getByText("display not found").waitFor();
+  expect(await apply.isVisible()).toBe(true);
+  await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
+  await apply.click();
+  await alerts.getByText("Saved, display restarts").waitFor();
+  expect(await apply.isHidden()).toBe(true);
+  await ctx.close();
+});

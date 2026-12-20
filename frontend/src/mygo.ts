@@ -81,6 +81,8 @@ export interface Status {
   Frame: Frame;
   /** the view on the display: agents, contributions, repos, stocks or mashup */
   View: string;
+  /** the revision of config.json at this status: the window reads the settings again when it changes */
+  ConfigRev: string;
 }
 
 /** View is one board view and its settings. A field is only for the view in its comment. */
@@ -117,6 +119,11 @@ export const Service = {
   /** ConfigPath gives the path of the config file. */
   configPath: bind<[], string>("Service.ConfigPath", () => []),
   /**
+   * ConfigRev gives the revision of the config file: the window reads it before it reads the config, and gives it back
+   * to [Service.SaveConfig].
+   */
+  configRev: bind<[], string>("Service.ConfigRev", () => []),
+  /**
    * FetchStocks makes the stocks view ask for every ticker now, one request each. The display keeps the old data until
    * the answers come. The result shows on the display and in the status.
    */
@@ -136,8 +143,12 @@ export const Service = {
   preview: bind<[boolean], Frame>("Service.Preview", (overlay: boolean) => [overlay]),
   /** Quit quits the app. Use it when the desktop has no tray icon. */
   quit: bind<[], void>("Service.Quit", () => []),
-  /** SaveConfig checks c, writes it to the config file and tells the loop to read it. */
-  saveConfig: bind<[Config], void>("Service.SaveConfig", (c: Config) => [c]),
+  /**
+   * SaveConfig checks c, writes it to the config file and tells the loop to read it. rev is the [Service.ConfigRev] from
+   * before c was read. When the file has changed since, nothing is written and the error says "changed": a hand edit or
+   * a volume that came in between is not lost.
+   */
+  saveConfig: bind<[Config, string], void>("Service.SaveConfig", (c: Config, rev: string) => [c, rev]),
   /** SendNow sends the board now. The result comes in a status event. */
   sendNow: bind<[], void>("Service.SendNow", () => []),
   /** SetOpenAtLogin makes the app start at login, or not. */

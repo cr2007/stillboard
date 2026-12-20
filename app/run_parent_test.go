@@ -228,13 +228,18 @@ func TestRunSecondStartWhileStopping(t *testing.T) {
 	}
 }
 
-// A busy instance lock gives a dialog and exit 1 (A32).
+// An instance lock that another copy holds gives a dialog and exit 1 at once (A32). Only the watchdog gets the wait (A31).
 func TestRunLockBusy(t *testing.T) {
 	t.Parallel()
+	childBinary(t) // the build is not part of the wait
+	begin := time.Now()
 	code, out := start(t, "lockbusy").wait(t)
 	want(t, out, []string{"dialog: stillboard is already running"})
 	if code != 1 {
 		t.Errorf("exit %d, want 1", code)
+	}
+	if d := time.Since(begin); d > 8*time.Second { // lockWait is 10 s in the child
+		t.Errorf("the start waited %v for a lock that no watchdog holds", d)
 	}
 }
 
@@ -399,7 +404,7 @@ func TestRunStartAfterCrash(t *testing.T) {
 	ms(300)
 	second := p.again(t, "second", "")
 	code, out := second.wait(t)
-	want(t, out, []string{"second start runs"}, "already running")
+	want(t, out, []string{"the crash watchdog has the instance lock", "second start runs"}, "already running")
 	if code != 0 {
 		t.Errorf("exit %d", code)
 	}

@@ -98,7 +98,7 @@ func runCase(name string) {
 	d := &fakeDisplay{size: display.DefaultSize, sendFor: 300 * time.Millisecond}
 	newDisplay = func(string, string) loop.Display { return d }
 	stopWait = 2 * time.Second
-	lockWait = 3 * time.Second
+	lockWait = 10 * time.Second
 	click := func(label string) { // a click of a tray item runs on the main thread
 		for _, it := range fb.TrayStates()[0].Menu.Items {
 			if it.Label == label {

@@ -67,8 +67,6 @@ func (d *walkDisplay) Send(ctx context.Context, f display.Frame, _ display.SendO
 		case "size":
 			d.size = walkSizes[1]
 			return display.Sent{}, display.ErrSize
-		case "":
-			return display.Sent{}, display.ErrNotMono
 		case "ok", "lost":
 			d.shown = d.frame
 		}
@@ -144,8 +142,7 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 		log: quiet, views: views.NewSet(t.TempDir(), make(chan string, 8), quiet), start: t0}
 	d.l = l
 	var wake time.Time // the timer of Run
-	seenStop := false
-	queued := true // a trigger waits: it goes before the timer, so the timer has no meaning then
+	queued := true     // a trigger waits: it goes before the timer, so the timer has no meaning then
 	pass := func(trig bool) {
 		go func() {
 			now := time.Now()
@@ -179,12 +176,9 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 		case "quit":
 			cancel()
 		case "stop":
-			if seenStop { // stopAt waits before the next try
-				time.Sleep(stopEvery)
-			} else {
-				seenStop = true
-				go l.stopAt(ctx, time.Now())
-			}
+			stopCtx, end := context.WithTimeout(context.WithoutCancel(ctx), StopWait) // one try of stopAt
+			defer end()
+			go l.stopTry(stopCtx, time.Now())
 		case "end", "stopped":
 			r := "fail"
 			switch {
@@ -216,11 +210,12 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 			break
 		}
 	}
-	// Step 4: end a send that is still in flight, and the tries of the stop frame.
+	// Step 4: end a send that is still in flight, also one of the stop frame.
 	cancel()
-	synctest.Wait()
-	close(d.result) // ErrNotMono ends the tries of the stop frame
-	time.Sleep(2 * stopEvery)
+	if synctest.Wait(); d.inflight {
+		d.result <- "fail"
+		time.Sleep(2)
+	}
 }
 
 // walkGot reads the state of the loop in the terms of the model.

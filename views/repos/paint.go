@@ -103,8 +103,8 @@ func drawCounts(c *screen.Canvas, x, y int, st screen.Style, isz int, cs []count
 	}
 }
 
-// topLine gives the summary line (failures first, then runs) and the sums of the open PRs, issues and stars.
-func topLine(rs []repo) (line string, prs, issues, stars int) {
+// topLine gives the summary line (failures first, then runs; capped: the query hid older active repos, so no claim of all) and the sums of the open PRs, issues and stars.
+func topLine(rs []repo, capped bool) (line string, prs, issues, stars int) {
 	failing, running := 0, 0
 	for _, r := range rs {
 		switch r.ci {
@@ -118,10 +118,12 @@ func topLine(rs []repo) (line string, prs, issues, stars int) {
 		stars += r.stars
 	}
 	switch {
-	case len(rs) == 0:
-		line = "No active repos"
 	case failing > 0:
 		line = plural(failing, "repo failing", "repos failing")
+	case capped:
+		line = fmt.Sprintf("No failures in newest %d", pageSize)
+	case len(rs) == 0:
+		line = "No active repos"
 	default:
 		line = "No CI failures"
 	}
@@ -134,7 +136,7 @@ func topLine(rs []repo) (line string, prs, issues, stars int) {
 // Paint draws the view in box: the full layout, or the compact one when [views.Compact] says so.
 func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
-	rs, have, st := append([]repo(nil), v.repos...), v.have, v.st
+	rs, have, st, capped := append([]repo(nil), v.repos...), v.have, v.st, v.capped
 	v.mu.Unlock()
 	switch {
 	case st == views.GHMissing:
@@ -143,9 +145,9 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 		notice(c, box, "Run gh auth login on this machine")
 	case have:
 		if views.Compact(box) {
-			compact(c, box, rs, now)
+			compact(c, box, rs, capped, now)
 		} else {
-			full(c, box, rs, now)
+			full(c, box, rs, capped, now)
 		}
 	}
 }
@@ -169,9 +171,9 @@ func notice(c *screen.Canvas, box image.Rectangle, s string) {
 }
 
 // compact paints the summary on one line, then a short row per repository: icon, name, open PRs, age.
-func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
+func compact(c *screen.Canvas, box image.Rectangle, rs []repo, capped bool, now time.Time) {
 	// Step 1: paint the summary. The last parts go first when the line is too wide.
-	line, prs, _, _ := topLine(rs)
+	line, prs, _, _ := topLine(rs, capped)
 	parts := strings.Split(line, ", ")
 	if prs > 0 {
 		parts = append(parts, plural(prs, "open PR", "open PRs"))
@@ -212,9 +214,9 @@ func compact(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
 }
 
 // full paints the summary line, three count tiles, and a row per repository.
-func full(c *screen.Canvas, box image.Rectangle, rs []repo, now time.Time) {
+func full(c *screen.Canvas, box image.Rectangle, rs []repo, capped bool, now time.Time) {
 	// Step 1: paint the summary line.
-	line, prs, issues, stars := topLine(rs)
+	line, prs, issues, stars := topLine(rs, capped)
 	y := box.Min.Y
 	vs := screen.ValueBase
 	if vs.Width(line) > box.Dx() {

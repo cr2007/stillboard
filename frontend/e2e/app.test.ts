@@ -435,3 +435,23 @@ test("a volume that the display does not take shows the error and can be applied
   expect(await apply.isHidden()).toBe(true);
   await ctx.close();
 });
+
+/** markOf gives the tone and the text of the "Saved" mark of the group of the control `id`. */
+const markOf = (page: import("playwright").Page, id: string) =>
+  page.evaluate((id) => {
+    const s = document.getElementById(id)!.closest(".group")!.querySelector<HTMLElement>(".saved")!;
+    return { tone: s.dataset.tone, text: s.textContent };
+  }, id);
+
+// A good save of the control that failed replaces its error: the mark keeps only the error of another control.
+test("a good save after a failed save of the same control shows Saved", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  await page.evaluate(() => (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device"));
+  await page.locator("#gap-s").fill("40");
+  await page.locator("#gap-s").blur();
+  await eventually(async () => expect(await markOf(page, "gap-s")).toEqual({ tone: "error", text: "Not saved: write config.json: no space left on device" }));
+  await page.locator("#gap-s").fill("41");
+  await page.locator("#gap-s").blur();
+  await eventually(async () => expect(await markOf(page, "gap-s")).toEqual({ tone: "", text: "Saved" }));
+  await ctx.close();
+});

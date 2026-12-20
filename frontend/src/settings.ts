@@ -35,12 +35,15 @@ const savedOf = (el: Element) => {
 /** idOf names the control `el` for the mark: the mark keeps the error of one control until that control saves. */
 const idOf = (el: Element) => el.id || (el as HTMLElement).dataset.key || el.getAttribute("name") || "";
 
-/** mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays. */
-export function mark(el: Element, text: string, error = false) {
+/**
+ * mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays.
+ * @param by - the control that the error is for, when `el` is the mark itself
+ */
+export function mark(el: Element, text: string, error = false, by = idOf(el)) {
   const s = savedOf(el);
   s.textContent = ""; // an empty live region first, so the same text is read again
   s.dataset.tone = error ? "error" : "";
-  s.dataset.by = error ? idOf(el) : "";
+  s.dataset.by = error ? by : "";
   s.toggleAttribute("data-on", true);
   clearTimeout(Number(s.dataset.t));
   setTimeout(() => (s.textContent = text), 30);
@@ -115,7 +118,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back
-      mark(at, failed(e), true);
+      mark(at, failed(e), true, me);
     } finally {
       pending--;
     }

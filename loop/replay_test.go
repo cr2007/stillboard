@@ -270,7 +270,7 @@ func replay(t *testing.T, lines []traceLine, cfg string, start time.Time) []pane
 		go func() { done <- Run(ctx, f, tu.List, nil, trig, d, log.New(io.Discard, "", 0), nil) }()
 		// Step 3: give each line at its time with a trigger, as agents.Triggers does. tracerec also lists the agents
 		// each minute from its first line: a change that it finds so came with no tuios event, so it gives no
-		// trigger, and the loop sees it at its next pass.
+		// trigger, and the loop sees it at its next read of the list.
 		for _, l := range lines[1:] {
 			time.Sleep(time.Until(at(l)))
 			tu.edit(func([]agents.Agent) []agents.Agent { return moved(l) })
@@ -400,16 +400,16 @@ func TestReplayDay(t *testing.T) {
 	got := costTable(replay(t, readTrace(t, filepath.Join("testdata", "replay-day.jsonl.gz")), "", time.Time{}))
 	const want = `
 hour           sends    full   partial chirps    bytes region
-2026-01-05 09h   30       8        22     3   275023     72%
-all              30       8        22     3   275023     72%
+2026-01-05 09h   32       9        23     3   282058     70%
+all              32       9        23     3   282058     70%
 
 cause          sends    full   partial chirps    bytes region
 start             1       1         0     0     5959      0%
-overlay           9       6         3     3    79856     90%
-state            10       1         9     0   113812     86%
-subagents         7       0         7     0    56125     58%
-state time        2       0         2     0    16632     60%
-time              1       0         1     0     2639     21%
+overlay           9       7         2     3    73824     90%
+state             9       0         9     0   112063     90%
+subagents         6       0         6     0    49528     60%
+state time        5       1         4     0    33649     50%
+time              2       0         2     0     7035     27%
 `
 	if got != want[1:] {
 		t.Errorf("the panel cost changed; got\n%s\nwant\n%s", got, want[1:])

@@ -13,6 +13,7 @@ import (
 
 	"github.com/cr2007/go-opendisplay/advert"
 	"github.com/cr2007/go-opendisplay/config"
+	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/buttons"
 )
@@ -27,11 +28,22 @@ type btnDisplay struct {
 	*fakeDisplay
 	ch      chan buttons.Report
 	polls   atomic.Int32
-	pollErr error // set before run
+	pollErr error // of Poll; mu guards it
 }
 
 func (d *btnDisplay) Buttons() <-chan buttons.Report { return d.ch }
-func (d *btnDisplay) Poll() error                    { d.polls.Add(1); return d.pollErr }
+func (d *btnDisplay) Poll() error {
+	d.polls.Add(1)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.pollErr
+}
+
+func (r *btnRig) setPollErr(err error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	r.b.pollErr = err
+}
 
 // fakeFocus records the focus calls.
 type fakeFocus struct {
@@ -260,6 +272,70 @@ func TestButtonPoll(t *testing.T) {
 		}
 		r.logs(t, "buttons: bluetooth is off", 1)
 		r.wantTimes(t, 0)
+	})
+}
+
+// The display restarts on a quiet board and shows its boot screen: an advert with the reboot flag sends the board in full
+// once. An advert within 1 min of a send can be older than the send, and a display with no good send yet has its tries.
+func TestRebootAdvertSendsBoard(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const m = time.Minute
+		r := newBtnRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", m)}
+		r.run(t)
+		reboot := func() {
+			r.b.ch <- buttons.Report{Source: buttons.Advert, At: time.Now(), Advert: advert.Advertisement{
+				Format: advert.FormatV1, DynamicData: make([]byte, 11), RebootFlag: true}}
+			synctest.Wait()
+		}
+		r.at(10 * m)
+		r.give(0, 0, 1) // no flag
+		r.at(20 * m)
+		reboot()
+		r.at(20*m + 30*time.Second)
+		reboot()
+		r.at(30 * m)
+		r.wantTimes(t, 0, 20*m)
+		if !r.sends()[1].o.Full {
+			t.Fatalf("send %+v, want Full", r.sends()[1])
+		}
+		r.fail(errors.New("the link is lost"))
+		for i := range 4 {
+			r.at(time.Duration(40+i) * m)
+			reboot()
+		}
+		r.wantTimes(t, 0, 20*m, 40*m, 40*m+10*time.Second, 40*m+20*time.Second)
+	})
+}
+
+// A silent display must not look connected, and it looks connected again when it is back. The status of a failed try
+// stays.
+func TestSilentDisplayStatus(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const m = time.Minute
+		r := newBtnRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", m)}
+		r.hooked()
+		r.run(t)
+		want := func(at time.Duration, link, text string) {
+			t.Helper()
+			r.at(at)
+			if s := r.last(t); s.Link != link || s.Err != text {
+				t.Fatalf("status %q %q at %v, want %q %q", s.Link, s.Err, at, link, text)
+			}
+		}
+		r.setPollErr(ble.ErrNotFound)
+		want(10*m, "not_found", ble.ErrNotFound.Error())
+		r.setPollErr(nil)
+		want(20*m, "connected", "")
+		r.fail(errors.New("the link is lost"))
+		r.do(Command{Do: "send"})
+		r.setPollErr(ble.ErrNotFound)
+		want(20*m+5*time.Second, "failed", "the link is lost")
+		r.setPollErr(nil)
+		want(20*m+9*time.Second, "failed", "the link is lost")
 	})
 }
 

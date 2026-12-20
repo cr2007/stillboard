@@ -28,11 +28,19 @@ import (
 
 const (
 	tickEvery = 5 * time.Minute
-	downAfter = 5 * time.Minute // tuios down this long gives the notice frame
+	downAfter = 5 * time.Minute  // tuios down this long gives the notice frame
+	listEvery = time.Minute      // the most time between two reads of the tuios list: no event tells of each change
+	downEvery = 10 * time.Second // the same while tuios is down
+	urgentGap = 30 * time.Second // the most wait of an urgent frame after a failed round: the refresh gap can be 1 h
 )
 
 // StopWait is how long the quit can take from the signal. Run gives up the stop frame after it.
 const StopWait = 45 * time.Second
+
+const (
+	stopEvery = 3 * time.Second          // the wait after a failed try of the stop frame
+	stopTries = StopWait - 5*time.Second // the tries end before the caller gives up at StopWait, which starts the watchdog
+)
 
 // Display is what the loop needs of the display. *display.Link has these methods.
 type Display interface {
@@ -82,9 +90,9 @@ type Status struct {
 	Views         *views.Set      // the data views of the loop, for the app preview; the same for the whole run
 }
 
-// Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. The display buttons act
-// through focus (the green button) and the view commands. It returns [display.ErrNotMono] at once for a display
-// that is not monochrome, else nil.
+// Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. The green button calls focus.
+// It returns nil after a good stop frame, the error of the last try when none went out, and
+// [display.ErrNotMono] at once for a display that is not monochrome.
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
 	focus func(context.Context, agents.Agent) error, triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
 	// Step 1: set up the loop state, the view runners and the timers.
@@ -103,8 +111,6 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
 	// Step 2: run a pass, then wait for the next event.
-	// tuios sends no heartbeat after the subscribe ack: with every agent idle there is no pass, so a hung daemon
-	// keeps the last board with no notice.
 	force := ""
 	for trig, shown := true, false; ; {
 		now := time.Now()
@@ -123,8 +129,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	wait:
 		select {
 		case <-ctx.Done():
-			_ = l.stopAt(ctx, time.Now())
-			return nil
+			return l.stopAt(ctx, time.Now())
 		case <-triggers:
 			trig, shown = true, false
 			if !l.heard { // one line per quiet time: a settle clears it
@@ -137,9 +142,10 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			trig, shown = false, false
 		case c := <-cmds:
 			trig, shown = true, false
-			force = l.command(ctx, c)
+			force = l.commandsFrom(ctx, c, cmds)
 		case r := <-d.Buttons():
-			if force = l.buttons(ctx, r); force == "" {
+			var pass bool
+			if force, pass = l.buttons(ctx, r); !pass {
 				l.report() // a battery reading from the adverts
 				goto wait
 			}
@@ -147,6 +153,22 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 		case <-poll.C:
 			l.poll()
 			goto wait
+		}
+	}
+}
+
+// commandsFrom runs c and the commands that wait in cmds, in order. They join: one pass sends the last view once.
+func (l *loop) commandsFrom(ctx context.Context, c Command, cmds <-chan Command) string {
+	force := ""
+	for {
+		if f := l.command(ctx, c); f != "" && force != "full" {
+			force = f
+		}
+		select {
+		case c = <-cmds:
+		default:
+			l.st.Busy = force // a chirp or volume after a view cleared it
+			return force
 		}
 	}
 }
@@ -209,6 +231,7 @@ func (l *loop) connecting() {
 
 // result records the link state after a try.
 func (l *loop) result(ctx context.Context, err error) {
+	l.silent = false
 	switch {
 	case err == nil:
 		l.st.Link, l.st.Err = "connected", ""
@@ -243,17 +266,21 @@ type loop struct {
 	focus func(context.Context, agents.Agent) error // the green button moves the tuios focus
 
 	st, reported Status
+	silent       bool // st.Link is "not_found" because the adverts stopped, not from a try
 
 	c         config.Config // from the last pass
 	views     *views.Set
 	view      string    // the name of the current view
 	start     time.Time // the tick grid starts here
 	nextTick  time.Time
-	m         agents.Model // the last built model; zero while tuios is down
-	overlay   string       // the window of the overlay of m, for the log; "" for none
+	listed    []agents.Agent // the list of the last pass
+	m         agents.Model   // the last built model; zero while tuios is down
+	overlay   string         // the window of the overlay of m, for the log; "" for none
 	downSince time.Time
+	lost      bool // tuios went down while a data view showed an overlay: the view gets the notice too
 
 	waiting, chirp bool // a frame waits to be sent, with a chirp
+	rechirp        bool // the chirp of the last sent frame failed: it goes with the next one, once
 	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
 	sendAt         time.Time
 	skip           string // the last skip in the log, so a skip that goes on logs once
@@ -279,10 +306,6 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	tick := agentTick || shown // a fetch of the shown view: its new data or time values do not wait for the agent tick
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
 	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
-	// a spent round also starts again after the tick time: a quiet board gets no trigger (spec/tla/Loop.tla Converge)
-	if trig || tick || hold || l.retry.Spent() && !now.Before(l.lastTry.Add(tickEvery)) {
-		l.retry.Trigger()
-	}
 	c, err := l.cfg.Get()
 	if err != nil {
 		l.log.Printf("config: %s; the last good config stays", strings.TrimPrefix(err.Error(), "config: "))
@@ -295,16 +318,23 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	if ctx.Err() != nil {
 		return nil
 	}
+	changed := !reflect.DeepEqual(list, l.listed) // a change with no tuios event is a trigger too
+	l.listed = list
+	// a spent round also starts again after the tick time: a quiet board gets no trigger (spec/tla/Loop.tla Converge)
+	if trig || tick || hold || changed || l.retry.Spent() && !now.Before(l.lastTry.Add(tickEvery)) {
+		l.retry.Trigger()
+	}
 	down := err != nil
 	if down {
 		if l.downSince.IsZero() {
 			l.downSince = now
+			l.lost = l.shown.Overlay != nil && !l.views.Shows(view, "agents")
 			l.log.Print(err)
 		}
 		l.m = agents.Model{}
 	} else {
 		if !l.downSince.IsZero() {
-			l.downSince = time.Time{}
+			l.downSince, l.lost = time.Time{}, false
 			l.log.Print("tuios is back")
 		}
 		l.m = l.paged(agents.Build(list, now), view, now)
@@ -317,13 +347,13 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	switch {
 	case view == "agents" && !down:
 		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons) }
-	case down && l.views.Shows(view, "agents") && force == "" && now.Before(l.downSince.Add(downAfter)):
+	case down && (l.lost || l.views.Shows(view, "agents")) && force == "" && now.Before(l.downSince.Add(downAfter)):
 		l.settle() // while tuios is down, the agents send no frame but the notice
 		return nil
-	case view == "agents":
+	case view == "agents" || l.lost:
 		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
-	case !l.views.Ready(view):
-		l.settle() // no frame until the first fetch of the view ends
+	case !l.views.Ready(view) && m.Overlay == nil && l.shown.Overlay == nil:
+		l.settle() // no frame until the first fetch of the view ends, but an overlay opens and closes
 		l.logSkip(view+" view has no data yet", time.Time{})
 		if force != "" {
 			// Run clears Busy after this pass: report it first, so the window sees the press end with this error
@@ -380,9 +410,13 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.chirp = false
 	}
 	p := display.Policy{Gap: time.Duration(c.Display.RefreshGapS) * time.Second, FullShare: c.Display.FullShare}
-	l.sendAt = p.SendAt(l.lastSent, display.Urgent(l.shown, l.m) || now.Sub(l.btn.focusAt) < pressWait, now)
+	urgent, gap := display.Urgent(l.shown, l.m) || now.Sub(l.btn.focusAt) < pressWait, p.Gap
+	l.sendAt = p.SendAt(l.lastSent, urgent, now)
+	if urgent {
+		gap = min(gap, urgentGap)
+	}
 	// a new round of tries after a failed try also waits the gap; the retries of a round stay 10 s apart
-	if t := l.lastTry.Add(p.Gap); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
+	if t := l.lastTry.Add(gap); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
 		l.sendAt = t
 	}
 	if force == "" && (now.Before(l.sendAt) || !l.retry.Ready(now)) {
@@ -461,7 +495,7 @@ func (l *loop) setView(v string) {
 	if l.view != "" {
 		l.last = nil
 	}
-	l.view, l.st.View = v, v
+	l.view, l.st.View, l.lost = v, v, false
 }
 
 // logSkip logs why a pass sent nothing, and until when. It logs only a reason or time that differs from the last one.
@@ -486,7 +520,8 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	l.skip = ""
 	l.connecting()
 	begin := time.Now()
-	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}
+	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), FullAfter: l.c.Display.FullAfter,
+		Chirp: l.chirp || l.rechirp && l.m.Overlay != nil}
 	f, sent, err := l.resend(ctx, draw, t, f, o)
 	l.lastTry = time.Now()
 	if errors.Is(err, display.ErrNotMono) {
@@ -508,6 +543,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	l.retry.Sent()
 	l.last, l.lastSent, l.shownAt, l.agentsAt, l.shown = f.Idx, l.lastTry, t, at, l.m
 	l.settle()
+	l.rechirp = sent.ChirpErr != nil && !l.rechirp
 	l.st.Frame, l.st.FrameAt, l.st.Refresh, l.st.Secs = f.Canvas, t, sent.Refresh.String(), time.Since(begin).Seconds()
 	if sent.Refresh == opendisplay.Unchanged {
 		l.log.Print("frame unchanged on the display")
@@ -588,18 +624,33 @@ func (l *loop) wake(now time.Time) time.Time {
 			add(l.lastTry.Add(tickEvery))
 		}
 	}
-	add(l.downSince.Add(downAfter))
+	if l.downSince.IsZero() {
+		add(now.Add(listEvery))
+	} else {
+		add(now.Add(downEvery))
+		add(l.downSince.Add(downAfter))
+	}
 	if l.btn.page > 0 {
 		add(l.btn.pageAt.Add(pageFor))
 	}
 	return w
 }
 
-// stopAt sends the stop frame with the time now once (again at a new size after ErrSize). It gives up after
-// [StopWait] and gives the error of the send.
+// stopAt sends the stop frame with the time now. After a failed try it tries again each [stopEvery] until [stopTries]
+// ends, then it gives the error of the last try.
 func (l *loop) stopAt(ctx context.Context, now time.Time) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), StopWait)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTries)
 	defer cancel()
+	end := time.Now().Add(stopTries)
+	err := l.stopTry(ctx, now)
+	for ; err != nil && !errors.Is(err, display.ErrNotMono) && time.Until(end) > stopEvery; err = l.stopTry(ctx, now) {
+		time.Sleep(stopEvery)
+	}
+	return err
+}
+
+// stopTry sends the stop frame with the time now once (again at a new size after ErrSize) and logs the result.
+func (l *loop) stopTry(ctx context.Context, now time.Time) error {
 	line := func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "stillboard stopped at "+t.Format("15:04"), t) }
 	f, err := l.paint(line, now)
 	if err == nil {

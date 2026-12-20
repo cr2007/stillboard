@@ -13,9 +13,11 @@ CONSTANTS
   RetryTries = 3
   RetryGap = 1
   Gap = 3
+  UrgentGap = 3
   Hold = 2
   MaxChanges = 12
   MaxDrops = 3
+  StopTries = 3
   Fix = FALSE
   LostAck = TRUE
 SPECIFICATION WalkSpec

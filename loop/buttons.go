@@ -2,10 +2,12 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/advert"
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/board"
 	"github.com/cr2007/stillboard/buttons"
@@ -14,6 +16,7 @@ import (
 
 const (
 	pageFor   = 2 * time.Minute  // a board page after page 1 stays this long after the last green press
+	oldAdvert = time.Minute      // an advert this soon after a try can be older than the try
 	pressWait = 10 * time.Second // a frame this soon after a focus press skips the gap: tuios sends window-focused at once
 )
 
@@ -30,11 +33,15 @@ type presses struct {
 }
 
 // buttons feeds r and the reports that wait to the tracker and runs their actions. Presses that wait join: it gives
-// the force of one pass for all of them, "" for none.
-func (l *loop) buttons(ctx context.Context, r buttons.Report) string {
-	force := ""
+// the force of one pass for all of them, "" for none. pass: a pass must run, for a press or a restart of the display.
+func (l *loop) buttons(ctx context.Context, r buttons.Report) (force string, pass bool) {
 	for {
 		l.advertBattery(r)
+		// with no last frame the next good send is full already
+		if r.Source == buttons.Advert && r.Advert.RebootFlag && l.last != nil && r.At.Sub(l.lastTry) > oldAdvert {
+			l.log.Print("the display restarted: the board goes again")
+			l.last, pass = nil, true
+		}
 		l.btn.track.Inputs = l.d.ButtonInputs()
 		for _, a := range l.btn.track.Feed(r) {
 			if f := l.press(ctx, a); f != "" && force != "full" {
@@ -44,7 +51,7 @@ func (l *loop) buttons(ctx context.Context, r buttons.Report) string {
 		select {
 		case r = <-l.d.Buttons():
 		default:
-			return force
+			return force, pass || force != ""
 		}
 	}
 }
@@ -113,10 +120,19 @@ func (l *loop) advertBattery(r buttons.Report) {
 	}
 }
 
-// poll reads the buttons over a held link, or keeps the scan on. It logs each new error once.
+// poll reads the buttons over a held link, or keeps the scan on. It logs each new error once. A display that went silent
+// must not look connected: its status is "not_found" until it is there again.
 func (l *loop) poll() {
-	if err := l.d.Poll(); err != nil && err.Error() != l.btn.pollErr {
+	err := l.d.Poll()
+	if err != nil && err.Error() != l.btn.pollErr {
 		l.btn.pollErr = err.Error()
 		l.log.Printf("buttons: %v", err)
 	}
+	switch {
+	case errors.Is(err, ble.ErrNotFound) && l.st.Link == "connected":
+		l.silent, l.st.Link, l.st.Err = true, "not_found", err.Error()
+	case err == nil && l.silent:
+		l.silent, l.st.Link, l.st.Err = false, "connected", ""
+	}
+	l.report()
 }

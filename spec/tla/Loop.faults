@@ -4,21 +4,26 @@
 # fault gives a fourth try.
 PROPERTY GapKept	gapLeft' = Gap /\ tryAfter'	gapLeft' = 0 /\ tryAfter'
 PROPERTY GapKept	sinceSend = None THEN 0 ELSE gapLeft	~everSent THEN 0 ELSE gapLeft
-PROPERTY TriesApart	THEN tryLeft ELSE sa0	THEN sa0 ELSE sa0
+PROPERTY TriesApart	THEN tl ELSE sa0	THEN sa0 ELSE sa0
+INVARIANT Prompt	tl  == IF urgent	tl  == IF FALSE
 PROPERTY TriesApart	(f1 < RetryTries /\ r1 = 0)	f1 < RetryTries
 PROPERTY NoWaste	go == ~same /\ sa = 0	go == sa = 0
 PROPERTY HoldKept	Paint == Frame(Body, Wait, Eligible, lsize)	Paint == Frame(Body, Wait, waits, lsize)
 INVARIANT Prompt	(f.ov /\ ~shownOv) \/ (f.wt	(f.wt
 INVARIANT Prompt	\/ (f.wt # 0 /\ ~shownWt)	
-INVARIANT Prompt	Min(Pos(waits /\ waitLeft > 0, waitLeft), 	Min(None, 
-INVARIANT Prompt	ELSE Wake(~same, sa, f1, r1)	ELSE Wake(FALSE, sa, f1, r1)
+INVARIANT Prompt	Min(Pos(h # None, h), 	Min(None, 
+INVARIANT Prompt	ELSE Wake(h, ~same, sa, f1, r1)	ELSE Wake(h, FALSE, sa, f1, r1)
 INVARIANT SizeKnown	lsize' = psize /\ fly' = [fly EXCEPT !.sz = psize]	lsize' = lsize /\ fly' = [fly EXCEPT !.sz = psize]
-PROPERTY Converge	IF trig /\ fails >= RetryTries THEN 0 ELSE fails 	fails 
+PROPERTY Converge	IF new /\ fails >= RetryTries THEN 0 ELSE fails 	fails 
+PROPERTY Converge	reach /\ flag /\ everSent	FALSE /\ flag /\ everSent
+PROPERTY Converge	Idle /\ trigQ = FALSE	FALSE /\ Idle /\ trigQ = FALSE
+PROPERTY OverlayFollows	Idle /\ trigQ = FALSE	FALSE /\ Idle /\ trigQ = FALSE
 INVARIANT BeliefIsShown	everSent' = FALSE 	everSent' = everSent 
 PROPERTY Converge	Fix /\ Idle /\ ~trigQ	FALSE /\ Idle /\ ~trigQ
 PROPERTY OverlayFollows	Fix /\ Idle /\ ~trigQ	FALSE /\ Idle /\ ~trigQ
 INVARIANT SizeOK	/\ reach /\ fly.sz = psize                          \* sent	/\ reach
 INVARIANT OneSender	phase' = "crashed" /\ inflight' = "none"	phase' = "crashed" /\ inflight' = inflight
-INVARIANT StopOnce	shown' = fly /\ phase' = "done"	shown' = fly /\ phase' = phase
+PROPERTY StopOnce	shown' = fly /\ phase' = "done"	shown' = fly /\ phase' = phase
+INVARIANT StopShown	inflight' = "stop" /\ fly' = Stop(lsize)	inflight' = "stop" /\ fly' = Paint
 INVARIANT NothingAfterStop	shown' = fly /\ phase' = "done"	shown' = fly /\ phase' = "run"
 PROPERTY Ends	phase = "crashed" /\ inflight = "none"	phase = "crashed" /\ reach /\ inflight = "none"

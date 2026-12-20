@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"image"
@@ -38,6 +39,7 @@ type fakeDisplay struct {
 	block  time.Duration // the first Send takes this long
 	resize *display.Size // the first Send changes the size to this and returns ErrSize
 	chirps int
+	deaf   bool // a chirp with a frame fails
 	volume []int
 	actErr error // Chirp and SetVolume fail with actErr
 }
@@ -77,10 +79,14 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 	if first {
 		time.Sleep(block)
 	}
-	if err != nil {
+	if err = cmp.Or(ctx.Err(), err); err != nil {
 		return display.Sent{}, err
 	}
-	return display.Sent{MV: 3730, Seen: time.Now()}, nil
+	sent := display.Sent{MV: 3730, Seen: time.Now()}
+	if d.deaf && o.Chirp {
+		sent.ChirpErr = errors.New("no response in time")
+	}
+	return sent, nil
 }
 
 func (d *fakeDisplay) Close() error {
@@ -240,6 +246,13 @@ func (r *rig) sawBusy(b string) bool {
 	return slices.ContainsFunc(r.statuses(), func(s Status) bool { return s.Busy == b })
 }
 
+// fail makes each later Send fail with err; nil: the display works.
+func (r *rig) fail(err error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	r.d.err = err
+}
+
 func (r *rig) sends() []fakeSend {
 	r.d.mu.Lock()
 	defer r.d.mu.Unlock()
@@ -329,6 +342,39 @@ func TestNeedsYouSkipsGap(t *testing.T) {
 		}
 		noChirp(t, r, 25*time.Second)
 	})
+}
+
+// A chirp that fails with a good frame goes with the next frame, once, and not when the person answered.
+func TestFailedChirpGoesAgain(t *testing.T) {
+	t.Parallel()
+	const m = time.Minute
+	for _, answer := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.d.deaf = true
+			r.run(t)
+			r.at(m)
+			r.tu.add(ag("x", "needs_input", m))
+			r.fire()
+			want := []time.Duration{m, 5 * m} // the agent tick sends the next frame
+			if answer {
+				r.at(2 * m)
+				r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
+				r.fire()
+				want = want[:1]
+			}
+			r.at(21 * m)
+			var got []time.Duration
+			for _, s := range r.sends() {
+				if s.o.Chirp {
+					got = append(got, s.at)
+				}
+			}
+			if !slices.Equal(got, want) || len(r.sends()) < 5 {
+				t.Fatalf("answer %v: chirps at %v of %d sends, want %v", answer, got, len(r.sends()), want)
+			}
+		})
+	}
 }
 
 func TestAnswerInHold(t *testing.T) {
@@ -653,6 +699,30 @@ func TestFailedTriesKeepGap(t *testing.T) {
 	})
 }
 
+// After a failed round a NEEDS YOU frame waits 30 s from the last try, not a long refresh gap. Another change waits it.
+func TestUrgentAfterFailedRound(t *testing.T) {
+	t.Parallel()
+	for state, want := range map[string]time.Duration{"needs_input": 11*time.Minute + 50*time.Second, "working": 21*time.Minute + 20*time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			const m, s = time.Minute, time.Second
+			r := newRig(t)
+			r.writeCfg(t, `{"display":{"refresh_gap_s":600}}`)
+			r.tu.list = []agents.Agent{ag("a", "idle", m)}
+			r.run(t)
+			r.at(11 * m)
+			r.fail(errors.New("the link is lost"))
+			r.tu.add(ag("b", "done", 0))
+			r.fire()
+			r.at(11*m + 25*s)
+			r.fail(nil)
+			r.tu.add(ag("x", state, m))
+			r.fire()
+			r.at(want)
+			r.wantTimes(t, 0, 11*m, 11*m+10*s, 11*m+20*s, want)
+		})
+	}
+}
+
 func TestRetryAfterSlowSend(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -705,6 +775,30 @@ func TestQuit(t *testing.T) {
 			t.Fatalf("Close called %d times", r.d.closed)
 		}
 	})
+}
+
+// The quit tries the stop frame again each 3 s, for example while another program has the display. With no good try
+// in stopTries, Run gives the error.
+func TestQuitTriesAgain(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		busy  time.Duration // how long each send fails after the quit
+		sends int           // the tries of the stop frame
+	}{{5 * time.Second, 3}, {time.Hour, 14}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.run(t)
+			r.at(time.Minute)
+			busy := errors.New("the display is in use by another program")
+			r.fail(busy)
+			time.AfterFunc(tc.busy, func() { r.fail(nil) })
+			err := r.stop()
+			if n := len(r.sends()) - 1; n != tc.sends || (tc.sends == 14) != errors.Is(err, busy) {
+				t.Fatalf("busy for %v: %d tries, Run = %v, want %d tries\nlog:\n%s", tc.busy, n, err, tc.sends, r.log)
+			}
+			time.Sleep(tc.busy)
+		})
+	}
 }
 
 func TestQuitSizeChange(t *testing.T) {
@@ -795,6 +889,23 @@ func TestNotMono(t *testing.T) {
 			t.Fatalf("Run = %v, want ErrNotMono", err)
 		}
 		r.wantTimes(t)
+	})
+}
+
+// The display becomes a colour display in a run: the paint at the new size ends Run with the reason.
+func TestNotMonoInRun(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.resize = &display.Size{Width: 800, Height: 480, Scheme: 3}
+		r.run(t)
+		if r.d.closed != 1 {
+			t.Fatal("Run did not end at once")
+		}
+		if err := r.stop(); !errors.Is(err, display.ErrNotMono) {
+			t.Fatalf("Run = %v, want ErrNotMono", err)
+		}
+		r.wantTimes(t, 0)
 	})
 }
 
@@ -1091,4 +1202,63 @@ func TestSendNowViewNotReady(t *testing.T) {
 		r.wantTimes(t)
 		close(v.gate)
 	})
+}
+
+// tuios gives no event for each change (a closed session, a new question of the same wait, a hung stream), so the loop
+// reads the list each 60 s. A quiet night sends nothing.
+func TestChangeWithNoEvent(t *testing.T) {
+	t.Parallel()
+	const m, s = time.Minute, time.Second
+	for name, edit := range map[string]func([]agents.Agent) []agents.Agent{
+		"quiet night":  nil,
+		"closed":       func(l []agents.Agent) []agents.Agent { return l[:1] },
+		"new question": func(l []agents.Agent) []agents.Agent { l[1].Message = "approve Bash: two"; return l },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t)
+				r.tu.list = []agents.Agent{ag("a", "idle", m), ag("b", "errored", m)}
+				if name == "new question" {
+					r.tu.list[1] = ag("x", "needs_input", m)
+				}
+				r.run(t)
+				r.at(2*m + 30*s)
+				if edit == nil {
+					r.at(2 * time.Hour)
+					r.wantTimes(t, 0)
+					return
+				}
+				r.tu.edit(edit)
+				r.at(4 * m)
+				r.wantTimes(t, 0, 3*m)
+			})
+		})
+	}
+}
+
+// tuios hangs, its event stream stays open and it works again: the loop finds it in 10 s, after the notice and also
+// before it, when the end of the hold meets the one failed list.
+func TestTuiosBackWithNoEvent(t *testing.T) {
+	t.Parallel()
+	const m, s = time.Minute, time.Second
+	for _, tc := range []struct{ down, back, want time.Duration }{{4 * m, 11*m + 5*s, 11*m + 10*s}, {m + 19*s, m + 21*s, m + 30*s}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.tu.list = []agents.Agent{ag("a", "idle", m)}
+			r.run(t)
+			r.at(m)
+			r.tu.add(ag("x", "needs_input", 0))
+			r.fire()
+			r.at(tc.down)
+			r.tu.mu.Lock()
+			r.tu.err = errors.New("tuios reply: i/o timeout")
+			r.tu.mu.Unlock()
+			r.at(tc.back)
+			r.tu.edit(func(l []agents.Agent) []agents.Agent { return l })
+			r.at(tc.want)
+			if sends := r.sends(); sends[len(sends)-1].at != tc.want {
+				t.Fatalf("back at %v: sends %+v, want the last at %v\nlog:\n%s", tc.back, sends, tc.want, r.log)
+			}
+		})
+	}
 }

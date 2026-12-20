@@ -46,8 +46,16 @@ func Main(args []string) int {
 		return 1
 	}
 	// Step 3: watch stdin with the real lock and display.
+	return Watch(os.Stdin, realDeps(logger, path, cfgPath))
+}
+
+// exit ends the child. A test replaces it.
+var exit = os.Exit
+
+// realDeps gives the parts of the child: the instance lock at path, the config at cfgPath and the real display.
+func realDeps(logger *log.Logger, path, cfgPath string) Deps {
 	cfg := &config.File{Path: cfgPath}
-	d := Deps{
+	return Deps{
 		Lock: func() (func(), error) { return lock.Try(path) },
 		Send: func(at time.Time) error {
 			c, err := cfg.Get() // a bad file gives the last good config and an error
@@ -60,8 +68,7 @@ func Main(args []string) int {
 		},
 		Log: logger, Now: time.Now,
 		// the library send ignores its context: this timer ends a send that hangs
-		OnCrash: func() { time.AfterFunc(Wait+5*time.Second, func() { logger.Print("watchdog: gave up"); os.Exit(1) }) },
+		OnCrash: func() { time.AfterFunc(Wait+5*time.Second, func() { logger.Print("watchdog: gave up"); exit(1) }) },
 		Poll:    500 * time.Millisecond, Wait: Wait,
 	}
-	return Watch(os.Stdin, d)
 }

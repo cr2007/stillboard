@@ -177,6 +177,26 @@ func TestViewSwitch(t *testing.T) {
 	})
 }
 
+// View commands that wait during a send join: only the last view goes out, with one full refresh. The other commands
+// between them still run.
+func TestCommandsJoin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "agents", "contributions", "repos")
+		r.d.block = 10 * time.Second // the first send
+		r.hooked()
+		r.run(t)
+		for _, do := range []string{"next", "chirp", "next", "send"} {
+			r.cmds <- Command{Do: do}
+		}
+		r.at(time.Minute)
+		r.wantTimes(t, 0, 10*time.Second)
+		if s := r.last(t); !r.sends()[1].o.Full || r.d.chirps != 1 || s.View != "repos" || s.Busy != "" || !r.sawBusy("full") {
+			t.Fatalf("sends %+v, %d chirps, status %+v", r.sends(), r.d.chirps, s)
+		}
+	})
+}
+
 // On a data view an agent change sends nothing: the frame does not change. The agent tick sends nothing either.
 func TestDataViewIgnoresAgents(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -231,6 +251,27 @@ func TestDataViewWaitsForFetch(t *testing.T) {
 	})
 }
 
+// The first fetch of the shown view hangs: a NEEDS YOU overlay does not wait for it, and it also closes before it.
+func TestOverlayBeforeFirstFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "repos")
+		testView("repos").gate = make(chan struct{})
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("x", "needs_input", time.Minute))
+		r.fire()
+		r.at(time.Minute)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
+		r.fire()
+		r.at(90 * time.Second) // the fetch limit is 2 min
+		r.wantTimes(t, 5*time.Second, time.Minute)
+		if !r.sends()[0].o.Chirp {
+			t.Fatal("no chirp")
+		}
+	})
+}
+
 // A fetch of the shown view is a tick: a change in its time values sends with no agent at work. A fetch of a view
 // that does not show is not: the age of a working agent waits for the agent tick.
 func TestViewTick(t *testing.T) {
@@ -267,6 +308,42 @@ func TestDataViewTuiosDown(t *testing.T) {
 			t.Fatalf("log:\n%s", l)
 		}
 	})
+}
+
+// tuios goes down while the overlay is over a data view: the overlay must not close as if the person had answered. Like
+// on the board, nothing goes out for 5 min, then the notice. The view comes back with tuios, or with a view switch.
+func TestDataViewLosesTuiosInOverlay(t *testing.T) {
+	const m, s = time.Minute, time.Second
+	for _, back := range []bool{true, false} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.views(t, "stocks", "repos")
+			r.hooked()
+			r.run(t)
+			r.at(5 * s)
+			r.tu.add(ag("x", "needs_input", 0))
+			r.fire()
+			r.at(2 * m)
+			r.tu.mu.Lock()
+			r.tu.err = errors.New("tuios is not running")
+			r.tu.mu.Unlock()
+			r.fire()
+			r.at(10 * m)
+			r.wantTimes(t, 0, 25*s, 7*m)
+			notice := r.last(t).Frame
+			if back {
+				r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
+				r.fire()
+			} else {
+				r.do(Command{Do: "next"})
+			}
+			r.at(30 * m)
+			r.wantTimes(t, 0, 25*s, 7*m, 10*m)
+			if display.Same(notice, r.last(t).Frame) {
+				t.Fatal("the notice stays")
+			}
+		})
+	}
 }
 
 // The mashup has an agent quadrant: like the board, it sends no frame for the first 5 minutes that tuios is down.

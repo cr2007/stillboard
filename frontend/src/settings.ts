@@ -35,27 +35,33 @@ const savedOf = (el: Element) => {
 /** idOf names the control `el` for the mark: the mark keeps the error of one control until that control saves. */
 const idOf = (el: Element) => el.id || (el as HTMLElement).dataset.key || el.getAttribute("name") || "";
 
-/** mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays. */
-export function mark(el: Element, text: string, error = false) {
+/**
+ * mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays.
+ * @param by - the control that the error is for, when `el` is the mark itself
+ */
+export function mark(el: Element, text: string, error = false, by = idOf(el)) {
   const s = savedOf(el);
   s.textContent = ""; // an empty live region first, so the same text is read again
   s.dataset.tone = error ? "error" : "";
-  s.dataset.by = error ? idOf(el) : "";
+  s.dataset.by = error ? by : "";
   s.toggleAttribute("data-on", true);
   clearTimeout(Number(s.dataset.t));
   setTimeout(() => (s.textContent = text), 30);
   if (!error) s.dataset.t = String(setTimeout(() => s.removeAttribute("data-on"), 1800));
 }
 
-/** fill puts the config values into the settings controls. */
+/** fill puts the config values into the settings controls. A number field that has the focus keeps what the person types. */
 function fill() {
+  const num = (id: string, v: number) => {
+    if ($in(id) !== document.activeElement) $in(id).value = String(v);
+  };
   renderViews();
   $in("#chirp-on").checked = cfg.alerts.chirp;
   document.querySelectorAll<HTMLInputElement>('input[name="gap"]').forEach((r) => (r.checked = Number(r.value) === cfg.alerts.gap_min));
   volume(cfg.alerts.volume);
   document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) => (r.checked = r.value === cfg.display.mode));
-  $in("#gap-s").value = String(cfg.display.refresh_gap_s);
-  $in("#full-after").value = String(cfg.display.full_after);
+  num("#gap-s", cfg.display.refresh_gap_s);
+  num("#full-after", cfg.display.full_after);
   $in("#mask").checked = cfg.board.mask_secrets;
   document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((r) => (r.checked = r.value === cfg.app.theme));
 }
@@ -115,7 +121,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back
-      mark(at, failed(e), true);
+      mark(at, failed(e), true, me);
     } finally {
       pending--;
     }

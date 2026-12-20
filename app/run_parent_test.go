@@ -2,8 +2,8 @@
 
 package app
 
-// Tests of [Run]. Each case is a child process: this package built with the tag runchild and the overlay of
-// testdata/mygo_fake.go.txt, which gives the fake MyGo backend. See run_child_test.go for the cases.
+// Tests of [Run]. Each case is a child process: this package built with the tag runchild against a copy of MyGo
+// that has testdata/mygo_fake.go.txt, the fake backend (see [fakeMyGo]). run_child_test.go has the cases.
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -46,13 +47,14 @@ func childBinary(t *testing.T) string {
 		if childErr != nil {
 			return
 		}
-		mod, err := fakeMyGo(childDir)
+		work, err := fakeMyGo(childDir)
 		if err != nil {
 			childErr = err
 			return
 		}
-		b, err := exec.Command("go", "test", "-c", "-tags", "runchild", "-modfile", mod, "-o",
-			filepath.Join(childDir, "child"), ".").CombinedOutput()
+		cmd := exec.Command("go", "test", "-c", "-tags", "runchild", "-o", filepath.Join(childDir, "child"), ".")
+		cmd.Env = append(os.Environ(), "GOWORK="+work)
+		b, err := cmd.CombinedOutput()
 		if err != nil {
 			childErr = fmt.Errorf("build of the child: %v\n%s", err, b)
 		}
@@ -228,13 +230,18 @@ func TestRunSecondStartWhileStopping(t *testing.T) {
 	}
 }
 
-// A busy instance lock gives a dialog and exit 1 (A32).
+// An instance lock that another copy holds gives a dialog and exit 1 at once (A32). Only the watchdog gets the wait (A31).
 func TestRunLockBusy(t *testing.T) {
 	t.Parallel()
+	childBinary(t) // the build is not part of the wait
+	begin := time.Now()
 	code, out := start(t, "lockbusy").wait(t)
 	want(t, out, []string{"dialog: stillboard is already running"})
 	if code != 1 {
 		t.Errorf("exit %d, want 1", code)
+	}
+	if d := time.Since(begin); d > 8*time.Second { // lockWait is 10 s in the child
+		t.Errorf("the start waited %v for a lock that no watchdog holds", d)
 	}
 }
 
@@ -253,15 +260,30 @@ func TestRunSandboxDialog(t *testing.T) {
 	}
 }
 
-// The tray menu names the app (28f8aa3), and the Go side of the window keeps to its page (A19, A33, A34).
-func TestRunWindowAndTray(t *testing.T) {
+// The cases that need only their output. Each comment names the fault that the case catches.
+func TestRunCases(t *testing.T) {
 	t.Parallel()
-	_, out := start(t, "tray").wait(t)
-	want(t, out, []string{`tray ["stillboard" "" "Show window"`, "enabled false"})
-	_, out = start(t, "navigate").wait(t)
-	want(t, out, []string{"own page agrees: true", "other site agrees: false", "new window opens: false"})
-	_, out = start(t, "loopdead").wait(t)
-	want(t, out, []string{"status link failed"})
+	for _, c := range []struct {
+		name string
+		want []string
+	}{
+		{"tray", []string{`tray ["stillboard" "" "Show window"`, "enabled false"}}, // the menu names the app (28f8aa3)
+		// the Go side of the window keeps to its page (A19)
+		{"navigate", []string{"own page agrees: true", "other site agrees: false", "new window opens: false"}},
+		{"loopdead", []string{"status link failed"}}, // an error that ends the loop shows (A34)
+		// MyGo ends the process when the event loop goes on after a quit: the watchdog must have its ok by then (A40)
+		{"stuckloop", []string{`WATCHDOG pipe ended with "ok"`}},
+		// a save of the theme does not hold the service mutex while the main thread changes the theme (A23)
+		{"deadlock", []string{"NO DEADLOCK"}},
+		{"themeedit", []string{"theme after the hand edit: dark"}},  // a hand edit of app.theme shows (A9)
+		{"pagecrash", []string{"page loads after the crash: true"}}, // a dead page process loads again (A16)
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			_, out := start(t, c.name).wait(t)
+			want(t, out, c.want)
+		})
+	}
 }
 
 // Run makes the folders private and the runtime folder (A45, A46).
@@ -279,14 +301,7 @@ func TestRunFolders(t *testing.T) {
 func TestRunNohup(t *testing.T) {
 	t.Parallel()
 	bin := childBinary(t)
-	dir := t.TempDir()
-	env := append(os.Environ(), "XDG_RUNTIME_DIR="+dir, "XDG_CACHE_HOME="+dir, "XDG_CONFIG_HOME="+dir,
-		"HOME="+dir, "TUIOS_SOCKET="+filepath.Join(dir, "none.sock"), "APPIMAGE=", "APPDIR=",
-		"WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1")
-	if err := os.Chmod(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	p := startIn(t, bin, "idle", env, []string{"sh", "-c", `trap "" HUP; exec "$0" -test.run='^$'`, bin})
+	p := startIn(t, bin, "idle", freshEnv(t), []string{"sh", "-c", `trap "" HUP; exec "$0" -test.run='^$'`, bin})
 	ms(1500)
 	_ = p.cmd.Process.Signal(syscall.SIGHUP)
 	ms(1000)
@@ -301,15 +316,15 @@ func TestRunNohup(t *testing.T) {
 	}
 }
 
-// fakeMyGo makes a go.mod in dir that replaces MyGo with a copy that has the fake backend of testdata/mygo_fake.go.txt.
-// The copy is a folder of links to the files of the module, so it costs no disk. It gives the path of the go.mod.
+// fakeMyGo makes a go.work in dir that replaces MyGo with a copy that has the fake backend of
+// testdata/mygo_fake.go.txt, and gives its path. The copy is a folder of links to the module files: Go refuses an
+// overlay in the module cache.
 func fakeMyGo(dir string) (string, error) {
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/egoist/mygo").Output()
 	if err != nil {
 		return "", err
 	}
-	src := strings.TrimSpace(string(out))
-	copyDir := filepath.Join(dir, "mygo")
+	src, copyDir := strings.TrimSpace(string(out)), filepath.Join(dir, "mygo")
 	if err := os.Mkdir(copyDir, 0o700); err != nil {
 		return "", err
 	}
@@ -329,42 +344,13 @@ func fakeMyGo(dir string) (string, error) {
 	if err := os.WriteFile(filepath.Join(copyDir, "zz_fake.go"), fake, 0o600); err != nil {
 		return "", err
 	}
-	mod, err := os.ReadFile(filepath.Join("..", "go.mod"))
+	root, err := filepath.Abs("..")
 	if err != nil {
 		return "", err
 	}
-	sum, err := os.ReadFile(filepath.Join("..", "go.sum"))
-	if err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(filepath.Join(dir, "child.sum"), sum, 0o600); err != nil {
-		return "", err
-	}
-	path := filepath.Join(dir, "child.mod")
-	return path, os.WriteFile(path, append(mod, fmt.Sprintf("\nreplace github.com/egoist/mygo => %s\n", copyDir)...), 0o600)
-}
-
-// MyGo ends the process itself when the event loop goes on after a quit. The watchdog must already have its ok, or it
-// sends a second stop frame (A40).
-func TestRunStuckEventLoop(t *testing.T) {
-	t.Parallel()
-	_, out := start(t, "stuckloop").wait(t)
-	want(t, out, []string{`WATCHDOG pipe ended with "ok"`})
-}
-
-// A save of the theme does not hold the service mutex while the main thread changes the theme: a tray click at that
-// time must not wait for the save for ever (A23).
-func TestRunThemeSaveNoDeadlock(t *testing.T) {
-	t.Parallel()
-	_, out := start(t, "deadlock").wait(t)
-	want(t, out, []string{"NO DEADLOCK"})
-}
-
-// A hand edit of app.theme gives the window the new theme at the next status (A9).
-func TestRunThemeHandEdit(t *testing.T) {
-	t.Parallel()
-	_, out := start(t, "themeedit").wait(t)
-	want(t, out, []string{"theme after the hand edit: dark"})
+	work := filepath.Join(dir, "go.work")
+	text := fmt.Sprintf("go %s\nuse %q\nreplace github.com/egoist/mygo => %q\n", strings.TrimPrefix(runtime.Version(), "go"), root, copyDir)
+	return work, os.WriteFile(work, []byte(text), 0o600)
 }
 
 // A closed reader of stderr (a tee that ended, a parent that died) must not kill the app at its next log line (A36).
@@ -399,16 +385,9 @@ func TestRunStartAfterCrash(t *testing.T) {
 	ms(300)
 	second := p.again(t, "second", "")
 	code, out := second.wait(t)
-	want(t, out, []string{"second start runs"}, "already running")
+	want(t, out, []string{"the crash watchdog has the instance lock", "second start runs"}, "already running")
 	if code != 0 {
 		t.Errorf("exit %d", code)
 	}
 	_, _ = p.wait(t)
-}
-
-// The page process dies (out of memory): the window loads its page again (A16).
-func TestRunPageCrash(t *testing.T) {
-	t.Parallel()
-	_, out := start(t, "pagecrash").wait(t)
-	want(t, out, []string{"page loads after the crash: true"})
 }

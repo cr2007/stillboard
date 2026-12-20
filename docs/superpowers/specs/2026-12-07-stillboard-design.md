@@ -407,8 +407,9 @@ systems, so it replaces the systemd unit, the status file and the app socket.
   quit the parent writes "ok" after the stop frame and the child exits with no send. When the pipe closes with no
   "ok" (a crash or a kill), the child waits for the instance lock, then sends the same stop frame with the time
   of the crash: 3 tries at most, all in 60 s from the crash. It logs the result (sent, or the last error) in one
-  line and exits. The app gives the child its log file (`-log PATH`); `run` gives none, so the child logs to stderr. It holds the instance lock while it sends: a start in
-  that time shows "already running". The child runs in its own session and ignores SIGHUP and SIGINT. Limit: a kill
+  line and exits. The app gives the child its log file (`-log PATH`); `run` gives none, so the child logs to stderr. It holds the instance lock while it sends. An app start
+  in that time waits for it (up to 60 s); `run` says "already running". The holder of the lock writes its first
+  argument to `instance.lock.holder`, so the app waits only for the watchdog and refuses another copy at once. The child runs in its own session and ignores SIGHUP and SIGINT. Limit: a kill
   of the whole cgroup or scope (for example systemd-oomd) kills the child too, so no stop frame goes out. In an
   AppImage (the `APPIMAGE` variable is set), the child runs the AppImage file, not the program in the image mount:
   that mount can end when the parent dies.

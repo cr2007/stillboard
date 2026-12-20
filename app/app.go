@@ -235,17 +235,18 @@ func Run(stderr io.Writer) int {
 	return 0
 }
 
-// tryLock takes the instance lock. A busy lock can be the one of the watchdog of a crash, so it waits for [lockWait].
-// The wait ends at once for a lock that is free or has another error.
+// tryLock takes the instance lock. While the watchdog of a crash holds it, it waits up to [lockWait]. Another holder
+// gives [lock.ErrBusy] after a second look: the watchdog writes its name just after it takes the lock.
 func tryLock(path string, logger *log.Logger) (func(), error) {
 	end := time.Now().Add(lockWait)
-	for waited := false; ; waited = true {
+	for try := 0; ; try++ {
 		release, err := lock.Try(path)
-		if !errors.Is(err, lock.ErrBusy) || time.Now().After(end) {
+		watchdog := lock.Holder(path) == "watchdog"
+		if !errors.Is(err, lock.ErrBusy) || time.Now().After(end) || try > 0 && !watchdog {
 			return release, err
 		}
-		if !waited {
-			logger.Printf("the instance lock is busy: waiting up to %g s for it", lockWait.Seconds())
+		if try == 1 {
+			logger.Printf("the crash watchdog has the instance lock: waiting up to %g s for it", lockWait.Seconds())
 		}
 		time.Sleep(250 * time.Millisecond)
 	}

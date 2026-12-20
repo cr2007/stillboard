@@ -1,5 +1,7 @@
+// The window tests: one test for each task that a person does, plus the keyboard and the layout checks.
+// Each test runs on the fake page (src/fake.ts); `window.fake` changes its file and its next answers.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import type { Browser } from "playwright";
+import type { Browser, Page } from "playwright";
 import { eventually, launch, open, startPage } from "./harness";
 
 let browser: Browser;
@@ -13,40 +15,33 @@ afterAll(async () => {
   await site?.stop();
 });
 
-test("the page loads with no console error and no failed request", async () => {
+/** The part of config.json that the tests read. */
+type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean } };
+/** The console handle of the fake page (src/fake.ts). */
+type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; lost: boolean } };
+
+/** fileGap gives refresh_gap_s from the file of the fake. */
+const fileGap = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s);
+
+/** markOf gives the tone and the text of the "Saved" mark of the group of the control `id`. */
+const markOf = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    const s = document.getElementById(id)!.closest(".group")!.querySelector<HTMLElement>(".saved")!;
+    return { tone: s.dataset.tone, text: s.textContent };
+  }, id);
+
+/** setVolume moves the volume slider to `v`, as a drag does. */
+const setVolume = (page: Page, v: number) =>
+  page.locator("#vol").evaluate((el, v) => ((el as HTMLInputElement).value = String(v), el.dispatchEvent(new Event("input"))), v);
+
+// The real app answers its first calls later than the fake: nothing may read the status before it comes, and the rail
+// must not show a false state in that time. A window whose service does not answer says so.
+test("start: the page loads, draws the frame, waits for a slow status and says when it cannot start", async () => {
+  // Step 1: a normal start has no console error, no failed request, and a frame with dark pixels.
   const { ctx, page, problems } = await open(browser, site.url);
   await page.waitForLoadState("networkidle");
   await page.getByRole("heading", { name: "On the display" }).waitFor();
-  expect(problems).toEqual([]);
-  await ctx.close();
-});
-
-// The real app answers its first calls later than the fake: nothing may read the status before it comes,
-// and the rail must not show a false state in that time.
-test("a slow first status shows Starting and gives no console error", async () => {
-  const { ctx, page, problems } = await open(browser, site.url, "nobar&startms=800", undefined, false);
-  await page.getByRole("heading", { name: "On the display" }).waitFor();
-  expect(await page.locator("#st-conn").textContent()).toBe("Starting");
-  expect(await page.locator(".facts").evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
-  await page.waitForTimeout(1200);
-  expect(await page.locator("#st-conn").textContent()).toBe("Connected");
-  expect(problems).toEqual([]);
-  await ctx.close();
-});
-
-test("a window that cannot start says so and leaves Starting", async () => {
-  const { ctx, page } = await open(browser, site.url, "nobar&nostart", undefined, false);
-  await page.getByRole("alert").filter({ hasText: "The window could not start: the service did not answer" }).waitFor();
-  expect(await page.locator("#st-conn").textContent()).toBe("Not connected");
-  expect(await page.evaluate(() => document.documentElement.dataset.link)).toBe("idle");
-  expect(await page.getByRole("button", { name: "Try again" }).isHidden()).toBe(true);
-  await ctx.close();
-});
-
-test("the board preview draws a frame", async () => {
-  const { ctx, page } = await open(browser, site.url);
   await page.getByRole("img", { name: "The frame on the display" }).waitFor();
-  // the frame has dark pixels: an empty canvas has none
   await page.waitForFunction(() => {
     const c = document.querySelector<HTMLCanvasElement>("#frame")!;
     const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
@@ -54,77 +49,278 @@ test("the board preview draws a frame", async () => {
     for (let i = 0; i < d.length; i += 4) if (d[i]! < 128 && d[i + 3]! > 0) dark++;
     return dark > 100;
   });
+  expect(problems).toEqual([]);
   await ctx.close();
+
+  // Step 2: a slow first status shows Starting, then the state.
+  const slow = await open(browser, site.url, "nobar&startms=800", undefined, false);
+  await slow.page.getByRole("heading", { name: "On the display" }).waitFor();
+  expect(await slow.page.locator("#st-conn").textContent()).toBe("Starting");
+  expect(await slow.page.locator(".facts").evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
+  await slow.page.waitForTimeout(1200);
+  expect(await slow.page.locator("#st-conn").textContent()).toBe("Connected");
+  expect(slow.problems).toEqual([]);
+  await slow.ctx.close();
+
+  // Step 3: a service that does not answer gives the alert and leaves Starting.
+  const dead = await open(browser, site.url, "nobar&nostart", undefined, false);
+  await dead.page.getByRole("alert").filter({ hasText: "The window could not start: the service did not answer" }).waitFor();
+  expect(await dead.page.locator("#st-conn").textContent()).toBe("Not connected");
+  expect(await dead.page.evaluate(() => document.documentElement.dataset.link)).toBe("idle");
+  expect(await dead.page.getByRole("button", { name: "Try again" }).isHidden()).toBe(true);
+  await dead.ctx.close();
 });
 
-test("the views list shows all views and a view turns on and off", async () => {
+// The loop reads a press only between passes, so a press waits up to 100 s before the window calls it lost.
+test("send now: the button is busy until the result, and a press that the loop never takes ends after 100 s", async () => {
   const { ctx, page } = await open(browser, site.url);
-  const list = page.getByRole("list").filter({ has: page.getByRole("checkbox", { name: "Agents" }) });
-  expect(await list.getByRole("listitem").count()).toBe(5);
-  const stocks = page.getByRole("checkbox", { name: "Stocks" });
-  expect(await stocks.isChecked()).toBe(false);
-  await stocks.check();
-  const show = page.getByRole("button", { name: "Show Stocks now" });
-  await show.waitFor();
-  await stocks.uncheck();
-  await show.waitFor({ state: "hidden" });
+  const send = page.getByRole("button", { name: /^Send/ }); // the label changes while it runs: "Sending 1 s"
+  await send.click();
+  await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBe("true"));
+  await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBeNull(), 10_000);
   await ctx.close();
+
+  const lost = await open(browser, site.url, "nobar&data=worst");
+  await lost.page.clock.install();
+  const press = lost.page.getByRole("button", { name: /^Send/ });
+  await press.click();
+  await lost.page.clock.fastForward(99_000);
+  expect(await press.getAttribute("aria-disabled")).toBe("true");
+  await lost.page.clock.fastForward(2_000);
+  await lost.page.getByRole("alert").filter({ hasText: "The display did not start the command. Try again." }).waitFor();
+  expect(await press.getAttribute("aria-disabled")).toBeNull();
+  await lost.ctx.close();
 });
 
-test("a settings change saves through the fake backend", async () => {
+// A hand edit of the file shows in the open form (A9), and a hand edit between the read and the save stays (A6).
+// The fake cannot keep a theme over a reload, so the theme check reads the scheme that the page asks for.
+test("change a setting: it saves, refuses a bad value by its field, sets the theme and keeps hand edits", async () => {
   const { ctx, page } = await open(browser, site.url);
   const display = page.getByRole("region", { name: "Display" });
-  // the radio input is transparent and lies over its label: force skips the pointer-intercept check
+  // Step 1: a radio saves and the rail shows the new mode. The radio input lies over its label: force skips that check.
   await display.getByRole("radio", { name: "Held link" }).check({ force: true });
-  await display.getByText("Saved").waitFor();
+  await display.getByText("Saved", { exact: true }).waitFor();
   await eventually(async () => expect(await page.locator("#st-mode").textContent()).toMatch(/held/i));
-  // a value the backend refuses shows an error tone
+  // Step 2: a value that the backend refuses shows an error tone; a field with a help line shows its error there.
   const gap = page.getByLabel("Refresh gap");
   await gap.fill("9999");
   await gap.blur();
   await display.locator('.saved[data-tone="error"]').waitFor();
-  await ctx.close();
-});
-
-// A failed save puts the control back and shows the error as Go sends it, with "Not saved:" once in front.
-test("a failed save puts the control back and shows the whole error", async () => {
-  const { ctx, page } = await open(browser, site.url, "nobar&data=mid");
-  const display = page.getByRole("region", { name: "Display" });
-  const mask = display.getByRole("checkbox", { name: "Hide secrets in commands" });
-  expect(await mask.isChecked()).toBe(true);
-  await display.getByText("Hide secrets in commands").click();
-  const saved = display.locator('.saved[data-tone="error"]');
-  await eventually(async () => expect(await saved.textContent()).toMatch(/^Not saved: open \/home\/.*\/config-2718281828\.tmp: read-only file system$/));
-  expect(await mask.isChecked()).toBe(true);
-  // a view row is drawn again after the failure, and still shows it
-  await page.locator('[data-key="stocks-on"] + span').click();
-  await page.getByRole("region", { name: "Views" }).locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
-  await ctx.close();
-});
-
-// A field with its own help line shows its error there, next to the field.
-test("a bad fetch time shows its error by the field", async () => {
-  const { ctx, page } = await open(browser, site.url);
   const at = page.locator("#fetch-at");
   await at.fill("");
   await at.blur();
   await page.locator("#fetch-at-err").getByText("Use a time as HH:MM").waitFor();
   expect(await at.getAttribute("aria-invalid")).toBe("true");
   expect(await at.getAttribute("aria-describedby")).toBe("fetch-at-err");
+  // Step 3: the theme sets the color scheme of the page.
+  const scheme = () => page.evaluate(() => document.documentElement.style.colorScheme);
+  const theme = page.getByRole("group", { name: "Theme" });
+  for (const [name, want] of [["Light", "light"], ["Dark", "dark"], ["System", "light dark"]]) {
+    await theme.getByRole("radio", { name }).check({ force: true });
+    await eventually(async () => expect(await scheme()).toBe(want!));
+  }
+  // Step 4: hand edits of the file. The form waits while the focus is in a control.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.display.refresh_gap_s = 120)));
+  await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("120"));
+  await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => (c.display.refresh_gap_s = 130)));
+  await display.getByText("Hide secrets in commands").click();
+  await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().board.mask_secrets)).toBe(false));
+  expect(await fileGap(page)).toBe(130);
+  await ctx.close();
+
+  // Step 5: the error of a bad settings file shows at the start and goes after a good save.
+  const bad = await open(browser, site.url, "nobar&data=slow");
+  const note = bad.page.getByText("The settings file has an error");
+  await note.waitFor();
+  await bad.page.getByRole("region", { name: "Display" }).getByText("Hide secrets in commands").click();
+  await bad.page.getByRole("region", { name: "Display" }).getByText("Saved", { exact: true }).waitFor();
+  await eventually(async () => expect(await note.count()).toBe(0));
+  await bad.ctx.close();
+});
+
+// A failed save puts the control back and shows the error as Go sends it, with "Not saved:" once in front. A later
+// change is the one the person wants (A4): it reaches the file and does not hide the error of another control. The
+// field that the person types in keeps its text, and a good save of the control that failed shows Saved.
+test("a failed save: the control goes back, the error stays, and the next change still saves", async () => {
+  // Step 1: a read-only file refuses each save; a view row drawn again still shows its error.
+  const ro = await open(browser, site.url, "nobar&data=mid");
+  const roDisplay = ro.page.getByRole("region", { name: "Display" });
+  const mask = roDisplay.getByRole("checkbox", { name: "Hide secrets in commands" });
+  expect(await mask.isChecked()).toBe(true);
+  await roDisplay.getByText("Hide secrets in commands").click();
+  const failed = roDisplay.locator('.saved[data-tone="error"]');
+  await eventually(async () => expect(await failed.textContent()).toMatch(/^Not saved: open \/home\/.*\/config-2718281828\.tmp: read-only file system$/));
+  expect(await mask.isChecked()).toBe(true);
+  await ro.page.locator('[data-key="stocks-on"] + span').click();
+  await ro.page.getByRole("region", { name: "Views" }).locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
+  await ro.ctx.close();
+
+  // Step 2: a failed change and a fast second change: the field and the file hold the second value.
+  const { ctx, page } = await open(browser, site.url);
+  const display = page.getByRole("region", { name: "Display" });
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLInputElement>("#gap-s")!;
+    (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device");
+    for (const v of ["40", "50"]) {
+      el.value = v;
+      el.dispatchEvent(new Event("change"));
+    }
+  });
+  await eventually(async () => expect(await markOf(page, "gap-s")).toEqual({ tone: "", text: "Saved" }));
+  expect(await page.locator("#gap-s").inputValue()).toBe("50");
+  expect(await fileGap(page)).toBe(50);
+  // Step 3: a failed save of another control does not undo the typing in a field, and a good save does not hide it.
+  await page.locator("#gap-s").fill("45"); // the focus stays in the field
+  await page.evaluate(() => {
+    (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device");
+    document.querySelector<HTMLInputElement>("#mask")!.click(); // a click with no focus change
+  });
+  await eventually(async () => expect((await markOf(page, "mask")).tone).toBe("error"));
+  expect(await page.locator("#gap-s").inputValue()).toBe("45");
+  await page.locator("#gap-s").blur();
+  await eventually(async () => expect(await fileGap(page)).toBe(45));
+  expect(await display.locator('.saved[data-tone="error"]').count()).toBe(1);
   await ctx.close();
 });
 
-// The fake cannot keep a theme over a reload, and the dark colors follow the window theme (a media query), so the test checks the scheme the page asks for.
-test("the theme setting changes the page color scheme", async () => {
+// The pressed button of a row leaves the page at once. That once stopped every later save with no message.
+test("edit a list: views turn on and off, tickers add, refuse, move and remove, and saves go on", async () => {
+  const { ctx, page, problems } = await open(browser, site.url);
+  // Step 1: the views list has all views; a view that is on can be shown now.
+  const list = page.getByRole("list").filter({ has: page.getByRole("checkbox", { name: "Agents" }) });
+  expect(await list.getByRole("listitem").count()).toBe(5);
+  const on = page.getByRole("checkbox", { name: "Stocks" });
+  expect(await on.isChecked()).toBe(false);
+  await on.check();
+  const show = page.getByRole("button", { name: "Show Stocks now" });
+  await show.waitFor();
+  await on.uncheck();
+  await show.waitFor({ state: "hidden" });
+
+  // Step 2: tickers.
+  const stocks = page.getByRole("region", { name: "Stocks" });
+  const field = stocks.getByRole("textbox", { name: "Add a ticker" });
+  const rows = () => page.locator("#tickers li").evaluateAll((li) => li.map((l) => (l as HTMLElement).dataset.sym));
+  const add = async (s: string) => (await field.fill(s), await field.press("Enter"));
+  await add("aapl");
+  await add("msft");
+  await eventually(async () => expect(await rows()).toEqual(["AAPL", "MSFT"]));
+  await add("aapl");
+  await stocks.getByText("AAPL is in the list already.").waitFor();
+  expect(await field.getAttribute("aria-invalid")).toBe("true");
+  await add("bad sym");
+  await stocks.getByText('"BAD SYM" is not a symbol.', { exact: false }).waitFor();
+  await field.fill("");
+  await stocks.getByRole("button", { name: "Move MSFT up" }).click();
+  await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
+  await stocks.getByText("Saved", { exact: true }).waitFor();
+  // a removed row gives the focus to the next Remove, else the one before
+  await stocks.getByRole("button", { name: "Remove AAPL" }).click();
+  await eventually(async () => expect(await rows()).toEqual(["MSFT"]));
+  await eventually(async () => expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Remove MSFT"));
+
+  // Step 3: after a press on a control that leaves the page, the next saves still go out.
+  const gap = async (n: number) => {
+    await page.getByLabel("Refresh gap").fill(String(n));
+    await page.getByLabel("Refresh gap").press("Tab");
+    await eventually(async () => expect(await fileGap(page)).toBe(n), 1500);
+  };
+  await field.fill("AAPL");
+  await stocks.getByRole("button", { name: "Add" }).click();
+  await stocks.getByRole("button", { name: "Remove AAPL" }).click();
+  await eventually(async () => expect(await rows()).toEqual(["MSFT"]));
+  await gap(41);
+  await page.getByRole("region", { name: "Views" }).evaluate((el) => { // two presses before the first save ends
+    const down = () => el.querySelector<HTMLButtonElement>('[data-key="agents-down"]')!;
+    down().click();
+    down().click();
+  });
+  await gap(42);
+  expect(problems).toEqual([]);
+  await ctx.close();
+});
+
+// The page never shows the key: only whether one is set. Fetch now needs a key, then rests for a minute.
+test("the stock key saves unseen, and Fetch now asks and then rests", async () => {
   const { ctx, page } = await open(browser, site.url);
-  const scheme = () => page.evaluate(() => document.documentElement.style.colorScheme);
-  const theme = page.getByRole("group", { name: "Theme" });
-  await theme.getByRole("radio", { name: "Light" }).check({ force: true });
-  await eventually(async () => expect(await scheme()).toBe("light"));
-  await theme.getByRole("radio", { name: "Dark" }).check({ force: true });
-  await eventually(async () => expect(await scheme()).toBe("dark"));
-  await theme.getByRole("radio", { name: "System" }).check({ force: true });
-  await eventually(async () => expect(await scheme()).toBe("light dark"));
+  const stocks = page.getByRole("region", { name: "Stocks" });
+  const fetch = stocks.getByRole("button", { name: "Fetch now" });
+  const key = page.locator("#stock-key");
+  expect(await fetch.isDisabled()).toBe(true);
+  await stocks.getByRole("button", { name: "Save key" }).click();
+  await stocks.getByText("Type the key first.").waitFor();
+  await key.fill("demo-key");
+  await stocks.getByRole("button", { name: "Save key" }).click();
+  await stocks.getByText("Key set").waitFor();
+  expect(await key.inputValue()).toBe("");
+  expect(await page.content()).not.toContain("demo-key");
+  await eventually(async () => expect(await fetch.isEnabled()).toBe(true));
+  await fetch.click();
+  const resting = stocks.getByRole("button", { name: "Asked, wait 1 min" });
+  await resting.waitFor();
+  expect(await resting.isDisabled()).toBe(true); // one press a minute: each press asks once per ticker
+  await stocks.getByRole("button", { name: "Remove key" }).click();
+  await stocks.getByText("No key").waitFor();
+  expect(await stocks.getByRole("button", { name: "Remove key" }).isHidden()).toBe(true);
+  await ctx.close();
+});
+
+// The address is personal data: the page asks Go for it only after a press of the eye button.
+test("the eye button shows and hides the display address", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  const addr = "C4:4F:33:1A:2B:3C";
+  expect(await page.content()).not.toContain(addr);
+  await page.getByRole("button", { name: "Show the address" }).click();
+  await page.getByText(addr).waitFor();
+  const hide = page.getByRole("button", { name: "Hide the address" });
+  expect(await hide.getAttribute("aria-pressed")).toBe("true");
+  await hide.click();
+  await page.getByRole("button", { name: "Show the address" }).waitFor();
+  expect(await page.content()).not.toContain(addr);
+  await ctx.close();
+});
+
+// A volume change restarts the display, so it waits for Apply. A volume that the display did not take is not saved:
+// the error shows, and Apply works again (A8).
+test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets it apply again", async () => {
+  const { ctx, page } = await open(browser, site.url);
+  const alerts = page.getByRole("region", { name: "Alerts" });
+  const apply = alerts.getByRole("button", { name: "Apply and restart" });
+  // Step 1: Cancel puts the saved value back.
+  expect(await apply.isHidden()).toBe(true);
+  await setVolume(page, 20);
+  expect(await page.locator("#vol-out").textContent()).toBe("20");
+  await alerts.getByRole("button", { name: "Cancel" }).click();
+  expect(await page.locator("#vol").inputValue()).toBe("10");
+  expect(await apply.isHidden()).toBe(true);
+  // Step 2: a display that is not found refuses it; the next Apply saves it.
+  await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
+  await setVolume(page, 20);
+  await apply.click();
+  await alerts.locator('.saved[data-tone="error"]').getByText("display not found").waitFor();
+  expect(await apply.isVisible()).toBe(true);
+  await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
+  await apply.click();
+  await alerts.getByText("Saved, display restarts").waitFor();
+  expect(await apply.isHidden()).toBe(true);
+  await ctx.close();
+});
+
+// The Try again button hides when the send starts: the focus must go to a shown control, not to BODY.
+test("the alert: a display that is not found locks Send now, and a keyboard Try again keeps the focus", async () => {
+  const { ctx, page } = await open(browser, site.url, "nobar&link=not_found");
+  const alert = page.getByRole("alert").filter({ hasText: "Display not found" });
+  await alert.waitFor();
+  const retry = alert.getByRole("button", { name: "Try again" });
+  expect(await retry.isVisible()).toBe(true);
+  expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);
+  expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
+  expect(await page.getByRole("button", { name: "Test chirp" }).isEnabled()).toBe(true);
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await eventually(async () => expect(await retry.isHidden()).toBe(true));
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
   await ctx.close();
 });
 
@@ -185,253 +381,5 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
     }),
   );
   expect(lines.filter((l) => l.lines !== 1 || l.cut)).toEqual([]);
-  await ctx.close();
-});
-
-test("Send now shows the busy state and then the result", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  // the label changes while it runs: "Sending 1 s"
-  const send = page.getByRole("button", { name: /^Send/ });
-  await send.click();
-  await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBe("true"));
-  await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBeNull(), 10_000);
-  await ctx.close();
-});
-
-// The loop reads a press only between passes, so a press waits up to 100 s before the window calls it lost.
-test("a press that the loop never takes ends after 100 s", async () => {
-  const { ctx, page } = await open(browser, site.url, "nobar&data=worst");
-  await page.clock.install();
-  const send = page.getByRole("button", { name: /^Send/ });
-  await send.click();
-  await page.clock.fastForward(99_000);
-  expect(await send.getAttribute("aria-disabled")).toBe("true");
-  await page.clock.fastForward(2_000);
-  await page.getByRole("alert").filter({ hasText: "The display did not start the command. Try again." }).waitFor();
-  expect(await send.getAttribute("aria-disabled")).toBeNull();
-  await ctx.close();
-});
-
-// The page never shows the key: only whether one is set. Fetch now needs a key, then rests for a minute.
-test("the stock key saves unseen, and Fetch now asks and then rests", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  const stocks = page.getByRole("region", { name: "Stocks" });
-  const fetch = stocks.getByRole("button", { name: "Fetch now" });
-  const key = page.locator("#stock-key");
-  expect(await fetch.isDisabled()).toBe(true);
-  await stocks.getByRole("button", { name: "Save key" }).click();
-  await stocks.getByText("Type the key first.").waitFor();
-  await key.fill("demo-key");
-  await stocks.getByRole("button", { name: "Save key" }).click();
-  await stocks.getByText("Key set").waitFor();
-  expect(await key.inputValue()).toBe("");
-  expect(await page.content()).not.toContain("demo-key");
-  await eventually(async () => expect(await fetch.isEnabled()).toBe(true));
-  await fetch.click();
-  const resting = stocks.getByRole("button", { name: "Asked, wait 1 min" });
-  await resting.waitFor();
-  expect(await resting.isDisabled()).toBe(true); // one press a minute: each press asks once per ticker
-  await stocks.getByRole("button", { name: "Remove key" }).click();
-  await stocks.getByText("No key").waitFor();
-  expect(await stocks.getByRole("button", { name: "Remove key" }).isHidden()).toBe(true);
-  await ctx.close();
-});
-
-// The address is personal data: the page asks Go for it only after a press of the eye button.
-test("the eye button shows and hides the display address", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  const addr = "C4:4F:33:1A:2B:3C";
-  expect(await page.content()).not.toContain(addr);
-  await page.getByRole("button", { name: "Show the address" }).click();
-  await page.getByText(addr).waitFor();
-  const hide = page.getByRole("button", { name: "Hide the address" });
-  expect(await hide.getAttribute("aria-pressed")).toBe("true");
-  await hide.click();
-  await page.getByRole("button", { name: "Show the address" }).waitFor();
-  expect(await page.content()).not.toContain(addr);
-  await ctx.close();
-});
-
-test("a ticker adds, refuses a bad or repeated symbol, moves and removes", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  const stocks = page.getByRole("region", { name: "Stocks" });
-  const field = stocks.getByRole("textbox", { name: "Add a ticker" });
-  const rows = () => page.locator("#tickers li").evaluateAll((li) => li.map((l) => (l as HTMLElement).dataset.sym));
-  const add = async (s: string) => (await field.fill(s), await field.press("Enter"));
-  await add("aapl");
-  await add("msft");
-  await eventually(async () => expect(await rows()).toEqual(["AAPL", "MSFT"]));
-  await add("aapl");
-  await stocks.getByText("AAPL is in the list already.").waitFor();
-  expect(await field.getAttribute("aria-invalid")).toBe("true");
-  await add("bad sym");
-  await stocks.getByText('"BAD SYM" is not a symbol.', { exact: false }).waitFor();
-  await field.fill("");
-  await stocks.getByRole("button", { name: "Move MSFT up" }).click();
-  await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
-  await stocks.getByText("Saved").waitFor();
-  // a removed row gives the focus to the next Remove, else the one before
-  await stocks.getByRole("button", { name: "Remove AAPL" }).click();
-  await eventually(async () => expect(await rows()).toEqual(["MSFT"]));
-  await eventually(async () => expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Remove MSFT"));
-  await ctx.close();
-});
-
-// The pressed button of a row leaves the page at once. That once stopped every later save with no message.
-test("a save works after a press on a control that leaves the page", async () => {
-  const { ctx, page, problems } = await open(browser, site.url);
-  const stocks = page.getByRole("region", { name: "Stocks" }), views = page.getByRole("region", { name: "Views" });
-  const display = page.getByRole("region", { name: "Display" });
-  const saved = () => page.evaluate(() => {
-    let c!: { display: { refresh_gap_s: number } };
-    (window as unknown as { fake: { edit(f: (x: typeof c) => void): void } }).fake.edit((x) => (c = x));
-    return c.display.refresh_gap_s;
-  });
-  const gap = async (n: number) => {
-    await display.getByLabel("Refresh gap").fill(String(n));
-    await display.getByLabel("Refresh gap").press("Tab");
-    await eventually(async () => expect(await saved()).toBe(n), 1500);
-  };
-  await stocks.getByRole("textbox", { name: "Add a ticker" }).fill("AAPL");
-  await stocks.getByRole("button", { name: "Add" }).click();
-  await stocks.getByRole("button", { name: "Remove AAPL" }).click();
-  await stocks.getByText("Saved").waitFor();
-  await gap(41);
-  // two presses in the list before the first save ends
-  await views.evaluate((el) => {
-    const down = () => el.querySelector<HTMLButtonElement>('[data-key="agents-down"]')!;
-    down().click();
-    down().click();
-  });
-  await gap(42);
-  expect(problems).toEqual([]);
-  await ctx.close();
-});
-
-test("a display that is not found shows the alert and locks Send now", async () => {
-  const { ctx, page } = await open(browser, site.url, "nobar&link=not_found");
-  const alert = page.getByRole("alert").filter({ hasText: "Display not found" });
-  await alert.waitFor();
-  expect(await alert.getByRole("button", { name: "Try again" }).isVisible()).toBe(true);
-  expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);
-  expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
-  expect(await page.getByRole("button", { name: "Test chirp" }).isEnabled()).toBe(true);
-  await ctx.close();
-});
-
-// A volume change restarts the display, so it waits for Apply; Cancel puts the saved value back.
-test("a volume change waits for Apply and Cancel undoes it", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  const alerts = page.getByRole("region", { name: "Alerts" });
-  const vol = page.locator("#vol"), apply = alerts.getByRole("button", { name: "Apply and restart" });
-  const set = (v: number) => vol.evaluate((el, v) => ((el as HTMLInputElement).value = String(v), el.dispatchEvent(new Event("input"))), v);
-  expect(await apply.isHidden()).toBe(true);
-  await set(20);
-  expect(await page.locator("#vol-out").textContent()).toBe("20");
-  await alerts.getByRole("button", { name: "Cancel" }).click();
-  expect(await vol.inputValue()).toBe("10");
-  expect(await apply.isHidden()).toBe(true);
-  await set(20);
-  await apply.click();
-  await alerts.getByText("Saved, display restarts").waitFor();
-  expect(await apply.isHidden()).toBe(true);
-  await ctx.close();
-});
-
-// The Try again button hides when the send starts: the focus must go to a shown control, not to BODY.
-test("a keyboard Try again keeps the focus on a control", async () => {
-  const { ctx, page } = await open(browser, site.url, "nobar&link=not_found");
-  const retry = page.getByRole("button", { name: "Try again" });
-  await retry.waitFor();
-  await retry.focus();
-  await page.keyboard.press("Enter");
-  await eventually(async () => expect(await retry.isHidden()).toBe(true));
-  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
-  await ctx.close();
-});
-
-// A file error shows at the start; the first good save makes it old, so it goes.
-test("the settings file error goes after a good save", async () => {
-  const { ctx, page } = await open(browser, site.url, "nobar&data=slow");
-  const note = page.getByText("The settings file has an error");
-  await note.waitFor();
-  await page.getByRole("region", { name: "Display" }).getByText("Hide secrets in commands").click();
-  await page.getByRole("region", { name: "Display" }).getByText("Saved").waitFor();
-  await eventually(async () => expect(await note.count()).toBe(0));
-  await ctx.close();
-});
-
-
-/** The console handle of the fake page (src/fake.ts). */
-type Fake = { fake: { file(): { display: { refresh_gap_s: number }; alerts: { volume: number } }; edit(f: (c: never) => void): void; afterNextRead(f: (c: never) => void): void; failNextSave(t: string): void; lost: boolean } };
-
-// The second change is the last one the person made: it must reach the file, and the field must show it (A4).
-test("a failed change and a fast second change: the field and the file hold the second value", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  await page.evaluate(() => {
-    const k = (window as unknown as Fake).fake, el = document.querySelector<HTMLInputElement>("#gap-s")!;
-    k.failNextSave("write config.json: no space left on device");
-    for (const v of ["40", "50"]) {
-      el.value = v;
-      el.dispatchEvent(new Event("change"));
-    }
-  });
-  const display = page.getByRole("region", { name: "Display" });
-  await display.getByText("Saved").waitFor();
-  expect(await page.locator("#gap-s").inputValue()).toBe("50");
-  expect(await page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s)).toBe(50);
-  await ctx.close();
-});
-
-// A good save of another control must not hide the error of a failed save (A4).
-test("a good save does not hide the error of another control", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  const display = page.getByRole("region", { name: "Display" });
-  await page.evaluate(() => (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device"));
-  await display.getByText("Hide secrets in commands").click();
-  await display.locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
-  await page.locator("#gap-s").fill("45");
-  await page.locator("#gap-s").blur();
-  await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s)).toBe(45));
-  expect(await display.locator('.saved[data-tone="error"]').count()).toBe(1);
-  await ctx.close();
-});
-
-// A hand edit between the read and the save of a change stays in the file (A6).
-test("a hand edit between the read and the save is kept", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c: { display: { refresh_gap_s: number } }) => (c.display.refresh_gap_s = 120)));
-  const display = page.getByRole("region", { name: "Display" });
-  await display.getByText("Hide secrets in commands").click();
-  await display.getByText("Saved").waitFor();
-  const file = await page.evaluate(() => (window as unknown as Fake).fake.file() as unknown as { display: { refresh_gap_s: number }; board: { mask_secrets: boolean } });
-  expect(file.display.refresh_gap_s).toBe(120);
-  expect(file.board.mask_secrets).toBe(false);
-  await ctx.close();
-});
-
-// A hand edit while the window is open shows in the form at the next status (A9).
-test("a hand edit of the file shows in the open form", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  await page.evaluate(() => (window as unknown as Fake).fake.edit((c: { display: { refresh_gap_s: number } }) => (c.display.refresh_gap_s = 120)));
-  await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("120"));
-  await ctx.close();
-});
-
-// A volume that the display did not take is not saved: the error shows, and Apply works again (A8).
-test("a volume that the display does not take shows the error and can be applied again", async () => {
-  const { ctx, page } = await open(browser, site.url);
-  const alerts = page.getByRole("region", { name: "Alerts" });
-  const vol = page.locator("#vol"), apply = alerts.getByRole("button", { name: "Apply and restart" });
-  const set = (v: number) => vol.evaluate((el, v) => ((el as HTMLInputElement).value = String(v), el.dispatchEvent(new Event("input"))), v);
-  await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
-  await set(20);
-  await apply.click();
-  await alerts.locator('.saved[data-tone="error"]').getByText("display not found").waitFor();
-  expect(await apply.isVisible()).toBe(true);
-  await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
-  await apply.click();
-  await alerts.getByText("Saved, display restarts").waitFor();
-  expect(await apply.isHidden()).toBe(true);
   await ctx.close();
 });

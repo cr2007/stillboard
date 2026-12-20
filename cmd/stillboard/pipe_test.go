@@ -10,14 +10,13 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 )
 
 // "stillboard run 2>&1 | tee run.log" and Ctrl-C: the signal goes to the whole group, so tee ends first. The stop
 // frame must still go out.
 func TestServeBrokenStderr(t *testing.T) {
 	if os.Getenv("STILLBOARD_PIPE_CHILD") == "1" {
-		serveChild(300 * time.Millisecond)
+		serveChild() // stdin is empty: the stop frame ends at once
 	}
 	r, w, err := os.Pipe()
 	if err != nil {

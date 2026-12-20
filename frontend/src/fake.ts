@@ -18,7 +18,9 @@ const scene = scenes[key] ?? scenes.demo!;
 
 // the board goldens (fixed fixture data) give a real board for each size that has one; other sizes scale the mockup
 const goldens = import.meta.glob<string>("../../board/testdata/{board,overlay}-*.png", { query: "?url", import: "default", eager: true });
+/** golden gives the URL of the board golden (`i` 1: with the overlay) of size `w` x `h`, or undefined. */
 const golden = (i: number, w: number, h: number) => goldens[`../../board/testdata/${i ? "overlay" : "board"}-${w}x${h}.png`];
+/** img loads the image at `url`. */
 const img = (url: string) => new Promise<HTMLImageElement>((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = url; });
 const pngs = Promise.all([img(board), img(overlay)]);
 /** png gives a 1-bit PNG of the mockup frame `i`, scaled to `w` x `h`, like a frame from the loop. */
@@ -39,6 +41,7 @@ const png = async (i: number, w: number, h: number) => {
 const size = q.get("frame")?.split("x").map(Number) as [number, number] | undefined;
 let [fw, fh] = size ?? scene.frame ?? [800, 480];
 let [pw, ph] = size ?? scene.preview ?? [fw, fh];
+/** frame gives the mockup frame `i` as the loop sends it, at the current frame size. */
 const frame = async (i: number, Refresh = "", Secs = 0): Promise<Frame> =>
   ({ PNG: await png(i, fw, fh), W: fw, H: fh, At: Date.now(), Refresh, Secs });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

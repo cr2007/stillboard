@@ -1,6 +1,6 @@
 package mygo
 
-// This file is added to MyGo at test time with go build -overlay. It lets a test of stillboard use the fake backend.
+// The tests of app.Run add this file to a copy of MyGo (see fakeMyGo). It gives them the fake backend.
 
 import (
 	"github.com/egoist/mygo/internal/fake"

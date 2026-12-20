@@ -87,6 +87,9 @@ func TestTryAcrossProcesses(t *testing.T) {
 	if _, err := Try(p); !errors.Is(err, ErrBusy) {
 		t.Errorf("while held: want ErrBusy, got %v", err)
 	}
+	if h := Holder(p); h != "-test.run=^TestHelperHoldsLock$" {
+		t.Errorf("holder %q", h)
+	}
 	in.Close()
 	if err := cmd.Wait(); err != nil {
 		t.Fatal(err)

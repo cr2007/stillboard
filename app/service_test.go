@@ -66,17 +66,20 @@ func TestSaveConfig(t *testing.T) {
 	}
 }
 
+// The status has each field of the loop status and the frame as a PNG. An error that ends the loop shows as a failed
+// link with no action busy.
 func TestUpdate(t *testing.T) {
 	s := newService("", nil, display.DefaultSize)
 	p := image.NewPaletted(image.Rect(0, 0, 800, 480), color.Palette{color.White, color.Black})
 	p.Pix[3] = 1
 	s.update(loop.Status{Link: "connected", Name: "Board1A2B", Address: "AA:BB:CC:DD:EE:FF", Mode: "held",
 		Battery: display.Battery{MV: 3730, At: time.UnixMilli(7)}, BatteryPct: 47,
-		Frame: p, FrameAt: time.UnixMilli(5), Refresh: "partial", Secs: 1.5})
+		Frame: p, FrameAt: time.UnixMilli(5), Refresh: "partial", Secs: 1.5, View: "repos", Busy: "send"})
 	st := s.Status()
 	f := st.Frame
 	if st.Link != "connected" || st.Name != "Board1A2B" || st.Mode != "held" || st.BatteryMV != 3730 || st.BatteryPct != 47 ||
-		st.BatteryAt != 7 || f.W != 800 || f.H != 480 || f.At != 5 || f.Refresh != "partial" || f.Secs != 1.5 {
+		st.BatteryAt != 7 || st.View != "repos" || st.Busy != "send" ||
+		f.W != 800 || f.H != 480 || f.At != 5 || f.Refresh != "partial" || f.Secs != 1.5 {
 		t.Fatalf("status %+v", st)
 	}
 	if s.Address() != "AA:BB:CC:DD:EE:FF" {
@@ -88,6 +91,11 @@ func TestUpdate(t *testing.T) {
 	s.update(loop.Status{Link: "failed", Err: "the link is lost", Frame: p, BatteryPct: -1})
 	if st := s.Status(); st.Frame != f || st.Error != "the link is lost" || st.BatteryAt != 0 {
 		t.Errorf("status %+v, want the same frame", st)
+	}
+	s.update(loop.Status{Link: "connected", Busy: "send", Name: "Board1A2B", BatteryPct: -1})
+	s.fail(errors.New("the display is not monochrome"))
+	if st := s.Status(); st.Link != "failed" || st.Busy != "" || st.Error != "the display is not monochrome" || st.Name != "Board1A2B" {
+		t.Fatalf("after fail: status %+v", st)
 	}
 }
 
@@ -366,7 +374,7 @@ func TestStockKey(t *testing.T) {
 	}
 }
 
-// Each action goes to the loop as one command. A full queue refuses the action.
+// Each action goes to the loop as one command. A full queue refuses the action. BuiltViews is in the default order.
 func TestCommands(t *testing.T) {
 	s := newService("", nil, display.DefaultSize)
 	for _, c := range []struct {
@@ -396,27 +404,8 @@ func TestCommands(t *testing.T) {
 	if err := s.SendNow(); err != errFull {
 		t.Errorf("SendNow with a full queue = %v, want errFull", err)
 	}
-}
-
-// Status gives the view on the display; BuiltViews gives the views in the default order.
-func TestViews(t *testing.T) {
-	s := newService("", nil, display.DefaultSize)
-	s.update(loop.Status{Link: "connected", View: "repos", BatteryPct: -1})
-	if v := s.Status().View; v != "repos" {
-		t.Fatalf("view %q", v)
-	}
 	if b := s.BuiltViews(); len(b) < 2 || b[0] != "agents" || b[len(b)-1] != "mashup" {
-		t.Fatalf("built views %v", b)
-	}
-}
-
-// An error that ends the loop shows as a failed link, with no action busy.
-func TestFail(t *testing.T) {
-	s := newService("", nil, display.DefaultSize)
-	s.update(loop.Status{Link: "connected", Busy: "send", Name: "Board1A2B", BatteryPct: -1})
-	s.fail(errors.New("the display is not monochrome"))
-	if st := s.Status(); st.Link != "failed" || st.Busy != "" || st.Error != "the display is not monochrome" || st.Name != "Board1A2B" {
-		t.Fatalf("status %+v", st)
+		t.Errorf("built views %v", b)
 	}
 }
 

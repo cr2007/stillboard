@@ -30,11 +30,20 @@ func TestListReply(t *testing.T) {
 	}
 }
 
-func TestListError(t *testing.T) {
-	path, _ := fakeServer(t, `{"id":1,"error":{"code":"bad_param","message":"no such param"}}`)
-	_, err := List(t.Context(), path)
-	if err == nil || !strings.Contains(err.Error(), "bad_param") {
-		t.Fatalf("err = %v", err)
+// TestListRefuses checks that a bad reply is an error: a tuios error, a line over 4 MiB, and a reply with no
+// "agents" field (a wrong or newer peer), which is not an empty list.
+func TestListRefuses(t *testing.T) {
+	for _, tc := range []struct{ reply, want string }{
+		{`{"id":1,"error":{"code":"bad_param","message":"no such param"}}`, "bad_param"},
+		{`{"id":1,"result":{"agents":[{"name":"` + strings.Repeat("a", maxLine) + `"}]}}`, "over 4 MiB"},
+		{`{"id":1,"result":{}}`, "no agents field"},
+		{`{"id":1,"result":{"rows":[]}}`, "no agents field"},
+		{`{"id":1,"result":null}`, "no agents field"},
+	} {
+		path, _ := fakeServer(t, tc.reply)
+		if l, err := List(t.Context(), path); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%.60s: err %v, %d agents", tc.reply, err, len(l))
+		}
 	}
 }
 
@@ -104,22 +113,5 @@ func TestFocusNoSession(t *testing.T) {
 	}
 	if params, _ := (<-got)["params"].(map[string]any); len(params) != 1 || params["window"] != "w9" {
 		t.Fatalf("params %v, want the window only", params)
-	}
-}
-
-func TestListRefusesLongLine(t *testing.T) {
-	path, _ := fakeServer(t, `{"id":1,"result":{"agents":[{"name":"`+strings.Repeat("a", maxLine)+`"}]}}`)
-	if _, err := List(t.Context(), path); err == nil || !strings.Contains(err.Error(), "over 4 MiB") {
-		t.Fatalf("err %v", err)
-	}
-}
-
-// A reply with no "agents" field (a wrong or newer peer) is an error, not an empty list.
-func TestListNoAgentsField(t *testing.T) {
-	for _, r := range []string{`{"id":1,"result":{}}`, `{"id":1,"result":{"rows":[]}}`, `{"id":1,"result":null}`} {
-		path, _ := fakeServer(t, r)
-		if l, err := List(t.Context(), path); err == nil {
-			t.Errorf("%s: no error, %d agents", r, len(l))
-		}
 	}
 }

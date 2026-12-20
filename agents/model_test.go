@@ -676,3 +676,14 @@ func TestUnknownState(t *testing.T) {
 		t.Errorf("model %+v", m)
 	}
 }
+
+// A question of a pane that its lead marked quiet opens no overlay. An approval of that pane still does.
+func TestQuietQuestionNoOverlay(t *testing.T) {
+	for by, want := range map[string]bool{"question": false, "approval": true} {
+		a := ag("1", "q", "needs_input", time.Minute)
+		a.Quiet, a.BlockedBy = true, by
+		if got := Build([]Agent{a}, now).Overlay != nil; got != want {
+			t.Errorf("quiet %s: overlay %v, want %v", by, got, want)
+		}
+	}
+}

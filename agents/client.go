@@ -100,11 +100,11 @@ func Focus(ctx context.Context, path string, a Agent) error {
 }
 
 // call sends one request to the tuios daemon at path and reads its result into res (nil: no result).
-// It gives up after 5 s when ctx has no deadline.
+// It gives up after [callWait] when ctx has no deadline.
 func call(ctx context.Context, path, verb string, params, res any) error {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		ctx, cancel = context.WithTimeout(ctx, callWait)
 		defer cancel()
 	}
 	// Step 1: connect and send the request.
@@ -156,6 +156,9 @@ type rpcError struct {
 // Error gives the code and the message of e.
 func (e *rpcError) Error() string { return "tuios " + e.Code + ": " + e.Message }
 
+// callWait is how long a call or a subscribe waits for its reply. A test shortens it.
+var callWait = 5 * time.Second
+
 // maxLine caps one reply or event line of tuios. A list of a few hundred agents is far below it.
 const maxLine = 4 << 20
 
@@ -178,7 +181,7 @@ func readLine(r *bufio.Reader) ([]byte, error) {
 func dial(ctx context.Context, path string) (net.Conn, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		ctx, cancel = context.WithTimeout(ctx, callWait)
 		defer cancel()
 	}
 	if path == "" {

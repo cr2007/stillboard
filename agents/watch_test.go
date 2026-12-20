@@ -215,3 +215,21 @@ func TestWatchCancelDuringDial(t *testing.T) {
 		t.Fatalf("cur=%+v err=%v", cur, err)
 	}
 }
+
+// tuios accepts the connection and never answers. List and Watch each give up after [callWait] with no time limit of the
+// caller, so the loop cannot stop for ever.
+func TestSilentDaemonTimesOut(t *testing.T) {
+	old := callWait
+	callWait = 100 * time.Millisecond
+	defer func() { callWait = old }()
+	path, _ := streamServer(t, nil, true)
+	for name, f := range map[string]func() error{
+		"List":  func() error { _, err := List(context.Background(), path); return err },
+		"Watch": func() error { _, err := Watch(context.Background(), path, Cursor{}, func() {}); return err },
+	} {
+		t0 := time.Now()
+		if err := f(); err == nil || time.Since(t0) > time.Second {
+			t.Errorf("%s: error %v after %v", name, err, time.Since(t0))
+		}
+	}
+}

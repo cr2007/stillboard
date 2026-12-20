@@ -102,6 +102,9 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 		msg = agents.Mask(msg)
 	}
 	question, command, path := parseMessage(msg, a.BlockedBy)
+	if question != "" && !draws(valueSmall, question) { // a script that the fonts do not have
+		question = "Open the pane to read it."
+	}
 	q1, q2 := Fit(valueSmall, question, cut), ""
 	if command == "" {
 		q1, q2 = Wrap2(valueSmall, question, cut)

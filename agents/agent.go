@@ -25,6 +25,7 @@ type Agent struct {
 	FinishedUnread bool       `json:"finished_unread"`
 	Focused        bool       `json:"focused"`
 	LimitResets    string     `json:"limit_resets"`
+	Quiet          bool       `json:"quiet"`     // the lead marked the pane quiet: tuios opens no question for it
 	Subagents      int        `json:"subagents"` // running in-process subagents
 	SubagentList   []Subagent `json:"subagent_list"`
 	Root           *Ref       `json:"root"`

@@ -187,7 +187,9 @@ func Build(list []Agent, now time.Time) Model {
 		m.dup[a.label()]++
 		if w := word(*a); w != Idle {
 			m.Active++
-			m.Counts[w]++
+			if w < Unknown {
+				m.Counts[w]++
+			}
 		}
 		if a.State == "needs_input" {
 			m.Waiting++

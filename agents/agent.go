@@ -47,10 +47,11 @@ const (
 	NeedsYou Word = iota
 	Done
 	Working
+	Unknown // a tuios state that stillboard does not know: it counts as active, but opens no overlay
 	Idle
 )
 
-var words = [...]string{"needs you", "done", "working", "idle"}
+var words = [...]string{"needs you", "done", "working", "unknown", "idle"}
 
 // String gives the board text of w, for example "needs you".
 func (w Word) String() string { return words[w] }
@@ -64,8 +65,10 @@ func WordOf(a Agent) Word {
 		return Done
 	case a.State == "working":
 		return Working
+	case a.State == "" || a.State == "none" || a.State == "idle" || a.State == "done":
+		return Idle
 	}
-	return Idle
+	return Unknown
 }
 
 // StateWord gives the short state text for an agent. loc shows limit times.

@@ -78,10 +78,17 @@ func validServer(s string) bool {
 // List asks the tuios daemon at path for the agents of all sessions.
 func List(ctx context.Context, path string) ([]Agent, error) {
 	var res struct {
-		Agents []Agent `json:"agents"`
+		Agents json.RawMessage `json:"agents"`
 	}
-	err := call(ctx, path, "list-agents", map[string]bool{"all_sessions": true}, &res)
-	return res.Agents, err
+	if err := call(ctx, path, "list-agents", map[string]bool{"all_sessions": true}, &res); err != nil {
+		return nil, err
+	}
+	if res.Agents == nil { // a wrong or newer peer: not "no agents"
+		return nil, errors.New("agents: the list reply has no agents field")
+	}
+	var l []Agent
+	err := json.Unmarshal(res.Agents, &l)
+	return l, err
 }
 
 // Focus asks the tuios daemon at path to move the focus to the pane of a. tuios switches to its workspace.

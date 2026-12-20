@@ -210,7 +210,7 @@ func TestLabel(t *testing.T) {
 func FuzzBuild(f *testing.F) {
 	f.Add(uint8(3), int64(0), uint8(1), true)
 	f.Add(uint8(13), int64(1796653680000000000), uint8(2), false)
-	states := []string{"needs_input", "errored", "limit_reached", "done", "working", "idle", "none"}
+	states := []string{"needs_input", "errored", "limit_reached", "done", "working", "idle", "none", "unknown"}
 	f.Fuzz(func(t *testing.T, n uint8, at int64, seed uint8, unread bool) {
 		var list []Agent
 		for i := 0; i < int(n%20); i++ {
@@ -222,7 +222,13 @@ func FuzzBuild(f *testing.F) {
 			list = append(list, a)
 		}
 		m := Build(list, now)
-		if m.Counts[0]+m.Counts[1]+m.Counts[2] != m.Active {
+		unknown := 0
+		for _, a := range list {
+			if WordOf(a) == Unknown || word(a) == Unknown {
+				unknown++
+			}
+		}
+		if m.Counts[0]+m.Counts[1]+m.Counts[2]+unknown != m.Active {
 			t.Fatalf("counts %v active %d", m.Counts, m.Active)
 		}
 		if len(m.Rows) != len(list) {
@@ -660,5 +666,13 @@ func TestClockStepBackOpensOverlay(t *testing.T) {
 	l := []Agent{{Window: "w", Name: "x", State: "needs_input", StateAt: now.Add(4 * time.Hour).UnixNano()}}
 	if Build(l, now).Overlay == nil {
 		t.Error("a wait that starts in the future holds the overlay")
+	}
+}
+
+// A state that stillboard does not know counts as active, shows as its own word and opens no overlay.
+func TestUnknownState(t *testing.T) {
+	m := Build([]Agent{{Window: "a", Name: "a", State: "unknown", StateAt: now.Add(-time.Hour).UnixNano()}, ag("b", "b", "idle", time.Hour)}, now)
+	if m.Active != 1 || m.Overlay != nil || m.Rows[0].Word != Unknown || m.Rows[1].Word != Idle || m.Counts != [3]int{} {
+		t.Errorf("model %+v", m)
 	}
 }

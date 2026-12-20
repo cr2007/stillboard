@@ -62,13 +62,16 @@ func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
 	case agents.Done: // check mark; the short arm starts high so that the ink centre is on the ring centre
 		line(c, x, y, n, 0.29, 0.455, 0.44, 0.65, w)
 		line(c, x, y, n, 0.44, 0.65, 0.72, 0.33, w)
-	case agents.Working: // three dots
+	case agents.Working, agents.Unknown: // three dots, or one dot when the state is unknown
 		// An even n puts the centre between pixels, where a square dot of odd width cannot sit: discs on the centre at a
 		// whole-pixel pitch get one shape each and stay centred (round 4 px dots at 24, 2 px dots at 20 and 14).
-		pitch, rd := n/4, float64(n)/13
+		pitch, rd, dots := n/4, float64(n)/13, 1
+		if k == agents.Unknown {
+			dots = 0
+		}
 		for py := 0; py < n; py++ {
 			for px := 0; px < n; px++ {
-				for k := -1; k <= 1; k++ {
+				for k := -dots; k <= dots; k++ {
 					if math.Hypot(float64(px)-cx-float64(k*pitch), float64(py)-cy) <= rd {
 						set(c, x+px, y+py, true)
 					}

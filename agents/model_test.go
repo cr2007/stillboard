@@ -130,23 +130,43 @@ func TestOrphanChildIsTopLevel(t *testing.T) {
 	}
 }
 
-func TestOverlayPick(t *testing.T) {
-	d := ag("4", "D", "needs_input", 2*time.Minute)
-	d.Focused = true
-	m := Build([]Agent{
-		ag("1", "A", "needs_input", 30*time.Second), ag("2", "B", "needs_input", 5*time.Minute),
-		ag("3", "C", "needs_input", 10*time.Second), d, ag("5", "E", "errored", 10*time.Minute),
-		ag("6", "F", "needs_input", -time.Minute),
-	}, now)
-	if m.Overlay == nil || m.Overlay.Name != "B" || m.MoreNeedYou != 2 { // F starts in the future: it counts as passed
-		t.Fatalf("overlay %+v more %d", m.Overlay, m.MoreNeedYou)
+// TestOverlay checks the overlay pick and MoreNeedYou. Focused, errored and limit agents never fill it. A start in the
+// future counts as passed (the clock stepped back), an unknown time loses to a known one, and a quiet pane's question
+// opens no overlay but its approval does.
+func TestOverlay(t *testing.T) {
+	focused := ag("4", "D", "needs_input", 2*time.Minute)
+	focused.Focused = true
+	quiet := func(by string) Agent {
+		a := ag("1", "q", "needs_input", time.Minute)
+		a.Quiet, a.BlockedBy = true, by
+		return a
 	}
-}
-
-func TestOverlayNoneForErrorAndLimit(t *testing.T) {
-	m := Build([]Agent{ag("1", "a", "errored", time.Hour), ag("2", "b", "limit_reached", time.Hour)}, now)
-	if m.Overlay != nil {
-		t.Fatalf("overlay %+v", m.Overlay)
+	first := Agent{Window: "a", Name: "first", State: "needs_input"}
+	second := Agent{Window: "b", Name: "second", State: "needs_input"}
+	for _, tc := range []struct {
+		name string
+		list []Agent
+		want string // "" for no overlay
+		more int
+	}{
+		{"oldest past hold", []Agent{ag("1", "A", "needs_input", 30*time.Second), ag("2", "B", "needs_input", 5*time.Minute),
+			ag("3", "C", "needs_input", 10*time.Second), focused, ag("5", "E", "errored", 10*time.Minute),
+			ag("6", "F", "needs_input", -time.Minute)}, "B", 2},
+		{"error and limit", []Agent{ag("1", "a", "errored", time.Hour), ag("2", "b", "limit_reached", time.Hour)}, "", 0},
+		{"clock stepped back", []Agent{{Window: "w", Name: "x", State: "needs_input", StateAt: now.Add(4 * time.Hour).UnixNano()}}, "x", 0},
+		{"unknown time by window", []Agent{first, second}, "first", 1},
+		{"unknown time by window, reversed", []Agent{second, first}, "first", 1},
+		{"quiet question", []Agent{quiet("question")}, "", 0},
+		{"quiet approval", []Agent{quiet("approval")}, "q", 0},
+	} {
+		m := Build(tc.list, now)
+		got := ""
+		if m.Overlay != nil {
+			got = m.Overlay.Name
+		}
+		if got != tc.want || m.MoreNeedYou != tc.more {
+			t.Errorf("%s: overlay %q more %d, want %q more %d", tc.name, got, m.MoreNeedYou, tc.want, tc.more)
+		}
 	}
 }
 
@@ -254,16 +274,6 @@ func FuzzBuild(f *testing.F) {
 			_ = m.Label(a)
 		}
 	})
-}
-
-func TestUnknownTimeOverlayByWindow(t *testing.T) {
-	a := Agent{Window: "a", Name: "first", State: "needs_input"}
-	b := Agent{Window: "b", Name: "second", State: "needs_input"}
-	for _, list := range [][]Agent{{a, b}, {b, a}} {
-		if m := Build(list, now); m.Overlay.Name != "first" || m.MoreNeedYou != 1 {
-			t.Errorf("order %s%s: overlay %q more %d", list[0].Window, list[1].Window, m.Overlay.Name, m.MoreNeedYou)
-		}
-	}
 }
 
 func TestNextHold(t *testing.T) {
@@ -661,29 +671,10 @@ func TestBuildLongChain(t *testing.T) {
 	}
 }
 
-// The wall clock stepped back after the agent began to wait: a start in the future counts as passed, so the overlay opens.
-func TestClockStepBackOpensOverlay(t *testing.T) {
-	l := []Agent{{Window: "w", Name: "x", State: "needs_input", StateAt: now.Add(4 * time.Hour).UnixNano()}}
-	if Build(l, now).Overlay == nil {
-		t.Error("a wait that starts in the future holds the overlay")
-	}
-}
-
 // A state that stillboard does not know counts as active, shows as its own word and opens no overlay.
 func TestUnknownState(t *testing.T) {
 	m := Build([]Agent{{Window: "a", Name: "a", State: "unknown", StateAt: now.Add(-time.Hour).UnixNano()}, ag("b", "b", "idle", time.Hour)}, now)
 	if m.Active != 1 || m.Overlay != nil || m.Rows[0].Word != Unknown || m.Rows[1].Word != Idle || m.Counts != [3]int{} {
 		t.Errorf("model %+v", m)
-	}
-}
-
-// A question of a pane that its lead marked quiet opens no overlay. An approval of that pane still does.
-func TestQuietQuestionNoOverlay(t *testing.T) {
-	for by, want := range map[string]bool{"question": false, "approval": true} {
-		a := ag("1", "q", "needs_input", time.Minute)
-		a.Quiet, a.BlockedBy = true, by
-		if got := Build([]Agent{a}, now).Overlay != nil; got != want {
-			t.Errorf("quiet %s: overlay %v, want %v", by, got, want)
-		}
 	}
 }

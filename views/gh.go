@@ -17,7 +17,7 @@ const (
 	GHOK        GHState = iota // the run gave data
 	GHOffline                  // any other failure, such as no network
 	GHMissing                  // gh is not installed
-	GHNoLogin                  // gh exits with code 4: no login
+	GHNoLogin                  // gh exits with code 4, or GitHub refuses the token (401)
 	GHRateLimit                // the answer or the error text names a rate limit
 )
 
@@ -53,6 +53,8 @@ func GHFailure(err error, out []byte) GHState {
 	case errors.Is(err, exec.ErrNotFound):
 		return GHMissing
 	case isExit && ee.ExitCode() == 4:
+		return GHNoLogin
+	case strings.Contains(text, "bad credentials") || strings.Contains(text, "http 401"): // an expired or revoked token
 		return GHNoLogin
 	case strings.Contains(text, "rate limit") || strings.Contains(text, "rate_limited"):
 		return GHRateLimit

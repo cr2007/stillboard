@@ -28,7 +28,7 @@ func (Agents) Next(time.Time) time.Time { return time.Time{} }
 
 // Bar gives the title and the "updated" time of the rows.
 func (a Agents) Bar(now time.Time) (string, string) {
-	return "Agents", "updated " + a.at(now).Format("15:04")
+	return "Agents", board.Updated(a.at(now))
 }
 
 // Paint draws the compact agent rows in box, or the tuios notice when Down is set.

@@ -48,10 +48,10 @@ func TestStamp(t *testing.T) {
 // Agents paints the rows at At, so a fetch of another quadrant paints the same "updated" time. Down paints the notice.
 func TestAgentsAt(t *testing.T) {
 	at := now.Add(-20 * time.Minute)
-	if _, in := (Agents{At: at}).Bar(now); in != "updated 14:12" {
+	if _, in := (Agents{At: at}).Bar(now); in != "updated Mon 14:12" {
 		t.Errorf("with At: %q", in)
 	}
-	if _, in := (Agents{}).Bar(now); in != "updated 14:32" {
+	if _, in := (Agents{}).Bar(now); in != "updated Mon 14:32" {
 		t.Errorf("no At: %q", in)
 	}
 	c := screen.NewSize(400, 200, false)

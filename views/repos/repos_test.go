@@ -101,10 +101,10 @@ func TestSortAndCI(t *testing.T) {
 	if fmt.Sprint(got) != want {
 		t.Errorf("got %v\nwant %s", got, want)
 	}
-	if line, prs, issues, stars := topLine(v.repos); line != "1 repo failing, 1 running" || prs != 4 || issues != 4 || stars != 68 {
+	if line, prs, issues, stars := topLine(v.repos, false); line != "1 repo failing, 1 running" || prs != 4 || issues != 4 || stars != 68 {
 		t.Errorf("top: %q %d %d %d", line, prs, issues, stars)
 	}
-	if line, _, _, _ := topLine(nil); line != "No active repos" {
+	if line, _, _, _ := topLine(nil, false); line != "No active repos" {
 		t.Errorf("no repos: %q", line)
 	}
 }
@@ -273,5 +273,47 @@ func TestGraphQLError(t *testing.T) {
 	}
 	if v.st != views.GHRateLimit || len(v.repos) != 6 || !v.Next(later).Equal(later.Add(every)) {
 		t.Errorf("state %d, %d repos, next %v", v.st, len(v.repos), v.Next(later))
+	}
+}
+
+// An answer with no repositories part is an error: the view keeps its list. A bad token says that a login is needed.
+// HTML or cut JSON with exit code 0 also keeps the data and says offline.
+func TestBadAnswerKeepsData(t *testing.T) {
+	for _, c := range []struct {
+		body string
+		want views.GHState
+	}{
+		{`{}`, views.GHOffline}, {`{"data":null}`, views.GHOffline}, {`{"data":{"viewer":null}}`, views.GHOffline},
+		{`{"data":{"viewer":{}}}`, views.GHOffline}, {`{"message":"Server Error"}`, views.GHOffline},
+		{`{"message":"Bad credentials","status":"401"}`, views.GHNoLogin},
+		{`<html>login</html>`, views.GHOffline}, {`{"data":{"viewer":{"reposi`, views.GHOffline},
+	} {
+		v := fetched(t, Config{})
+		v.run = fake([]byte(c.body), nil)
+		if err := v.Fetch(context.Background(), now.Add(time.Hour)); err == nil || v.st != c.want || len(v.repos) != 6 {
+			t.Errorf("%s: err %v, state %d, %d repos", c.body, err, v.st, len(v.repos))
+		}
+	}
+}
+
+// With a full page of 40 repositories that ends inside the active days, older active repositories can be missing:
+// the line must not say that no CI fails.
+func TestCappedLine(t *testing.T) {
+	for _, c := range []struct {
+		n    int
+		days int // the days since the push of the last (oldest) repository
+		want string
+	}{{pageSize, 5, "No failures in newest 40"}, {pageSize - 1, 5, "No CI failures"}, {pageSize, 40, "No CI failures"}} {
+		var ns []string
+		for i := range c.n {
+			ns = append(ns, node1(fmt.Sprint("r", i), "Go", "SUCCESS", min(i, c.days), 0, 0, 0))
+		}
+		v := New(Config{}, fake(reply1(100, ns...), nil))
+		if err := v.Fetch(context.Background(), now); err != nil {
+			t.Fatal(err)
+		}
+		if line, _, _, _ := topLine(v.repos, v.capped); line != c.want {
+			t.Errorf("%d repos, last %d days old: %q, want %q", c.n, c.days, line, c.want)
+		}
 	}
 }

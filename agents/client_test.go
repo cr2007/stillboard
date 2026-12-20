@@ -113,3 +113,13 @@ func TestListRefusesLongLine(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// A reply with no "agents" field (a wrong or newer peer) is an error, not an empty list.
+func TestListNoAgentsField(t *testing.T) {
+	for _, r := range []string{`{"id":1,"result":{}}`, `{"id":1,"result":{"rows":[]}}`, `{"id":1,"result":null}`} {
+		path, _ := fakeServer(t, r)
+		if l, err := List(t.Context(), path); err == nil {
+			t.Errorf("%s: no error, %d agents", r, len(l))
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/internal/golden"
 )
 
@@ -225,5 +226,22 @@ func TestOverlayActLine(t *testing.T) {
 		if !shows(c, tc.x, tc.top, tc.x1, screen.LabelBase, tc.want) {
 			t.Errorf("%dx%d buttons %v: the last line is not %q", tc.w, tc.h, tc.buttons, tc.want)
 		}
+	}
+}
+
+// A question in a script that the fonts do not have shows a short English text, not an empty line.
+func TestOverlayQuestionNoGlyph(t *testing.T) {
+	ink := func(msg string) (n int) {
+		c := screen.NewSize(800, 480, false)
+		Overlay(c, agents.Agent{Window: "w", Message: msg}, "web", 0, now, true, false)
+		for y := 110 + 60; y < 110+96; y++ { // the question line
+			for x := 110; x < 690; x++ {
+				n += int(c.ColorIndexAt(x, y))
+			}
+		}
+		return
+	}
+	if h, th := ink("क्या मैं जारी रखूँ"), ink("ดำเนินการต่อไหม"); h == 0 || h != th { // both show the same English text
+		t.Errorf("ink: Hindi %d, Thai %d", h, th)
 	}
 }

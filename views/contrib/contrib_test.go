@@ -276,3 +276,18 @@ func TestFirstFetchFails(t *testing.T) {
 		}
 	}
 }
+
+// gh can give HTML or cut JSON with exit code 0. The view keeps its data and says offline.
+func TestBadBodyKeepsData(t *testing.T) {
+	for _, body := range []string{"<html>login</html>", `{"data":{"viewer":{"contributionsCol`} {
+		v := New(ok200)
+		if err := v.Fetch(context.Background(), now); err != nil {
+			t.Fatal(err)
+		}
+		n := len(v.days)
+		v.run = func(context.Context, ...string) ([]byte, error) { return []byte(body), nil }
+		if err := v.Fetch(context.Background(), now.Add(time.Hour)); err == nil || len(v.days) != n || v.fail != views.GHOffline {
+			t.Errorf("%q: err %v, %d days of %d, state %d", body, err, len(v.days), n, v.fail)
+		}
+	}
+}

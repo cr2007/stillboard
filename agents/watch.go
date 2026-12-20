@@ -46,7 +46,7 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 		req += fmt.Sprintf(`,"after_seq":%d,"boot_id":%s`, from.Seq, b)
 	}
 	req += "}}\n"
-	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	conn.SetDeadline(time.Now().Add(callWait))
 	if _, err := conn.Write([]byte(req)); err != nil {
 		return end(from, fmt.Errorf("tuios request: %w", err))
 	}

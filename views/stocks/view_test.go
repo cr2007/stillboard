@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -75,7 +76,7 @@ func okHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestChangeAndPercent(t *testing.T) {
-	s, o, err := parse([]byte(body("X", []string{"2026-12-03", "2026-12-04"}, []float64{200, 190})))
+	s, o, err := parse([]byte(body("X", []string{"2026-12-03", "2026-12-04"}, []float64{200, 190})), "")
 	if err != nil || o != okData {
 		t.Fatal(err, o)
 	}
@@ -135,7 +136,7 @@ func TestEditFetchesOnlyNewSymbols(t *testing.T) {
 func TestParseRefusesBadCloses(t *testing.T) {
 	for _, c := range []string{"NaN", "Inf", "-Inf", "0", "-3.5", "1e300", "1e12", "x"} {
 		b := `{"Time Series (Daily)": {"2026-12-04": {"4. close": "` + c + `"}, "2026-12-03": {"4. close": "10.0"}}}`
-		if _, oc, err := parse([]byte(b)); oc != errUnknown || err == nil {
+		if _, oc, err := parse([]byte(b), ""); oc != errUnknown || err == nil {
 			t.Errorf("close %q: outcome %v, err %v", c, oc, err)
 		}
 	}
@@ -673,12 +674,135 @@ func TestLoadLimits(t *testing.T) {
 func TestParseKeepsNewest30(t *testing.T) {
 	for _, n := range []int{30, 31, 40} {
 		days, cl := walk(3, 50, n, fri)
-		s, _, _ := parse([]byte(body("X", days, cl)))
+		s, _, _ := parse([]byte(body("X", days, cl)), "")
 		if len(s.dates) != 30 || len(s.closes) != 30 {
 			t.Fatalf("%d dates: kept %d dates, %d closes", n, len(s.dates), len(s.closes))
 		}
 		if s.dates[0] != days[n-30] || s.dates[29] != days[n-1] || s.closes[29] != math.Round(cl[n-1]*1e4)/1e4 {
 			t.Errorf("%d dates: first %s, last %s at %v", n, s.dates[0], s.dates[29], s.closes[29])
 		}
+	}
+}
+
+// Symbol B has no answer for 3 weeks. Its tile shows the date of its own last close, not the one of the bar.
+func TestOldTileShowsOwnDate(t *testing.T) {
+	at := fri
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("symbol") == "B.BSE" && at.After(fri) {
+			fmt.Fprint(w, `{"Error Message": "Invalid API call."}`)
+			return
+		}
+		days, cl := walk(1, 100, 40, at)
+		fmt.Fprint(w, body(r.URL.Query().Get("symbol"), days, cl))
+	}, "A.BSE", "B.BSE")
+	for _, d := range []int{0, 21} {
+		at = fri.AddDate(0, 0, d)
+		if err := v.Fetch(context.Background(), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ts := v.snapshot()
+	markOld(ts)
+	if ts[0].old != "" || ts[1].old != "4 Dec" || pctText(ts[1]) != "4 Dec" || strings.HasSuffix(pctText(ts[0]), "Dec") {
+		t.Errorf("old marks %q %q, texts %q %q", ts[0].old, ts[1].old, pctText(ts[0]), pctText(ts[1]))
+	}
+}
+
+// A page that is not an answer, with HTTP 200, for every symbol is a failed pass: the old data stays, and a new try
+// comes in 30 min. A symbol that the source names as unknown is not a failure.
+func TestBadBodyIsFailure(t *testing.T) {
+	for _, bad := range []string{"<html>maintenance</html>", "{}", `{"Meta Data":{},"Time Series (Daily)":{}}`} {
+		down := false
+		v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+			if down {
+				fmt.Fprint(w, bad)
+				return
+			}
+			okHandler(w, r)
+		}, "A.BSE", "B.BSE")
+		v.Fetch(context.Background(), fri)
+		down = true
+		next := fri.AddDate(0, 0, 3)
+		if err := v.Fetch(context.Background(), next); err == nil || v.st != stOffline || len(v.ticks[0].closes) == 0 || !v.Next(next).Equal(next.Add(30*time.Minute)) {
+			t.Errorf("%s: err %v, state %d, next %v", bad, err, v.st, v.Next(next))
+		}
+	}
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"Error Message": "Invalid API call."}`) }, "NOPE")
+	if err := v.Fetch(context.Background(), fri); err != nil || v.st != stOK {
+		t.Errorf("an unknown symbol: err %v, state %d", err, v.st)
+	}
+}
+
+// The source answers for another symbol than the request: the tile keeps its data.
+func TestOtherSymbolRefused(t *testing.T) {
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		days, cl := walk(1, 100, 40, fri)
+		fmt.Fprint(w, body("OTHER", days, cl))
+	}, "AAPL")
+	if err := v.Fetch(context.Background(), fri); err == nil || v.ticks[0].hasData() {
+		t.Errorf("err %v, tile has data %v", err, v.ticks[0].hasData())
+	}
+	if _, oc, _ := parse([]byte(body("aapl", []string{"2026-12-04"}, []float64{1})), "AAPL"); oc != okData {
+		t.Errorf("the same symbol in another case: outcome %v", oc)
+	}
+}
+
+// A US symbol fetched soon after 16:30 New York, before the source has that close, asks again the same evening.
+// It asks again at most twice, and it does not skip the weekend before it has the close.
+func TestFetchJustAfterClose(t *testing.T) {
+	end := time.Date(2026, 12, 3, 12, 0, 0, 0, utc) // Thursday is the newest close
+	n := 0
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		n++
+		days, cl := walk(1, 100, 40, end)
+		fmt.Fprint(w, body("AAPL", days, cl))
+	}, "AAPL")
+	at := time.Date(2026, 12, 4, 16, 35, 0, 0, newYork)
+	if err := v.Fetch(context.Background(), at); err != nil {
+		t.Fatal(err)
+	}
+	if next := v.Next(at); !next.Equal(at.Add(time.Hour)) {
+		t.Fatalf("next try %v, want in 1 h", next)
+	}
+	end = end.AddDate(0, 0, 1) // the Friday close comes
+	at = at.Add(time.Hour)
+	if err := v.Fetch(context.Background(), at); err != nil || n != 2 {
+		t.Fatal(err, n)
+	}
+	if next := v.Next(at); next.Before(at.Add(2 * time.Hour)) {
+		t.Errorf("with the close in, the next try is %v", next)
+	}
+	v.Fetch(context.Background(), at.AddDate(0, 0, 1)) // Saturday: no new close
+	if n != 2 {
+		t.Errorf("%d requests, the weekend asked again", n)
+	}
+}
+
+// The context ends right after the last answer came. The pass still returns the cancel, and keeps the answer. The
+// transport cancels after it makes the answer, so no race decides what the client sees.
+func TestCancelAfterLastAnswer(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	v, _ := newTest(t, okHandler, "A.BSE")
+	days, cl := walk(1, 100, 40, fri)
+	v.client = &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		cancel()
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body("A.BSE", days, cl)))}, nil
+	})}
+	if err := v.Fetch(ctx, fri); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v, want context.Canceled", err)
+	}
+	if !v.ticks[0].hasData() || !v.last.IsZero() {
+		t.Errorf("answer kept %v, state changed %v", v.ticks[0].hasData(), !v.last.IsZero())
+	}
+}
+
+// LoadKey reads at most 4 KiB of the file that it opened and checked.
+func TestLoadKeyLimit(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "stocks.key"), []byte(strings.Repeat("k", 10000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if k, err := LoadKey(dir); err != nil || len(k) != 4096 {
+		t.Errorf("key of %d bytes, err %v", len(k), err)
 	}
 }

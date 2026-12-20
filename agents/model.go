@@ -187,7 +187,9 @@ func Build(list []Agent, now time.Time) Model {
 		m.dup[a.label()]++
 		if w := word(*a); w != Idle {
 			m.Active++
-			m.Counts[w]++
+			if w < Unknown {
+				m.Counts[w]++
+			}
 		}
 		if a.State == "needs_input" {
 			m.Waiting++
@@ -476,16 +478,17 @@ func (m Model) Label(a Agent) string {
 func (a Agent) label() string {
 	switch {
 	case a.Name != "":
-		return a.Name
+		return Mask(a.Name)
 	case a.Folder() != "":
 		return a.Folder()
 	}
 	return a.ShortID()
 }
 
-// needsInput says if an agent counts for the overlay (needs_input, not focused) and if it is
-// held (a known time less than Hold old). Both Build rules use it, so they cannot drift.
+// needsInput says if an agent counts for the overlay (needs_input, not focused, no question of a quiet pane) and if it is
+// held (a known time less than Hold old, and not in the future). Both Build rules use it, so they cannot drift.
 func needsInput(a Agent, now time.Time) (waits, held bool) {
-	waits = a.State == "needs_input" && !a.Focused
-	return waits, waits && a.StateAt != 0 && now.UnixNano()-a.StateAt < int64(Hold)
+	waits = a.State == "needs_input" && !a.Focused && !(a.Quiet && a.BlockedBy == "question")
+	age := now.UnixNano() - a.StateAt // a start in the future (the clock stepped back) counts as passed
+	return waits, waits && a.StateAt != 0 && age >= 0 && age < int64(Hold)
 }

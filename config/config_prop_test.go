@@ -88,6 +88,7 @@ func TestFileProp(t *testing.T) {
 		defer os.RemoveAll(filepath.Dir(p))
 		f := &File{Path: p}
 		good, changed, mod := Default(), false, time.Unix(1_800_000_000, 0)
+		exists, goneOnce := false, false // the last Get read a file; one Get found it missing and kept the old settings (A56)
 		write := func(b []byte) {
 			os.RemoveAll(p)
 			if err := os.WriteFile(p, b, 0o600); err != nil {
@@ -110,16 +111,22 @@ func TestFileProp(t *testing.T) {
 				c, err := f.Get()
 				st, serr := os.Stat(p)
 				switch {
-				case serr != nil: // missing: the defaults
-					good = Default()
+				case serr != nil: // missing: the old settings once, then the defaults
+					if exists && !goneOnce {
+						goneOnce = true
+					} else {
+						good, exists = Default(), false
+					}
 					if err != nil || !reflect.DeepEqual(c, good) {
 						t.Fatalf("missing file: %+v, %v", c, err)
 					}
 				case st.IsDir(): // unreadable: the last good config and an error at each Get
+					goneOnce = false
 					if err == nil || !reflect.DeepEqual(c, good) {
 						t.Fatalf("unreadable file: %+v, %v", c, err)
 					}
 				case changed:
+					goneOnce, exists = false, true
 					b, _ := os.ReadFile(p)
 					want, perr := Parse(b)
 					if perr == nil {
@@ -129,6 +136,7 @@ func TestFileProp(t *testing.T) {
 						t.Fatalf("changed file %q: %+v, %v; want %+v", b, c, err, good)
 					}
 				default: // no change: the same config, no error again
+					goneOnce = false
 					if err != nil || !reflect.DeepEqual(c, good) {
 						t.Fatalf("unchanged file: %+v, %v; want %+v", c, err, good)
 					}

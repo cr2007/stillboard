@@ -86,8 +86,19 @@ func TestFileGet(t *testing.T) {
 		t.Fatalf("again: %+v %v", c, err)
 	}
 	os.Remove(p)
+	if c, err := f.Get(); err != nil || c.Display.Mode != "held" {
+		t.Fatalf("removed for one read (an editor moves the file): %+v %v", c, err) // A56
+	}
+	os.WriteFile(p, []byte(`{"display":{"mode":"held"}}`), 0o644)
+	if c, err := f.Get(); err != nil || c.Display.Mode != "held" {
+		t.Fatalf("the file came back: %+v %v", c, err)
+	}
+	os.Remove(p)
+	if c, err := f.Get(); err != nil || c.Display.Mode != "held" {
+		t.Fatalf("a file that came back and went again: %+v %v", c, err)
+	}
 	if c, err := f.Get(); err != nil || !reflect.DeepEqual(c, Default()) {
-		t.Fatalf("removed: %+v %v", c, err)
+		t.Fatalf("removed for two reads: %+v %v", c, err)
 	}
 }
 

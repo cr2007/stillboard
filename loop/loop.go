@@ -278,6 +278,7 @@ type loop struct {
 	lost      bool // tuios went down while a data view showed an overlay: the view gets the notice too
 
 	waiting, chirp bool // a frame waits to be sent, with a chirp
+	rechirp        bool // the chirp of the last sent frame failed: it goes with the next one, once
 	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
 	sendAt         time.Time
 	skip           string // the last skip in the log, so a skip that goes on logs once
@@ -349,8 +350,8 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		return nil
 	case view == "agents" || l.lost:
 		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
-	case !l.views.Ready(view):
-		l.settle() // no frame until the first fetch of the view ends
+	case !l.views.Ready(view) && m.Overlay == nil && l.shown.Overlay == nil:
+		l.settle() // no frame until the first fetch of the view ends, but an overlay opens and closes
 		l.logSkip(view+" view has no data yet", time.Time{})
 		if force != "" {
 			// Run clears Busy after this pass: report it first, so the window sees the press end with this error
@@ -517,7 +518,8 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	l.skip = ""
 	l.connecting()
 	begin := time.Now()
-	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), Chirp: l.chirp, FullAfter: l.c.Display.FullAfter}
+	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), FullAfter: l.c.Display.FullAfter,
+		Chirp: l.chirp || l.rechirp && l.m.Overlay != nil}
 	f, sent, err := l.resend(ctx, draw, t, f, o)
 	l.lastTry = time.Now()
 	if errors.Is(err, display.ErrNotMono) {
@@ -539,6 +541,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	l.retry.Sent()
 	l.last, l.lastSent, l.shownAt, l.agentsAt, l.shown = f.Idx, l.lastTry, t, at, l.m
 	l.settle()
+	l.rechirp = sent.ChirpErr != nil && !l.rechirp
 	l.st.Frame, l.st.FrameAt, l.st.Refresh, l.st.Secs = f.Canvas, t, sent.Refresh.String(), time.Since(begin).Seconds()
 	if sent.Refresh == opendisplay.Unchanged {
 		l.log.Print("frame unchanged on the display")

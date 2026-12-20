@@ -251,6 +251,27 @@ func TestDataViewWaitsForFetch(t *testing.T) {
 	})
 }
 
+// The first fetch of the shown view hangs: a NEEDS YOU overlay does not wait for it, and it also closes before it.
+func TestOverlayBeforeFirstFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "repos")
+		testView("repos").gate = make(chan struct{})
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("x", "needs_input", time.Minute))
+		r.fire()
+		r.at(time.Minute)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
+		r.fire()
+		r.at(90 * time.Second) // the fetch limit is 2 min
+		r.wantTimes(t, 5*time.Second, time.Minute)
+		if !r.sends()[0].o.Chirp {
+			t.Fatal("no chirp")
+		}
+	})
+}
+
 // A fetch of the shown view is a tick: a change in its time values sends with no agent at work. A fetch of a view
 // that does not show is not: the age of a working agent waits for the agent tick.
 func TestViewTick(t *testing.T) {

@@ -39,6 +39,7 @@ type fakeDisplay struct {
 	block  time.Duration // the first Send takes this long
 	resize *display.Size // the first Send changes the size to this and returns ErrSize
 	chirps int
+	deaf   bool // a chirp with a frame fails
 	volume []int
 	actErr error // Chirp and SetVolume fail with actErr
 }
@@ -81,7 +82,11 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 	if err = cmp.Or(ctx.Err(), err); err != nil {
 		return display.Sent{}, err
 	}
-	return display.Sent{MV: 3730, Seen: time.Now()}, nil
+	sent := display.Sent{MV: 3730, Seen: time.Now()}
+	if d.deaf && o.Chirp {
+		sent.ChirpErr = errors.New("no response in time")
+	}
+	return sent, nil
 }
 
 func (d *fakeDisplay) Close() error {
@@ -337,6 +342,39 @@ func TestNeedsYouSkipsGap(t *testing.T) {
 		}
 		noChirp(t, r, 25*time.Second)
 	})
+}
+
+// A chirp that fails with a good frame goes with the next frame, once, and not when the person answered.
+func TestFailedChirpGoesAgain(t *testing.T) {
+	t.Parallel()
+	const m = time.Minute
+	for _, answer := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.d.deaf = true
+			r.run(t)
+			r.at(m)
+			r.tu.add(ag("x", "needs_input", m))
+			r.fire()
+			want := []time.Duration{m, 5 * m} // the agent tick sends the next frame
+			if answer {
+				r.at(2 * m)
+				r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
+				r.fire()
+				want = want[:1]
+			}
+			r.at(21 * m)
+			var got []time.Duration
+			for _, s := range r.sends() {
+				if s.o.Chirp {
+					got = append(got, s.at)
+				}
+			}
+			if !slices.Equal(got, want) || len(r.sends()) < 5 {
+				t.Fatalf("answer %v: chirps at %v of %d sends, want %v", answer, got, len(r.sends()), want)
+			}
+		})
+	}
 }
 
 func TestAnswerInHold(t *testing.T) {

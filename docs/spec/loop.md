@@ -67,7 +67,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | A press that the tracker sees down gives its action (not the first report after the start). | `Tracker.Feed` | `Buttons` PressActs |
 | A press seen in both sources, or in many adverts, gives one action. | `Tracker.Feed` | `Buttons` NoPhantom |
 | The overlay agent waits for input, is not focused, and waited 20 s (Hold) or has no start time. | `agents.Build`, `needsInput` | `Loop` HoldKept |
-| A chirp needs a new overlay wait, `alerts.chirp` on, and `alerts.gap_min` since the last chirp. | `Chirps.Decide` | not modelled |
+| A chirp needs a new overlay wait, `alerts.chirp` on, and `alerts.gap_min` since the last chirp. One that fails goes with the next frame, once. | `Chirps.Decide`, `loop.send` | not modelled |
 
 ## Liveness
 

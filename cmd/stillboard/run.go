@@ -80,6 +80,7 @@ func run(args []string, stderr io.Writer) int {
 // quits at once; SIGHUP stays caught. When body has not returned wait after ctx ends, serve logs and calls exit(1):
 // the library Update ignores ctx, so only this ends a send that was in progress at the signal.
 func serve(ctx context.Context, stop func(), log *log.Logger, wait time.Duration, exit func(int), body func() error) int {
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE) // a closed stderr (tee ended) must not kill run before the stop frame
 	done := make(chan struct{})
 	defer close(done)
 	unhook := context.AfterFunc(ctx, func() {

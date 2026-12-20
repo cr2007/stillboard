@@ -36,6 +36,9 @@ var newDisplay = func(dir, lockPath string) loop.Display { return display.NewLin
 // stopWait is how long a quit waits for the stop frame. A test of [Run] shortens it.
 var stopWait = loop.StopWait
 
+// lockWait is how long a start waits for a busy instance lock: after a crash the watchdog holds it while it sends.
+var lockWait = watchdog.Wait
+
 // runService is the service of the running app, for a test of [Run].
 var runService *Service
 
@@ -43,6 +46,7 @@ var runService *Service
 // A second start shows the window of the first. stderr gets the errors before the log file opens, and the log.
 func Run(stderr io.Writer) int {
 	// Step 1: take the single-instance lock and find the paths.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE) // a closed stderr must not kill the app: the board would stop
 	if runtime.GOOS == "linux" {
 		runtimeDir("/run/user/" + strconv.Itoa(os.Getuid()))
 	}
@@ -145,7 +149,7 @@ func Run(stderr io.Writer) int {
 		}
 		// Step 4.2: take the instance lock and start the loop.
 		var err error
-		release, err = lock.Try(path) // here, not before Run: mygo generate runs main up to Run
+		release, err = tryLock(path, logger) // here, not before Run: mygo generate runs main up to Run
 		if errors.Is(err, lock.ErrBusy) {
 			err = errors.New("stillboard is already running")
 		}
@@ -225,6 +229,22 @@ func Run(stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// tryLock takes the instance lock. A busy lock can be the one of the watchdog of a crash, so it waits for [lockWait].
+// The wait ends at once for a lock that is free or has another error.
+func tryLock(path string, logger *log.Logger) (func(), error) {
+	end := time.Now().Add(lockWait)
+	for waited := false; ; waited = true {
+		release, err := lock.Try(path)
+		if !errors.Is(err, lock.ErrBusy) || time.Now().After(end) {
+			return release, err
+		}
+		if !waited {
+			logger.Printf("the instance lock is busy: waiting up to %g s for it", lockWait.Seconds())
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // appOrigin is the origin the window loads "/" from: MyGo's dev server in `mygo dev`, else its frontend scheme.

@@ -73,18 +73,22 @@ type proc struct {
 // start runs a case in its own folders. env adds variables; a later one wins.
 func start(t *testing.T, name string, env ...string) *proc {
 	t.Helper()
-	bin := childBinary(t)
+	return startIn(t, childBinary(t), name, append(freshEnv(t), env...), nil)
+}
+
+// freshEnv gives the variables for an app with its own config, cache and runtime folders.
+func freshEnv(t *testing.T) []string {
+	t.Helper()
 	dir := t.TempDir()
 	run := filepath.Join(dir, "run")
 	if err := os.Mkdir(run, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	base := append(os.Environ(), "XDG_RUNTIME_DIR="+run, "XDG_CACHE_HOME="+filepath.Join(dir, "cache"),
+	return append(os.Environ(), "XDG_RUNTIME_DIR="+run, "XDG_CACHE_HOME="+filepath.Join(dir, "cache"),
 		"XDG_CONFIG_HOME="+filepath.Join(dir, "config"), "XDG_STATE_HOME="+filepath.Join(dir, "state"),
 		"XDG_DATA_HOME="+filepath.Join(dir, "data"), "HOME="+dir, "TUIOS_SOCKET="+filepath.Join(dir, "none.sock"),
 		"APPIMAGE=", "APPDIR=", "DBUS_SYSTEM_BUS_ADDRESS=unix:path="+filepath.Join(dir, "nobus"),
 		"WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1")
-	return startIn(t, bin, name, append(base, env...), nil)
 }
 
 // startIn runs a case with the exact environment env. argv replaces the command when it is not nil.
@@ -361,4 +365,43 @@ func TestRunThemeHandEdit(t *testing.T) {
 	t.Parallel()
 	_, out := start(t, "themeedit").wait(t)
 	want(t, out, []string{"theme after the hand edit: dark"})
+}
+
+// A closed reader of stderr (a tee that ended, a parent that died) must not kill the app at its next log line (A36).
+func TestRunBrokenStderr(t *testing.T) {
+	t.Parallel()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(childBinary(t), "-test.run=^$")
+	cmd.Env = append(freshEnv(t), "SB_CASE=idle")
+	cmd.Stderr = w
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	r.Close() // the reader ends before the first log line of the app
+	ms(1500)
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("the app ended with %v", err)
+	}
+}
+
+// A start just after a crash waits for the watchdog, which holds the instance lock while it sends, and then runs
+// (A31, L49).
+func TestRunStartAfterCrash(t *testing.T) {
+	t.Parallel()
+	p := start(t, "idle", "SB_WATCHDOG_HOLDS=1s")
+	ms(2500)
+	_ = p.cmd.Process.Kill()
+	ms(300)
+	second := p.again(t, "second", "")
+	code, out := second.wait(t)
+	want(t, out, []string{"second start runs"}, "already running")
+	if code != 0 {
+		t.Errorf("exit %d", code)
+	}
+	_, _ = p.wait(t)
 }

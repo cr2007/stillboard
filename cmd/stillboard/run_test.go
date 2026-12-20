@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -96,34 +97,38 @@ func (s *syncBuf) String() string {
 	return s.b.String()
 }
 
-// serveChild is the child side of a signal test: it runs serve with the real quit signals and a stop frame that takes
-// frame, then exits. [startChild] starts it.
-func serveChild(frame time.Duration) {
+// serveChild is the child side of a signal test: it runs serve with the real quit signals and exits. Its stop frame
+// lasts until stdin ends: the parent closes it after its last signal. [startChild] starts it.
+func serveChild() {
 	ctx, stop := signal.NotifyContext(context.Background(), quitSignals...)
 	defer stop()
 	os.Stdout.WriteString("ready\n") // the parent sends the signals only now
 	os.Exit(serve(ctx, stop, log.New(os.Stderr, "", 0), 10*time.Second, os.Exit, func() error {
 		<-ctx.Done()
-		time.Sleep(frame) // the stop frame
+		_, _ = io.Copy(io.Discard, os.Stdin) // the stop frame
 		os.Stdout.WriteString("stop frame sent\n")
 		return nil
 	}))
 }
 
 // startChild runs the test binary again with only the test name and with env set to 1, and waits for the ready line
-// of [serveChild]. A fixed sleep is not enough on a slow runner: a SIGHUP that comes before the child calls Notify is
+// of [serveChild]. Close in to end the stop frame of the child. A fixed sleep is not enough on a slow runner: a SIGHUP that comes before the child calls Notify is
 // lost where the parent ignores SIGHUP (the CI runners do), and the child then waits for ever.
-func startChild(t *testing.T, name, env string) (*exec.Cmd, *syncBuf) {
+func startChild(t *testing.T, name, env string) (cmd *exec.Cmd, out *syncBuf, in io.Closer) {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^"+name+"$")
+	cmd = exec.Command(os.Args[0], "-test.run=^"+name+"$")
 	cmd.Env = append(os.Environ(), env+"=1")
-	out := &syncBuf{}
+	out = &syncBuf{}
 	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Start(); err != nil {
+	in, err := cmd.StdinPipe()
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	waitOutput(t, cmd, out, "ready")
-	return cmd, out
+	return cmd, out, in
 }
 
 // waitOutput waits up to 30 s until out holds text. Else it kills cmd and fails t.
@@ -260,18 +265,19 @@ func TestQuitOnHangup(t *testing.T) {
 // sends one to the old foreground group when the shell exits. The stop frame must still go out.
 func TestServeTwoHangups(t *testing.T) {
 	if os.Getenv("STILLBOARD_HUP_CHILD") == "1" {
-		serveChild(300 * time.Millisecond)
+		serveChild()
 	}
 	if runtime.GOOS == "windows" {
 		t.Skip("no SIGHUP on Windows")
 	}
-	cmd, out := startChild(t, "TestServeTwoHangups", "STILLBOARD_HUP_CHILD")
+	cmd, out, in := startChild(t, "TestServeTwoHangups", "STILLBOARD_HUP_CHILD")
 	for range 2 {
 		if err := cmd.Process.Signal(syscall.SIGHUP); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	in.Close()
 	if err := waitExit(t, cmd, out); err != nil || !strings.Contains(out.String(), "stop frame sent") {
 		t.Fatalf("exit %v, output %q; want exit 0 and the stop frame", err, out.String())
 	}

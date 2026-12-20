@@ -6,18 +6,20 @@ import (
 	"strings"
 )
 
-// secretWord is a word that ends the name of a secret value: password, token, api key and so on.
-const secretWord = `pass(?:wd|word|phrase)?|pwd|secret|token|auth(?:orization)?|credentials?|api[_ -]?key|key|cookie|sig(?:nature)?`
+// secretWord is the name of a secret value: a word such as "token" with any text before it, or a short word such as "pass"
+// that starts the name, comes after a sign, or has a capital: "DB_PASS" and "dbPass", but not "compass".
+const secretWord = `(?:[A-Za-z0-9_.-]*(?:passwd|password|passphrase|secret|token|authorization|credentials?|cookie|signature|` +
+	`api[ -]key|key)|(?:[A-Za-z0-9_.-]*[0-9_.-])?(?:pass|pwd|auth|sig)|[A-Za-z0-9_.-]*(?-i:[a-z](?:Pass|Pwd|Auth|Sig)))`
 
 // secretValue is a value after a secret name: quoted (also a quote that tuios cut), a $(...) call, or one word.
 const secretValue = `(?:"[^"]*"|'[^']*'|["'][^\n]*|\$\([^)\n]*\)|[^\s'"]+)`
 
 var (
 	maskHeader = regexp.MustCompile(`(?i)((?:authorization|cookie)[ \t]*:[ \t]*)[^'"\n]+`)
-	maskAssign = regexp.MustCompile(`(?i)(["']?[A-Za-z0-9_.-]*(?:` + secretWord + `)["']?[ \t]*[=:][ \t]*)` + secretValue)
-	maskFlag   = regexp.MustCompile(`(?i)(--?[A-Za-z0-9_.-]*(?:` + secretWord + `)[ \t]+)(?:"[^"]*"|'[^']*'|["'][^\n]*|-?[^\s'"-]\S*)`)
+	maskAssign = regexp.MustCompile(`(?i)(["']?\b` + secretWord + `["']?[ \t]*[=:][ \t]*)` + secretValue)
+	maskFlag   = regexp.MustCompile(`(?i)(--?` + secretWord + `[ \t]+)(?:"[^"]*"|'[^']*'|["'][^\n]*|-?[^\s'"-]\S*)`)
 	// maskCaps is a shell variable in capitals with its value after a space, as in "set -x API_TOKEN value".
-	maskCaps   = regexp.MustCompile(`(\b[A-Z][A-Z0-9]*_[A-Z0-9_]*(?:` + strings.ToUpper(secretWord) + `)[ \t]+)` + secretValue)
+	maskCaps   = regexp.MustCompile(`(\b[A-Z][A-Z0-9]*_[A-Z0-9_]*(?:PASS|PASSWD|PASSWORD|PASSPHRASE|PWD|SECRET|TOKEN|AUTH|CREDENTIALS?|KEY|COOKIE)[ \t]+)` + secretValue)
 	maskBearer = regexp.MustCompile(`(?i)(bearer[ \t]+)[A-Za-z0-9._~+/=-]{8,}`)
 	maskUser   = regexp.MustCompile(`((?:^|\s)(?:-u|--user)(?:[ \t]+|=)?['"]?[^\s:'"]*:)[^\s'"]+`)            // curl -u user:pass
 	maskUserQ  = regexp.MustCompile(`((?:^|\s)(?:-u|--user)(?:[ \t]+|=)?['"][^'":]*:)[^'"\n]*`)               // curl -u 'user:two words'

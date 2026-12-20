@@ -62,7 +62,7 @@ func FuzzMask(f *testing.F) {
 func TestMaskTable(t *testing.T) {
 	const s = "Zq7hunter"
 	hide := []string{
-		"password: " + s, "passwd=" + s, "DB_PASS=" + s, "MYSQL_PWD=" + s, "GPG_PASSPHRASE=" + s,
+		"dbPass=" + s, "accessKey: " + s, "tailscale up --authkey=" + s, "password: " + s, "passwd=" + s, "DB_PASS=" + s, "MYSQL_PWD=" + s, "GPG_PASSPHRASE=" + s,
 		"gpg --batch --passphrase " + s + " -d f", "curl --pass " + s + " https://h", "AWS_CREDENTIALS=" + s,
 		"NPM_AUTH=" + s, "npm config set //r/:_auth=" + s, `api_key = "` + s + `"`, "mysql -u root -p" + s + " db",
 		"sshpass -p " + s + " ssh h", "redis-cli -u redis://:" + s + "@db:6379", "git clone https://" + s + "@example.com/x.git",
@@ -81,6 +81,7 @@ func TestMaskTable(t *testing.T) {
 	for _, in := range []string{
 		"pass the tests", "token count", "author: Sam", "git log --author sam", "cd /home/x/src/stillboard", "git push origin release-1.2",
 		"mkdir -p a/b && git log -u", "see https://example.com/a:b@c", "tests passed", "open the keyboard map",
+		"compass: north", "bypass=1", "MAX_RETRIES=3", "ssh -p 22 host", "docker run -p 8080:80 web",
 	} {
 		if got := Mask(in); got != in {
 			t.Errorf("false mask %q -> %q", in, got)

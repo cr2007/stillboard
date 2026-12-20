@@ -269,6 +269,42 @@ func TestDataViewTuiosDown(t *testing.T) {
 	})
 }
 
+// tuios goes down while the overlay is over a data view: the overlay must not close as if the person had answered. Like
+// on the board, nothing goes out for 5 min, then the notice. The view comes back with tuios, or with a view switch.
+func TestDataViewLosesTuiosInOverlay(t *testing.T) {
+	const m, s = time.Minute, time.Second
+	for _, back := range []bool{true, false} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.views(t, "stocks", "repos")
+			r.hooked()
+			r.run(t)
+			r.at(5 * s)
+			r.tu.add(ag("x", "needs_input", 0))
+			r.fire()
+			r.at(2 * m)
+			r.tu.mu.Lock()
+			r.tu.err = errors.New("tuios is not running")
+			r.tu.mu.Unlock()
+			r.fire()
+			r.at(10 * m)
+			r.wantTimes(t, 0, 25*s, 7*m)
+			notice := r.last(t).Frame
+			if back {
+				r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
+				r.fire()
+			} else {
+				r.do(Command{Do: "next"})
+			}
+			r.at(30 * m)
+			r.wantTimes(t, 0, 25*s, 7*m, 10*m)
+			if display.Same(notice, r.last(t).Frame) {
+				t.Fatal("the notice stays")
+			}
+		})
+	}
+}
+
 // The mashup has an agent quadrant: like the board, it sends no frame for the first 5 minutes that tuios is down.
 func TestMashupTuiosDown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

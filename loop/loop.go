@@ -28,7 +28,7 @@ import (
 
 const (
 	tickEvery = 5 * time.Minute
-	downAfter = 5 * time.Minute // tuios down this long gives the notice frame
+	downAfter = 5 * time.Minute  // tuios down this long gives the notice frame
 	listEvery = time.Minute      // the most time between two reads of the tuios list: no event tells of each change
 	downEvery = 10 * time.Second // the same while tuios is down
 )
@@ -252,9 +252,10 @@ type loop struct {
 	start     time.Time // the tick grid starts here
 	nextTick  time.Time
 	listed    []agents.Agent // the list of the last pass
-	m         agents.Model // the last built model; zero while tuios is down
-	overlay   string       // the window of the overlay of m, for the log; "" for none
+	m         agents.Model   // the last built model; zero while tuios is down
+	overlay   string         // the window of the overlay of m, for the log; "" for none
 	downSince time.Time
+	lost      bool // tuios went down while a data view showed an overlay: the view gets the notice too
 
 	waiting, chirp bool // a frame waits to be sent, with a chirp
 	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
@@ -304,12 +305,13 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	if down {
 		if l.downSince.IsZero() {
 			l.downSince = now
+			l.lost = l.shown.Overlay != nil && !l.views.Shows(view, "agents")
 			l.log.Print(err)
 		}
 		l.m = agents.Model{}
 	} else {
 		if !l.downSince.IsZero() {
-			l.downSince = time.Time{}
+			l.downSince, l.lost = time.Time{}, false
 			l.log.Print("tuios is back")
 		}
 		l.m = l.paged(agents.Build(list, now), view, now)
@@ -322,10 +324,10 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	switch {
 	case view == "agents" && !down:
 		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons) }
-	case down && l.views.Shows(view, "agents") && force == "" && now.Before(l.downSince.Add(downAfter)):
+	case down && (l.lost || l.views.Shows(view, "agents")) && force == "" && now.Before(l.downSince.Add(downAfter)):
 		l.settle() // while tuios is down, the agents send no frame but the notice
 		return nil
-	case view == "agents":
+	case view == "agents" || l.lost:
 		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
 	case !l.views.Ready(view):
 		l.settle() // no frame until the first fetch of the view ends
@@ -466,7 +468,7 @@ func (l *loop) setView(v string) {
 	if l.view != "" {
 		l.last = nil
 	}
-	l.view, l.st.View = v, v
+	l.view, l.st.View, l.lost = v, v, false
 }
 
 // logSkip logs why a pass sent nothing, and until when. It logs only a reason or time that differs from the last one.

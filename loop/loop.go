@@ -318,6 +318,9 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	if ctx.Err() != nil {
 		return nil
 	}
+	if !trig && !tick && !hold && force == "" && !l.waiting && agesOnly(l.listed, list) {
+		list = l.listed // a new age found by the list read waits for the tick; a new question is not only an age
+	}
 	changed := !reflect.DeepEqual(list, l.listed) // a change with no tuios event is a trigger too
 	l.listed = list
 	// a spent round also starts again after the tick time: a quiet board gets no trigger (spec/tla/Loop.tla Converge)
@@ -428,6 +431,22 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		return nil
 	}
 	return l.send(ctx, p, draw, now, at, f, force == "full")
+}
+
+// agesOnly reports whether now differs from old only in the StateAt of panes that do not wait for input.
+func agesOnly(old, now []agents.Agent) bool {
+	if len(old) != len(now) {
+		return false
+	}
+	for i, a := range now {
+		if a.State != "needs_input" {
+			a.StateAt = old[i].StateAt
+		}
+		if !reflect.DeepEqual(a, old[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // logOverlay logs when the overlay of the model opens, moves to another pane or closes. The pane name is masked.

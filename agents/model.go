@@ -476,7 +476,7 @@ func (m Model) Label(a Agent) string {
 func (a Agent) label() string {
 	switch {
 	case a.Name != "":
-		return a.Name
+		return Mask(a.Name)
 	case a.Folder() != "":
 		return a.Folder()
 	}

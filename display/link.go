@@ -28,6 +28,13 @@ const chirp = "C7:60 R:20 G7:80"
 // foundFor is how long a scan report is good for a connect. An older one: ble.Open scans again.
 const foundFor = time.Minute
 
+// The first read of the buttons gives their baseline. After a failed read, Poll connects for it: at once, then each
+// readEvery, readTries times for each send, because a connect costs battery.
+const (
+	readEvery = time.Minute
+	readTries = 3
+)
+
 // silentFor is how long the display can be silent: it sends a new advert each 60 s.
 const silentFor = 3 * time.Minute
 
@@ -61,6 +68,10 @@ type Link struct {
 	state    imaging.PartialState  // in memory only: it holds pane names and the overlay text
 	inputs   []config.BinaryInputs // the binary inputs of the last connect
 	reports  chan buttons.Report   // to Buttons
+
+	based  bool      // a ReadMSD went to Buttons in this run
+	reads  int       // the connects of Poll for the baseline since the last send
+	readAt time.Time // the last of them
 
 	heard atomic.Pointer[time.Time] // the last sign of the display: a connect, an advert or ReadMSD
 
@@ -122,6 +133,12 @@ func (l *Link) Poll() error {
 		if t := l.heard.Load(); t != nil && time.Since(*t) > silentFor {
 			err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, errSilent))
 		}
+		if err == nil && l.size.Buttons && !l.based && l.addr != "" && l.reads < readTries && time.Since(l.readAt) >= readEvery {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			err = l.fresh(ctx, l.readMSD)
+			l.reads, l.readAt = l.reads+1, time.Now()
+		}
 		return l.scrub(err)
 	}
 	if err := l.readMSD(); err != nil {
@@ -145,20 +162,22 @@ func (l *Link) readMSD() error {
 	msd, err := l.dev.ReadMSD()
 	if err == nil {
 		l.hear()
-		l.report(buttons.Link, msd)
+		l.based = l.report(buttons.Link, msd) || l.based
 	}
 	return err
 }
 
-// report gives the advert data msd to Buttons.
-func (l *Link) report(src buttons.Source, msd []byte) {
+// report gives the advert data msd to Buttons, and tells whether it went there.
+func (l *Link) report(src buttons.Source, msd []byte) bool {
 	a, err := advert.Parse(msd)
 	if err != nil {
-		return
+		return false
 	}
 	select {
 	case l.reports <- buttons.Report{Source: src, Advert: a, At: time.Now()}:
+		return true
 	default: // shortcut: a full channel drops the report; the next report of the button (its release) gives its press
+		return false
 	}
 }
 
@@ -288,6 +307,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	defer func() {
 		if err == nil && o.Mode != "held" {
 			_ = l.readMSD()
+			l.reads, l.readAt = 0, time.Time{}
 		}
 		if err != nil || o.Mode != "held" {
 			_ = l.release()

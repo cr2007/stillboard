@@ -85,6 +85,8 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 - The firmware clears the reboot flag at each connect, so the link keeps it until a good Update (`Link.connect`,
   `Link.Send`). The loop ignores the flag for 1 min after a try: an advert can be older than the try.
 - The baseline comes from the first ReadMSD, fed twice. Each advert before it does nothing (`Tracker.Feed`).
+  When the read at the end of a send fails before there is a baseline, `Link.Poll` connects and reads again: at once,
+  then each minute, 3 times for a send.
 - A count difference of 9 to 15 is "older", so a tracker count that is ahead of the panel drops up to 8 later
   presses of that button (`Tracker.Feed`).
 - The scan reports a new advert only when its data changed since the start of that scan; each new scan reports

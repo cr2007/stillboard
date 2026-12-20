@@ -17,9 +17,12 @@ let cfgErr = ""; // the error of the settings file at start, until a good save
 let built: string[] = []; // the views that this program can show
 let keySet = false;
 let onDisplay = ""; // the view on the display
-let chain: Promise<void> = Promise.resolve();
 
 // ---- save ----
+
+let chain: Promise<void> = Promise.resolve();
+/** queue runs `job` after the jobs before it. A job that fails does not stop the jobs after it. */
+const queue = (job: () => Promise<void>) => (chain = chain.then(job).catch((e) => console.error(e)));
 
 let savedN = 0;
 /** savedOf gives the "Saved" mark of the settings group of `el`, with an id for aria-describedby. */
@@ -72,8 +75,9 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   el.removeAttribute("aria-invalid");
   if (help) el.setAttribute("aria-describedby", help);
   else el.removeAttribute("aria-describedby");
-  // Step 2: save after the saves before it
-  chain = chain.then(async () => {
+  // Step 2: save after the saves before it. A press can draw its row again, so `el` can be gone when the save ends.
+  const at = savedOf(el);
+  queue(async () => {
     try {
       const next = await Service.config();
       change(next);
@@ -83,11 +87,11 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
         cfgErr = "";
         Object.assign(savedOf($("#views")), { textContent: "" }).removeAttribute("data-on");
       }
-      mark(el, "Saved");
+      mark(at, "Saved");
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       fill();
-      mark(el, failed(e), true);
+      mark(at, failed(e), true);
     }
   });
 }
@@ -106,7 +110,7 @@ const view = (c: Config, name: string) => c.views.find((x) => x.name === name)!;
 /** viewSave saves a change of the views through {@link save}, then reads the config again: Parse can turn agents on. */
 function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void) {
   save(el, change);
-  chain = chain.then(async () => {
+  queue(async () => {
     cfg = await Service.config().catch(() => cfg);
     renderViews();
   });
@@ -153,7 +157,7 @@ function renderViews() {
       box.addEventListener("change", () => viewSave(box, (c) => (view(c, v.name).on = box.checked)));
       show!.hidden = !v.on || !has || shown;
       show!.setAttribute("aria-label", `Show ${name} now`);
-      show!.addEventListener("click", () => Service.showView(v.name).catch((e) => mark(show!, msg(e), true)));
+      show!.addEventListener("click", () => Service.showView(v.name).catch((e) => mark(viewList, msg(e), true)));
       for (const [b, d] of [[up!, -1], [down!, 1]] as const) {
         b.setAttribute("aria-label", `Move ${name} ${d < 0 ? "up" : "down"}`);
         b.disabled = !cfg.views[i + d];
@@ -255,12 +259,12 @@ function tickerEdit(el: HTMLButtonElement | HTMLInputElement, change: (t: string
   const mine = view(cfg, "stocks");
   mine.tickers = [...(mine.tickers ?? [])];
   change(mine.tickers);
-  renderTickers(mine.tickers);
   viewSave(el, (c) => {
     const v = view(c, "stocks");
     v.tickers = [...(v.tickers ?? [])];
     change(v.tickers);
   });
+  renderTickers(mine.tickers); // after viewSave: this removes `el`
 }
 
 /** addTicker checks the typed symbol as config.Parse does, and adds it or says what is wrong next to the field. */

@@ -47,10 +47,15 @@ func TestListRefuses(t *testing.T) {
 	}
 }
 
-func TestListNoDaemon(t *testing.T) {
-	_, err := List(t.Context(), filepath.Join(t.TempDir(), "none", "none.sock"))
-	if err == nil || !strings.Contains(err.Error(), "tuios is not running") {
-		t.Fatalf("err = %v", err)
+// TestNoDaemon checks that List and Watch name a missing tuios.
+func TestNoDaemon(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "none", "none.sock")
+	_, errList := List(t.Context(), path)
+	_, errWatch := Watch(t.Context(), path, Cursor{}, func() {})
+	for _, err := range []error{errList, errWatch} {
+		if err == nil || !strings.Contains(err.Error(), "tuios is not running") {
+			t.Errorf("err = %v", err)
+		}
 	}
 }
 

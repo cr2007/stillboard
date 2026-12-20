@@ -151,13 +151,6 @@ func TestWatchBadReply(t *testing.T) {
 	}
 }
 
-func TestWatchNoDaemon(t *testing.T) {
-	_, err := Watch(t.Context(), filepath.Join(t.TempDir(), "none", "none.sock"), Cursor{}, func() {})
-	if err == nil || !strings.Contains(err.Error(), "tuios is not running") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func TestWatchCancel(t *testing.T) {
 	path, _ := streamServer(t, []string{ack}, true)
 	ctx, cancel := context.WithCancel(t.Context())

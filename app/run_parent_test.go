@@ -258,15 +258,30 @@ func TestRunSandboxDialog(t *testing.T) {
 	}
 }
 
-// The tray menu names the app (28f8aa3), and the Go side of the window keeps to its page (A19, A33, A34).
-func TestRunWindowAndTray(t *testing.T) {
+// The cases that need only their output. Each comment names the fault that the case catches.
+func TestRunCases(t *testing.T) {
 	t.Parallel()
-	_, out := start(t, "tray").wait(t)
-	want(t, out, []string{`tray ["stillboard" "" "Show window"`, "enabled false"})
-	_, out = start(t, "navigate").wait(t)
-	want(t, out, []string{"own page agrees: true", "other site agrees: false", "new window opens: false"})
-	_, out = start(t, "loopdead").wait(t)
-	want(t, out, []string{"status link failed"})
+	for _, c := range []struct {
+		name string
+		want []string
+	}{
+		{"tray", []string{`tray ["stillboard" "" "Show window"`, "enabled false"}}, // the menu names the app (28f8aa3)
+		// the Go side of the window keeps to its page (A19)
+		{"navigate", []string{"own page agrees: true", "other site agrees: false", "new window opens: false"}},
+		{"loopdead", []string{"status link failed"}}, // an error that ends the loop shows (A34)
+		// MyGo ends the process when the event loop goes on after a quit: the watchdog must have its ok by then (A40)
+		{"stuckloop", []string{`WATCHDOG pipe ended with "ok"`}},
+		// a save of the theme does not hold the service mutex while the main thread changes the theme (A23)
+		{"deadlock", []string{"NO DEADLOCK"}},
+		{"themeedit", []string{"theme after the hand edit: dark"}},  // a hand edit of app.theme shows (A9)
+		{"pagecrash", []string{"page loads after the crash: true"}}, // a dead page process loads again (A16)
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			_, out := start(t, c.name).wait(t)
+			want(t, out, c.want)
+		})
+	}
 }
 
 // Run makes the folders private and the runtime folder (A45, A46).
@@ -342,29 +357,6 @@ func fakeMyGo(dir string) (string, error) {
 	return path, os.WriteFile(path, append(mod, fmt.Sprintf("\nreplace github.com/egoist/mygo => %s\n", copyDir)...), 0o600)
 }
 
-// MyGo ends the process itself when the event loop goes on after a quit. The watchdog must already have its ok, or it
-// sends a second stop frame (A40).
-func TestRunStuckEventLoop(t *testing.T) {
-	t.Parallel()
-	_, out := start(t, "stuckloop").wait(t)
-	want(t, out, []string{`WATCHDOG pipe ended with "ok"`})
-}
-
-// A save of the theme does not hold the service mutex while the main thread changes the theme: a tray click at that
-// time must not wait for the save for ever (A23).
-func TestRunThemeSaveNoDeadlock(t *testing.T) {
-	t.Parallel()
-	_, out := start(t, "deadlock").wait(t)
-	want(t, out, []string{"NO DEADLOCK"})
-}
-
-// A hand edit of app.theme gives the window the new theme at the next status (A9).
-func TestRunThemeHandEdit(t *testing.T) {
-	t.Parallel()
-	_, out := start(t, "themeedit").wait(t)
-	want(t, out, []string{"theme after the hand edit: dark"})
-}
-
 // A closed reader of stderr (a tee that ended, a parent that died) must not kill the app at its next log line (A36).
 func TestRunBrokenStderr(t *testing.T) {
 	t.Parallel()
@@ -402,11 +394,4 @@ func TestRunStartAfterCrash(t *testing.T) {
 		t.Errorf("exit %d", code)
 	}
 	_, _ = p.wait(t)
-}
-
-// The page process dies (out of memory): the window loads its page again (A16).
-func TestRunPageCrash(t *testing.T) {
-	t.Parallel()
-	_, out := start(t, "pagecrash").wait(t)
-	want(t, out, []string{"page loads after the crash: true"})
 }

@@ -257,10 +257,8 @@ type File struct {
 	gone    bool // one read found the file missing and gave the last good config
 }
 
-// Get gives the last good config. A missing file gives Default() at its second read in a row: an editor can move the
-// file away for a moment, and that one read keeps the old settings. When the
-// file changed and is invalid, Get gives the last good config (Default() at
-// first) and the error, once for that change.
+// Get gives the last good config. A file that is missing for one read keeps it; a second read in a row gives Default().
+// When the file changed and is invalid, Get gives the last good config (Default() at first) and the error, once.
 func (f *File) Get() (Config, error) {
 	st, err := os.Stat(f.Path)
 	if err != nil {

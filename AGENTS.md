@@ -29,6 +29,8 @@
 - Check `MemAvailable` first.
 - The live log gives each send as `sent X frame in N s, B bytes` and the battery as `battery N mV, P%`. Compare battery runs only from the same level.
 - The go-opendisplay agent (tuios mail) asks for the display before its hardware tests. Stop the live copy, reply OK, and start it again when it says so.
+- A quit tries the stop frame for up to 40 s. The app then tells the crash watchdog "ok"; the watchdog sends the stop
+  frame only after a crash or a quit that hangs.
 - `bluetoothctl` prints the adapter address. Mask it: `| sed -E 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/XX:XX/g'`.
 
 ## Performance
@@ -57,7 +59,20 @@
 - A test that sets `time.Local` cannot call `t.Parallel()`: it races with the other tests.
 - Strip the monotonic clock with `Round(0)` from a time whose age must include a suspend. The monotonic clock stops while the machine sleeps.
 - The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved".
+- `agents.Mask` is one table of rules: add a secret form there, with a case in `TestMaskTable` and a word that must
+  stay. A false mask is better than a leak. Pane names are always masked; the setting covers the commands.
 - Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `dom.ts`.
+
+## Models and checks
+- `scripts/tlc.sh` checks the TLA+ models in `spec/tla`. Each config names its result on line 1, and each line of
+  `NAME.faults` is a fault that its rule must catch. A new rule gets a fault line; a fault that no rule catches fails.
+- `TestSpecWalks` runs random walks of `Loop.tla` on the real loop. After a change of `Loop.tla` or `Walk.tla`, run
+  `scripts/tlc-walks.sh`: the test refuses walks of an older model. When the replay and the model differ, find out
+  which one is wrong; the replay found model errors and no code errors so far.
+- `docs/spec/loop.md` gives each loop rule with its code place and its TLA+ name. Keep it true.
+- The tests of `app.Run` run the real `Run` in a child process with a fake MyGo backend (`-tags runchild`, a temporary
+  `go.work`; Linux only). Add a start or quit case there, not a second harness.
+- Before you call a test weak or strong, put its fault into the code and see it fail. `go test -run X -count 1`.
 
 ## Goldens
 - The stocks goldens update with `UPDATE=1 go test ./views/stocks`. The other packages use the `-update` flag.

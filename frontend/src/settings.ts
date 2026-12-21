@@ -1,6 +1,7 @@
 // The settings form: each change saves the config file through Go, and the "Saved" mark of its group says the result.
 import { Service, type Config, type Status } from "./mygo";
 import { $, $in, failed, msg } from "./dom";
+import { grip, sortable } from "./reorder";
 
 const NAMES: Record<string, string> = {
   agents: "Agents",
@@ -10,6 +11,7 @@ const NAMES: Record<string, string> = {
   mashup: "Mashup 2 x 2",
 };
 const FOUR = ["agents", "contributions", "repos", "stocks"]; // the views a mashup can show
+const ICONS: Record<string, string> = { agents: "i-agents", contributions: "i-contrib", repos: "i-branch", stocks: "i-chart", mashup: "i-quad" };
 const TICKER = /^[A-Z0-9][A-Z0-9.-]{0,19}$/; // the same rule as config.Parse
 
 let cfg: Config;
@@ -17,6 +19,7 @@ let cfgErr = ""; // the error of the settings file at start, until a good save
 let built: string[] = []; // the views that this program can show
 let keySet = false;
 let onDisplay = ""; // the view on the display
+let viewKnown = false; // a status named the view on the display
 
 // ---- save ----
 
@@ -161,33 +164,25 @@ const keyed = (list: HTMLElement, key: string) =>
   list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:not(:disabled)`) ??
   list.querySelector<HTMLElement>(`[data-key^="${CSS.escape(key.slice(0, key.lastIndexOf("-")))}-"]:not(:disabled)`);
 
-/** swap moves the item at `j` one place by `d` (-1 up, 1 down) when both places exist. */
-const swap = <T>(a: T[], j: number, d: number) => {
-  if (j >= 0 && a[j + d] !== undefined) [a[j], a[j + d]] = [a[j + d]!, a[j]!];
-};
 
 /** renderViews shows the views in their config order (on or off, Show, Up and Down) and the settings of each view. */
 function renderViews() {
   // Step 1: one row per view; the focus stays on its control
   const key = (document.activeElement as HTMLElement | null)?.dataset.key;
   viewList.replaceChildren(
-    ...cfg.views.map((v, i) => {
+    ...cfg.views.map((v) => {
       const li = document.createElement("li");
       const name = NAMES[v.name] ?? v.name, has = built.includes(v.name), shown = onDisplay === v.name;
       // static markup only: names go in through dataset and textContent, never through HTML
-      li.innerHTML = `<label class="check"><input type="checkbox"><span></span></label>
-        <span class="views__acts">
-          <button class="link" type="button">Show</button>
-          <button class="link" type="button">Up</button>
-          <button class="link" type="button">Down</button>
-        </span>
+      li.innerHTML = `<label class="check"><input type="checkbox"><svg class="ico" aria-hidden="true"><use></use></svg><span></span></label>
+        <span class="views__acts"><button class="link" type="button">Show</button></span>
         <span class="views__note"></span>`;
-      const box = li.querySelector("input")!, [show, up, down] = li.querySelectorAll("button");
+      li.prepend(grip(v.name, name));
+      const box = li.querySelector("input")!, show = li.querySelector<HTMLButtonElement>(".views__acts button")!;
       box.dataset.key = `${v.name}-on`;
-      show!.dataset.key = `${v.name}-show`;
-      up!.dataset.key = `${v.name}-up`;
-      down!.dataset.key = `${v.name}-down`;
+      show.dataset.key = `${v.name}-show`;
       li.querySelector(".check span")!.textContent = name;
+      li.querySelector(".check use")!.setAttribute("href", `#${ICONS[v.name] ?? "i-views"}`);
       li.querySelector(".views__note")!.textContent = !has ? "Not built yet" : shown ? "On the display" : "";
       box.checked = v.on && has;
       box.disabled = !has;
@@ -195,16 +190,9 @@ function renderViews() {
         const now = box.checked;
         viewSave(box, (c) => (view(c, v.name).on = now));
       });
-      show!.hidden = !v.on || !has || shown;
-      show!.setAttribute("aria-label", `Show ${name} now`);
-      show!.addEventListener("click", () => Service.showView(v.name).catch((e) => mark(viewList, msg(e), true)));
-      for (const [b, d] of [[up!, -1], [down!, 1]] as const) {
-        b.setAttribute("aria-label", `Move ${name} ${d < 0 ? "up" : "down"}`);
-        b.disabled = !cfg.views[i + d];
-        b.addEventListener("click", () =>
-          viewSave(b, (c) => swap(c.views, c.views.findIndex((x) => x.name === v.name), d)),
-        );
-      }
+      show.hidden = !v.on || !has || shown;
+      show.setAttribute("aria-label", `Show ${name} now`);
+      show.addEventListener("click", () => Service.showView(v.name).catch((e) => mark(viewList, msg(e), true)));
       return li;
     }),
   );
@@ -227,6 +215,10 @@ function renderViews() {
   $("#key-clear").hidden = !keySet;
   fetchBtn.disabled = !keySet || Date.now() < fetchLock;
 }
+
+sortable(viewList, (keys, b) =>
+  viewSave(b, (c) => c.views.sort((a, b) => keys.indexOf(a.name) - keys.indexOf(b.name))),
+);
 
 on("#repos-private", (c, el) => (view(c, "repos").private = el.checked));
 on("#repos-days", (c, el) => (view(c, "repos").active_days = Number(el.value)));
@@ -259,21 +251,12 @@ function renderTickers(list: string[]) {
       const li = document.createElement("li");
       li.dataset.sym = s;
       li.innerHTML = `<span class="tickers__sym"></span>
-        <span class="views__acts">
-          <button class="link" type="button">Up</button>
-          <button class="link" type="button">Down</button>
-          <button class="link" type="button">Remove</button>
-        </span>`;
+        <span class="views__acts"><button class="link" type="button">Remove</button></span>`;
+      li.prepend(grip(s, s));
       li.querySelector(".tickers__sym")!.textContent = s;
-      const [up, down, rm] = li.querySelectorAll("button");
+      const rm = li.querySelector<HTMLButtonElement>(".views__acts button");
       rm!.dataset.key = `${s}-rm`;
       rm!.setAttribute("aria-label", `Remove ${s}`);
-      for (const [b, d, dir] of [[up!, -1, "up"], [down!, 1, "down"]] as const) {
-        b.dataset.key = `${s}-${dir}`;
-        b.setAttribute("aria-label", `Move ${s} ${dir}`);
-        b.disabled = !list[i + d];
-        b.addEventListener("click", () => tickerEdit(b, (t) => swap(t, t.indexOf(s), d)));
-      }
       rm!.addEventListener("click", () => {
         focusNext = `${list[i + 1] ?? list[i - 1] ?? ""}-rm`; // the next Remove, else the one before, else the Add field
         tickerEdit(rm!, (t) => t.splice(Math.max(t.indexOf(s), 0), t.indexOf(s) < 0 ? 0 : 1));
@@ -307,6 +290,8 @@ function tickerEdit(el: HTMLButtonElement | HTMLInputElement, change: (t: string
   });
   renderTickers(mine.tickers); // after viewSave: this removes `el`
 }
+
+sortable(tickerList, (keys, b) => tickerEdit(b, (t) => t.splice(0, t.length, ...keys)));
 
 /** addTicker checks the typed symbol as config.Parse does, and adds it or says what is wrong next to the field. */
 function addTicker() {
@@ -456,6 +441,8 @@ $("#copy").addEventListener("click", async (e) => {
 /** startSettings fills the form from the first answers of Go and shows an error of the settings file. */
 export function startSettings(first: { cfg: Config; path: string; login: boolean; cfgErr: string; built: string[]; keySet: boolean; rev: string }) {
   ({ cfg, cfgErr, built, keySet, rev } = first);
+  $(".settings").inert = false;
+  if (!viewKnown) onDisplay = "";
   $("#path").textContent = first.path;
   login.checked = first.login;
   fill();
@@ -465,5 +452,13 @@ export function startSettings(first: { cfg: Config; path: string; login: boolean
 /** viewMoved marks view `name` as the view on the display in the views list. */
 export function viewMoved(name: string) {
   onDisplay = name;
+  viewKnown = true;
   if (cfg) renderViews();
 }
+
+// Until the first answer of Go, the views list shows its rows in the default order, so the form keeps its size
+// when the real config comes. The form is inert until then: no save can use these rows.
+cfg = { views: Object.keys(NAMES).map((name) => ({ name, on: name === "agents" })) } as Config;
+built = Object.keys(NAMES);
+onDisplay = "agents";
+renderViews();

@@ -3,6 +3,9 @@ import { Service, events, type Status } from "./mygo";
 import { $, msg } from "./dom";
 import { ageMeta, fit, showFrame, watchScale } from "./preview";
 import { mark, settingsStatus, startSettings, viewMoved } from "./settings";
+import { startSections } from "./sections";
+
+startSections(); // before the first paint, so the layout does not shift
 
 const H = 3_600_000;
 const LINK: Record<string, string> = {

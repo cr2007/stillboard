@@ -1,8 +1,10 @@
 # How the loop behaves
 
-This is the behaviour that the code keeps. Each rule gives its code place. The TLA+ models in `spec/tla` check
-the rules marked with a property name; `scripts/tlc.sh` runs them. Code places are function and type names, so
-they stay right when lines move.
+This is the behaviour that the code keeps. Each rule gives its code place. The TLA+ models in `spec/tla` check the
+rules marked with a property name; `scripts/tlc.sh` runs them. `spec/tla/Loop.faults` lists faults that those rules must
+catch. `TestSpecWalks` does random walks of the `Loop` model on the real loop and compares the state after each step, so
+the model stays equal to the code. After a change of `Loop.tla`, run `scripts/tlc-walks.sh`. Code places are function and
+type names, so they stay right when lines move.
 
 ## State of one Run
 
@@ -25,20 +27,22 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | start | a pass with `trig` | `Run` |
 | tuios change | a pass with `trig`; the channel holds 1, so changes join | `Run`, `agents.Triggers` |
 | view fetch | a pass; a fetch of the shown view is a tick | `Run`, `loop.pass` |
-| timer | a pass at the earliest wake time | `Run`, `loop.wake` |
-| app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass | `Run`, `loop.command` |
+| timer | a pass at the earliest wake time, 60 s after the last pass at most (10 s while tuios is down): it reads the list, and a change with no event is a trigger. When no frame waits, a new age of a pane that does not wait for input waits for the tick | `Run`, `loop.wake`, `agesOnly` |
+| app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass; commands that wait join in one pass | `Run`, `loop.commandsFrom` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
-| poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass | `Run`, `loop.poll`, `Link.Poll` |
-| quit (ctx ends) | the stop frame, then Run returns | `Run`, `loop.stopAt` |
+| advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
+| poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass. With no advert and no connect for 3 min the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
+| quit (ctx ends) | the stop frame, with new tries for 45 s, then Run returns | `Run`, `loop.stopAt` |
 | send result | ok, failed try, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
 
 ## Transitions of a pass
 
 1. A trigger, a tick, a hold end, or a spent round after the tick time restarts a spent retry round (`loop.pass`).
-2. tuios down: no frame for 5 min, then the notice (`loop.pass`).
+2. tuios down: no frame for 5 min, then the notice (`loop.pass`). A data view goes on, but not when it showed an overlay
+   as tuios went down: a closed overlay would say that no agent waits. A view switch shows the data again.
 3. Same painted frame as the panel: settle, nothing waits (`loop.pass`).
 4. Else the frame waits: `sendAt` is now when urgent or never sent, else `lastSent` + gap (`Policy.SendAt`).
-5. A new round after a failed try also waits the gap from `lastTry` (`loop.pass`).
+5. A new round after a failed try also waits the gap from `lastTry`, an urgent frame at most 30 s (`loop.pass`).
 6. Send when `sendAt` passed and the retry is ready, or at once on force (`loop.pass`).
 7. Send ok: record the frame, clear the retry, settle (`loop.send`).
 8. Send failed: `Fails`+1; tries 1 and 2 retry 10 s after the end of the try; the 3rd ends the round (`Retry.Failed`).
@@ -51,14 +55,19 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | At most one send is in flight; the watchdog sends only after the app died. | `Run`, `watchdog.Watch` | `Loop` OneSender |
 | `l.st.Frame` is the last frame that a send finished. | `loop.send` | `Loop` BeliefIsShown |
 | The panel shows only frames painted at its size. | `Link.Send`, `loop.resend` | `Loop` SizeOK |
-| A round has at most 3 tries, 10 s apart. | `display.Retry` | `Loop` RetryBound |
-| A quit sends the stop frame once (one try, ErrSize resend in it), and nothing after it. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
-| A crash gives at most 3 tries of the stop frame within 60 s. | `watchdog.Watch` | `Loop` action WatchdogTry, Ends |
+| A round has at most 3 tries, 10 s apart. A new round waits the refresh gap, an urgent frame at most 30 s. | `display.Retry`, `loop.pass` | `Loop` RetryBound, TriesApart |
+| Two good sends are the refresh gap apart. Only a new waiting agent and a new overlay go out before that. | `Policy.SendAt` | `Loop` GapKept |
+| No send of a frame that the panel shows already. | `loop.pass` | `Loop` NoWaste |
+| After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
+| Time passes only while the panel is right, while a gap or a retry time runs, or until the next read of the list after a change with no event. | `loop.wake` | `Loop` Prompt |
+| A quit tries the stop frame each 3 s for 45 s (ErrSize resend in a try). After a good one nothing more goes out. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
+| A quit with no good stop frame ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
+| A crash gives tries of the stop frame, 5 s apart, for 60 s. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |
 | No button action without a press of that button that waits for its action. | `Tracker.Feed` | `Buttons` NoPhantom |
 | A press that the tracker sees down gives its action (not the first report after the start). | `Tracker.Feed` | `Buttons` PressActs |
 | A press seen in both sources, or in many adverts, gives one action. | `Tracker.Feed` | `Buttons` NoPhantom |
-| The overlay agent waits for input, is not focused, and waited 20 s (Hold) or has no start time. | `agents.Build`, `needsInput` | `Loop` Eligible |
-| A chirp needs a new overlay wait, `alerts.chirp` on, and `alerts.gap_min` since the last chirp. | `Chirps.Decide` | not modelled |
+| The overlay agent waits for input, is not focused, and waited 20 s (Hold) or has no start time. | `agents.Build`, `needsInput` | `Loop` HoldKept |
+| A chirp needs a new overlay wait, `alerts.chirp` on, and `alerts.gap_min` since the last chirp. One that fails goes with the next frame, once. | `Chirps.Decide`, `loop.send` | not modelled |
 
 ## Liveness
 
@@ -73,7 +82,11 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 - A failed try does not change `l.st.Frame`, but it clears `l.last`: a failed try can still show its frame (a lost
   end ack, a link drop in the refresh; go-opendisplay confirmed it), so the next pass sends in full, also when the
   board goes back to the recorded frame. `Loop_lostack.cfg` checks it; before the fix it gave a Converge trace.
+- The firmware clears the reboot flag at each connect, so the link keeps it until a good Update (`Link.connect`,
+  `Link.Send`). The loop ignores the flag for 1 min after a try: an advert can be older than the try.
 - The baseline comes from the first ReadMSD, fed twice. Each advert before it does nothing (`Tracker.Feed`).
+  When the read at the end of a send fails before there is a baseline, `Link.Poll` connects and reads again: at once,
+  then each minute, 3 times for a send.
 - A count difference of 9 to 15 is "older", so a tracker count that is ahead of the panel drops up to 8 later
   presses of that button (`Tracker.Feed`).
 - The scan reports a new advert only when its data changed since the start of that scan; each new scan reports
@@ -81,7 +94,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 - A full report channel (64) drops a report (`Link.report`).
 - Only the per_update mode reads the buttons at the end of a send (`Link.Send`).
 - The green button never focuses the pane that has the focus (`buttons.GreenTarget`).
-- Run gives up the stop frame 45 s after the quit (`StopWait`, `loop.stopAt`).
+- Run gives up the stop frame 45 s after the quit (`StopWait`, `loop.stopAt`) and gives its last error.
 
 ## What the panel does (firmware 2.27.1, and a 3 min scan of the live panel on 2026-12-10)
 

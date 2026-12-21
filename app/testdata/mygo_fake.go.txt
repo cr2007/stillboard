@@ -1,0 +1,50 @@
+package mygo
+
+// The tests of app.Run add this file to a copy of MyGo (see fakeMyGo). It gives them the fake backend.
+
+import (
+	"github.com/egoist/mygo/internal/fake"
+	"github.com/egoist/mygo/internal/platform"
+)
+
+// UseFake makes the fake backend the backend of the process. Call it before App.Run.
+func UseFake() *fake.Backend {
+	fb := fake.New()
+	backendOnce.Do(func() { theBackend = fb })
+	return fb
+}
+
+// ClickMenuItem clicks the menu item id. Call it on the main thread.
+func ClickMenuItem(id int) { theBackend.(*fake.Backend).ClickMenuItem(id) }
+
+// PageLoads counts the loads that the app asked of its windows.
+func PageLoads() int {
+	n := 0
+	for _, w := range Windows() {
+		n += w.loads
+	}
+	return n
+}
+
+// NavigateTo asks the first window to go to url, as a click on a link does. It reports whether the window agrees.
+func NavigateTo(url string) bool {
+	w := theBackend.(*fake.Backend).Windows()[0]
+	return w.H.WillNavigate(platform.Navigation{URL: url, IsMainFrame: true, UserInitiated: true})
+}
+
+// OpenWindowFrom asks the first window to open a new window for url, as window.open does. It reports whether it opens.
+func OpenWindowFrom(url string) bool {
+	w := theBackend.(*fake.Backend).Windows()[0]
+	return w.H.NewWindow(platform.NewWindowRequest{URL: url, UserInitiated: true}) != nil
+}
+
+// RenderGone tells the first window that its page process died.
+func RenderGone() { theBackend.(*fake.Backend).Windows()[0].H.RenderProcessGone("crashed") }
+
+// OnMessage calls fn with the text of each message box.
+func OnMessage(fn func(msg string)) {
+	theBackend.(*fake.Backend).OnMessageBox = func(o *platform.MessageBoxOptions) platform.MessageBoxResult {
+		fn(o.Message)
+		return platform.MessageBoxResult{}
+	}
+}

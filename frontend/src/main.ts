@@ -2,7 +2,7 @@
 import { Service, events, type Status } from "./mygo";
 import { $, msg } from "./dom";
 import { ageMeta, fit, showFrame, watchScale } from "./preview";
-import { mark, startSettings, viewMoved } from "./settings";
+import { mark, settingsStatus, startSettings, viewMoved } from "./settings";
 
 const H = 3_600_000;
 const LINK: Record<string, string> = {
@@ -255,6 +255,7 @@ function onStatus(s: Status) {
   buttons();
   if (moved) viewMoved(s.View);
   showFrame(s.Frame);
+  void settingsStatus(s);
 }
 
 // ---- start ----
@@ -274,7 +275,7 @@ try {
   ]);
   off();
   events.status.on(onStatus);
-  startSettings({ cfg, path, login, cfgErr, built, keySet });
+  startSettings({ cfg, path, login, cfgErr, built, keySet, rev: first.ConfigRev });
   fit();
   watchScale();
   onStatus(early ?? first);

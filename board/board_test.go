@@ -77,14 +77,20 @@ func TestInstance(t *testing.T) {
 		Name: "billing sync", State: "limit_reached", LimitResets: "2026-12-07T15:00:00Z",
 		StateAt: time.Date(2026, 12, 7, 13, 52, 0, 0, time.UTC).UnixNano(),
 	}}
+	done := func(ago time.Duration) agents.Model {
+		return agents.Build([]agents.Agent{{Window: "w", Name: "web", State: "done", FinishedUnread: true, StateAt: now.Add(-ago).UnixNano()}}, now)
+	}
 	for _, tc := range []struct {
 		name        string
 		m           agents.Model
 		label, rest string
 	}{
-		{"fixture", fixture(t), "audit fixes", " done 14:31  |  updated 14:32"},
-		{"empty", agents.Model{}, "", "updated 14:32"},
-		{"limit", limit, "billing sync", " needs you 13:52  |  updated 14:32"},
+		{"fixture", fixture(t), "audit fixes", " done 14:31  |  updated Mon 14:32"},
+		{"empty", agents.Model{}, "", "updated Mon 14:32"},
+		{"limit", limit, "billing sync", " needs you 13:52  |  updated Mon 14:32"},
+		// the day of the last event when it is not from today
+		{"3 days", done(71 * time.Hour), "web", " done Fri 15:32  |  updated Mon 14:32"},
+		{"10 days", done(10 * 24 * time.Hour), "web", " done 27 Nov  |  updated Mon 14:32"},
 	} {
 		if l, r := instance(tc.m, now); l != tc.label || r != tc.rest {
 			t.Errorf("%s: %q, %q, want %q, %q", tc.name, l, r, tc.label, tc.rest)
@@ -98,7 +104,7 @@ func TestBarText(t *testing.T) {
 	if wl, wr := instance(m, now); l != wl || r != wr {
 		t.Errorf("wide: %q, %q, want %q, %q", l, r, wl, wr)
 	}
-	if l, r := barText(m, now, 150); l != "" || r != "updated 14:32" {
+	if l, r := barText(m, now, 150); l != "" || r != "updated Mon 14:32" {
 		t.Errorf("150 px: %q, %q, want the update time alone", l, r)
 	}
 }
@@ -113,19 +119,44 @@ func TestTopStyle(t *testing.T) {
 	}
 }
 
-func TestBoardLongRow(t *testing.T) {
-	var rows []agents.Agent
-	for _, a := range fixture(t).Rows {
-		if a.Agent.Window == "w12" && !a.Child {
-			rows = append(rows, a.Agent)
+// TestBoardGoldens paints lists other than the fixture: one long row, emoji and shared labels, and subagent rows that
+// shrink to fit the board.
+func TestBoardGoldens(t *testing.T) {
+	var long []agents.Agent
+	for _, r := range fixture(t).Rows {
+		if r.Agent.Window == "w12" && !r.Child {
+			long = append(long, r.Agent)
 		}
 	}
-	if len(rows) != 1 {
-		t.Fatalf("%d rows for w12, want 1", len(rows))
+	if len(long) != 1 {
+		t.Fatalf("%d rows for w12, want 1", len(long))
 	}
-	c := screen.NewSize(800, 480, false)
-	Paint(c, agents.Build(rows, now), now)
-	golden.Check(t, c, "board-long-800x480.png")
+	ago := func(d time.Duration) int64 { return now.Add(-d).UnixNano() }
+	emoji := []agents.Agent{
+		{Window: "w1", Name: "\U0001F98A fox review", State: "working", Cwd: "/work/fox", StateAt: ago(3 * time.Minute)},
+		{Window: "w2", Name: "J", State: "idle", Cwd: "/work/j", StateAt: ago(9 * time.Minute)},
+		{Window: "w3", Name: "", State: "idle", Cwd: "/work/untitled", StateAt: ago(20 * time.Minute)},
+		{Window: "6df48c29-1111-4111-8111-111111111111", Name: "claude", State: "working", Cwd: "/work/a", StateAt: ago(2 * time.Minute)},
+		{Window: "dfbecb9b-2222-4222-8222-222222222222", Name: "claude", State: "idle", Cwd: "/work/b", StateAt: ago(4 * time.Minute)},
+		{Window: "w6", Name: "unknown time", State: "working", Cwd: "/work/u"},
+	}
+	wide := []image.Point{{800, 480}}
+	for _, tc := range []struct {
+		name  string
+		list  []agents.Agent
+		sizes []image.Point
+	}{
+		{"long", long, wide},
+		{"emoji", emoji, wide},
+		{"subagents", subagentPanes(), wide},
+		{"subrows", subrowPanes(), []image.Point{{800, 480}, {480, 800}, {480, 640}, {128, 296}}},
+	} {
+		for _, s := range tc.sizes {
+			c := screen.NewSize(s.X, s.Y, false)
+			Paint(c, agents.Build(tc.list, now), now)
+			golden.Check(t, c, fmt.Sprintf("board-%s-%dx%d.png", tc.name, s.X, s.Y))
+		}
+	}
 }
 
 func TestPaintClears(t *testing.T) {
@@ -165,20 +196,6 @@ func TestAgeText(t *testing.T) {
 	if got := ageText(a, now); got != "5m" {
 		t.Errorf("5 minutes: %q", got)
 	}
-}
-
-func TestBoardEmoji(t *testing.T) {
-	as := []agents.Agent{
-		{Window: "w1", Name: "\U0001F98A fox review", State: "working", Cwd: "/work/fox", StateAt: now.Add(-3 * time.Minute).UnixNano()},
-		{Window: "w2", Name: "J", State: "idle", Cwd: "/work/j", StateAt: now.Add(-9 * time.Minute).UnixNano()},
-		{Window: "w3", Name: "", State: "idle", Cwd: "/work/untitled", StateAt: now.Add(-20 * time.Minute).UnixNano()},
-		{Window: "6df48c29-1111-4111-8111-111111111111", Name: "claude", State: "working", Cwd: "/work/a", StateAt: now.Add(-2 * time.Minute).UnixNano()},
-		{Window: "dfbecb9b-2222-4222-8222-222222222222", Name: "claude", State: "idle", Cwd: "/work/b", StateAt: now.Add(-4 * time.Minute).UnixNano()},
-		{Window: "w6", Name: "unknown time", State: "working", Cwd: "/work/u"},
-	}
-	c := screen.NewSize(800, 480, false)
-	Paint(c, agents.Build(as, now), now)
-	golden.Check(t, c, "board-emoji-800x480.png")
 }
 
 func TestBarEmoji(t *testing.T) {
@@ -223,7 +240,7 @@ func TestBarArabicLabel(t *testing.T) {
 		c := screen.NewSize(800, 480, false)
 		Paint(c, agents.Build([]agents.Agent{a}, now), now)
 		// bar (10,430)-(790,470): the shaped label, then the rest, end 10 px before the edge
-		rest := " working 14:31  |  updated 14:32"
+		rest := " working 14:31  |  updated Mon 14:32"
 		want := screen.NewSize(800, 480, false)
 		want.FullView("", " ") // the bar background, as Paint draws it
 		x := 780 - st.Width(shape(label)) - st.Width(rest)
@@ -261,13 +278,13 @@ func TestLabelDrawsNothing(t *testing.T) {
 }
 
 func TestBarGapAfterTitle(t *testing.T) {
-	// 400x300: bar (10,250)-(390,290); "Agents" starts at x 48. Find a label that leaves a gap of 10 to 19 px.
+	// 440x300: bar (10,250)-(430,290); "Agents" starts at x 48. Find a label that leaves a gap of 10 to 19 px.
 	end := 10 + 38 + titleBarText.Width("Agents")
 	label, gap := "J", 1000
 	for n := 0; n < 100; n++ {
 		label += "i"
 		l, r := instance(agents.Build([]agents.Agent{{Window: "w1", Name: label, State: "working", Cwd: "/work/j", StateAt: now.Add(-time.Minute).UnixNano()}}, now), now)
-		gap = 380 - 10 - textWidth(titleBarText, l) - textWidth(titleBarText, r) - 38 - titleBarText.Width("Agents")
+		gap = 420 - 10 - textWidth(titleBarText, l) - textWidth(titleBarText, r) - 38 - titleBarText.Width("Agents")
 		if gap < 20 {
 			break
 		}
@@ -276,9 +293,9 @@ func TestBarGapAfterTitle(t *testing.T) {
 		t.Fatalf("test setup: gap %d, label %q", gap, label)
 	}
 	a := agents.Agent{Window: "w1", Name: label, State: "working", Cwd: "/work/j", StateAt: now.Add(-time.Minute).UnixNano()}
-	c := screen.NewSize(400, 300, false)
+	c := screen.NewSize(440, 300, false)
 	Paint(c, agents.Build([]agents.Agent{a}, now), now)
-	want := screen.NewSize(400, 300, false)
+	want := screen.NewSize(440, 300, false)
 	Paint(want, agents.Build(nil, now), now)
 	for y := 250; y < 290; y++ {
 		for x := end; x < end+20; x++ {
@@ -323,12 +340,6 @@ func subagentPanes() []agents.Agent {
 				sub("b3", "", "running", 2*time.Minute),
 			}},
 	}
-}
-
-func TestBoardSubagents(t *testing.T) {
-	c := screen.NewSize(800, 480, false)
-	Paint(c, agents.Build(subagentPanes(), now), now)
-	golden.Check(t, c, "board-subagents-800x480.png")
 }
 
 func TestSubagentListReplacesCount(t *testing.T) {
@@ -396,14 +407,6 @@ func subrowPanes() []agents.Agent {
 		pane("w4", "api-tests", "working", "/work/api", 22*time.Minute, "find flaky tests"),
 		pane("w5", "review queue", "done", "/work/site", 40*time.Minute),
 		brief,
-	}
-}
-
-func TestBoardSubagentRows(t *testing.T) {
-	for _, s := range []image.Point{{800, 480}, {480, 800}, {480, 640}, {128, 296}} {
-		c := screen.NewSize(s.X, s.Y, false)
-		Paint(c, agents.Build(subrowPanes(), now), now)
-		golden.Check(t, c, fmt.Sprintf("board-subrows-%dx%d.png", s.X, s.Y))
 	}
 }
 

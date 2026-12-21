@@ -7,8 +7,8 @@
 //   bun test/layout.ts http://127.0.0.1:5191 shift [FILTER]
 //   bun test/layout.ts http://127.0.0.1:5191 pixels DIR   (DIR holds board-WxH.png from `stillboard render`)
 // Each check uses one PinchTab tab, closes it at the end (PinchTab keeps a last tab), and exits 1 when a check fails.
-import { mkdirSync, existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 
 const [base = "http://127.0.0.1:5191", mode = "matrix", arg = ""] = process.argv.slice(2);
 if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base)) throw new Error("the page must be on localhost");
@@ -40,6 +40,7 @@ async function js<T>(expr: string): Promise<T> {
 const sleep = (ms: number) => Bun.sleep(ms);
 // failure screenshots go here, out of git (build/ is ignored)
 const SHOTS = resolve(import.meta.dir, "../../build/layout-shots");
+const FILES = resolve(import.meta.dir, "../../build/layout-files");
 
 /** open sets the window (zoom 2 is half the CSS px at 2 device px each) and the colour scheme, then loads the page. */
 async function open(w: number, h: number, zoom: number, theme: string, query: string) {
@@ -57,18 +58,11 @@ async function ready() {
   await sleep(400); // the PNG decode and paint
 }
 
-/** serve starts a small localhost server for files the page cannot reach: axe-core from the bunx cache, and render PNGs. */
-function serve(files: Record<string, string>) {
-  return Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch(req) {
-      const f = files[new URL(req.url).pathname];
-      return f && existsSync(f)
-        ? new Response(Bun.file(f), { headers: { "access-control-allow-origin": "*" } })
-        : new Response("not found", { status: 404 });
-    },
-  });
+/** served copies a file to build/ and gives its address on the fake page: its CSP takes files only from its own origin. */
+function served(file: string): string {
+  mkdirSync(FILES, { recursive: true });
+  copyFileSync(file, join(FILES, basename(file)));
+  return `/@fs${join(FILES, basename(file))}`;
 }
 
 // ---- checks in the page ----
@@ -94,7 +88,7 @@ const PAGE = `(() => {
   return [...new Set(fails)].slice(0, 6);
 })()`;
 
-// AXE runs axe-core (served by the check) on the page, WCAG 2.2 A and AA and best practice, without the fake's own bar.
+// AXE runs axe-core on the page, WCAG 2.2 A and AA and best practice, without the fake's own bar.
 const AXE = (url: string) => `(async () => {
   if (!window.axe) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "${url}"; s.onload = ok; s.onerror = no; document.head.append(s); });
   const r = await axe.run({ exclude: [["nav[aria-label='Fake data']"]] }, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] } });
@@ -107,8 +101,7 @@ async function matrix() {
   const bin = process.env.PATH!.split(":").find((p) => /\/axe-core@[^/]+\/node_modules\/\.bin$/.test(p));
   const axePath = bin ? resolve(bin, "../axe-core/axe.min.js") : "";
   if (!existsSync(axePath)) throw new Error("run the matrix through: bunx --bun -p axe-core@4.14.1 bun test/layout.ts URL matrix");
-  const srv = serve({ "/axe.js": axePath });
-  const axeUrl = `http://127.0.0.1:${srv.port}/axe.js`;
+  const axeUrl = served(axePath);
   const rows: string[] = [];
   let bad = 0;
   // Step 2: check one cell, and keep a screenshot of a failing one
@@ -131,7 +124,6 @@ async function matrix() {
         for (const zoom of zooms(w)) await cell(`${shape.join("x")}\t${w}x${h}\t${theme}\t${zoom * 100}%`, w, h, zoom, theme, shape);
   // WCAG 1.4.10: 320 CSS px wide, no scroll in two directions
   for (const shape of SHAPES) for (const theme of THEMES) await cell(`${shape.join("x")}\treflow 320x256\t${theme}\t100%`, 320, 256, 1, theme, shape);
-  srv.stop();
   console.log(`\n${rows.length - bad} of ${rows.length} cells pass`);
   return bad === 0;
 }
@@ -231,20 +223,16 @@ const PIX = (url: string, w: number, h: number) => `(async () => {
 
 /** pixels checks that the canvas shows each render PNG in `dir` pixel for pixel, at a whole scale. */
 async function pixels(dir: string) {
-  const files: Record<string, string> = {};
-  for (const [w, h] of SHAPES) files[`/board-${w}x${h}.png`] = resolve(dir, `board-${w}x${h}.png`);
-  const srv = serve(files);
   let bad = 0;
   await open(3840, 2160, 1, "light", "frame=800x480");
   for (const [w, h] of PANELS)
     for (const rot of [0, 90, 180, 270]) {
       const [cw, ch] = rot % 180 ? [h, w] : [w, h];
-      const r = await js<{ size: string; png: string; diff: number; ink: number; scale: number }>(PIX(`http://127.0.0.1:${srv.port}/board-${cw}x${ch}.png`, cw, ch));
+      const r = await js<{ size: string; png: string; diff: number; ink: number; scale: number }>(PIX(served(resolve(dir, `board-${cw}x${ch}.png`)), cw, ch));
       const whole = r.scale < 1 || Number.isInteger(r.scale);
       if (r.diff !== 0 || !whole) bad++;
       console.log(`${w}x${h} rotation ${rot}\tcanvas ${r.size}\tpng ${r.png}\tink ${r.ink}\tdiffering pixels ${r.diff}\tscale ${+r.scale.toFixed(3)}`);
     }
-  srv.stop();
   console.log(bad ? `\n${bad} frames differ` : "\nevery frame equals its render PNG, pixel for pixel");
   return bad === 0;
 }

@@ -48,11 +48,14 @@ type repo struct {
 }
 
 const (
-	every = 15 * time.Minute // the time between two fetches
-	query = `query {
+	every    = 15 * time.Minute // the time between two fetches
+	pageSize = 40               // the repositories that the query asks for: the newest pushes
+)
+
+var query = fmt.Sprintf(`query {
   rateLimit { remaining resetAt }
   viewer {
-    repositories(first: 40, ownerAffiliations: OWNER, isFork: false, orderBy: {field: PUSHED_AT, direction: DESC}) {
+    repositories(first: %d, ownerAffiliations: OWNER, isFork: false, orderBy: {field: PUSHED_AT, direction: DESC}) {
       nodes {
         name isPrivate isFork isArchived stargazerCount pushedAt
         primaryLanguage { name }
@@ -62,8 +65,7 @@ const (
       }
     }
   }
-}`
-)
+}`, pageSize)
 
 // View is the repositories view. It satisfies the views.View interface by its method set.
 type View struct {
@@ -74,6 +76,7 @@ type View struct {
 	repos   []repo
 	have    bool      // a fetch gave data
 	dataAt  time.Time // time of the last good data
+	capped  bool      // the answer is a full page that ends inside the active days: older active repos may be missing
 	changed time.Time // time of the last fetch that changed the data: "updated" shows it, so a fetch with the same data paints the same frame
 	tried   time.Time // time of the last fetch try
 	retryAt time.Time // set by a rate limit: the next try
@@ -118,8 +121,8 @@ type reply struct {
 			Remaining int
 			ResetAt   time.Time
 		}
-		Viewer struct {
-			Repositories struct{ Nodes []node }
+		Viewer *struct {
+			Repositories *struct{ Nodes []node }
 		}
 	}
 	Errors []struct{ Type, Message string }
@@ -176,6 +179,8 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	if err == nil {
 		if err = json.Unmarshal(out, &r); err == nil && len(r.Errors) > 0 {
 			err = errors.New(r.Errors[0].Message)
+		} else if err == nil && (r.Data.Viewer == nil || r.Data.Viewer.Repositories == nil) {
+			err = errors.New("repos: the answer has no repositories part")
 		}
 	}
 	// Step 2: on an error, keep the data and set the state.
@@ -187,7 +192,9 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		return err
 	}
 	// Step 3: keep the new data. A spent rate limit waits for its reset.
-	rs := build(r.Data.Viewer.Repositories.Nodes, v.cfg, now)
+	nodes := r.Data.Viewer.Repositories.Nodes
+	rs := build(nodes, v.cfg, now)
+	v.capped = len(nodes) >= pageSize && !nodes[len(nodes)-1].PushedAt.Before(now.Add(-time.Duration(v.cfg.ActiveDays)*24*time.Hour))
 	if !v.have || !slices.Equal(rs, v.repos) {
 		v.changed = now
 	}

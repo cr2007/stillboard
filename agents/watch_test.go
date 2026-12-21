@@ -151,13 +151,6 @@ func TestWatchBadReply(t *testing.T) {
 	}
 }
 
-func TestWatchNoDaemon(t *testing.T) {
-	_, err := Watch(t.Context(), filepath.Join(t.TempDir(), "none", "none.sock"), Cursor{}, func() {})
-	if err == nil || !strings.Contains(err.Error(), "tuios is not running") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func TestWatchCancel(t *testing.T) {
 	path, _ := streamServer(t, []string{ack}, true)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -213,5 +206,23 @@ func TestWatchCancelDuringDial(t *testing.T) {
 	cur, err := Watch(ctx, filepath.Join(t.TempDir(), "none.sock"), from, func() {})
 	if err != nil || cur != from {
 		t.Fatalf("cur=%+v err=%v", cur, err)
+	}
+}
+
+// tuios accepts the connection and never answers. List and Watch each give up after [callWait] with no time limit of the
+// caller, so the loop cannot stop for ever.
+func TestSilentDaemonTimesOut(t *testing.T) {
+	old := callWait
+	callWait = 100 * time.Millisecond
+	defer func() { callWait = old }()
+	path, _ := streamServer(t, nil, true)
+	for name, f := range map[string]func() error{
+		"List":  func() error { _, err := List(context.Background(), path); return err },
+		"Watch": func() error { _, err := Watch(context.Background(), path, Cursor{}, func() {}); return err },
+	} {
+		t0 := time.Now()
+		if err := f(); err == nil || time.Since(t0) > time.Second {
+			t.Errorf("%s: error %v after %v", name, err, time.Since(t0))
+		}
 	}
 }

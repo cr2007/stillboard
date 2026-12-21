@@ -20,8 +20,8 @@ func TestWordOf(t *testing.T) {
 		{Agent{State: "working"}, Working},
 		{Agent{State: "idle"}, Idle},
 		{Agent{State: "none"}, Idle},
-		{Agent{State: "unknown"}, Idle},
-		{Agent{State: "a-new-state"}, Idle},
+		{Agent{State: "unknown"}, Unknown},
+		{Agent{State: "a-new-state"}, Unknown},
 	}
 	for _, c := range cases {
 		if got := WordOf(c.a); got != c.want {
@@ -45,6 +45,8 @@ func TestStateWord(t *testing.T) {
 		{Agent{State: "limit_reached"}, "limit"},
 		{Agent{State: "done", FinishedUnread: true}, "done"},
 		{Agent{State: "none"}, "idle"},
+		{Agent{State: "unknown"}, "unknown"},
+		{Agent{State: "a-new-state"}, "unknown"},
 	}
 	for _, c := range cases {
 		if got := StateWord(c.a, time.UTC); got != c.want {

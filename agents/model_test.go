@@ -130,23 +130,43 @@ func TestOrphanChildIsTopLevel(t *testing.T) {
 	}
 }
 
-func TestOverlayPick(t *testing.T) {
-	d := ag("4", "D", "needs_input", 2*time.Minute)
-	d.Focused = true
-	m := Build([]Agent{
-		ag("1", "A", "needs_input", 30*time.Second), ag("2", "B", "needs_input", 5*time.Minute),
-		ag("3", "C", "needs_input", 10*time.Second), d, ag("5", "E", "errored", 10*time.Minute),
-		ag("6", "F", "needs_input", -time.Minute),
-	}, now)
-	if m.Overlay == nil || m.Overlay.Name != "B" || m.MoreNeedYou != 1 {
-		t.Fatalf("overlay %+v more %d", m.Overlay, m.MoreNeedYou)
+// TestOverlay checks the overlay pick and MoreNeedYou. Focused, errored and limit agents never fill it. A start in the
+// future counts as passed (the clock stepped back), an unknown time loses to a known one, and a quiet pane's question
+// opens no overlay but its approval does.
+func TestOverlay(t *testing.T) {
+	focused := ag("4", "D", "needs_input", 2*time.Minute)
+	focused.Focused = true
+	quiet := func(by string) Agent {
+		a := ag("1", "q", "needs_input", time.Minute)
+		a.Quiet, a.BlockedBy = true, by
+		return a
 	}
-}
-
-func TestOverlayNoneForErrorAndLimit(t *testing.T) {
-	m := Build([]Agent{ag("1", "a", "errored", time.Hour), ag("2", "b", "limit_reached", time.Hour)}, now)
-	if m.Overlay != nil {
-		t.Fatalf("overlay %+v", m.Overlay)
+	first := Agent{Window: "a", Name: "first", State: "needs_input"}
+	second := Agent{Window: "b", Name: "second", State: "needs_input"}
+	for _, tc := range []struct {
+		name string
+		list []Agent
+		want string // "" for no overlay
+		more int
+	}{
+		{"oldest past hold", []Agent{ag("1", "A", "needs_input", 30*time.Second), ag("2", "B", "needs_input", 5*time.Minute),
+			ag("3", "C", "needs_input", 10*time.Second), focused, ag("5", "E", "errored", 10*time.Minute),
+			ag("6", "F", "needs_input", -time.Minute)}, "B", 2},
+		{"error and limit", []Agent{ag("1", "a", "errored", time.Hour), ag("2", "b", "limit_reached", time.Hour)}, "", 0},
+		{"clock stepped back", []Agent{{Window: "w", Name: "x", State: "needs_input", StateAt: now.Add(4 * time.Hour).UnixNano()}}, "x", 0},
+		{"unknown time by window", []Agent{first, second}, "first", 1},
+		{"unknown time by window, reversed", []Agent{second, first}, "first", 1},
+		{"quiet question", []Agent{quiet("question")}, "", 0},
+		{"quiet approval", []Agent{quiet("approval")}, "q", 0},
+	} {
+		m := Build(tc.list, now)
+		got := ""
+		if m.Overlay != nil {
+			got = m.Overlay.Name
+		}
+		if got != tc.want || m.MoreNeedYou != tc.more {
+			t.Errorf("%s: overlay %q more %d, want %q more %d", tc.name, got, m.MoreNeedYou, tc.want, tc.more)
+		}
 	}
 }
 
@@ -210,7 +230,7 @@ func TestLabel(t *testing.T) {
 func FuzzBuild(f *testing.F) {
 	f.Add(uint8(3), int64(0), uint8(1), true)
 	f.Add(uint8(13), int64(1796653680000000000), uint8(2), false)
-	states := []string{"needs_input", "errored", "limit_reached", "done", "working", "idle", "none"}
+	states := []string{"needs_input", "errored", "limit_reached", "done", "working", "idle", "none", "unknown"}
 	f.Fuzz(func(t *testing.T, n uint8, at int64, seed uint8, unread bool) {
 		var list []Agent
 		for i := 0; i < int(n%20); i++ {
@@ -222,7 +242,13 @@ func FuzzBuild(f *testing.F) {
 			list = append(list, a)
 		}
 		m := Build(list, now)
-		if m.Counts[0]+m.Counts[1]+m.Counts[2] != m.Active {
+		unknown := 0
+		for _, a := range list {
+			if WordOf(a) == Unknown || word(a) == Unknown {
+				unknown++
+			}
+		}
+		if m.Counts[0]+m.Counts[1]+m.Counts[2]+unknown != m.Active {
 			t.Fatalf("counts %v active %d", m.Counts, m.Active)
 		}
 		if len(m.Rows) != len(list) {
@@ -250,16 +276,6 @@ func FuzzBuild(f *testing.F) {
 	})
 }
 
-func TestUnknownTimeOverlayByWindow(t *testing.T) {
-	a := Agent{Window: "a", Name: "first", State: "needs_input"}
-	b := Agent{Window: "b", Name: "second", State: "needs_input"}
-	for _, list := range [][]Agent{{a, b}, {b, a}} {
-		if m := Build(list, now); m.Overlay.Name != "first" || m.MoreNeedYou != 1 {
-			t.Errorf("order %s%s: overlay %q more %d", list[0].Window, list[1].Window, m.Overlay.Name, m.MoreNeedYou)
-		}
-	}
-}
-
 func TestNextHold(t *testing.T) {
 	at := func(s string) time.Time {
 		d, err := time.Parse("15:04:05", s)
@@ -282,7 +298,7 @@ func TestNextHold(t *testing.T) {
 		{"already past", []Agent{ag("1", "a", "needs_input", 30*time.Second)}, time.Time{}},
 		{"no time", []Agent{unknown}, time.Time{}},
 		{"errored", []Agent{ag("1", "a", "errored", 5*time.Second)}, time.Time{}},
-		{"future", []Agent{ag("1", "a", "needs_input", -time.Minute)}, at("14:33:20")},
+		{"future", []Agent{ag("1", "a", "needs_input", -time.Minute)}, time.Time{}},
 	}
 	for _, c := range cases {
 		if got := Build(c.list, now).NextHold; !got.Equal(c.want) {
@@ -652,5 +668,13 @@ func TestBuildLongChain(t *testing.T) {
 	}
 	if len(m.Rows) == 0 || m.Rows[0].Agent.Window != "w0" {
 		t.Fatalf("the chain does not sit under w0: %d rows", len(m.Rows))
+	}
+}
+
+// A state that stillboard does not know counts as active, shows as its own word and opens no overlay.
+func TestUnknownState(t *testing.T) {
+	m := Build([]Agent{{Window: "a", Name: "a", State: "unknown", StateAt: now.Add(-time.Hour).UnixNano()}, ag("b", "b", "idle", time.Hour)}, now)
+	if m.Active != 1 || m.Overlay != nil || m.Rows[0].Word != Unknown || m.Rows[1].Word != Idle || m.Counts != [3]int{} {
+		t.Errorf("model %+v", m)
 	}
 }

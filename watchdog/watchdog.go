@@ -22,8 +22,8 @@ import (
 // Wait is how long the child waits for the instance lock and for the send. After it the child gives up.
 const Wait = 60 * time.Second
 
-// sendTries is the most tries of the stop frame, all within Wait.
-const sendTries = 3
+// sendEvery is the wait after a failed try of the stop frame: another program can have the display for some seconds.
+const sendEvery = 5 * time.Second
 
 // Guard is the parent side of the pipe. A nil Guard does nothing.
 type Guard struct{ in io.WriteCloser }
@@ -36,9 +36,7 @@ func Start(logger *log.Logger, logPath string) *Guard {
 		logger.Printf("watchdog: %v", err)
 		return nil
 	}
-	cmd := exec.Command(exe, childArgs(logPath)...)
-	cmd.Stderr = os.Stderr
-	detach(cmd)
+	cmd := childCmd(exe, logPath)
 	in, err := cmd.StdinPipe()
 	if err == nil {
 		err = cmd.Start()
@@ -49,6 +47,14 @@ func Start(logger *log.Logger, logPath string) *Guard {
 	}
 	go cmd.Wait() // no zombie when the child ends before the parent
 	return &Guard{in}
+}
+
+// childCmd gives the command of the child, in its own session.
+func childCmd(exe, logPath string) *exec.Cmd {
+	cmd := exec.Command(exe, childArgs(logPath)...)
+	cmd.Stderr = os.Stderr
+	detach(cmd)
+	return cmd
 }
 
 // childPath gives the program of the child: appImage (the APPIMAGE variable) when exe is in appDir (APPDIR, the
@@ -65,7 +71,8 @@ func childPath(appImage, appDir string, exe func() (string, error)) (string, err
 	return p, nil
 }
 
-// Done tells the child that the quit was clean. Call it after the stop frame went out or failed.
+// Done tells the child that the quit was clean. Call it when the stop frame went out, or when the loop tried for its full
+// time. With no Done, the end of the parent starts the child: a crash, or a quit that hangs.
 func (g *Guard) Done() {
 	if g != nil {
 		_, _ = g.in.Write([]byte("ok"))
@@ -81,7 +88,7 @@ type Deps struct {
 	Now     func() time.Time
 	OnCrash func()        // called once when in ends with no ok
 	Poll    time.Duration // the gap between lock tries
-	Wait    time.Duration // the longest wait for the lock
+	Wait    time.Duration // the longest wait for the lock and the sends
 }
 
 // Watch reads in until it ends and returns the exit code. It sends the stop frame only when in ends with no "ok".
@@ -113,16 +120,14 @@ func Watch(in io.Reader, d Deps) int {
 		}
 		time.Sleep(d.Poll)
 	}
-	// Step 3: send the stop frame, at most sendTries times within Wait.
-	var err error
-	for try := 1; try <= sendTries; try++ {
-		if err = d.Send(at); err == nil {
-			d.Log.Printf("stillboard crashed; the watchdog sent the stop frame for %s", at.Format("15:04"))
-			return 0
-		}
-		if time.Now().After(end) {
-			break
-		}
+	// Step 3: send the stop frame, with new tries until Wait ends.
+	err := d.Send(at)
+	for ; err != nil && time.Until(end) > sendEvery; err = d.Send(at) {
+		time.Sleep(sendEvery)
+	}
+	if err == nil {
+		d.Log.Printf("stillboard crashed; the watchdog sent the stop frame for %s", at.Format("15:04"))
+		return 0
 	}
 	d.Log.Printf("stillboard crashed; the watchdog could not send the stop frame for %s: %v", at.Format("15:04"), err)
 	return 1

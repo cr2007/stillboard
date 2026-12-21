@@ -65,7 +65,8 @@ const (
 	okData outcome = iota
 	errKey
 	errLimit
-	errUnknown
+	errUnknown // an answer that names the symbol as unknown or has a bad close: this symbol has no data
+	errBad     // not an answer: no JSON, no series and no message, or the answer for another symbol
 )
 
 // series is the newest daily closes of one symbol.
@@ -74,17 +75,20 @@ type series struct {
 	closes []float64
 }
 
-// parse reads one TIME_SERIES_DAILY body and keeps the newest 30 closes.
-func parse(body []byte) (series, outcome, error) {
+// parse reads one TIME_SERIES_DAILY body for sym and keeps the newest 30 closes. sym "" accepts any symbol.
+func parse(body []byte, sym string) (series, outcome, error) {
 	// Step 1: decode the answer. With no series it is a limit, a key error or an unknown symbol.
 	var r struct {
-		Err    string                       `json:"Error Message"`
-		Note   string                       `json:"Note"`
+		Err  string `json:"Error Message"`
+		Note string `json:"Note"`
+		Meta struct {
+			Symbol string `json:"2. Symbol"`
+		} `json:"Meta Data"`
 		Info   string                       `json:"Information"`
 		Series map[string]map[string]string `json:"Time Series (Daily)"`
 	}
 	if err := json.Unmarshal(body, &r); err != nil {
-		return series{}, errUnknown, errors.New("bad response")
+		return series{}, errBad, errors.New("bad response")
 	}
 	if len(r.Series) == 0 {
 		switch {
@@ -93,7 +97,13 @@ func parse(body []byte) (series, outcome, error) {
 		case strings.Contains(strings.ToLower(r.Err), "apikey"):
 			return series{}, errKey, errors.New("key wrong")
 		}
-		return series{}, errUnknown, errors.New("no series")
+		if r.Err != "" {
+			return series{}, errUnknown, errors.New("no series")
+		}
+		return series{}, errBad, errors.New("no series")
+	}
+	if m := r.Meta.Symbol; sym != "" && m != "" && !strings.EqualFold(m, sym) {
+		return series{}, errBad, errors.New("answer for another symbol")
 	}
 	// Step 2: keep the newest 30 dates, oldest first, each with a valid close.
 	var s series

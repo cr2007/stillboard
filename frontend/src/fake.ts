@@ -18,7 +18,9 @@ const scene = scenes[key] ?? scenes.demo!;
 
 // the board goldens (fixed fixture data) give a real board for each size that has one; other sizes scale the mockup
 const goldens = import.meta.glob<string>("../../board/testdata/{board,overlay}-*.png", { query: "?url", import: "default", eager: true });
+/** golden gives the URL of the board golden (`i` 1: with the overlay) of size `w` x `h`, or undefined. */
 const golden = (i: number, w: number, h: number) => goldens[`../../board/testdata/${i ? "overlay" : "board"}-${w}x${h}.png`];
+/** img loads the image at `url`. */
 const img = (url: string) => new Promise<HTMLImageElement>((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = url; });
 const pngs = Promise.all([img(board), img(overlay)]);
 /** png gives a 1-bit PNG of the mockup frame `i`, scaled to `w` x `h`, like a frame from the loop. */
@@ -39,6 +41,7 @@ const png = async (i: number, w: number, h: number) => {
 const size = q.get("frame")?.split("x").map(Number) as [number, number] | undefined;
 let [fw, fh] = size ?? scene.frame ?? [800, 480];
 let [pw, ph] = size ?? scene.preview ?? [fw, fh];
+/** frame gives the mockup frame `i` as the loop sends it, at the current frame size. */
 const frame = async (i: number, Refresh = "", Secs = 0): Promise<Frame> =>
   ({ PNG: await png(i, fw, fh), W: fw, H: fh, At: Date.now(), Refresh, Secs });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -49,7 +52,7 @@ const first = scene.frame || size ? await frame(0, "partial", 12.9) : { PNG: "",
 if (scene.frameAgeH) first.At -= scene.frameAgeH * 3_600_000;
 let st: Status = {
   Link: "connected", Busy: "", Error: "", Name: "OD-desk", Mode: "per_update",
-  BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, View: "agents", ...scene.status,
+  BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, View: "agents", ConfigRev: "0", ...scene.status,
   ...(q.get("link") ? { Link: q.get("link")! } : {}), // ?link=not_found starts in that state
 };
 // VIEWS are the view names in the default order of config.Default.
@@ -76,6 +79,9 @@ let cfg: Config = complete(scene.config ?? {
   board: { mask_secrets: true },
   app: { theme: "system" },
 });
+let rev = 0; // the revision of the config file: a save, a volume or a hand edit makes the next one
+let afterConfig: (() => void) | undefined; // runs once after the next Config call, as a hand edit in between does
+let failNext = ""; // the next SaveConfig fails with this text
 let login = false;
 // scheme shows the theme choice: the real app sets the window theme.
 const scheme = () => (document.documentElement.style.colorScheme = cfg.app.theme === "system" ? "light dark" : cfg.app.theme);
@@ -109,7 +115,13 @@ async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>
 const fake = {
   set,
   lost: false,
-  edit: (f: (c: Config) => void) => f(cfg),
+  /** file gives the config file. */
+  file: () => structuredClone(cfg),
+  edit: (f: (c: Config) => void) => (f(cfg), set({ ConfigRev: String(++rev) })),
+  /** afterNextRead runs `f` right after the next Config call: a hand edit between the read and the save. */
+  afterNextRead: (f: (c: Config) => void) => (afterConfig = () => fake.edit(f)),
+  /** failNextSave makes the next SaveConfig fail with `text`. */
+  failNextSave: (text: string) => (failNext = text),
   frame: async (w: number, h: number, refresh = "full") => {
     [fw, fh, pw, ph] = [w, h, w, h];
     set({ Frame: await frame(shown, refresh, 3.4) });
@@ -147,7 +159,14 @@ const service: Record<string, (...a: never[]) => unknown> = {
     startMs = 0;
     return st;
   },
-  "Service.Config": () => structuredClone(cfg),
+  "Service.Config": () => {
+    const c = structuredClone(cfg);
+    const run = afterConfig;
+    afterConfig = undefined;
+    if (run) run();
+    return c;
+  },
+  "Service.ConfigRev": () => String(rev),
   "Service.ConfigPath": () => scene.path ?? "/home/you/.config/stillboard/config.json",
   "Service.Address": () => scene.address ?? "C4:4F:33:1A:2B:3C",
   "Service.OpenAtLogin": () => login,
@@ -156,13 +175,19 @@ const service: Record<string, (...a: never[]) => unknown> = {
     login = on;
   },
   "Service.ConfigError": () => scene.configError ?? "",
-  "Service.SaveConfig": async (c: Config) => {
+  "Service.SaveConfig": async (c: Config, at: string) => {
     await wait(scene.slowMs ?? 0);
+    if (failNext) {
+      const e = failNext;
+      failNext = "";
+      throw new Error(e);
+    }
+    if (at !== String(rev)) throw new Error("the settings file changed; try again");
     parse(c);
     if (scene.fail?.save) throw new Error(scene.fail.save);
     cfg = complete(c);
     scheme();
-    set({ Mode: c.display.mode });
+    set({ Mode: c.display.mode, ConfigRev: String(++rev) });
   },
   "Service.Quit": () => wait(scene.slowMs ?? 0),
   "Service.SendNow": () => action("send", 2600, async () => ({ Frame: await frame((shown ^= 1), "partial", 2.6) })),
@@ -171,7 +196,8 @@ const service: Record<string, (...a: never[]) => unknown> = {
   "Service.ApplyVolume": (v: number) => {
     if (scene.fail?.volume) throw new Error(scene.fail.volume);
     cfg.alerts.volume = v;
-    action("volume", 2000, async () => ({}));
+    rev++;
+    action("volume", 2000, async () => ({ ConfigRev: String(rev) }));
   },
   "Service.BuiltViews": () => scene.built ?? VIEWS,
   "Service.NextView": () => {

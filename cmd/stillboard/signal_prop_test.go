@@ -19,7 +19,7 @@ import (
 
 func TestSignalSequences(t *testing.T) {
 	if os.Getenv("STILLBOARD_SIG_CHILD") == "1" {
-		serveChild(3 * time.Second) // a loaded CI runner can start the stop hook late: the frame must outlast that delay
+		serveChild()
 	}
 	if runtime.GOOS == "windows" {
 		t.Skip("no SIGHUP on Windows")
@@ -42,7 +42,7 @@ func TestSignalSequences(t *testing.T) {
 	for _, seq := range seqs {
 		t.Run(fmt.Sprint(seq), func(t *testing.T) {
 			t.Parallel()
-			cmd, out := startChild(t, "TestSignalSequences", "STILLBOARD_SIG_CHILD")
+			cmd, out, in := startChild(t, "TestSignalSequences", "STILLBOARD_SIG_CHILD")
 			quitNow := false
 			for i, s := range seq {
 				if err := cmd.Process.Signal(s); err != nil && !errors.Is(err, os.ErrProcessDone) {
@@ -54,6 +54,7 @@ func TestSignalSequences(t *testing.T) {
 				}
 				time.Sleep(80 * time.Millisecond)
 			}
+			in.Close() // the stop frame ends after the last signal
 			err := waitExit(t, cmd, out)
 			var ee *exec.ExitError
 			signaled := errors.As(err, &ee) && ee.Sys().(syscall.WaitStatus).Signaled()

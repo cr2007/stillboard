@@ -54,7 +54,9 @@ type tick struct {
 	sym string
 	at  time.Time // when the source last answered for sym, zero before that
 	series
-	missing bool // the source has no series for the symbol
+	missing bool   // the source has no series for the symbol
+	early   bool   // a US answer lacked the newest close: ask again at the next pass (see early)
+	old     string // set for painting: the date of the last close, when another symbol has a newer one
 }
 
 // callGap is the wait between two ticker requests. Tests set it to 0.
@@ -74,6 +76,7 @@ type View struct {
 	last   time.Time // time of the last attempt, zero before the first
 	goodAt time.Time // time of the last fetch that gave data
 	burst  bool      // the last limit was the per-second one
+	retry  time.Time // a US answer lacked the newest close: ask again then; zero for none
 }
 
 // New makes a view. dir holds stocks.key. A nil client gets a client with a 20 s timeout.
@@ -111,6 +114,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		}
 		v.ticks[i] = t
 	}
+	v.early(got, now)
 	if ctx.Err() != nil { // each answer cost a request: keep them, but a cut-off pass says nothing on the state
 		if len(got) > 0 {
 			v.save()
@@ -132,13 +136,13 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 // answers by tick index, the state of the pass and its first error.
 func (v *View) ask(ctx context.Context, key string, now time.Time) (map[int]tick, state, error) {
 	got := make(map[int]tick)
-	due, asked := v.slot(now), 0
+	due, asked, bad := v.slot(now), 0, 0
 	for i, t := range v.snapshot() {
 		// Step 1: skip a ticker that cannot have a new close.
-		if !t.at.IsZero() && !t.at.Before(due) {
+		if !t.at.IsZero() && !t.early && !t.at.Before(due) {
 			continue // fetched since the last fetch_at, for example before a reorder
 		}
-		if !t.at.IsZero() && usClosedSince(t.sym, t.at, now) {
+		if !t.at.IsZero() && !t.early && usClosedSince(t.sym, t.at, now) {
 			continue // a weekend: the answer would be the same close
 		}
 		// Step 2: wait for the gap after the last request, then ask.
@@ -157,17 +161,23 @@ func (v *View) ask(ctx context.Context, key string, now time.Time) (map[int]tick
 			return got, stOffline, err
 		}
 		// Step 3: keep the series, or the bad answer. A key or limit error ends the pass.
-		s, oc, err := parse(body)
+		s, oc, err := parse(body, t.sym)
 		switch oc {
 		case okData:
 			got[i] = tick{sym: t.sym, at: now, series: s}
 		case errUnknown:
+			got[i] = tick{sym: t.sym, at: now, missing: true}
+		case errBad:
+			bad++
 			got[i] = tick{sym: t.sym, at: now, missing: true}
 		case errKey:
 			return got, stNoKey, err
 		case errLimit:
 			return got, stLimit, err
 		}
+	}
+	if bad > 0 && bad == asked { // no answer was an answer: a failed pass, not a good one with no data
+		return map[int]tick{}, stOffline, errors.New("stocks: no answer held a series")
 	}
 	return got, stOK, nil
 }
@@ -273,12 +283,7 @@ func usClosedSince(sym string, at, now time.Time) bool {
 	if strings.Contains(sym, ".") || newYork == nil {
 		return false
 	}
-	ny := now.In(newYork)
-	c := time.Date(ny.Year(), ny.Month(), ny.Day(), 16, 30, 0, 0, newYork)
-	for c.After(ny) || c.Weekday() == time.Saturday || c.Weekday() == time.Sunday {
-		c = c.AddDate(0, 0, -1)
-	}
-	return !c.After(at)
+	return !lastClose(now).After(at)
 }
 
 // slot gives the last fetch_at time at or before now.
@@ -310,7 +315,7 @@ func (v *View) setState(now time.Time, s state) {
 // old close, so the frame does not change.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
-	last, st, burst := v.last, v.st, v.burst
+	last, st, burst, retry := v.last, v.st, v.burst, v.retry
 	added := false // a symbol that the source never answered for: an edit added it
 	for _, t := range v.ticks {
 		added = added || t.at.IsZero()
@@ -327,6 +332,9 @@ func (v *View) Next(now time.Time) time.Time {
 	}
 	if added && st == stOK {
 		return now
+	}
+	if !retry.IsZero() && st == stOK {
+		return retry
 	}
 	h, m := v.fetchAt()
 	n := time.Date(last.Year(), last.Month(), last.Day(), h, m, 0, 0, last.Location())
@@ -380,4 +388,35 @@ func (v *View) Bar(now time.Time) (string, string) {
 	}
 	nt, _ := time.ParseInLocation("2006-01-02", newest, now.Location())
 	return "Stocks", "close " + nt.Format("Mon 2 Jan")
+}
+
+// lastClose gives the time of the last US close at or before now: 16:30 New York time on a weekday.
+func lastClose(now time.Time) time.Time {
+	ny := now.In(newYork)
+	c := time.Date(ny.Year(), ny.Month(), ny.Day(), 16, 30, 0, 0, newYork)
+	for c.After(ny) || c.Weekday() == time.Saturday || c.Weekday() == time.Sunday {
+		c = c.AddDate(0, 0, -1)
+	}
+	return c
+}
+
+// early finds the US answers in got that lack the newest close: the source is not ready yet. Such a tick counts as
+// fetched before that close, so the next pass asks for it again and no weekend skip hides the new close. While the
+// close is under 2 h old, Next asks again after 1 h: at most 2 more requests for a symbol each day. Call it with v.mu held.
+func (v *View) early(got map[int]tick, now time.Time) {
+	v.retry = time.Time{}
+	if newYork == nil {
+		return
+	}
+	c := lastClose(now)
+	for i := range got {
+		t := &v.ticks[i]
+		if t.missing || len(t.dates) == 0 || strings.Contains(t.sym, ".") || t.dates[len(t.dates)-1] >= c.Format("2006-01-02") {
+			continue
+		}
+		t.at, t.early = c.Add(-time.Second), true
+		if now.Sub(c) < 2*time.Hour {
+			v.retry = now.Add(time.Hour)
+		}
+	}
 }

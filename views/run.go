@@ -173,7 +173,8 @@ var clock = time.Now
 
 // loop waits for Next, fetches, and sends the view name to the loop, until ctx ends.
 func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
-	var last time.Time
+	var last, from time.Time // from: the start of this wait on the monotonic clock
+	var plan time.Duration   // the length of this wait when it began
 	for {
 		// Step 1: find the next fetch time, at least minGap after the last fetch.
 		now := clock()
@@ -183,7 +184,12 @@ func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 		}
 		// Step 2: wait for it. A timer stops while the machine sleeps: wait 1 minute at most, then compare the wall
 		// clock again (Round(0) drops the monotonic clock).
-		if d := next.Round(0).Sub(now.Round(0)); d > 0 {
+		d := next.Round(0).Sub(now.Round(0))
+		if from.IsZero() {
+			from, plan = time.Now(), d
+		}
+		d = min(d, plan-time.Since(from)) // a wall clock that steps back must not make the wait longer
+		if d > 0 {
 			t := time.NewTimer(min(d, time.Minute))
 			select {
 			case <-ctx.Done():
@@ -194,6 +200,7 @@ func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 			continue
 		}
 		// Step 3: fetch with a time limit, and log a masked error.
+		from = time.Time{}
 		fctx, cancel := context.WithTimeout(ctx, fetchWait)
 		err := r.v.Fetch(fctx, clock())
 		cancel()

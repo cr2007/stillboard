@@ -9,6 +9,8 @@ import (
 	"image/png"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
@@ -37,6 +39,7 @@ func main() {
 	case "run":
 		os.Exit(run(os.Args[2:], os.Stderr))
 	case "watchdog": // hidden: the app and run start it
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE) // a closed stderr must not end the stop frame
 		os.Exit(watchdog.Main(os.Args[2:]))
 	case "app":
 		if len(os.Args) > 2 {

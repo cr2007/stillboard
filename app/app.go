@@ -30,10 +30,23 @@ import (
 //go:embed tray.png
 var trayIcon []byte
 
+// newDisplay makes the display link of dir and the device lock path. A test of [Run] replaces it.
+var newDisplay = func(dir, lockPath string) loop.Display { return display.NewLink(dir, lockPath) }
+
+// stopWait is how long a quit waits for the stop frame. A test of [Run] shortens it.
+var stopWait = loop.StopWait
+
+// lockWait is how long a start waits for a busy instance lock: after a crash the watchdog holds it while it sends.
+var lockWait = watchdog.Wait
+
+// runService is the service of the running app, for a test of [Run].
+var runService *Service
+
 // Run runs the app until it quits and returns the exit code: the loop in a goroutine, one window and a tray icon.
 // A second start shows the window of the first. stderr gets the errors before the log file opens, and the log.
 func Run(stderr io.Writer) int {
 	// Step 1: take the single-instance lock and find the paths.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE) // a closed stderr must not kill the app: the board would stop
 	if runtime.GOOS == "linux" {
 		runtimeDir("/run/user/" + strconv.Itoa(os.Getuid()))
 	}
@@ -51,10 +64,11 @@ func Run(stderr io.Writer) int {
 		return 1
 	}
 	// Step 2: make the display link and the service that the window calls.
-	d := display.NewLink(filepath.Dir(path), devicelock.Path()) // the instance lock is in the cache folder
+	d := newDisplay(filepath.Dir(path), devicelock.Path()) // the instance lock is in the cache folder
 	sock := agents.SocketPath()
 	list := func(ctx context.Context) ([]agents.Agent, error) { return agents.List(ctx, sock) }
 	s := newService(cfgPath, list, d.Size())
+	runService = s
 	mygo.Bind(s)
 	mygo.Theme.SetSource(themeSource(s.Config().App.Theme)) // before the window shows
 
@@ -65,6 +79,7 @@ func Run(stderr io.Writer) int {
 		ctx     context.Context    // the loop context
 		stop    context.CancelFunc // ends the loop
 		again   bool               // a second start came while the loop stopped: the app starts again after it
+		gaveUp  bool               // the stop frame did not end in time: the watchdog must send it
 		release func()             // the instance lock; held until Run returns
 		guard   *watchdog.Guard    // the crash watchdog
 		logFile string             // the log file path, or "" before it opens
@@ -96,9 +111,16 @@ func Run(stderr io.Writer) int {
 		}
 		stop()
 		// the library Update ignores ctx: only this ends a send that runs at the quit
-		time.AfterFunc(loop.StopWait, func() {
-			logger.Printf("gave up the stop frame after %g s", loop.StopWait.Seconds())
-			mygo.App.Exit(1)
+		time.AfterFunc(stopWait, func() {
+			logger.Printf("gave up the stop frame after %g s", stopWait.Seconds())
+			mygo.RunOnMain(func() {
+				if again { // the app quits and starts again; the watchdog sends the stop frame
+					gaveUp, running = true, false
+					mygo.App.Relaunch()
+					return
+				}
+				mygo.App.Exit(1)
+			})
 		})
 	})
 	if !signal.Ignored(syscall.SIGHUP) { // nohup: the person wants the app to live on
@@ -114,23 +136,25 @@ func Run(stderr io.Writer) int {
 				logger.SetOutput(io.MultiWriter(f, stderr)) // the file first: a GUI app on Windows has no stderr
 			}
 		}
-		if msg := sandboxProblem(); msg != "" { // before the window: WebKitGTK aborts with a core dump
+		refuse := func(msg string) { // a start from the desktop menu has no terminal: the person reads the dialog
 			logger.Print(msg)
-			go mygo.App.Exit(1)
+			go func() { // the dialog waits for the main thread
+				_, _ = mygo.Dialog.Message(mygo.MessageOptions{Type: mygo.MessageError, Message: msg})
+				mygo.App.Exit(1)
+			}()
+		}
+		if msg := sandboxProblem(); msg != "" { // before the window: WebKitGTK aborts with a core dump
+			refuse(msg)
 			return
 		}
 		// Step 4.2: take the instance lock and start the loop.
 		var err error
-		release, err = lock.Try(path) // here, not before Run: mygo generate runs main up to Run
+		release, err = tryLock(path, logger) // here, not before Run: mygo generate runs main up to Run
 		if errors.Is(err, lock.ErrBusy) {
 			err = errors.New("stillboard is already running")
 		}
 		if err != nil {
-			logger.Print(err)
-			go func() { // the dialog waits for the main thread
-				_, _ = mygo.Dialog.Message(mygo.MessageOptions{Type: mygo.MessageError, Message: err.Error()})
-				mygo.App.Exit(1)
-			}()
+			refuse(err.Error())
 			return
 		}
 
@@ -148,6 +172,7 @@ func Run(stderr io.Writer) int {
 			mygo.RunOnMain(func() {
 				running = false
 				if ctx.Err() != nil { // a quit waits for this
+					guard.Done() // the stop frame is out: MyGo can end the process before Run returns
 					if again {
 						mygo.App.Relaunch()
 					} else {
@@ -166,6 +191,10 @@ func Run(stderr io.Writer) int {
 			if !sameOrigin(e.URL, origin) {
 				e.PreventDefault()
 			}
+		})
+		win.Page().OnRenderProcessGone(func(reason string) { // else the window stays empty until a restart
+			logger.Printf("the window page ended (%s): loading it again", reason)
+			win.Page().Reload()
 		})
 		win.Page().SetWindowOpenHandler(func(mygo.WindowOpenRequest) *mygo.WindowOptions { return nil })
 		win.OnClose(func(e *mygo.CloseEvent) {
@@ -193,7 +222,9 @@ func Run(stderr io.Writer) int {
 		private(filepath.Dir(cfgPath), logs)
 	}
 	err = mygo.App.Run()
-	guard.Done() // the loop sent the stop frame before Run returned
+	if !gaveUp {
+		guard.Done()
+	}
 	if release != nil {
 		release()
 	}
@@ -202,6 +233,23 @@ func Run(stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// tryLock takes the instance lock. While the watchdog of a crash holds it, it waits up to [lockWait]. Another holder
+// gives [lock.ErrBusy] after a second look: the watchdog writes its name just after it takes the lock.
+func tryLock(path string, logger *log.Logger) (func(), error) {
+	end := time.Now().Add(lockWait)
+	for try := 0; ; try++ {
+		release, err := lock.Try(path)
+		watchdog := lock.Holder(path) == "watchdog"
+		if !errors.Is(err, lock.ErrBusy) || time.Now().After(end) || try > 0 && !watchdog {
+			return release, err
+		}
+		if try == 1 {
+			logger.Printf("the crash watchdog has the instance lock: waiting up to %g s for it", lockWait.Seconds())
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // appOrigin is the origin the window loads "/" from: MyGo's dev server in `mygo dev`, else its frontend scheme.

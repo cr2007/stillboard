@@ -1,5 +1,5 @@
 // The settings form: each change saves the config file through Go, and the "Saved" mark of its group says the result.
-import { Service, type Config } from "./mygo";
+import { Service, type Config, type Status } from "./mygo";
 import { $, $in, failed, msg } from "./dom";
 
 const NAMES: Record<string, string> = {
@@ -17,9 +17,12 @@ let cfgErr = ""; // the error of the settings file at start, until a good save
 let built: string[] = []; // the views that this program can show
 let keySet = false;
 let onDisplay = ""; // the view on the display
-let chain: Promise<void> = Promise.resolve();
 
 // ---- save ----
+
+let chain: Promise<void> = Promise.resolve();
+/** queue runs `job` after the jobs before it. A job that fails does not stop the jobs after it. */
+const queue = (job: () => Promise<void>) => (chain = chain.then(job).catch((e) => console.error(e)));
 
 let savedN = 0;
 /** savedOf gives the "Saved" mark of the settings group of `el`, with an id for aria-describedby. */
@@ -29,28 +32,60 @@ const savedOf = (el: Element) => {
   return s;
 };
 
-/** mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays. */
-export function mark(el: Element, text: string, error = false) {
+/** idOf names the control `el` for the mark: the mark keeps the error of one control until that control saves. */
+const idOf = (el: Element) => el.id || (el as HTMLElement).dataset.key || el.getAttribute("name") || "";
+
+/**
+ * mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays.
+ * @param by - the control that the error is for, when `el` is the mark itself
+ */
+export function mark(el: Element, text: string, error = false, by = idOf(el)) {
   const s = savedOf(el);
   s.textContent = ""; // an empty live region first, so the same text is read again
   s.dataset.tone = error ? "error" : "";
+  s.dataset.by = error ? by : "";
   s.toggleAttribute("data-on", true);
   clearTimeout(Number(s.dataset.t));
   setTimeout(() => (s.textContent = text), 30);
   if (!error) s.dataset.t = String(setTimeout(() => s.removeAttribute("data-on"), 1800));
 }
 
-/** fill puts the config values into the settings controls. */
+/** fill puts the config values into the settings controls. A number field that has the focus keeps what the person types. */
 function fill() {
+  const num = (id: string, v: number) => {
+    if ($in(id) !== document.activeElement) $in(id).value = String(v);
+  };
   renderViews();
   $in("#chirp-on").checked = cfg.alerts.chirp;
   document.querySelectorAll<HTMLInputElement>('input[name="gap"]').forEach((r) => (r.checked = Number(r.value) === cfg.alerts.gap_min));
   volume(cfg.alerts.volume);
   document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) => (r.checked = r.value === cfg.display.mode));
-  $in("#gap-s").value = String(cfg.display.refresh_gap_s);
-  $in("#full-after").value = String(cfg.display.full_after);
+  num("#gap-s", cfg.display.refresh_gap_s);
+  num("#full-after", cfg.display.full_after);
   $in("#mask").checked = cfg.board.mask_secrets;
   document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((r) => (r.checked = r.value === cfg.app.theme));
+}
+
+let pending = 0; // the saves that wait or run
+let rev = ""; // the revision of config.json that this window knows: a status with another one is a hand edit
+
+/**
+ * write reads the config, applies `change` and saves it. When the file changed between the read and the save, Go
+ * refuses and write starts again from a new read, so a hand edit and a volume are kept.
+ */
+async function write(change: (c: Config) => void) {
+  for (let n = 0; ; n++) {
+    const at = await Service.configRev(); // before the read: a change in between only makes the save refuse
+    const next = await Service.config();
+    change(next);
+    try {
+      await Service.saveConfig(next, at);
+      rev = await Service.configRev();
+      return next;
+    } catch (e) {
+      if (n >= 3 || !/file changed/.test(msg(e))) throw e;
+    }
+  }
 }
 
 /**
@@ -72,29 +107,35 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   el.removeAttribute("aria-invalid");
   if (help) el.setAttribute("aria-describedby", help);
   else el.removeAttribute("aria-describedby");
-  // Step 2: save after the saves before it
-  chain = chain.then(async () => {
+  // Step 2: save after the saves before it. A press can draw its row again, so `el` can be gone when the save ends.
+  const at = savedOf(el), me = idOf(el);
+  pending++;
+  queue(async () => {
     try {
-      const next = await Service.config();
-      change(next);
-      await Service.saveConfig(next);
-      cfg = next;
+      cfg = await write(change);
       if (cfgErr) { // the file is good now: the old file error is stale
         cfgErr = "";
         Object.assign(savedOf($("#views")), { textContent: "" }).removeAttribute("data-on");
       }
-      mark(el, "Saved");
+      if (at.dataset.tone !== "error" || at.dataset.by === me) mark(at, "Saved"); // the error of another control stays
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
-      fill();
-      mark(el, failed(e), true);
+      if (pending === 1) fill(); // a newer change of the person is not put back
+      mark(at, failed(e), true, me);
+    } finally {
+      pending--;
     }
   });
 }
 
-/** on saves the change of each control that matches `sel` through {@link save}. */
-const on = (sel: string, change: (c: Config, el: HTMLInputElement) => void) =>
-  document.querySelectorAll<HTMLInputElement>(sel).forEach((el) => el.addEventListener("change", () => save(el, (c) => change(c, el))));
+/** on saves the change of each control that matches `sel` through {@link save}. The change sees the control as it was. */
+const on = (sel: string, change: (c: Config, v: Pick<HTMLInputElement, "checked" | "value" | "valueAsNumber">) => void) =>
+  document.querySelectorAll<HTMLInputElement>(sel).forEach((el) =>
+    el.addEventListener("change", () => {
+      const v = { checked: el.checked, value: el.value, valueAsNumber: el.valueAsNumber };
+      save(el, (c) => change(c, v));
+    }),
+  );
 
 // ---- views ----
 
@@ -106,7 +147,7 @@ const view = (c: Config, name: string) => c.views.find((x) => x.name === name)!;
 /** viewSave saves a change of the views through {@link save}, then reads the config again: Parse can turn agents on. */
 function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void) {
   save(el, change);
-  chain = chain.then(async () => {
+  queue(async () => {
     cfg = await Service.config().catch(() => cfg);
     renderViews();
   });
@@ -150,10 +191,13 @@ function renderViews() {
       li.querySelector(".views__note")!.textContent = !has ? "Not built yet" : shown ? "On the display" : "";
       box.checked = v.on && has;
       box.disabled = !has;
-      box.addEventListener("change", () => viewSave(box, (c) => (view(c, v.name).on = box.checked)));
+      box.addEventListener("change", () => {
+        const now = box.checked;
+        viewSave(box, (c) => (view(c, v.name).on = now));
+      });
       show!.hidden = !v.on || !has || shown;
       show!.setAttribute("aria-label", `Show ${name} now`);
-      show!.addEventListener("click", () => Service.showView(v.name).catch((e) => mark(show!, msg(e), true)));
+      show!.addEventListener("click", () => Service.showView(v.name).catch((e) => mark(viewList, msg(e), true)));
       for (const [b, d] of [[up!, -1], [down!, 1]] as const) {
         b.setAttribute("aria-label", `Move ${name} ${d < 0 ? "up" : "down"}`);
         b.disabled = !cfg.views[i + d];
@@ -188,14 +232,15 @@ on("#repos-private", (c, el) => (view(c, "repos").private = el.checked));
 on("#repos-days", (c, el) => (view(c, "repos").active_days = Number(el.value)));
 on("#fetch-at", (c, el) => (view(c, "stocks").fetch_at = el.value));
 document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s) =>
-  s.addEventListener("change", () =>
+  s.addEventListener("change", () => {
+    const pick = s.value, q = Number(s.dataset.q);
     viewSave(s, (c) => {
-      const m = view(c, "mashup"), show = [...(m.show ?? FOUR)], q = Number(s.dataset.q), j = show.indexOf(s.value);
+      const m = view(c, "mashup"), show = [...(m.show ?? FOUR)], j = show.indexOf(pick);
       if (j >= 0) show[j] = show[q]!; // the view leaves its old quadrant: the two swap
-      show[q] = s.value;
+      show[q] = pick;
       m.show = show;
-    }),
-  ),
+    });
+  }),
 );
 
 // ---- tickers: the order of the list is the order of the tiles ----
@@ -255,12 +300,12 @@ function tickerEdit(el: HTMLButtonElement | HTMLInputElement, change: (t: string
   const mine = view(cfg, "stocks");
   mine.tickers = [...(mine.tickers ?? [])];
   change(mine.tickers);
-  renderTickers(mine.tickers);
   viewSave(el, (c) => {
     const v = view(c, "stocks");
     v.tickers = [...(v.tickers ?? [])];
     change(v.tickers);
   });
+  renderTickers(mine.tickers); // after viewSave: this removes `el`
 }
 
 /** addTicker checks the typed symbol as config.Parse does, and adds it or says what is wrong next to the field. */
@@ -343,20 +388,40 @@ vol.addEventListener("input", () => {
   $("#vol-apply").hidden = vol.valueAsNumber === cfg.alerts.volume;
 });
 $("#vol-cancel").addEventListener("click", () => volume(cfg.alerts.volume));
+// Apply is done when the display has taken the volume: the status says Busy "volume", then the result.
+let applying: { v: number; busy: boolean; end: (err: string) => void } | null = null;
 $("#vol-ok").addEventListener("click", async (e) => {
   const ok = e.currentTarget as HTMLButtonElement, v = vol.valueAsNumber;
   ok.disabled = true; // one press, one restart
   try {
+    const result = new Promise<string>((end) => {
+      applying = { v, busy: false, end };
+      setTimeout(() => end("the display did not answer"), 60_000);
+    });
     await Service.applyVolume(v);
+    const err = await result;
+    if (err) throw new Error(err);
     cfg.alerts.volume = v;
     volume(v);
     mark(vol, "Saved, display restarts");
   } catch (e) {
-    mark(vol, failed(e), true);
+    mark(vol, failed(e), true); // Apply stays: the display still has the old volume
   } finally {
+    applying = null;
     ok.disabled = false;
   }
 });
+
+/** settingsStatus takes a status: it ends an Apply of the volume, and reads the settings again after a hand edit. */
+export async function settingsStatus(s: Status) {
+  if (applying && s.Busy === "volume") applying.busy = true;
+  else if (applying?.busy) applying.end(s.Error);
+  if (!cfg || !s.ConfigRev || s.ConfigRev === rev) return;
+  if (pending || applying || document.activeElement?.matches("input, select")) return; // the next status asks again
+  rev = s.ConfigRev;
+  cfg = await Service.config().catch(() => cfg);
+  fill();
+}
 
 const login = $in("#login");
 login.addEventListener("change", async () => {
@@ -389,8 +454,8 @@ $("#copy").addEventListener("click", async (e) => {
 // ---- start ----
 
 /** startSettings fills the form from the first answers of Go and shows an error of the settings file. */
-export function startSettings(first: { cfg: Config; path: string; login: boolean; cfgErr: string; built: string[]; keySet: boolean }) {
-  ({ cfg, cfgErr, built, keySet } = first);
+export function startSettings(first: { cfg: Config; path: string; login: boolean; cfgErr: string; built: string[]; keySet: boolean; rev: string }) {
+  ({ cfg, cfgErr, built, keySet, rev } = first);
   $("#path").textContent = first.path;
   login.checked = first.login;
   fill();

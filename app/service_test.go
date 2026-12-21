@@ -34,14 +34,14 @@ func TestSaveConfig(t *testing.T) {
 	s := newService(path, nil, display.DefaultSize)
 	c := config.Default()
 	c.Alerts.Volume = 99
-	if err := s.SaveConfig(c); err == nil || !strings.Contains(err.Error(), "alerts.volume") {
+	if err := s.SaveConfig(c, s.ConfigRev()); err == nil || !strings.Contains(err.Error(), "alerts.volume") {
 		t.Fatalf("SaveConfig(volume 99) = %v", err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("a bad config was written: %v", err)
 	}
 	c.Alerts.Volume, c.Display.Mode = 20, "held"
-	if err := s.SaveConfig(c); err != nil {
+	if err := s.SaveConfig(c, s.ConfigRev()); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.Config(); got.Display.Mode != "held" || got.Alerts.Volume != 20 {
@@ -66,17 +66,20 @@ func TestSaveConfig(t *testing.T) {
 	}
 }
 
+// The status has each field of the loop status and the frame as a PNG. An error that ends the loop shows as a failed
+// link with no action busy.
 func TestUpdate(t *testing.T) {
 	s := newService("", nil, display.DefaultSize)
 	p := image.NewPaletted(image.Rect(0, 0, 800, 480), color.Palette{color.White, color.Black})
 	p.Pix[3] = 1
 	s.update(loop.Status{Link: "connected", Name: "Board1A2B", Address: "AA:BB:CC:DD:EE:FF", Mode: "held",
 		Battery: display.Battery{MV: 3730, At: time.UnixMilli(7)}, BatteryPct: 47,
-		Frame: p, FrameAt: time.UnixMilli(5), Refresh: "partial", Secs: 1.5})
+		Frame: p, FrameAt: time.UnixMilli(5), Refresh: "partial", Secs: 1.5, View: "repos", Busy: "send"})
 	st := s.Status()
 	f := st.Frame
 	if st.Link != "connected" || st.Name != "Board1A2B" || st.Mode != "held" || st.BatteryMV != 3730 || st.BatteryPct != 47 ||
-		st.BatteryAt != 7 || f.W != 800 || f.H != 480 || f.At != 5 || f.Refresh != "partial" || f.Secs != 1.5 {
+		st.BatteryAt != 7 || st.View != "repos" || st.Busy != "send" ||
+		f.W != 800 || f.H != 480 || f.At != 5 || f.Refresh != "partial" || f.Secs != 1.5 {
 		t.Fatalf("status %+v", st)
 	}
 	if s.Address() != "AA:BB:CC:DD:EE:FF" {
@@ -88,6 +91,11 @@ func TestUpdate(t *testing.T) {
 	s.update(loop.Status{Link: "failed", Err: "the link is lost", Frame: p, BatteryPct: -1})
 	if st := s.Status(); st.Frame != f || st.Error != "the link is lost" || st.BatteryAt != 0 {
 		t.Errorf("status %+v, want the same frame", st)
+	}
+	s.update(loop.Status{Link: "connected", Busy: "send", Name: "Board1A2B", BatteryPct: -1})
+	s.fail(errors.New("the display is not monochrome"))
+	if st := s.Status(); st.Link != "failed" || st.Busy != "" || st.Error != "the display is not monochrome" || st.Name != "Board1A2B" {
+		t.Fatalf("after fail: status %+v", st)
 	}
 }
 
@@ -184,7 +192,7 @@ func TestSaveConfigStale(t *testing.T) {
 	same := time.Unix(1e9, 0)
 	c := config.Default()
 	c.Alerts.GapMin = 1
-	if err := s.SaveConfig(c); err != nil {
+	if err := s.SaveConfig(c, s.ConfigRev()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(path, time.Time{}, same); err != nil {
@@ -192,7 +200,7 @@ func TestSaveConfigStale(t *testing.T) {
 	}
 	_ = s.Config()
 	c.Alerts.GapMin = 5
-	if err := s.SaveConfig(c); err != nil {
+	if err := s.SaveConfig(c, s.ConfigRev()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(path, time.Time{}, same); err != nil {
@@ -220,7 +228,7 @@ func TestSaveConfigSymlink(t *testing.T) {
 	s := newService(link, nil, display.DefaultSize)
 	c := config.Default()
 	c.Display.Mode = "held"
-	if err := s.SaveConfig(c); err != nil {
+	if err := s.SaveConfig(c, s.ConfigRev()); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := os.Lstat(link); err != nil || st.Mode()&os.ModeSymlink == 0 {
@@ -240,7 +248,7 @@ func TestSaveRefusesBadFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newService(path, nil, display.DefaultSize)
-	for name, err := range map[string]error{"SaveConfig": s.SaveConfig(config.Default()), "ApplyVolume": s.ApplyVolume(20)} {
+	for name, err := range map[string]error{"SaveConfig": s.SaveConfig(config.Default(), s.ConfigRev()), "ApplyVolume": s.ApplyVolume(20)} {
 		if err == nil || !strings.HasPrefix(err.Error(), "The settings file has an error: ") || !strings.HasSuffix(err.Error(), ". Fix the file, then try again.") {
 			t.Errorf("%s = %v", name, err)
 		}
@@ -250,6 +258,22 @@ func TestSaveRefusesBadFile(t *testing.T) {
 	}
 	if len(s.cmds) != 0 {
 		t.Errorf("%d commands queued", len(s.cmds))
+	}
+}
+
+// A file that cannot be read can hold good settings: a save must refuse it, not replace it with the defaults.
+func TestSaveKeepsUnreadableFile(t *testing.T) {
+	t.Parallel()
+	path := t.TempDir() // a folder in the place of the file: no read works, for root and on Windows too
+	s := newService(path, nil, display.DefaultSize)
+	if s.ConfigError() == "" {
+		t.Error("ConfigError is empty")
+	}
+	if err := s.SaveConfig(s.Config(), s.ConfigRev()); err == nil || !strings.Contains(err.Error(), "The settings file has an error") {
+		t.Errorf("SaveConfig = %v", err)
+	}
+	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
+		t.Errorf("the path changed: %v, %v", fi, err)
 	}
 }
 
@@ -265,7 +289,7 @@ func TestConfigError(t *testing.T) {
 	if got := s.ConfigError(); got == "" || strings.HasPrefix(got, "config:") {
 		t.Errorf("bad file: %q", got)
 	}
-	if err := s.SaveConfig(config.Default()); err == nil || strings.Contains(err.Error(), "config: ") {
+	if err := s.SaveConfig(config.Default(), s.ConfigRev()); err == nil || strings.Contains(err.Error(), "config: ") {
 		t.Errorf("SaveConfig = %v", err)
 	}
 	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
@@ -350,7 +374,7 @@ func TestStockKey(t *testing.T) {
 	}
 }
 
-// Each action goes to the loop as one command. A full queue refuses the action.
+// Each action goes to the loop as one command. A full queue refuses the action. BuiltViews is in the default order.
 func TestCommands(t *testing.T) {
 	s := newService("", nil, display.DefaultSize)
 	for _, c := range []struct {
@@ -380,27 +404,8 @@ func TestCommands(t *testing.T) {
 	if err := s.SendNow(); err != errFull {
 		t.Errorf("SendNow with a full queue = %v, want errFull", err)
 	}
-}
-
-// Status gives the view on the display; BuiltViews gives the views in the default order.
-func TestViews(t *testing.T) {
-	s := newService("", nil, display.DefaultSize)
-	s.update(loop.Status{Link: "connected", View: "repos", BatteryPct: -1})
-	if v := s.Status().View; v != "repos" {
-		t.Fatalf("view %q", v)
-	}
 	if b := s.BuiltViews(); len(b) < 2 || b[0] != "agents" || b[len(b)-1] != "mashup" {
-		t.Fatalf("built views %v", b)
-	}
-}
-
-// An error that ends the loop shows as a failed link, with no action busy.
-func TestFail(t *testing.T) {
-	s := newService("", nil, display.DefaultSize)
-	s.update(loop.Status{Link: "connected", Busy: "send", Name: "Board1A2B", BatteryPct: -1})
-	s.fail(errors.New("the display is not monochrome"))
-	if st := s.Status(); st.Link != "failed" || st.Busy != "" || st.Error != "the display is not monochrome" || st.Name != "Board1A2B" {
-		t.Fatalf("status %+v", st)
+		t.Errorf("built views %v", b)
 	}
 }
 
@@ -415,4 +420,28 @@ func TestPreviewNoTuios(t *testing.T) {
 			t.Error("the preview is not the notice")
 		}
 	})
+}
+
+// A save from an old read of the file must not overwrite a hand edit, or a volume, that came in between (A6, A7).
+func TestSaveConfigRefusesOldRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	s := newService(path, nil, display.DefaultSize)
+	rev, c := s.ConfigRev(), s.Config()
+	hand := `{"display":{"mode":"held","refresh_gap_s":120}}`
+	if err := os.WriteFile(path, []byte(hand), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveConfig(c, rev); !errors.Is(err, errChanged) || s.Config().Display.RefreshGapS != 120 {
+		t.Fatalf("a hand edit in between: SaveConfig = %v, refresh_gap_s %d", err, s.Config().Display.RefreshGapS)
+	}
+	rev, c = s.ConfigRev(), s.Config()
+	if err := s.ApplyVolume(30); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveConfig(c, rev); !errors.Is(err, errChanged) || s.Config().Alerts.Volume != 30 {
+		t.Fatalf("a volume in between: SaveConfig = %v, volume %d", err, s.Config().Alerts.Volume)
+	}
+	if err := s.SaveConfig(s.Config(), s.ConfigRev()); err != nil {
+		t.Fatalf("a save from a fresh read: %v", err)
+	}
 }

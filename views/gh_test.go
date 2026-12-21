@@ -38,6 +38,8 @@ func TestGHFailure(t *testing.T) {
 		{"rate limit on stderr only", run("echo 'API rate limit exceeded' >&2; exit 1"), "", GHRateLimit},
 		{"graphql RATE_LIMITED", errors.New("graphql error"), `{"errors":[{"type":"RATE_LIMITED"}]}`, GHRateLimit},
 		{"network", run("echo 'dial tcp: no route' >&2; exit 1"), "", GHOffline},
+		{"bad credentials", run("echo 'gh: Bad credentials (HTTP 401)' >&2; exit 1"), "", GHNoLogin},
+		{"401 in the answer", errors.New("exit status 1"), `{"message":"Bad credentials","status":"401"}`, GHNoLogin},
 	} {
 		if got := GHFailure(c.err, []byte(c.out)); got != c.want {
 			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
@@ -86,5 +88,23 @@ func TestRunGH(t *testing.T) {
 	out, err := RunGH(context.Background(), "api")
 	if err != nil || string(out) != "api\n" {
 		t.Fatalf("got %q, %v", out, err)
+	}
+}
+
+// A gh that hangs ends with the context: the fetch of a view does not wait for ever.
+func TestRunGHHang(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake gh is a shell script")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	t0 := time.Now()
+	if _, err := RunGH(ctx); err == nil || time.Since(t0) > 3*time.Second {
+		t.Errorf("err %v after %v", err, time.Since(t0))
 	}
 }

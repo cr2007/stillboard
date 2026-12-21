@@ -391,3 +391,25 @@ func TestRegister(t *testing.T) {
 		}()
 	}
 }
+
+// The wall clock steps back 4 h after a fetch. The next fetch comes after the normal wait, not after the step too.
+func TestRunClockStepBack(t *testing.T) {
+	var step atomic.Int64
+	old := clock
+	clock = func() time.Time { return time.Now().Round(0).Add(time.Duration(step.Load())) }
+	defer func() { clock = old }()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		r := newRig(t)
+		r.every = time.Hour
+		r.set.Sync(ctx, views("stocks"))
+		synctest.Wait()
+		step.Store(int64(-4 * time.Hour))
+		time.Sleep(time.Hour + 2*time.Minute)
+		synctest.Wait()
+		if n := r.view("stocks").count(); n != 2 {
+			t.Fatalf("%d fetches, want 2", n)
+		}
+	})
+}

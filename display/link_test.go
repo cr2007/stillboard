@@ -342,6 +342,19 @@ func TestBusy(t *testing.T) {
 	}
 }
 
+// The lock folder cannot be made: the send gives the reason and does not use the display with no lock.
+func TestLockFolderFails(t *testing.T) {
+	l, d, _ := linkNew(t)
+	file := filepath.Join(l.dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l.lockPath = filepath.Join(file, "opendisplay-device.lock")
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil || d.opens != 0 {
+		t.Fatalf("Send = %v with %d opens, want an error and 0", err, d.opens)
+	}
+}
+
 func TestScrub(t *testing.T) {
 	l, d, lockPath := linkNew(t)
 	d.openErr = errors.New("connect AA:BB:CC:DD:EE:FF: le-connection-abort-by-local")
@@ -398,6 +411,26 @@ func TestChirp(t *testing.T) {
 	}
 }
 
+// The first connect finds the display of another person, and its key refuses us. The link is not pinned to it: the next
+// connect takes the only display in range.
+func TestNoPinOnFailedConnect(t *testing.T) {
+	l, d, _ := linkNew(t)
+	const other = "1A2B3C4D-0000-4000-8000-00805F9B34FB" // an address on macOS
+	d.found.Address, d.found.Name = other, "Other board"
+	d.openErr = fmt.Errorf("open %s (Other board): %w", other, opendisplay.ErrAuthRequired)
+	_, err := l.Send(t.Context(), linkFrame(), linkPer)
+	if !errors.Is(err, opendisplay.ErrAuthRequired) || strings.Contains(err.Error(), other) || strings.Contains(err.Error(), "Other") {
+		t.Fatalf("Send = %v, want the refusal with no address and no name", err)
+	}
+	if l.Address() != "" || l.Name() != "" {
+		t.Fatal("the link keeps the display that refused it")
+	}
+	d.openErr, d.found.Address = nil, linkAddr
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Address() != linkAddr {
+		t.Fatalf("send to the own display: %v", err)
+	}
+}
+
 func TestRebooted(t *testing.T) {
 	l, d, _ := linkNew(t)
 	d.found.MSD = linkAdvert(0x03)
@@ -408,6 +441,36 @@ func TestRebooted(t *testing.T) {
 	}
 	if !d.opts[0].Rebooted || d.opts[1].Rebooted {
 		t.Errorf("Rebooted = %v, %v, want true, false", d.opts[0].Rebooted, d.opts[1].Rebooted)
+	}
+}
+
+// The firmware clears the reboot flag at each connect, also at one that sends no frame (a chirp, a failed send). The
+// link keeps the flag until a good Update: else Update takes the same frame as unchanged, and the boot screen stays.
+func TestRebootedKept(t *testing.T) {
+	l, d, _ := linkNew(t)
+	for i := range 3 {
+		d.found.MSD = linkAdvert(0x01)
+		if i == 1 {
+			d.found.MSD = linkAdvert(0x03)
+			if err := l.Chirp(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			d.found.MSD = linkAdvert(0x01)
+			d.updateErrs = []error{errors.New("panel busy")}
+			if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil {
+				t.Fatal("no error")
+			}
+		}
+		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []bool
+	for _, o := range d.opts {
+		got = append(got, o.Rebooted)
+	}
+	if want := []bool{false, true, true, false}; !slices.Equal(got, want) {
+		t.Fatalf("Rebooted = %v, want %v", got, want)
 	}
 }
 

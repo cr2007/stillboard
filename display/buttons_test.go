@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/config"
@@ -175,6 +176,52 @@ func TestPerUpdateReadsBeforeClose(t *testing.T) {
 	}
 }
 
+// The read at the end of the first send fails: the buttons have no baseline and do nothing. Poll connects and reads again
+// at once, then each minute, 3 times for a send.
+func TestPollReadsAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, d, lockPath := linkNew(t)
+		defer l.Close()
+		b, err := config.Serialize(&config.Config{
+			System: &config.SystemConfig{}, Manufacturer: &config.ManufacturerData{}, Power: &config.PowerOption{},
+			Displays:     []config.DisplayConfig{{PixelWidth: 800, PixelHeight: 480}},
+			BinaryInputs: []config.BinaryInputs{{}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.cfg, d.found.Address, d.msdErr = b, linkAddr, errors.New("no answer")
+		send := func() {
+			t.Helper()
+			if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil && err != ErrSize {
+				t.Fatal(err)
+			}
+		}
+		polls := func(want int) { // 150 s of polls
+			t.Helper()
+			d.calls = nil
+			for range 150 {
+				_ = l.Poll()
+				time.Sleep(time.Second)
+			}
+			if n := d.count("msd"); n != want {
+				t.Fatalf("%d reads, want %d", n, want)
+			}
+			linkLockFree(t, lockPath)
+		}
+		send() // ErrSize
+		send()
+		polls(3)
+		polls(0)
+		send()
+		d.msdErr, d.msd = nil, pressAdvert(0x11)
+		polls(1)
+		if r := next(t, l); r.Source != buttons.Link || r.Advert.DynamicData[0] != 0x11 {
+			t.Fatalf("report %+v", r)
+		}
+	})
+}
+
 // Held: Poll reads over the link and runs no scan. A failed read closes the link and starts the scan.
 func TestHeldPoll(t *testing.T) {
 	l, d, lockPath := linkNew(t)
@@ -212,6 +259,35 @@ func TestScanEnds(t *testing.T) {
 		t.Fatalf("Poll = %v, want the scan error", err)
 	}
 	scans(t, d, 2)
+}
+
+// A display that sends no advert for 3 min is not in reach, with the cause when the scan ends by itself. Its next advert
+// ends that. An advert from the BlueZ cache is no sign of it.
+func TestPollSilentDisplay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, d, _ := linkKnown(t)
+		defer l.Close()
+		poll := func(after time.Duration, want string) {
+			t.Helper()
+			time.Sleep(after)
+			synctest.Wait()
+			err := l.Poll()
+			if errors.Is(err, ble.ErrNotFound) != (want != "") || err != nil && !strings.Contains(err.Error(), want) {
+				t.Fatalf("Poll = %v, want %q", err, want)
+			}
+		}
+		poll(silentFor, "")
+		d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09), Cached: true}
+		poll(time.Second, "no advert for 3 min")
+		d.adverts <- ble.Found{Address: linkAddr, MSD: pressAdvert(0x09)}
+		poll(0, "")
+		if err := l.stopScan(); err != nil {
+			t.Fatal(err)
+		}
+		d.scanErr = errors.New("bluetooth is off")
+		_ = l.Poll()
+		poll(silentFor+time.Second, "bluetooth is off")
+	})
 }
 
 // Close stops the scan.

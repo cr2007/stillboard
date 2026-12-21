@@ -27,7 +27,7 @@ if ! echo "$sum  $jar" | sha256sum -c --quiet -; then
 fi
 
 # Step 2: with no config given, take every config, and make one for each fault: a copy of the module with the fault,
-# the constants of the first config of the module that expects ok, and the one rule that must break.
+# the constants of the first NAME_CASE.cfg that expects ok, and the one rule that must break.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail=0

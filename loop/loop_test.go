@@ -1205,32 +1205,37 @@ func TestSendNowViewNotReady(t *testing.T) {
 }
 
 // tuios gives no event for each change (a closed session, a new question of the same wait, a hung stream), so the loop
-// reads the list each 60 s. A quiet night sends nothing.
+// reads the list each 60 s. A new age that only this read finds waits for the tick, but a new wait does not. A quiet
+// night sends nothing.
 func TestChangeWithNoEvent(t *testing.T) {
 	t.Parallel()
 	const m, s = time.Minute, time.Second
-	for name, edit := range map[string]func([]agents.Agent) []agents.Agent{
-		"quiet night":  nil,
-		"closed":       func(l []agents.Agent) []agents.Agent { return l[:1] },
-		"new question": func(l []agents.Agent) []agents.Agent { l[1].Message = "approve Bash: two"; return l },
+	newAge := func(l []agents.Agent) []agents.Agent { l[1].StateAt = time.Now().UnixNano(); return l }
+	for _, tc := range []struct {
+		name, state string // the state of the second pane
+		edit        func([]agents.Agent) []agents.Agent
+		want        []time.Duration // the sends until 6 min, or 30 min for a quiet night
+	}{
+		{"quiet night", "errored", nil, []time.Duration{0}},
+		{"closed", "errored", func(l []agents.Agent) []agents.Agent { return l[:1] }, []time.Duration{0, 3 * m}},
+		{"new question", "needs_input", func(l []agents.Agent) []agents.Agent { l[1].Message = "approve Bash: two"; return l },
+			[]time.Duration{0, 3 * m, 5 * m}},
+		{"same question again", "needs_input", newAge, []time.Duration{0, 3 * m, 5 * m}},
+		{"new age", "working", newAge, []time.Duration{0, 5 * m}},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := newRig(t)
-				r.tu.list = []agents.Agent{ag("a", "idle", m), ag("b", "errored", m)}
-				if name == "new question" {
-					r.tu.list[1] = ag("x", "needs_input", m)
-				}
+				r.tu.list = []agents.Agent{ag("a", "idle", m), ag("b", tc.state, m)}
 				r.run(t)
 				r.at(2*m + 30*s)
-				if edit == nil {
-					r.at(2 * time.Hour)
-					r.wantTimes(t, 0)
-					return
+				until := 30 * m
+				if tc.edit != nil {
+					r.tu.edit(tc.edit)
+					until = 6 * m
 				}
-				r.tu.edit(edit)
-				r.at(4 * m)
-				r.wantTimes(t, 0, 3*m)
+				r.at(until)
+				r.wantTimes(t, tc.want...)
 			})
 		})
 	}

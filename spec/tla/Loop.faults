@@ -2,6 +2,8 @@
 # the rule, the text in Loop.tla, and the text with the fault. A rule that misses its fault proves nothing.
 # RetryBound has no line: after the third try only a trigger makes a pass, and Retry.Ready refuses too, so no single
 # fault gives a fourth try.
+# Fix = FALSE has no line: Loop_noround.cfg checks that fault. A fault that two rules catch has one line: each line
+# costs a whole search. The faults use the constants of Loop_lostack.cfg (scripts/tlc.sh).
 PROPERTY GapKept	gapLeft' = Gap /\ tryAfter'	gapLeft' = 0 /\ tryAfter'
 PROPERTY GapKept	sinceSend = None THEN 0 ELSE gapLeft	~everSent THEN 0 ELSE gapLeft
 PROPERTY TriesApart	THEN tl ELSE sa0	THEN sa0 ELSE sa0
@@ -16,11 +18,8 @@ INVARIANT Prompt	ELSE Wake(h, ~same, sa, f1, r1)	ELSE Wake(h, FALSE, sa, f1, r1)
 INVARIANT SizeKnown	lsize' = psize /\ fly' = [fly EXCEPT !.sz = psize]	lsize' = lsize /\ fly' = [fly EXCEPT !.sz = psize]
 PROPERTY Converge	IF new /\ fails >= RetryTries THEN 0 ELSE fails 	fails 
 PROPERTY Converge	reach /\ flag /\ everSent	FALSE /\ flag /\ everSent
-PROPERTY Converge	Idle /\ trigQ = FALSE	FALSE /\ Idle /\ trigQ = FALSE
 PROPERTY OverlayFollows	Idle /\ trigQ = FALSE	FALSE /\ Idle /\ trigQ = FALSE
 INVARIANT BeliefIsShown	everSent' = FALSE 	everSent' = everSent 
-PROPERTY Converge	Fix /\ Idle /\ ~trigQ	FALSE /\ Idle /\ ~trigQ
-PROPERTY OverlayFollows	Fix /\ Idle /\ ~trigQ	FALSE /\ Idle /\ ~trigQ
 INVARIANT SizeOK	/\ reach /\ fly.sz = psize                          \* sent	/\ reach
 INVARIANT OneSender	phase' = "crashed" /\ inflight' = "none"	phase' = "crashed" /\ inflight' = inflight
 PROPERTY StopOnce	shown' = fly /\ phase' = "done"	shown' = fly /\ phase' = phase

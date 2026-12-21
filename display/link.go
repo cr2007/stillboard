@@ -176,7 +176,7 @@ func (l *Link) report(src buttons.Source, msd []byte) bool {
 	select {
 	case l.reports <- buttons.Report{Source: src, Advert: a, At: time.Now()}:
 		return true
-	default: // shortcut: a full channel drops the report; the next report of the button (its release) gives its press
+	default: // a full channel drops the report; the next report of the button (its release) gives its press
 		return false
 	}
 }

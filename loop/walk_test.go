@@ -78,7 +78,7 @@ func (d *walkDisplay) Send(ctx context.Context, f display.Frame, _ display.SendO
 }
 
 // walkSizes are the display sizes 1 and 2 of the model. The real display has size 1. Small ones paint fast.
-var walkSizes = map[int]display.Size{1: {Width: 400, Height: 300}, 2: {Width: 296, Height: 128}}
+var walkSizes = map[int]display.Size{1: {Width: 200, Height: 200}, 2: {Width: 152, Height: 152}}
 
 // label gives the model frame of f, from the agent model that the loop painted. A stop frame has no content.
 func (d *walkDisplay) label(ctx context.Context, f display.Frame) walkFrame {

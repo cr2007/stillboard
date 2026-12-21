@@ -68,7 +68,7 @@ func TestSendGapProp(t *testing.T) {
 func gapRun(t *testing.T, evs []gapEvent) string {
 	// Step 1: start Run with the recording display.
 	r := newRig(t)
-	r.d.size = display.Size{Width: 296, Height: 128} // a small panel paints fast; the rule does not depend on the size
+	r.d.size = display.Size{Width: 152, Height: 152} // a small panel paints fast; the rule does not depend on the size
 	var mu sync.Mutex
 	var tries []tryRec
 	r.start(t, nil, recDisplay{r.d, &mu, &tries})

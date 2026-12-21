@@ -27,7 +27,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | start | a pass with `trig` | `Run` |
 | tuios change | a pass with `trig`; the channel holds 1, so changes join | `Run`, `agents.Triggers` |
 | view fetch | a pass; a fetch of the shown view is a tick | `Run`, `loop.pass` |
-| timer | a pass at the earliest wake time, 60 s after the last pass at most (10 s while tuios is down): it reads the list, and a change with no event is a trigger | `Run`, `loop.wake` |
+| timer | a pass at the earliest wake time, 60 s after the last pass at most (10 s while tuios is down): it reads the list, and a change with no event is a trigger. When no frame waits, a new age of a pane that does not wait for input waits for the tick | `Run`, `loop.wake`, `agesOnly` |
 | app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass; commands that wait join in one pass | `Run`, `loop.commandsFrom` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |

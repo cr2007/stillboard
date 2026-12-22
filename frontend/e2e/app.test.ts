@@ -391,6 +391,12 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await apply.click();
   await alerts.locator('.saved[data-tone="error"]').getByText("display not found").waitFor();
   expect(await apply.isVisible()).toBe(true);
+  // A8: the file holds the volume that the display has, so the next status keeps Apply and the new value shown
+  await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().alerts.volume)).toBe(10));
+  await page.evaluate(() => (window as unknown as { fake: { set(s: object): void } }).fake.set({}));
+  await page.waitForTimeout(300);
+  expect(await apply.isVisible()).toBe(true);
+  expect(await page.locator("#vol").inputValue()).toBe("20");
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
   await apply.click();
   await alerts.getByText("Saved, display restarts").waitFor();

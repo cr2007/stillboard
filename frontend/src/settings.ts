@@ -461,19 +461,34 @@ async function applyVolume(chirp: boolean) {
     chirpOn.checked = true;
     save(chirpOn, (c) => (c.alerts.chirp = true));
   }
+  const silent = "the display did not answer"; // it may still take the volume: the file keeps it
+  let refused = false;
   try {
     const result = new Promise<string>((end) => {
       applying = { v, busy: false, end };
-      setTimeout(() => end("the display did not answer"), 60_000);
+      setTimeout(() => end(silent), 60_000);
     });
     await Service.applyVolume(v);
     const err = await result;
-    if (err) throw new Error(err);
+    if (err) throw ((refused = err !== silent), new Error(err));
     cfg.alerts.volume = v;
     volume(v);
     mark(vol, "Saved, display restarts");
   } catch (e) {
-    mark(vol, failed(e), true, "vol", () => void applyVolume(false)); // Apply stays: the display still has the old volume
+    // A8: Go wrote the volume to the file before the display refused it. The file gets back the volume that the
+    // display has, in the save queue, so no status shows the new value as applied. Apply stays.
+    if (refused) {
+      const old = cfg.alerts.volume;
+      pending++;
+      queue(async () => {
+        try {
+          cfg = await write((c) => (c.alerts.volume = old));
+        } finally {
+          pending--;
+        }
+      });
+    }
+    mark(vol, failed(e), true, "vol", () => void applyVolume(false));
   } finally {
     applying = null;
     volOk.disabled = volOnly.disabled = false;

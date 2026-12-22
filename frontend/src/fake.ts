@@ -88,9 +88,9 @@ const scheme = () => (document.documentElement.style.colorScheme = cfg.app.theme
 scheme();
 let shown = 0;
 
-/** set changes the status and sends it to the listeners, as a status event does. */
+/** set changes the status and sends it to the listeners, as a status event does. Like Go (Service.update), each status carries the file rev. */
 function set(p: Partial<Status>) {
-  st = { ...st, ...p };
+  st = { ...st, ...p, ConfigRev: String(rev) };
   listeners.forEach((l) => l(st));
 }
 

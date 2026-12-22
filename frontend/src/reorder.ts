@@ -62,8 +62,9 @@ function box(x: HTMLElement) {
   return { top: q.top - dy, bottom: q.bottom - dy, height: q.height };
 }
 
-/** flash inverts row `r` once: the eye finds where it landed. Colour only, so it stays with reduced motion. */
-const flash = (r: HTMLElement) => r.animate([{ background: "var(--color-ink)", color: "var(--color-paper)" }, {}], { duration: 420, easing: "ease-out" });
+/** flash rings row `r` with an ink outline that fades like an e-paper ghost: the eye finds where it landed. Colour only, so it stays with reduced motion. */
+const flash = (r: HTMLElement) =>
+  r.animate([{ outline: "2px solid var(--color-ink)", outlineOffset: "0px" }, { outline: "2px solid transparent", outlineOffset: "0px" }], { duration: 600, easing: "ease-out" });
 
 /**
  * sortable lets the grips in `list` reorder its rows (the children that hold a grip). After a move it calls `done`

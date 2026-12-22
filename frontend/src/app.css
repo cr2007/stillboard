@@ -1,3 +1,8 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom (Same paper) · redesign: polish
+ * paper: oklch(93.5% 0.008 95) · accent: none, one ink · display: Silkscreen · body: Inter
+ * nav: kept (rail, find bar, jump links) · signature: the e-paper preview · states: connecting, connected, sending, not found, failed
+ * axes: paper/pixel/ink · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H3 E3 S5 R4 V3 · weakest: H and E, tracked capital labels and raw spacings; E is cleaned here, H is a round with the judge */
 /* Same paper. A state is ink coverage and the board's own state icons. Changes snap like e-paper. */
 @import url("./tokens.css");
 @import url("./base.css");
@@ -36,9 +41,9 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 @media (prefers-reduced-motion: reduce) { [data-link="connecting"] .state::before { animation: none; transform: translateX(75%); } }
 
 .facts { margin: 0; display: grid; gap: var(--space-sm); }
-.facts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
+.facts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3xs); min-width: 0; }
 .facts dt { font: 400 16px/1 var(--font-display); text-transform: uppercase; color: var(--color-muted); letter-spacing: 0.04em; }
-.facts dd { margin: 0; font-weight: 600; font-size: 17px; min-height: 1.55em; /* an empty value keeps its line until the status comes */ display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-xs); }
+.facts dd { margin: 0; font-weight: 600; font-size: 17px; min-height: 1.55em; /* an empty value keeps its line until the status comes */ display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3xs) var(--space-xs); }
 .facts .sub { color: var(--color-muted); font-weight: 400; }
 .facts .addr { flex-basis: 100%; font-size: var(--text-sm); }
 /* a long name stays on one line; the title and the accessible name keep all of it */
@@ -47,7 +52,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .low { font: 400 8px/1 var(--font-display); text-transform: uppercase; padding: 3px 4px; background: var(--color-ink); color: var(--color-paper); }
 
 /* eye button: the address shows only on request */
-.eye { align-self: center; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -4px 0; padding: 0; border: var(--rule-hair) solid transparent; background: none; color: var(--color-muted); cursor: pointer; transition: transform 160ms var(--ease-out); }
+.eye { align-self: center; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: calc(-1 * var(--space-2xs)) 0; padding: 0; border: var(--rule-hair) solid transparent; background: none; color: var(--color-muted); cursor: pointer; transition: transform 160ms var(--ease-out); }
 .eye:active { transform: scale(0.97); }
 .eye[aria-pressed="true"] { color: var(--color-ink); }
 .eye[aria-pressed="true"] .eye__slash { opacity: 0; }
@@ -81,7 +86,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .panel { margin: 0; width: fit-content; max-width: 100%; }
 .panel__tools { display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap; margin-bottom: var(--space-sm); }
 .panel__tools h1 { margin-right: auto; }
-.panel__glass { background: var(--color-paper-3); border: var(--rule-bar) solid var(--color-ink); padding: 12px; box-shadow: 8px 8px 0 var(--color-ink); overflow: auto; }
+.panel__glass { background: var(--color-paper-3); border: var(--rule-bar) solid var(--color-ink); padding: var(--space-sm); box-shadow: 8px 8px 0 var(--color-ink); overflow: auto; }
 /* preview.ts sets the width: whole device pixels per panel pixel */
 .panel__glass canvas { display: block; max-width: none; height: auto; image-rendering: pixelated; background: var(--epaper-paper); margin-inline: auto; }
 .panel__glass canvas.is-scaled { image-rendering: auto; }
@@ -219,7 +224,7 @@ html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
 .check:has(input:disabled) { color: var(--color-muted); cursor: not-allowed; }
 
 .row { display: grid; gap: var(--space-sm); justify-items: start; }
-.field { display: grid; gap: 4px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.field { display: grid; gap: var(--space-2xs); border: 0; margin: 0; padding: 0; min-width: 0; }
 .field > label, .field > .field__label, .field legend { font-size: var(--text-sm); font-weight: 500; padding: 0; margin-bottom: var(--space-2xs); display: flex; justify-content: space-between; }
 .field__help { font-size: var(--text-xs); color: var(--color-muted); }
 .unit { display: flex; align-items: stretch; border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); }
@@ -235,7 +240,6 @@ html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
 .ticker-err { color: var(--color-ink); font-weight: 600; text-decoration: underline wavy; text-underline-offset: 0.25em; }
 .ticker-err:empty { display: none; }
 .adder { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: stretch; margin-top: var(--space-xs); }
-.adder .unit input { text-transform: uppercase; }
 .quads { display: grid; gap: var(--space-xs); }
 .quads label { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: var(--space-xs); font-size: var(--text-sm); font-weight: 500; min-width: 0; }
 #repos > label:not(.switch), #stocks .field > label, #stocks .field > .field__label { margin-top: var(--space-sm); }

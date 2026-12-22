@@ -200,7 +200,7 @@ func TestRunQuits(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := start(t, "idle")
-			ms(2500)
+			p.waitFor(t, "APP READY")
 			_ = p.cmd.Process.Signal(sig)
 			code, out := p.wait(t)
 			want(t, out, []string{"Run returned 0", `WATCHDOG pipe ended with "ok"`})
@@ -225,7 +225,7 @@ func TestRunStopTimeout(t *testing.T) {
 func TestRunSecondStartShowsWindow(t *testing.T) {
 	t.Parallel()
 	p := start(t, "close")
-	ms(1200)
+	p.waitFor(t, "after close:")
 	second := p.again(t, "idle", "")
 	code2, _ := second.wait(t)
 	_, out := p.wait(t)
@@ -244,7 +244,7 @@ func TestRunSecondStartWhileStopping(t *testing.T) {
 			t.Parallel()
 			gen := filepath.Join(t.TempDir(), "gen")
 			p := start(t, c, "SB_GEN="+gen)
-			ms(1500)
+			p.waitFor(t, "APP STOPPING")
 			second := p.again(t, "second", "SB_GEN=")
 			_, _ = second.wait(t)
 			_, out := p.wait(t)
@@ -325,7 +325,7 @@ func TestRunNohup(t *testing.T) {
 	t.Parallel()
 	bin := childBinary(t)
 	p := startIn(t, bin, "idle", freshEnv(t), []string{"sh", "-c", `trap "" HUP; exec "$0" -test.run='^$'`, bin})
-	ms(1500)
+	p.waitFor(t, "APP READY")
 	_ = p.cmd.Process.Signal(syscall.SIGHUP)
 	ms(1000)
 	var ws syscall.WaitStatus
@@ -385,13 +385,15 @@ func TestRunBrokenStderr(t *testing.T) {
 	}
 	cmd := exec.Command(childBinary(t), "-test.run=^$")
 	cmd.Env = append(freshEnv(t), "SB_CASE=idle")
-	cmd.Stderr = w
+	out := &output{}
+	cmd.Stdout, cmd.Stderr = out, w
+	r.Close() // the reader ends before the first log line of the app
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
 	w.Close()
-	r.Close() // the reader ends before the first log line of the app
-	ms(1500)
+	(&proc{cmd: cmd, out: out}).waitFor(t, "APP READY")
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 	if err := cmd.Wait(); err != nil {
 		t.Errorf("the app ended with %v", err)

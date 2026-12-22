@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -26,11 +27,11 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// fakeDisplay is a display whose Send takes sendFor, or never ends when hang is set.
+// fakeDisplay is a display whose Send takes sendFor, then waits while the channel of holdSends is open.
 type fakeDisplay struct {
 	mu      sync.Mutex
 	sendFor time.Duration
-	hang    bool
+	hold    chan struct{}
 	size    display.Size
 	sends   int
 }
@@ -48,16 +49,25 @@ func (d *fakeDisplay) Poll() error                            { return nil }
 func (d *fakeDisplay) Send(context.Context, display.Frame, display.SendOptions) (display.Sent, error) {
 	d.mu.Lock()
 	d.sends++
-	hang, wait := d.hang, d.sendFor
+	hold, wait := d.hold, d.sendFor
 	d.mu.Unlock()
-	if hang {
-		select {} // the library Update ignores ctx
-	}
 	time.Sleep(wait)
+	if hold != nil {
+		<-hold // the library Update ignores ctx
+	}
 	return display.Sent{Refresh: opendisplay.UpdatedFull}, nil
 }
 
 func (d *fakeDisplay) count() int { d.mu.Lock(); defer d.mu.Unlock(); return d.sends }
+
+// holdSends holds each later send until release is called. With no release, the send hangs.
+func (d *fakeDisplay) holdSends() (release func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	c := make(chan struct{})
+	d.hold = c
+	return func() { close(c) }
+}
 
 func say(f string, a ...any) { fmt.Fprintf(os.Stdout, f+"\n", a...) }
 
@@ -93,8 +103,9 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// runCase runs [Run] with the script of the case beside it.
+// runCase runs [Run] with the script of the case beside it. A script waits for an event, not for a fixed time.
 func runCase(name string) {
+	// Step 1: stop at a relaunch, and set the fake backend and the fake display.
 	if gen := os.Getenv("SB_GEN"); gen != "" { // a file: it exists from the first start on, so a relaunch shows
 		if _, err := os.Stat(gen); err == nil {
 			say("RELAUNCHED")
@@ -109,6 +120,16 @@ func runCase(name string) {
 	newDisplay = func(string, string) loop.Display { return d }
 	stopWait = 2 * time.Second
 	lockWait = 10 * time.Second
+	// Step 2: make the helpers of the scripts.
+	came := make(chan struct{}, 1)
+	mygo.App.OnSecondInstance(func([]string, string) { came <- struct{}{} })
+	waitSecond := func() { // a second start, and the end of its handlers, also that of Run
+		select {
+		case <-came:
+		case <-time.After(20 * time.Second):
+		}
+		mygo.RunOnMain(func() {})
+	}
 	started := func() { // the tray is the last part that Run makes
 		if !until(func() bool { return len(fb.TrayStates()) > 0 }) {
 			say("the app did not start")
@@ -122,61 +143,77 @@ func runCase(name string) {
 				mygo.RunOnMain(func() { mygo.ClickMenuItem(it.ID) })
 			}
 		}
+		mygo.RunOnMain(func() {}) // after the work that the click posted, for example the quit
 	}
 	state := func() string {
 		w := fb.Windows()[0]
 		return fmt.Sprintf("visible %v closed %v", w.IsVisible(), w.IsClosed())
 	}
 	sleep := func(ms int) { time.Sleep(time.Duration(ms) * time.Millisecond) }
+	// Step 3: the script of each case.
 	script := map[string]func(){
 		"idle": func() { started(); say("APP READY") }, // the parent sends its signals only now
 		"quit": func() {
-			sleep(500)
+			stopWait = 20 * time.Second // the checks run while the stop frame is held
+			started()
 			click("Send now")
-			sleep(700)
+			until(func() bool { return runService.Status().Link == "connected" }) // the send ended
+			release := d.holdSends()
 			click("Quit")
-			sleep(100)
+			until(func() bool { return d.count() == 2 }) // the stop frame runs
 			say("after Quit: %s", state())
 			mygo.RunOnMain(func() { say("close while stopping closes: %v", fb.Windows()[0].UserClose()) })
+			release()
 		},
 		"stopwait": func() {
-			d.hang = true
+			d.holdSends() // no release: the send hangs
 			stopWait = 4 * time.Second
-			sleep(500)
+			started()
 			click("Send now")
-			sleep(300)
+			until(func() bool { return d.count() == 1 }) // the hung send runs
 			click("Quit")
+			say("APP STOPPING")
 		},
-		"slowstop": func() { d.sendFor = 3 * time.Second; stopWait = 8 * time.Second; sleep(500); click("Quit") },
+		"slowstop": func() {
+			release := d.holdSends()
+			stopWait = 20 * time.Second
+			started()
+			click("Quit")
+			until(func() bool { return d.count() == 1 }) // the stop frame runs
+			say("APP STOPPING")
+			waitSecond()
+			release()
+		},
 		"close": func() {
-			sleep(500)
+			started()
 			mygo.RunOnMain(func() { say("close while running closes: %v", fb.Windows()[0].UserClose()) })
 			say("after close: %s", state())
-			sleep(2500) // the parent starts a second copy
+			waitSecond() // the parent starts a second copy
 			say("after second start: %s", state())
 			click("Quit")
 		},
 		"second": func() { started(); say("second start runs"); click("Quit") },
 		"loopdead": func() {
 			d.size.Scheme = 3 // not monochrome
-			sleep(500)
+			started()
 			click("Send now")
-			sleep(500)
+			until(func() bool { return runService.Status().Link == "failed" })
 			st := runService.Status()
 			say("status link %s error %q", st.Link, st.Error)
 			click("Quit")
 		},
 		"tray": func() {
-			sleep(300)
+			started()
+			items := fb.TrayStates()[0].Menu.Items
 			var labels []string
-			for _, it := range fb.TrayStates()[0].Menu.Items {
+			for _, it := range items {
 				labels = append(labels, it.Label)
 			}
-			say("tray %q enabled %v", labels, fb.TrayStates()[0].Menu.Items[0].Enabled)
+			say("tray %q enabled %v", labels, items[0].Enabled)
 			click("Quit")
 		},
 		"navigate": func() {
-			sleep(300)
+			started()
 			mygo.RunOnMain(func() {
 				say("own page agrees: %v", mygo.NavigateTo("mygo://localhost/x"))
 				say("other site agrees: %v", mygo.NavigateTo("https://other.example/"))
@@ -185,7 +222,7 @@ func runCase(name string) {
 			click("Quit")
 		},
 		"folders": func() {
-			sleep(300)
+			started()
 			p, _ := config.Path()
 			logs, _ := mygo.App.Path(mygo.PathLogs)
 			for _, f := range []string{filepath.Dir(p), logs, filepath.Join(logs, "crash.log")} {
@@ -197,10 +234,10 @@ func runCase(name string) {
 			click("Quit")
 		},
 		"pagecrash": func() {
-			sleep(500)
+			started()
 			before := mygo.PageLoads()
 			mygo.RunOnMain(mygo.RenderGone)
-			sleep(300)
+			until(func() bool { return mygo.PageLoads() > before })
 			say("page loads after the crash: %v", mygo.PageLoads() > before)
 			click("Quit")
 		},
@@ -211,45 +248,51 @@ func runCase(name string) {
 			_ = rel // held until the process ends
 		},
 		"deadlock": func() {
-			sleep(500)
+			started()
 			s := runService
 			c := s.Config()
 			c.App.Theme = "dark"
-			started, saving, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			entered, saving, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 			go mygo.RunOnMain(func() { // a tray click that comes while SaveConfig changes the theme
-				close(started)
+				close(entered)
 				<-saving
-				sleep(200)
+				p, _ := config.Path()
+				until(func() bool { b, _ := os.ReadFile(p); return strings.Contains(string(b), "dark") })
+				sleep(200) // the save wrote the file: it now asks the main thread for the theme
 				_ = s.SendNow()
 				close(done)
 			})
-			<-started
+			<-entered
 			close(saving)
 			go func() { _ = s.SaveConfig(c, s.ConfigRev()) }()
 			select {
 			case <-done:
 				say("NO DEADLOCK")
-			case <-time.After(5 * time.Second):
+			case <-time.After(10 * time.Second):
 				say("DEADLOCK")
 			}
 			os.Exit(0)
 		},
-		"stuckloop": func() { fb.IgnoresQuit = true; sleep(500); click("Quit") },
+		"stuckloop": func() { fb.IgnoresQuit = true; started(); click("Quit") },
 		"themeedit": func() {
-			sleep(500)
+			started()
 			p, _ := config.Path()
 			_ = os.WriteFile(p, []byte(`{"app":{"theme":"dark"}}`), 0o600)
 			click("Send now") // a pass: the loop reads the file
-			sleep(700)
+			until(func() bool { return mygo.Theme.Source() == "dark" })
 			say("theme after the hand edit: %s", mygo.Theme.Source())
 			click("Quit")
 		},
 	}
-	if f := script[name]; f != nil {
-		go f()
-	} else {
+	// Step 4: run the script beside Run, and Run.
+	switch f := script[name]; {
+	case f == nil:
 		say("no case %q", name)
 		os.Exit(3)
+	case name == "lockbusy":
+		f() // the test takes the lock before Run asks for it
+	default:
+		go f()
 	}
 	code := Run(os.Stderr)
 	say("Run returned %d, sends %d", code, d.count())

@@ -293,7 +293,7 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 @media (max-width: 45rem) {
   .rail { grid-template-columns: minmax(0, 1fr); }
   .state { grid-row: auto; justify-content: start; }
-  .actions { grid-column: auto; }
+  .actions { grid-column: auto; margin-top: var(--space-md); } /* facts 12 px apart, actions 40 px below: a 3x gap reads as a new group */
 }
 
 /* a window under 30rem (a phone at a large zoom): the state label may wrap, in 2 lines kept for each state; under 15rem it is smaller */

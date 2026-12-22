@@ -409,7 +409,16 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await setVolume(page, 30);
   await alerts.getByText('The chirp is off. "Turn on and apply" turns it on at 30. The display restarts.').waitFor();
   expect(await alerts.getByRole("button", { name: "Apply only" }).isVisible()).toBe(true);
+  // a display that refuses Turn on and apply: the file gets back the volume of before the press, not the refused one
+  const fileVol = () => page.evaluate(() => (window as unknown as Fake).fake.file().alerts.volume);
+  const was = await fileVol();
+  await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
   await alerts.getByRole("button", { name: "Turn on and apply" }).click();
+  await alerts.locator('.saved[data-tone="error"]').getByText("display not found").waitFor();
+  await eventually(async () => expect(await fileVol()).toBe(was));
+  expect(await alerts.getByRole("button", { name: "Apply and restart" }).isEnabled()).toBe(true); // after the restore
+  await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
+  await alerts.getByRole("button", { name: "Apply and restart" }).click();
   await alerts.getByText("Saved, display restarts").waitFor();
   const a = await page.evaluate(() => (window as unknown as Fake).fake.file().alerts);
   expect({ chirp: a.chirp, volume: a.volume }).toEqual({ chirp: true, volume: 30 });

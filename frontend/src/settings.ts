@@ -455,14 +455,15 @@ $("#vol-cancel").addEventListener("click", () => volume(cfg.alerts.volume));
 let applying: { v: number; busy: boolean; end: (err: string) => void } | null = null;
 /** applyVolume sends the volume to the display and waits until the display took it. With `chirp`, it turns the chirp on first. */
 async function applyVolume(chirp: boolean) {
-  const v = vol.valueAsNumber;
+  const v = vol.valueAsNumber, old = cfg.alerts.volume; // before the chirp save: it reads the file, which Go may change
   volOk.disabled = volOnly.disabled = true; // one press, one restart
   if (chirp && !chirpOn.checked) {
-    chirpOn.checked = true;
+    chirpOn.checked = true; // no change event: the cost line and the button label follow by hand
+    volCost();
     save(chirpOn, (c) => (c.alerts.chirp = true));
   }
   const silent = "the display did not answer"; // it may still take the volume: the file keeps it
-  let refused = false;
+  let refused = false, restored = Promise.resolve();
   try {
     const result = new Promise<string>((end) => {
       applying = { v, busy: false, end };
@@ -478,19 +479,22 @@ async function applyVolume(chirp: boolean) {
     // A8: Go wrote the volume to the file before the display refused it. The file gets back the volume that the
     // display has, in the save queue, so no status shows the new value as applied. Apply stays.
     if (refused) {
-      const old = cfg.alerts.volume;
       pending++;
-      queue(async () => {
-        try {
-          cfg = await write((c) => (c.alerts.volume = old));
-        } finally {
-          pending--;
-        }
-      });
+      restored = new Promise((done) =>
+        queue(async () => {
+          try {
+            cfg = await write((c) => (c.alerts.volume = old));
+          } finally {
+            pending--;
+            done();
+          }
+        }),
+      );
     }
     mark(vol, failed(e), true, "vol", () => void applyVolume(false));
   } finally {
     applying = null;
+    await restored; // Apply waits for the restore: a new press must not race it
     volOk.disabled = volOnly.disabled = false;
   }
 }

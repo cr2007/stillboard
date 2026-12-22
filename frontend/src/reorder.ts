@@ -63,16 +63,17 @@ function box(x: HTMLElement) {
 }
 
 /**
- * flash marks row `r` where it landed: an ink ring and a faint ink tint that fade together, like an e-paper ghost that
- * settles. Colour only, so it stays with reduced motion.
+ * flash marks row `r` where it landed: an ink ring and a faint ink tint hold for a moment, then fade together, like an
+ * e-paper ghost that settles. Colour only, so it stays with reduced motion.
  */
 const flash = (r: HTMLElement) =>
   r.animate(
     [
       { outline: "2px solid var(--color-ink)", background: "color-mix(in oklch, var(--color-ink) 14%, transparent)" },
+      { outline: "2px solid var(--color-ink)", background: "color-mix(in oklch, var(--color-ink) 14%, transparent)", offset: 0.4 },
       { outline: "2px solid transparent", background: "transparent" },
     ],
-    { duration: 900, easing: "ease-out" },
+    { duration: 1400, easing: "ease-out" }, // it holds, then settles: a ghost that is read, not a blink
   );
 
 /**
@@ -86,7 +87,7 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
   let landed: { row: HTMLElement; key: string; at: number } | null = null;
   const land = (r: HTMLElement, b: HTMLButtonElement) => (flash(r), (landed = { row: r, key: b.dataset.row!, at: performance.now() }));
   new MutationObserver(() => {
-    if (!landed || landed.row.isConnected || performance.now() - landed.at > 900) return;
+    if (!landed || landed.row.isConnected || performance.now() - landed.at > 1400) return;
     const now = rows().find((x) => x.querySelector<HTMLElement>(".grip")?.dataset.row === landed!.key);
     if (now) (flash(now), (landed.row = now));
   }).observe(list, { childList: true });

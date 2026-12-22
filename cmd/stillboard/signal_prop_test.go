@@ -54,7 +54,11 @@ func TestSignalSequences(t *testing.T) {
 				}
 				time.Sleep(80 * time.Millisecond)
 			}
-			in.Close() // the stop frame ends after the last signal
+			// A quit at once must end the child while the stop frame still runs: the signal can take long on a slow
+			// runner, so only a sequence with no quit ends the stop frame.
+			if !quitNow {
+				in.Close()
+			}
 			err := waitExit(t, cmd, out)
 			var ee *exec.ExitError
 			signaled := errors.As(err, &ee) && ee.Sys().(syscall.WaitStatus).Signaled()

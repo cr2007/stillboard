@@ -1,22 +1,41 @@
-// Reorder by a grip: a pointer drag moves the row, the arrow keys move it one place, and a click opens a move menu
-// (WCAG 2.5.7: a way with no drag). The status line says each move.
+// Reorder by a grip: a pointer drag lifts the row and the others slide aside; the arrow keys move it one place;
+// a click opens a move menu (WCAG 2.5.7: a way with no drag). The status line says each pick up, move and cancel.
 import { $ } from "./dom";
 
 const GRIP = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5h1M9.5 3.5h1M5.5 8h1M9.5 8h1M5.5 12.5h1M9.5 12.5h1"/></svg>';
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** grip makes the move button of the row with key `key` and name `name`. */
+/** grip makes the move button of the row with key `key` and name `name`: a menu button (APG menu button pattern). */
 export function grip(key: string, name: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "grip";
   b.dataset.key = `${key}-move`;
   b.dataset.row = key;
+  b.dataset.name = name;
   b.innerHTML = GRIP;
   b.setAttribute("aria-label", `Move ${name}`);
   b.setAttribute("aria-describedby", "grip-help");
+  b.setAttribute("aria-haspopup", "menu");
   b.setAttribute("aria-expanded", "false");
   return b;
 }
+
+/** say puts a line in the status line, for a screen reader. */
+const say = (text: string) => ($("#live").textContent = text);
+
+/** slide moves each row of `rs` from where it was (`from`, the tops before a DOM move) to where it is now. */
+function slide(rs: HTMLElement[], from: Map<HTMLElement, number>, skip?: HTMLElement) {
+  if (still()) return;
+  for (const x of rs) {
+    const dy = (from.get(x) ?? 0) - x.getBoundingClientRect().top;
+    if (x === skip || !dy) continue;
+    x.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 160, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+  }
+}
+
+/** flash inverts row `r` once: the eye finds where it landed. Colour only, so it stays with reduced motion. */
+const flash = (r: HTMLElement) => r.animate([{ background: "var(--color-ink)", color: "var(--color-paper)" }, {}], { duration: 420, easing: "ease-out" });
 
 /**
  * sortable lets the grips in `list` reorder its rows (the children that hold a grip). After a move it calls `done`
@@ -25,23 +44,27 @@ export function grip(key: string, name: string): HTMLButtonElement {
 export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLButtonElement) => void, rows = () => [...list.children] as HTMLElement[]) {
   list.dataset.sortable = ""; // a list inside a list: each one moves only its own rows
   const mine = (t: EventTarget | null) => { const b = (t as HTMLElement).closest<HTMLButtonElement>(".grip"); return b?.closest("[data-sortable]") === list ? b : null; };
+  const keys = () => rows().map((r) => r.querySelector<HTMLElement>(".grip")!.dataset.row!);
+  const rowOf = (b: HTMLElement) => rows().find((r) => r.contains(b))!;
+  const tops = () => new Map(rows().map((x) => [x, x.getBoundingClientRect().top]));
+  const place = (b: HTMLElement) => `place ${rows().indexOf(rowOf(b)) + 1} of ${rows().length}`;
   let dragged = false; // a drag ends with a click on the grip; that click must not open the menu
 
-  /** moveTo puts the row of grip `b` at place `to` (0 based), says it and saves. */
+  /** moveTo puts the row of grip `b` at place `to` (0 based), slides the rows, says it and saves. */
   const moveTo = (b: HTMLButtonElement, to: number) => {
     const all = rows(), r = rowOf(b), i = all.indexOf(r);
     to = Math.max(0, Math.min(all.length - 1, to));
     if (to === i) return;
-    const at = all[to]!;
+    const before = tops(), at = all[to]!;
     at.parentElement!.insertBefore(r, to < i ? at : at.nextElementSibling);
+    slide(rows(), before);
+    flash(r);
     b.focus();
-    say(b, to + 1, all.length);
+    say(`${b.dataset.name} moved to ${place(b)}.`);
     done(keys(), b);
   };
-  const keys = () => rows().map((r) => r.querySelector<HTMLElement>(".grip")!.dataset.row!);
-  const rowOf = (b: HTMLElement) => rows().find((r) => r.contains(b))!;
 
-  // Step 1: the keys move a row one place; the focus stays on its grip
+  // Step 1: the arrow keys move a row one place; the focus stays on its grip
   list.addEventListener("keydown", (e) => {
     const b = mine(e.target), d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (!b || !d) return;
@@ -49,58 +72,84 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
     moveTo(b, rows().indexOf(rowOf(b)) + d);
   });
 
-  // Step 2: a click (a press with no drag, or Enter) opens the move menu of the row
+  // Step 2: a click (a press with no drag, or Enter or Space) opens the move menu of the row
   list.addEventListener("click", (e) => {
     const b = mine(e.target);
     if (!b || dragged) return void (dragged = false);
-    menu(b, rowOf(b), rows().length, (to) => moveTo(b, to === "top" ? 0 : to === "bottom" ? rows().length - 1 : rows().indexOf(rowOf(b)) + to));
+    if (b.getAttribute("aria-expanded") === "true") return void document.querySelector(".move-menu")?.dispatchEvent(new Event("close")); // a second press closes it
+    const n = rows().length;
+    menu(b, rows().indexOf(rowOf(b)), n, (to) => moveTo(b, to === "top" ? 0 : to === "bottom" ? n - 1 : rows().indexOf(rowOf(b)) + to));
   });
 
-  // Step 2: a drag from the grip; the window gets the moves, as a row that moves loses its pointer capture
+  // Step 3: a drag from the grip. The row follows the pointer; the others slide aside as it passes their middle.
+  // The window gets the moves, as a row that moves in the DOM loses its pointer capture.
   list.addEventListener("pointerdown", (e) => {
     const b = mine(e.target);
     if (!b || e.button !== 0) return;
     e.preventDefault(); // no text selection while the row moves
     b.focus();
-    const r = rowOf(b), start = keys().join();
+    const r = rowOf(b), start = rows(), y0 = e.clientY, top0 = r.getBoundingClientRect().top;
     dragged = false;
     const move = (m: PointerEvent) => {
+      if (!dragged && Math.abs(m.clientY - y0) < 4) return; // a press, not a drag yet
+      if (!dragged) (dragged = true, r.classList.add("is-lifted"), say(`${b.dataset.name} picked up, ${place(b)}.`));
       const over = rows().find((x) => { const q = x.getBoundingClientRect(); return x !== r && m.clientY >= q.top && m.clientY <= q.bottom; });
-      if (!over) return;
-      dragged = true;
-      r.classList.add("is-dragging");
-      const q = over.getBoundingClientRect();
-      over.parentElement!.insertBefore(r, m.clientY < q.top + q.height / 2 ? over : over.nextElementSibling);
+      if (over) {
+        const q = over.getBoundingClientRect(), mid = q.top + q.height / 2, after = rows().indexOf(over) > rows().indexOf(r);
+        if (after ? m.clientY > mid : m.clientY < mid) {
+          const before = tops();
+          over.parentElement!.insertBefore(r, after ? over.nextElementSibling : over);
+          slide(rows(), before, r);
+        }
+      }
+      // the row's own place without its transform, so it stays under the pointer
+      r.style.transform = "";
+      const dy = m.clientY - y0 - (r.getBoundingClientRect().top - top0);
+      r.style.transform = `translateY(${dy}px)`;
     };
-    const up = () => {
+    const end = (cancel: boolean) => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
       removeEventListener("pointercancel", up);
-      r.classList.remove("is-dragging");
-      if (keys().join() === start) return;
-      say(b, rows().indexOf(r) + 1, rows().length);
-      done(keys(), b as HTMLButtonElement);
+      removeEventListener("keydown", esc, true);
+      if (!dragged) return;
+      if (cancel) {
+        const before = tops();
+        for (const x of start) x.parentElement!.append(x); // the order of the start
+        slide(rows(), before);
+      }
+      r.classList.remove("is-lifted");
+      const last = r.getBoundingClientRect().top;
+      r.style.transform = "";
+      if (!still()) r.animate([{ transform: `translateY(${last - r.getBoundingClientRect().top}px)` }, { transform: "none" }], { duration: 160, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+      if (cancel || keys().join() === start.map((x) => x.querySelector<HTMLElement>(".grip")!.dataset.row).join()) {
+        return say(`${b.dataset.name}: move cancelled, ${place(b)}.`);
+      }
+      flash(r);
+      say(`${b.dataset.name} moved to ${place(b)}.`);
+      done(keys(), b);
     };
+    const up = () => end(false);
+    const esc = (k: KeyboardEvent) => { if (k.key === "Escape") (k.preventDefault(), k.stopPropagation(), end(true)); };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
     addEventListener("pointercancel", up);
+    addEventListener("keydown", esc, true);
   });
 }
 
-/** say puts "X moved to place N of M" in the status line, for a screen reader. */
-function say(b: HTMLElement, n: number, of: number) {
-  $("#live").textContent = `${b.getAttribute("aria-label")!.replace(/^Move /, "")} moved to place ${n} of ${of}.`;
-}
-
-/** menu shows Move to top, up, down and to bottom as icons on the row; a pick calls `go`. Escape or a press elsewhere closes it. */
-function menu(b: HTMLButtonElement, r: HTMLElement, n: number, go: (to: "top" | "bottom" | -1 | 1) => void) {
-  // Step 1: one menu at a time
-  document.querySelector(".move-menu")?.remove();
-  const m = document.createElement("span");
+/**
+ * menu opens the move menu of grip `b` (row `i` of `n`) under the grip: Move to top, up, down and to bottom.
+ * Arrow keys, Home and End move in it; Escape or Tab closes it; a pick calls `go`.
+ */
+function menu(b: HTMLButtonElement, i: number, n: number, go: (to: "top" | "bottom" | -1 | 1) => void) {
+  // Step 1: one menu at a time, under the grip
+  document.querySelector(".move-menu")?.dispatchEvent(new Event("close"));
+  const m = document.createElement("div");
   m.className = "move-menu";
-  m.setAttribute("role", "group");
+  m.id = `${b.dataset.key}-menu`;
+  m.setAttribute("role", "menu");
   m.setAttribute("aria-label", b.getAttribute("aria-label")!);
-  const i = [...r.parentElement!.children].indexOf(r);
   const picks: [string, string, "top" | "bottom" | -1 | 1, boolean][] = [
     ["Move to top", "top", "top", i > 0], ["Move up", "up", -1, i > 0],
     ["Move down", "down", 1, i < n - 1], ["Move to bottom", "bottom", "bottom", i < n - 1],
@@ -108,25 +157,35 @@ function menu(b: HTMLButtonElement, r: HTMLElement, n: number, go: (to: "top" | 
   for (const [label, icon, to, can] of picks) {
     const x = document.createElement("button");
     x.type = "button";
-    x.className = "icon-btn";
-    x.setAttribute("aria-label", label);
-    x.title = label;
-    x.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${icon}"/></svg>`;
-    x.disabled = !can;
-    x.addEventListener("click", () => (close(), go(to)));
+    x.setAttribute("role", "menuitem");
+    x.tabIndex = -1;
+    x.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${icon}"/></svg><span></span>`;
+    x.querySelector("span")!.textContent = label;
+    if (!can) x.setAttribute("aria-disabled", "true"); // stays in the menu, so the keys find each item where they expect it
+    x.addEventListener("click", () => can && (close(), go(to)));
     m.append(x);
   }
-  (b.closest(".group__head") ?? r).append(m); // the end of the row: its own line under the name
+  b.after(m);
+  b.setAttribute("aria-controls", m.id);
   b.setAttribute("aria-expanded", "true");
-  m.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-  // Step 2: close on Escape (the focus goes back to the grip) or on a press outside
+  const items = [...m.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
+  (items.find((x) => !x.hasAttribute("aria-disabled")) ?? items[0])!.focus();
+  // Step 2: keys in the menu; close on Escape (the focus goes back to the grip), Tab, or a press outside
   const close = (back = false) => {
     m.remove();
     b.setAttribute("aria-expanded", "false");
+    b.removeAttribute("aria-controls");
     removeEventListener("pointerdown", outside, true);
     if (back) b.focus();
   };
-  const outside = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
-  m.addEventListener("keydown", (e) => { if (e.key === "Escape") (e.stopPropagation(), close(true)); });
+  const outside = (e: Event) => { if (!m.contains(e.target as Node) && !b.contains(e.target as Node)) close(); };
+  m.addEventListener("close", () => close());
+  m.addEventListener("keydown", (e) => {
+    const k = items.indexOf(document.activeElement as HTMLButtonElement), last = items.length - 1;
+    const j = { ArrowDown: k + 1 > last ? 0 : k + 1, ArrowUp: k - 1 < 0 ? last : k - 1, Home: 0, End: last }[e.key];
+    if (j !== undefined) return (e.preventDefault(), items[j]!.focus());
+    if (e.key === "Escape") return (e.preventDefault(), e.stopPropagation(), close(true));
+    if (e.key === "Tab") close(); // the focus moves on as Tab says
+  });
   addEventListener("pointerdown", outside, true);
 }

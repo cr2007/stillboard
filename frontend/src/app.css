@@ -157,6 +157,17 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 [data-layout="a"] .group[data-off] { display: none; }
 /* the tab names the group; the heading stays for a screen reader */
 [data-layout="a"] .group__head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* a row in a drag: lifted off the sheet with an ink edge and the hard shadow of the preview frame; it follows the pointer */
+[data-sortable] > * { position: relative; }
+.is-lifted { z-index: calc(var(--z-sticky) - 1); background: var(--color-paper-3); outline: var(--rule-bar) solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); cursor: grabbing; }
+.is-lifted .grip { color: var(--color-ink); cursor: grabbing; }
+/* the move menu: a real menu under the grip, icon and words on each item */
+.move-menu { position: absolute; left: 0; top: calc(100% - var(--space-2xs)); z-index: calc(var(--z-sticky) - 1); display: grid; min-width: 12rem; padding: var(--space-2xs) 0; background: var(--color-paper); border: var(--rule-bar) solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); }
+.move-menu [role="menuitem"] { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--control-h-s); padding: 0 var(--space-sm); border: 0; background: none; color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); text-align: left; cursor: pointer; }
+.move-menu [role="menuitem"]:focus-visible { outline: 0; background: var(--color-ink); color: var(--color-paper); }
+.move-menu [aria-disabled="true"] { color: var(--color-muted); cursor: default; }
+.move-menu [aria-disabled="true"]:focus-visible { background: var(--color-paper-3); color: var(--color-muted); }
+@media (hover: hover) and (pointer: fine) { .move-menu [role="menuitem"]:not([aria-disabled]):hover { background: var(--color-paper-3); } }
 [data-layout="a"] .group__head:has(.saved:empty) { display: none; }
 [data-layout="a"] .group:focus-visible { outline: 0; }
 
@@ -172,8 +183,6 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .grip { display: inline-grid; place-items: center; width: 24px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--color-muted); cursor: grab; touch-action: none; }
 .grip .ico { stroke-width: 2.5; }
 .grip:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 0; color: var(--color-ink); }
-.is-dragging { background: var(--color-paper-3); box-shadow: 4px 4px 0 var(--color-ink); cursor: grabbing; position: relative; z-index: var(--z-base); }
-.is-dragging .grip { color: var(--color-ink); cursor: grabbing; }
 /* the move menu sits on its row, after the grip: the row keeps its place while the person picks */
 /* Layout d: the search row is the first row of the jump bar; a match count sits after each link while a search runs. */
 .find { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); padding: 0 var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper); }
@@ -197,8 +206,6 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .saved .link { color: inherit; font: inherit; text-transform: none; }
 .unit--pick select { border: 0; border-left: var(--rule-hair) solid var(--color-rule); background: transparent; color: var(--color-ink); font: 500 var(--text-xs)/1 var(--font-body); padding: 0 var(--space-sm); cursor: pointer; }
 .unit--pick select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
-.move-menu { display: inline-flex; gap: 0; padding: 0; background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-ink); }
-.views li .move-menu { grid-column: 2 / -1; justify-self: start; }
 /* An icon-only action: the icon is the label, the name is in aria-label and the tooltip. */
 .icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--color-ink); cursor: pointer; transition: transform 120ms var(--ease-out, ease-out); }
 .icon-btn:active:not(:disabled) { transform: scale(0.94); }

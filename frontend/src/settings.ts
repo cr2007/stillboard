@@ -143,6 +143,15 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   });
 }
 
+/**
+ * byKeys orders items as `keys` names them. An item that `keys` does not name (a hand edit since the list was
+ * drawn) goes after them and keeps its place, so a reorder never drops it. Array.sort is stable.
+ */
+const byKeys = <T,>(keys: string[], key: (x: T) => string) => (a: T, b: T) => {
+  const r = (x: T) => { const i = keys.indexOf(key(x)); return i < 0 ? keys.length : i; };
+  return r(a) - r(b);
+};
+
 /** on saves the change of each control that matches `sel` through {@link save}. The change sees the control as it was. */
 const on = (sel: string, change: (c: Config, v: Pick<HTMLInputElement, "checked" | "value" | "valueAsNumber">) => void) =>
   document.querySelectorAll<HTMLInputElement>(sel).forEach((el) =>
@@ -238,9 +247,7 @@ function renderViews() {
   fetchBtn.disabled = !keySet || Date.now() < fetchLock;
 }
 
-sortable(viewList, (keys, b) =>
-  viewSave(b, (c) => c.views.sort((a, b) => keys.indexOf(a.name) - keys.indexOf(b.name))),
-);
+sortable(viewList, (keys, b) => viewSave(b, (c) => c.views.sort(byKeys(keys, (v) => v.name))));
 
 on("#repos-private", (c, el) => (view(c, "repos").private = el.checked));
 on("#repos-days", (c, el) => (view(c, "repos").active_days = Number(el.value)));
@@ -314,7 +321,8 @@ function tickerEdit(el: HTMLButtonElement | HTMLInputElement, change: (t: string
   renderTickers(mine.tickers); // after viewSave: this removes `el`
 }
 
-sortable(tickerList, (keys, b) => tickerEdit(b, (t) => t.splice(0, t.length, ...keys)));
+// The sort works on the list of the file: a ticker that a hand edit added since the list was drawn stays.
+sortable(tickerList, (keys, b) => tickerEdit(b, (t) => void t.sort(byKeys(keys, (x) => x))));
 
 /** addTicker checks the typed symbol as config.Parse does, and adds it or says what is wrong next to the field. */
 function addTicker() {

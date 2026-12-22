@@ -273,6 +273,14 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().views.find((v) => v.name === "stocks")!.tickers)).toEqual(["AAPL", "MSFT"]));
   await drag("AAPL", 40);
   await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
+  // a reorder keeps a ticker that a hand edit adds between the read and the write of its save
+  const fileTickers = () => page.evaluate(() => (window as unknown as Fake).fake.file().views.find((v) => v.name === "stocks")!.tickers);
+  await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => c.views.find((v) => v.name === "stocks")!.tickers!.push("SAP.DEX")));
+  await stocks.getByRole("button", { name: "Move AAPL", exact: true }).focus();
+  await page.keyboard.press("ArrowUp");
+  await eventually(async () => expect(await fileTickers()).toEqual(["AAPL", "MSFT", "SAP.DEX"]));
+  await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.views.find((v) => v.name === "stocks")!.tickers = ["MSFT", "AAPL"])));
+  await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
   // a removed row gives the focus to the next Remove, else the one before
   await stocks.getByRole("button", { name: "Remove AAPL" }).click();
   await eventually(async () => expect(await rows()).toEqual(["MSFT"]));

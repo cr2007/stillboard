@@ -1,9 +1,10 @@
-// The settings sections: tabs (layout "a"), jump links over one sheet ("b"), or cards the person moves and folds ("c").
+// The settings sections: tabs (layout "a"), jump links over one sheet ("b"), cards the person moves and folds ("c"),
+// or one sheet under one bar that finds a setting and jumps to a group ("d").
 import { $ } from "./dom";
 import { grip, sortable } from "./reorder";
 
 const asked = new URLSearchParams(location.search).get("layout");
-const layout = asked === "b" || asked === "c" ? asked : "a";
+const layout = asked === "b" || asked === "c" || asked === "d" ? asked : "a";
 const nav = $("#jump");
 const groups = [...document.querySelectorAll<HTMLElement>(".settings > .group")];
 
@@ -22,8 +23,9 @@ export function startSections() {
     g.removeAttribute("data-off");
     g.setAttribute("aria-labelledby", g.querySelector("h2")!.id);
   }
-  if (layout === "b") jumps();
-  else cards();
+  if (layout === "c") return cards();
+  jumps(layout === "d");
+  if (layout === "d") find();
 }
 
 /** tabs shows one group at a time. Arrow keys, Home and End move between the tabs, as the APG tabs pattern says. */
@@ -51,16 +53,71 @@ function tabs() {
   if (k > 0) pick(k);
 }
 
-/** jumps puts a link to each group above the sheet. The target group gets a mark through :target. */
-function jumps() {
+/** jumps puts a link to each group above the sheet, with the group icon when `icons`. The target group gets a mark through :target. */
+function jumps(icons = false) {
   nav.replaceChildren(
     ...groups.map((g) => {
       const a = document.createElement("a");
       a.href = `#${g.id}`;
-      a.textContent = title(g);
+      if (icons) a.append(g.querySelector("h2 .ico")!.cloneNode(true));
+      a.append(title(g));
       return a;
     }),
   );
+}
+
+/**
+ * find puts a search field on the bar. Each word must be in the text or the keywords (data-keys) of an option;
+ * the other options and the groups with no match hide, and each jump link counts the matches of its group.
+ */
+function find() {
+  // Step 1: the field, first on the bar, and a line for no match
+  const row = document.createElement("div");
+  row.className = "find";
+  row.setAttribute("role", "search");
+  row.innerHTML = `<label class="sr" for="find">Find a setting</label><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Find a setting: volume, dark, secrets" aria-describedby="find-none">`;
+  nav.prepend(row);
+  const box = row.querySelector("input")!, links = [...nav.querySelectorAll("a")];
+  const none = document.createElement("p");
+  none.id = "find-none";
+  none.className = "field__help find__none";
+  none.setAttribute("role", "status");
+  groups.at(-1)!.after(none);
+  // Step 2: the options of a group are its parts; a part of a group can hold sub parts with their own head
+  const words = (el: Element) => `${el.textContent} ${[el, ...el.querySelectorAll("[data-keys]")].map((x) => (x as HTMLElement).dataset.keys ?? "").join(" ")}`.toLowerCase();
+  const parts = (el: Element) => [...el.children].filter((x) => !x.matches(".group__head, .sub__head, legend"));
+  box.addEventListener("input", () => {
+    const q = box.value.toLowerCase().split(/\s+/).filter((w) => /\p{L}/u.test(w)); // "rest 2 minutes": a bare number names no setting
+    const hit = (text: string) => q.every((w) => text.includes(w));
+    let all = 0;
+    groups.forEach((g, i) => {
+      const head = words(g.querySelector(".group__head")!);
+      let n = 0;
+      for (const part of parts(g)) {
+        const own = hit(`${head} ${words(part)}`);
+        if (part.matches(".sub") && !hit(`${head} ${words(part.querySelector(".sub__head, legend") ?? part)} ${(part as HTMLElement).dataset.keys ?? ""}`)) {
+          let m = 0; // a sub part shows only its options that match
+          for (const x of parts(part)) m += Number(!x.toggleAttribute("data-miss", !!q.length && !hit(`${head} ${words(x)}`)));
+          part.toggleAttribute("data-miss", !!q.length && !m);
+          n += m;
+        } else {
+          for (const x of part.querySelectorAll("[data-miss]")) x.removeAttribute("data-miss");
+          part.toggleAttribute("data-miss", !!q.length && !own);
+          n += Number(own && !(part as HTMLElement).hidden);
+        }
+      }
+      g.toggleAttribute("data-miss", !!q.length && !n);
+      links[i]!.dataset.n = q.length ? String(n) : "";
+      all += n;
+    });
+    none.textContent = q.length && !all ? `No setting matches "${box.value.trim()}". Press Escape to see all.` : "";
+  });
+  box.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !box.value) return;
+    e.stopPropagation();
+    box.value = "";
+    box.dispatchEvent(new Event("input"));
+  });
 }
 
 // ---- cards ----

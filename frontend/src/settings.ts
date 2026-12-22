@@ -41,15 +41,25 @@ const idOf = (el: Element) => el.id || (el as HTMLElement).dataset.key || el.get
 /**
  * mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays.
  * @param by - the control that the error is for, when `el` is the mark itself
+ * @param retry - when given, the error offers a Retry button that runs it
  */
-export function mark(el: Element, text: string, error = false, by = idOf(el)) {
+export function mark(el: Element, text: string, error = false, by = idOf(el), retry?: () => void) {
   const s = savedOf(el);
   s.textContent = ""; // an empty live region first, so the same text is read again
   s.dataset.tone = error ? "error" : "";
   s.dataset.by = error ? by : "";
   s.toggleAttribute("data-on", true);
   clearTimeout(Number(s.dataset.t));
-  setTimeout(() => (s.textContent = text), 30);
+  setTimeout(() => {
+    s.textContent = text;
+    if (!retry) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "link";
+    b.textContent = "Retry";
+    b.addEventListener("click", () => (s.textContent = "", s.removeAttribute("data-on"), retry()));
+    s.append(" ", b);
+  }, 30);
   if (!error) s.dataset.t = String(setTimeout(() => s.removeAttribute("data-on"), 1800));
 }
 
@@ -63,7 +73,7 @@ function fill() {
   document.querySelectorAll<HTMLInputElement>('input[name="gap"]').forEach((r) => (r.checked = Number(r.value) === cfg.alerts.gap_min));
   volume(cfg.alerts.volume);
   document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) => (r.checked = r.value === cfg.display.mode));
-  num("#gap-s", cfg.display.refresh_gap_s);
+  gapShow(cfg.display.refresh_gap_s);
   num("#full-after", cfg.display.full_after);
   $in("#mask").checked = cfg.board.mask_secrets;
   document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((r) => (r.checked = r.value === cfg.app.theme));
@@ -124,7 +134,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back
-      mark(at, failed(e), true, me);
+      mark(at, failed(e), true, me, () => save(el, change));
     } finally {
       pending--;
     }
@@ -335,7 +345,20 @@ $("#key-save").addEventListener("click", (e) => {
   if (!keyIn.value.trim()) return mark(keyIn, "Type the key first.", true);
   void setKey(e.currentTarget as HTMLButtonElement, keyIn.value);
 });
-$("#key-clear").addEventListener("click", (e) => void setKey(e.currentTarget as HTMLButtonElement, ""));
+const keyClear = $<HTMLButtonElement>("#key-clear");
+keyClear.addEventListener("click", () => {
+  const ask = document.createElement("span");
+  ask.className = "ask";
+  ask.innerHTML = `<span>Remove the key?</span><button class="btn btn--small" type="button">Remove</button><button class="link" type="button">Cancel</button>`;
+  const [yes, no] = ask.querySelectorAll("button");
+  const done = (back: boolean) => (ask.remove(), (keyClear.hidden = !keySet), back && keyClear.focus());
+  yes!.addEventListener("click", async () => (await setKey(yes!, ""), done(false)));
+  no!.addEventListener("click", () => done(true));
+  ask.addEventListener("keydown", (e) => e.key === "Escape" && done(true));
+  keyClear.hidden = true;
+  keyClear.after(ask);
+  no!.focus(); // the safe answer first
+});
 
 // Each press asks once per ticker, so the button rests for a minute and says so.
 const fetchBtn = $<HTMLButtonElement>("#stocks-fetch"), fetchLabel = fetchBtn.querySelector(".btn__label")!;
@@ -356,7 +379,27 @@ fetchBtn.addEventListener("click", () => {
 on("#chirp-on", (c, el) => (c.alerts.chirp = el.checked));
 on('input[name="gap"]', (c, el) => (c.alerts.gap_min = Number(el.value)));
 on('input[name="mode"]', (c, el) => (c.display.mode = el.value));
-on("#gap-s", (c, el) => (c.display.refresh_gap_s = el.valueAsNumber));
+on("#gap-s", (c, el) => (c.display.refresh_gap_s = Math.round(el.valueAsNumber * gapUnit())));
+
+// The refresh gap shows in seconds or minutes. The config keeps seconds; minutes start when the gap is whole minutes.
+const gapIn = $in("#gap-s"), gapSel = $<HTMLSelectElement>("#gap-unit");
+let gapPicked = false;
+/** gapUnit gives the seconds in one step of the picked unit: 1 or 60. */
+const gapUnit = () => Number(gapSel.value);
+/** gapShow shows `secs` in the picked unit, with the range of that unit. */
+function gapShow(secs: number) {
+  if (!gapPicked) gapSel.value = secs >= 60 && secs % 60 === 0 ? "60" : "1";
+  const u = gapUnit(), max = 3600 / u, word = u === 1 ? "seconds" : "minutes";
+  Object.assign(gapIn, { max: String(max), step: u === 1 ? "1" : "any" });
+  gapIn.dataset.invalid = `Use a number from 0 to ${max} ${word}.`;
+  $("#gap-range").textContent = `From 0 to ${max} ${word}.`;
+  if (gapIn !== document.activeElement) gapIn.value = String(+(secs / u).toFixed(2));
+}
+gapSel.addEventListener("change", () => {
+  const secs = gapIn.checkValidity() ? Math.round(gapIn.valueAsNumber * (gapSel.value === "1" ? 60 : 1)) : cfg.display.refresh_gap_s;
+  gapPicked = true;
+  gapShow(secs); // the same time in the new unit: nothing to save
+});
 on("#full-after", (c, el) => (c.display.full_after = el.valueAsNumber));
 on("#mask", (c, el) => (c.board.mask_secrets = el.checked));
 on('input[name="theme"]', (c, el) => (c.app.theme = el.value));
@@ -369,16 +412,33 @@ function volume(v: number) {
   $("#vol-out").textContent = String(v);
   $("#vol-apply").hidden = true;
 }
+const volOk = $<HTMLButtonElement>("#vol-ok"), volOnly = $<HTMLButtonElement>("#vol-only"), chirpOn = $in("#chirp-on");
+/** volCost says what Apply does before the press: it restarts the display, and with the chirp off it can turn it on. */
+function volCost() {
+  const off = !chirpOn.checked;
+  $("#vol-cost").textContent = off
+    ? `The chirp is off. "Turn on and apply" turns it on at ${vol.value}. The display restarts.`
+    : `The display restarts with volume ${vol.value}.`;
+  volOk.querySelector(".btn__label")!.textContent = off ? "Turn on and apply" : "Apply and restart";
+  volOnly.hidden = !off;
+}
 vol.addEventListener("input", () => {
   $("#vol-out").textContent = vol.value;
   $("#vol-apply").hidden = vol.valueAsNumber === cfg.alerts.volume;
+  volCost();
 });
+chirpOn.addEventListener("change", volCost);
 $("#vol-cancel").addEventListener("click", () => volume(cfg.alerts.volume));
 // Apply is done when the display has taken the volume: the status says Busy "volume", then the result.
 let applying: { v: number; busy: boolean; end: (err: string) => void } | null = null;
-$("#vol-ok").addEventListener("click", async (e) => {
-  const ok = e.currentTarget as HTMLButtonElement, v = vol.valueAsNumber;
-  ok.disabled = true; // one press, one restart
+/** applyVolume sends the volume to the display and waits until the display took it. With `chirp`, it turns the chirp on first. */
+async function applyVolume(chirp: boolean) {
+  const v = vol.valueAsNumber;
+  volOk.disabled = volOnly.disabled = true; // one press, one restart
+  if (chirp && !chirpOn.checked) {
+    chirpOn.checked = true;
+    save(chirpOn, (c) => (c.alerts.chirp = true));
+  }
   try {
     const result = new Promise<string>((end) => {
       applying = { v, busy: false, end };
@@ -391,12 +451,15 @@ $("#vol-ok").addEventListener("click", async (e) => {
     volume(v);
     mark(vol, "Saved, display restarts");
   } catch (e) {
-    mark(vol, failed(e), true); // Apply stays: the display still has the old volume
+    mark(vol, failed(e), true, "vol", () => void applyVolume(false)); // Apply stays: the display still has the old volume
   } finally {
     applying = null;
-    ok.disabled = false;
+    volOk.disabled = volOnly.disabled = false;
   }
-});
+}
+volOk.addEventListener("click", () => void applyVolume(true));
+volOnly.addEventListener("click", () => void applyVolume(false));
+
 
 /** settingsStatus takes a status: it ends an Apply of the volume, and reads the settings again after a hand edit. */
 export async function settingsStatus(s: Status) {

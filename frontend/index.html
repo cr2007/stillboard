@@ -26,6 +26,7 @@
   <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 13.5V3M4 7l4-4 4 4"/></symbol>
   <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 2.5V13M4 9l4 4 4-4"/></symbol>
   <symbol id="i-bottom" viewBox="0 0 16 16"><path d="M3 13.5h10M8 2v8M4.5 6.5 8 10l3.5-3.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><path d="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.5 10.5 14 14"/></symbol>
   <symbol id="i-trash" viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4"/></symbol>
   <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/></symbol>
   <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z"/></symbol>
@@ -119,7 +120,16 @@
       <div class="group__head"><h2 id="g-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</h2><span class="saved" aria-live="polite"></span></div>
       <ol class="views" id="views"></ol>
       <p class="field__help">The tray item "Next view" shows the next view that is on.</p>
-      <div class="field sub" id="repos">
+      <div class="field sub" id="agents-opts" data-keys="secrets show hide mask token password key commands privacy">
+        <h3 class="sub__head">Agents</h3>
+        <label class="switch">
+          <input type="checkbox" id="mask" aria-describedby="mask-help">
+          <span class="switch__track" aria-hidden="true"></span>
+          <span>Hide secrets in commands</span>
+        </label>
+        <p class="field__help" id="mask-help">Off shows tokens and keys in the commands on the board as they are.</p>
+      </div>
+      <div class="field sub" id="repos" data-keys="repositories github private days pushed">
         <h3 class="sub__head">Repositories</h3>
         <label class="switch">
           <input type="checkbox" id="repos-private">
@@ -129,7 +139,7 @@
         <label for="repos-days">Pushed in the last</label>
         <div class="unit"><input id="repos-days" type="number" min="1" max="365" step="1" required inputmode="numeric"><span>days</span></div>
       </div>
-      <fieldset class="field sub" id="mashup">
+      <fieldset class="field sub" id="mashup" data-keys="mashup quadrants four corners grid">
         <legend class="sub__head">Mashup quadrants</legend>
         <div class="quads">
           <label>Top left<select data-q="0"></select></label>
@@ -144,7 +154,7 @@
     <section class="group" id="s-alerts" role="tabpanel" aria-labelledby="tab-s-alerts" tabindex="-1" data-off>
       <div class="group__head"><h2 id="g-alerts"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</h2><span class="saved" aria-live="polite"></span></div>
       <div class="row">
-        <label class="switch">
+        <label class="switch" data-keys="sound beep alert notify mute buzzer">
           <input type="checkbox" id="chirp-on">
           <span class="switch__track" aria-hidden="true"></span>
           <span>Chirp when an agent needs you</span>
@@ -152,7 +162,7 @@
         <button class="btn btn--small" type="button" id="chirp"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="btn__label">Test chirp</span></button>
       </div>
       <fieldset class="field">
-        <legend>Gap between chirps</legend>
+        <legend data-keys="sound beep alert minutes often">Gap between chirps</legend>
         <div class="cells">
           <label><input type="radio" name="gap" value="1"><span>1 min</span></label>
           <label><input type="radio" name="gap" value="5"><span>5 min</span></label>
@@ -160,12 +170,14 @@
         </div>
       </fieldset>
       <div class="field">
-        <label for="vol">Volume <output id="vol-out" for="vol" class="num"></output></label>
+        <label for="vol" data-keys="loud quiet sound beep buzzer mute">Volume <output id="vol-out" for="vol" class="num"></output></label>
         <div class="vol">
           <input type="range" id="vol" min="1" max="50" aria-describedby="vol-help">
           <p class="field__help" id="vol-help">A change restarts the display.</p>
           <div class="apply" id="vol-apply" hidden>
-            <button class="btn btn--small" type="button" id="vol-ok"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Apply and restart</button>
+            <p class="field__help cost" id="vol-cost" role="status"></p>
+            <button class="btn btn--small" type="button" id="vol-ok"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Apply and restart</span></button>
+            <button class="link" type="button" id="vol-only" hidden>Apply only</button>
             <button class="link" type="button" id="vol-cancel">Cancel</button>
           </div>
         </div>
@@ -175,26 +187,22 @@
     <section class="group" id="s-display" role="tabpanel" aria-labelledby="tab-s-display" tabindex="-1" data-off>
       <div class="group__head"><h2 id="g-display"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>Display</h2><span class="saved" aria-live="polite"></span></div>
       <fieldset class="field">
-        <legend>Connection</legend>
+        <legend data-keys="bluetooth link held always open battery">Connection</legend>
         <div class="cells">
           <label><input type="radio" name="mode" value="per_update"><span><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Per update</span></label>
           <label><input type="radio" name="mode" value="held"><span><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg>Held link</span></label>
         </div>
       </fieldset>
       <div class="field">
-        <label for="gap-s">Refresh gap</label>
-        <div class="unit"><input id="gap-s" type="number" min="0" max="3600" step="1" required inputmode="numeric" aria-describedby="gap-help"><span>seconds</span></div>
-        <p class="field__help" id="gap-help">The shortest time between two updates of the display.</p>
+        <label for="gap-s" data-keys="refresh rate interval rest wait between updates minutes seconds slow">Refresh gap</label>
+        <div class="unit unit--pick"><input id="gap-s" type="number" min="0" max="3600" step="1" required inputmode="numeric" aria-describedby="gap-help"><select id="gap-unit" aria-label="Unit of the refresh gap"><option value="1">seconds</option><option value="60">minutes</option></select></div>
+        <p class="field__help ticker-err" id="gap-s-err" role="alert"></p>
+        <p class="field__help" id="gap-help">The shortest time between two updates of the display. <span id="gap-range">From 0 to 3600 seconds.</span></p>
       </div>
       <div class="field">
-        <label for="full-after">Full frame after</label>
+        <label for="full-after" data-keys="ghosting clean partial full refresh">Full frame after</label>
         <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric"><span>partial</span></div>
       </div>
-      <label class="switch">
-        <input type="checkbox" id="mask">
-        <span class="switch__track" aria-hidden="true"></span>
-        <span>Hide secrets in commands</span>
-      </label>
     </section>
 
     <section class="group" id="stocks" role="tabpanel" aria-labelledby="tab-stocks" tabindex="-1" data-off>
@@ -209,14 +217,14 @@
         </div>
         <p class="field__help ticker-err" id="ticker-err" role="alert"></p>
         <p class="field__help" id="tickers-help">Press Enter to add. Up to 6 symbols, as the source writes them: AAPL, RELIANCE.BSE. The display shows them in this order.</p>
-        <label for="fetch-at">Fetch time each day</label>
+        <label for="fetch-at" data-keys="time morning daily download">Fetch time each day</label>
         <div class="adder">
           <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
           <button class="btn btn--small" type="button" id="stocks-fetch" aria-describedby="fetch-help"><svg class="ico" aria-hidden="true"><use href="#i-fetch"/></svg><span class="btn__label">Fetch now</span></button>
         </div>
         <p class="field__help ticker-err" id="fetch-at-err" role="alert"></p>
         <p class="field__help" id="fetch-help">One request for each ticker. The free key allows 25 a day and gives one close a day. A US ticker asks only after a new New York close.</p>
-        <label for="stock-key">Stock key</label>
+        <label for="stock-key" data-keys="api key alpha vantage token">Stock key</label>
         <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state"><span id="key-state">No key</span></div>
         <div class="apply">
           <button class="btn btn--small" type="button" id="key-save"><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg>Save key</button>
@@ -227,13 +235,13 @@
 
     <section class="group" id="s-app" role="tabpanel" aria-labelledby="tab-s-app" tabindex="-1" data-off>
       <div class="group__head"><h2 id="g-app"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>App</h2><span class="saved" aria-live="polite"></span></div>
-      <label class="switch">
+      <label class="switch" data-keys="startup boot autostart login">
         <input type="checkbox" id="login">
         <span class="switch__track" aria-hidden="true"></span>
         <span>Start at login</span>
       </label>
       <fieldset class="field">
-        <legend>Theme</legend>
+        <legend data-keys="dark light mode appearance colour color">Theme</legend>
         <div class="cells">
           <label><input type="radio" name="theme" value="light"><span><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg>Light</span></label>
           <label><input type="radio" name="theme" value="dark"><span><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>Dark</span></label>

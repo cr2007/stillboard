@@ -150,9 +150,9 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .jump > *:active { transform: scale(0.97); }
 .jump [aria-selected="true"] { background: var(--color-ink); color: var(--color-paper); }
 .jump > *:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
-[data-layout="b"] .jump { position: sticky; top: 0; z-index: var(--z-sticky); background: var(--color-paper); padding-bottom: var(--space-xs); }
+[data-layout="b"] .jump, [data-layout="d"] .jump { position: sticky; top: 0; z-index: var(--z-sticky); background: var(--color-paper); padding-bottom: var(--space-xs); }
 /* the section a jump went to: an ink bar on its left, at once, like the panel marks a state */
-[data-layout="b"] .group:target { box-shadow: calc(-1 * var(--space-sm)) 0 0 0 var(--color-paper), calc(-1 * var(--space-sm) - var(--rule-bar) * 2) 0 0 0 var(--color-ink); }
+[data-layout="b"] .group:target, [data-layout="d"] .group:target { box-shadow: calc(-1 * var(--space-sm)) 0 0 0 var(--color-paper), calc(-1 * var(--space-sm) - var(--rule-bar) * 2) 0 0 0 var(--color-ink); }
 [data-layout="a"] .group { border-top: 0; padding-top: var(--space-xs); }
 [data-layout="a"] .group[data-off] { display: none; }
 /* the tab names the group; the heading stays for a screen reader */
@@ -175,6 +175,28 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .is-dragging { background: var(--color-paper-3); box-shadow: 4px 4px 0 var(--color-ink); cursor: grabbing; position: relative; z-index: var(--z-base); }
 .is-dragging .grip { color: var(--color-ink); cursor: grabbing; }
 /* the move menu sits on its row, after the grip: the row keeps its place while the person picks */
+/* Layout d: the search row is the first row of the jump bar; a match count sits after each link while a search runs. */
+.find { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); padding: 0 var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper); }
+.find:focus-within { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
+.find input { flex: 1; min-width: 0; min-height: var(--control-h-s); border: 0; background: transparent; color: inherit; font: 500 var(--text-sm)/1 var(--font-body); }
+.find input:focus-visible { outline: 0; }
+.find input::placeholder { color: var(--color-muted); }
+.jump a[data-n]:not([data-n=""])::after { content: attr(data-n); margin-left: var(--space-2xs); font-variant-numeric: tabular-nums; }
+.jump a[data-n="0"] { color: var(--color-muted); }
+[data-layout="d"] .jump { grid-template-columns: repeat(5, minmax(0, 1fr)); padding-left: var(--rule-bar); }
+[data-layout="d"] .jump a { gap: var(--space-2xs); padding: 0 var(--space-3xs); white-space: nowrap; overflow: hidden; }
+[data-layout="d"] .jump a .ico { width: 14px; height: 14px; }
+.jump a[data-n]:not([data-n=""]) .ico { display: none; } /* while a search runs, the count takes the place of the icon */
+.find input::-webkit-search-cancel-button { filter: grayscale(1) contrast(3); cursor: pointer; }
+.vol:has(#vol-apply:not([hidden])) #vol-help { display: none; } /* the cost line says it */
+.find__none:empty { display: none; }
+[data-miss] { display: none !important; }
+.cost { flex-basis: 100%; margin: 0; }
+.apply:has(.cost) { flex-wrap: wrap; row-gap: var(--space-xs); }
+.ask { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.saved .link { color: inherit; font: inherit; text-transform: none; }
+.unit--pick select { border: 0; border-left: var(--rule-hair) solid var(--color-rule); background: transparent; color: var(--color-ink); font: 500 var(--text-xs)/1 var(--font-body); padding: 0 var(--space-sm); cursor: pointer; }
+.unit--pick select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
 .move-menu { display: inline-flex; gap: 0; padding: 0; background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-ink); }
 .views li .move-menu { grid-column: 2 / -1; justify-self: start; }
 /* An icon-only action: the icon is the label, the name is in aria-label and the tooltip. */
@@ -303,4 +325,4 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 .check:has(input:checked) .ico { color: var(--color-ink); }
 .group__head h2 .ico { width: 14px; height: 14px; }
 /* a narrow settings column: the tabs keep their words and drop the icons, so no label is cut */
-@container side (max-width: 25rem) { .jump .ico { display: none; } }
+@container side (max-width: 25rem) { .jump > :not(.find) .ico { display: none; } }

@@ -1,0 +1,5 @@
+# Faults that the theorems of Buttons.lean must catch (scripts/lean.sh). Each line has three parts with a tab
+# between them: the theorem, the text in Buttons.lean, and the text with the fault.
+press_each	(n + 16 - known) % 16	n - known
+press_burst	d < 2 ∨ d > maxStep	d < 2
+press_old	d = 0 ∨ d > 8	d = 0 ∨ d > 16

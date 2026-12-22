@@ -1,7 +1,7 @@
 // The settings form: each change saves the config file through Go, and the "Saved" mark of its group says the result.
 import { Service, type Config, type Status } from "./mygo";
 import { $, $in, failed, msg } from "./dom";
-import { grip, sortable } from "./reorder";
+import { grip, sortable, held } from "./reorder";
 
 const NAMES: Record<string, string> = {
   agents: "Agents",
@@ -188,6 +188,7 @@ const keyed = (list: HTMLElement, key: string) =>
 
 /** renderViews shows the views in their config order (on or off, Show, Up and Down) and the settings of each view. */
 function renderViews() {
+  if (held(viewList, renderViews)) return;
   // Step 1: one row per view; the focus stays on its control
   const key = (document.activeElement as HTMLElement | null)?.dataset.key;
   viewList.replaceChildren(
@@ -271,6 +272,7 @@ let focusNext = ""; // the control that takes the focus at the next render
 
 /** renderTickers shows one row per symbol. A moved row slides from its old place (transform only). */
 function renderTickers(list: string[]) {
+  if (held(tickerList, () => renderTickers(list))) return;
   // Step 1: one row per symbol
   const key = focusNext || (tickerList.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : "");
   focusNext = "";

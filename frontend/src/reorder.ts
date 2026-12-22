@@ -21,6 +21,18 @@ export function grip(key: string, name: string): HTMLButtonElement {
   return b;
 }
 
+const later = new WeakMap<HTMLElement, () => void>(); // a redraw of a list that waits for its drag to end
+
+/**
+ * held says whether a drag in `list` is on. Then it keeps `redraw` and runs it once after the drop: a redraw in a
+ * drag would take the row from under the pointer. With no drag it forgets an older redraw, as the caller draws now.
+ */
+export function held(list: HTMLElement, redraw: () => void): boolean {
+  if (!list.querySelector(":scope > .is-lifted")) return (later.delete(list), false);
+  later.set(list, redraw);
+  return true;
+}
+
 /** say puts a line in the status line, for a screen reader. */
 const say = (text: string) => ($("#live").textContent = text);
 
@@ -123,11 +135,15 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
       r.style.transform = "";
       if (!still()) r.animate([{ transform: `translateY(${last - r.getBoundingClientRect().top}px)` }, { transform: "none" }], { duration: 160, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
       if (cancel || keys().join() === start.map((x) => x.querySelector<HTMLElement>(".grip")!.dataset.row).join()) {
-        return say(`${b.dataset.name}: move cancelled, ${place(b)}.`);
+        say(`${b.dataset.name}: move cancelled, ${place(b)}.`);
+      } else {
+        flash(r);
+        say(`${b.dataset.name} moved to ${place(b)}.`);
+        done(keys(), b); // its redraw clears a redraw that waits
       }
-      flash(r);
-      say(`${b.dataset.name} moved to ${place(b)}.`);
-      done(keys(), b);
+      const redraw = later.get(list);
+      later.delete(list);
+      redraw?.();
     };
     const up = () => end(false);
     const esc = (k: KeyboardEvent) => { if (k.key === "Escape") (k.preventDefault(), k.stopPropagation(), end(true)); };

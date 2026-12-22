@@ -304,6 +304,22 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
     grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
   });
   await gap(42);
+  // Step 4: a status that draws the views again waits for a drag to end, so the row stays under the pointer
+  const views = page.getByRole("region", { name: "Views" });
+  const order = () => page.evaluate(() => (window as unknown as Fake).fake.file().views.map((v) => v.name).join());
+  const before = await order();
+  const mashup = views.getByRole("button", { name: "Move Mashup 2 x 2", exact: true });
+  await mashup.scrollIntoViewIfNeeded();
+  const g = (await mashup.boundingBox())!;
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width / 2, g.y - 30, { steps: 6 });
+  await page.evaluate(() => (window as unknown as { fake: { set(s: object): void } }).fake.set({ View: "stocks" }));
+  await page.waitForTimeout(200);
+  expect(await page.locator("#views .is-lifted").count()).toBe(1);
+  await page.mouse.move(g.x + g.width / 2, g.y - 200, { steps: 6 });
+  await page.mouse.up();
+  await eventually(async () => expect(await order()).not.toBe(before));
   expect(problems).toEqual([]);
   await ctx.close();
 });

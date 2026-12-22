@@ -42,6 +42,7 @@
 
 ## Config and secrets
 - Stop the app before you edit `config.json` by hand. A running older build reads it strictly and refuses new fields.
+  A current build shows a hand edit within 1 s (`Service.watch`).
 - Never log the raw text of an API error. The Alpha Vantage limit messages contain the key. Log only the kind of error.
 - A US ticker (no exchange suffix) is fetched only after a new New York close (16:30 on a weekday). A test with a US symbol and fetch times before that close asks for nothing: use a symbol with a suffix there.
 
@@ -54,24 +55,30 @@
 - `go test ./internal/codelint` checks the doc rules: a GoDoc on each exported function and each function of more than 6 lines, 1 to 3 lines that start with the name; `// Step N:` and `// Step N.M:` labels in order, and in each function of more than 40 lines; no em dash, en dash or emoji in a tracked text file. Fix the code, not the limits.
 - Use doc links ([Name], [pkg.Name]) in GoDoc. TypeScript uses a short TSDoc block with {@link name}.
 - No comment that repeats the code or excuses a workaround: fix the cause. Keep a one-line "why" where the code cannot show it.
+- A condition with 3 or more parts, or with mixed `&&` and `||`, gets named booleans that state the rule. Keep a guard
+  chain in one boolean. No weak names (`ok`, `valid`, `flag`). Early returns only for preconditions and errors.
 - `go tool mygo build` (or `go tool mygo generate`) writes `frontend/src/mygo.ts` from the bound Go types and their GoDoc. After a change to them, commit that file too; CI checks it.
 - Before a test is removed, check that another test has each of its assertions. Keep every regression test of a fix commit. Coverage per package and mutation efficacy (gremlins) must not drop.
 - A test that sets `time.Local` cannot call `t.Parallel()`: it races with the other tests.
 - Strip the monotonic clock with `Round(0)` from a time whose age must include a suspend. The monotonic clock stops while the machine sleeps.
 - The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved".
+  The fake page sends the status of a save after the call returns, as the Go loop does.
 - `agents.Mask` is one table of rules: add a secret form there, with a case in `TestMaskTable` and a word that must
   stay. A false mask is better than a leak. Pane names are always masked; the setting covers the commands.
 - Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `sections.ts` (the find bar and jump links), `reorder.ts` (grips: drag, keys, move menu), `dom.ts`. A new option gets `data-keys` with the words people may search for.
+- The preview replays a panel refresh with a dithered half-tone (`panel.ts`). Never draw a black and white flash: a
+  screen copy of the panel flash can trigger a seizure (WCAG 2.3.1). A full refresh stays slower than a partial, as on the panel.
 
 ## Models and checks
 - `scripts/tlc.sh` checks the TLA+ models in `spec/tla`. Each config names its result on line 1, and each line of
   `NAME.faults` is a fault that its rule must catch. A new rule gets a fault line; a fault that no rule catches fails.
 - `scripts/lean.sh` checks the Lean proofs in `spec/lean`; each line of `NAME.faults` must break its theorem.
+- If the home `tla2tools.jar` fails the pinned SHA-256, set `TLA_DIR` to a scratch folder; the script fetches the pinned jar.
 - `TestSpecWalks` runs random walks of `Loop.tla` on the real loop. After a change of `Loop.tla` or `Walk.tla`, run
   `scripts/tlc-walks.sh`: the test refuses walks of an older model. When the replay and the model differ, find out
   which one is wrong; the replay found model errors and no code errors so far.
 - `docs/spec/loop.md` gives each loop rule with its code place and its TLA+ name. Keep it true.
-- `docs/spec/settings.md` does the same for `Settings.tla`, and lists where the code still differs from that model.
+- `docs/spec/settings.md` does the same for `Settings.tla`.
 - `docs/spec/coverage.md` maps each failure point to its test and model. Add a row for a new one. Keep it true.
 - The tests of `app.Run` run the real `Run` in a child process with a fake MyGo backend (`-tags runchild`, a temporary
   `go.work`; Linux only). Add a start or quit case there, not a second harness.

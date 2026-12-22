@@ -278,7 +278,7 @@ func runCase(name string) {
 			started()
 			p, _ := config.Path()
 			_ = os.WriteFile(p, []byte(`{"app":{"theme":"dark"}}`), 0o600)
-			click("Send now") // a pass: the loop reads the file
+			// no Send now: the config watch alone must bring the hand edit to the theme
 			until(func() bool { return mygo.Theme.Source() == "dark" })
 			say("theme after the hand edit: %s", mygo.Theme.Source())
 			click("Quit")

@@ -21,16 +21,25 @@ export function grip(key: string, name: string): HTMLButtonElement {
   return b;
 }
 
-const later = new WeakMap<HTMLElement, () => void>(); // a redraw of a list that waits for its drag to end
+const pressed = new WeakSet<HTMLElement>(); // the lists with a press on a grip
+const later = new WeakMap<HTMLElement, () => void>(); // a redraw of a list that waits for its press to end
 
 /**
- * held says whether a drag in `list` is on. Then it keeps `redraw` and runs it once after the drop: a redraw in a
- * drag would take the row from under the pointer. With no drag it forgets an older redraw, as the caller draws now.
+ * held says whether a press on a grip in `list` is on. Then it keeps `redraw` and runs it once when the press ends: a
+ * redraw would take the row from under the pointer. With no press it forgets an older redraw, as the caller draws now.
  */
 export function held(list: HTMLElement, redraw: () => void): boolean {
-  if (!list.querySelector(":scope > .is-lifted")) return (later.delete(list), false);
+  if (!pressed.has(list)) return (later.delete(list), false);
   later.set(list, redraw);
   return true;
+}
+
+/** release ends the press on `list` and runs the redraw that waited for it. */
+function release(list: HTMLElement) {
+  pressed.delete(list);
+  const redraw = later.get(list);
+  later.delete(list);
+  redraw?.();
 }
 
 /** say puts a line in the status line, for a screen reader. */
@@ -93,8 +102,12 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
 
   // Step 2: a click (a press with no drag, or Enter or Space) opens the move menu of the row
   list.addEventListener("click", (e) => {
-    const b = mine(e.target);
+    let b = mine(e.target);
     if (!b || dragged) return void (dragged = false);
+    const key = b.dataset.key!;
+    release(list); // a redraw that waited for this press runs first: the menu opens on the row as it is now
+    b = list.querySelector<HTMLButtonElement>(`[data-key="${CSS.escape(key)}"]`);
+    if (!b) return;
     if (b.getAttribute("aria-expanded") === "true") return void document.querySelector(".move-menu")?.dispatchEvent(new Event("close")); // a second press closes it
     const n = rows().length;
     menu(b, rows().indexOf(rowOf(b)), n, (to) => moveTo(b, to === "top" ? 0 : to === "bottom" ? n - 1 : rows().indexOf(rowOf(b)) + to));
@@ -106,6 +119,7 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
     const b = mine(e.target);
     if (!b || e.button !== 0) return;
     e.preventDefault(); // no text selection while the row moves
+    pressed.add(list); // from the press: the focus move can start a redraw before the pointer moves
     b.focus();
     const r = rowOf(b), start = rows(), y0 = e.clientY, top0 = box(r).top;
     dragged = false;
@@ -131,7 +145,9 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
       removeEventListener("pointerup", up);
       removeEventListener("pointercancel", up);
       removeEventListener("keydown", esc, true);
-      if (!dragged) return;
+      // the click of a press with no drag releases first; this release is for a press that gets no click
+      if (!dragged) return void setTimeout(() => release(list));
+      pressed.delete(list); // before done: its redraw draws now
       if (cancel) {
         const before = tops();
         for (const x of start) x.parentElement!.append(x); // the order of the start
@@ -148,9 +164,7 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
         say(`${b.dataset.name} moved to ${place(b)}.`);
         done(keys(), b); // its redraw clears a redraw that waits
       }
-      const redraw = later.get(list);
-      later.delete(list);
-      redraw?.();
+      release(list);
     };
     const up = () => end(false);
     const esc = (k: KeyboardEvent) => { if (k.key === "Escape") (k.preventDefault(), k.stopPropagation(), end(true)); };

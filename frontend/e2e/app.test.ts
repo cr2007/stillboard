@@ -365,6 +365,35 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await page.mouse.move(g.x + g.width / 2, g.y - 200, { steps: 6 });
   await page.mouse.up();
   await eventually(async () => expect(await order()).not.toBe(before));
+  // Step 5: a status that waited for a field is taken at the press on a grip. The list draws when the press ends,
+  // not under the pointer before the first move.
+  const msft = stocks.getByRole("button", { name: "Move MSFT", exact: true });
+  /** pressWith presses the MSFT grip while a hand edit that adds ticker `added` waits for the focus. */
+  const pressWith = async (added: string) => {
+    await field.focus();
+    await page.evaluate((s) => (window as unknown as Fake).fake.edit((c) => c.views.find((v) => v.name === "stocks")!.tickers!.push(s)), added);
+    await msft.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => [...document.querySelectorAll("#tickers li")].every((x) => !x.getAnimations().length));
+    const at = (await msft.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(200);
+    expect(await rows()).not.toContain(added);
+    return at;
+  };
+  await pressWith("SAP.DEX");
+  await page.mouse.up();
+  await eventually(async () => expect(await rows()).toEqual(["MSFT", "SAP.DEX"]));
+  // a click still opens the menu, on the row as it is now
+  expect(await page.getByRole("menu", { name: "Move MSFT" }).count()).toBe(1);
+  await page.getByRole("menu", { name: "Move MSFT" }).getByRole("menuitem", { name: "Move down" }).click();
+  await eventually(async () => expect(await fileTickers()).toEqual(["SAP.DEX", "MSFT"])); // the save ends before the next press
+  // a press that ends off the grip gets no click: the list draws all the same
+  const at = await pressWith("IBM");
+  await page.mouse.move(at.x + 200, at.y + at.height / 2);
+  await page.mouse.up();
+  await eventually(async () => expect(await rows()).toEqual(["SAP.DEX", "MSFT", "IBM"]));
+  expect(await page.getByRole("menu").count()).toBe(0);
   expect(problems).toEqual([]);
   await ctx.close();
 });

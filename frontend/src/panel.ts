@@ -2,6 +2,9 @@
 type Bits = { w: number; h: number; on: Uint8Array };
 
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+// A 4 x 4 ordered (Bayer) matrix: a full refresh shows the new frame in four steps of these ranks, so each pixel
+// changes once. The real panel flashes black and white here; a screen copy of that can trigger a seizure (WCAG 2.3.1).
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** rgb reads the CSS colour token `name` as RGB through a canvas, so the colours stay in :root. */
@@ -39,8 +42,8 @@ export class Panel {
     // Each step is one panel phase. A newer show ends this one.
     const steps: [() => void, number][] =
       refresh === "full"
-        ? [[() => this.paint(old, null, true), 260], [() => this.fill(this.ink), 260], [() => this.fill(this.paper), 260]]
-        : [[() => this.paint(next, old, false, 0.45), 260], [() => this.paint(next, old, false, 0.18), 260]];
+        ? [1, 2, 3].map((k): [() => void, number] => [() => this.paint(next, old, 0, k * 4), 90])
+        : [[() => this.paint(next, old, 0.45), 260], [() => this.paint(next, old, 0.18), 260]];
     for (const [step, ms] of steps) {
       step();
       await wait(ms);
@@ -65,25 +68,23 @@ export class Panel {
     }
   }
 
-  /** paint draws `b`. `ghost` leaves the ink of another frame at the level `mix`; `invert` swaps ink and paper. */
-  private paint(b: Bits, ghost: Bits | null = null, invert = false, mix = 0) {
+  /**
+   * paint draws `b`. `ghost` leaves the ink of another frame at the level `mix`.
+   * With `rank` above 0, a pixel whose Bayer rank is `rank` or more still shows `ghost`: a dissolve step.
+   */
+  private paint(b: Bits, ghost: Bits | null = null, mix = 0, rank = 0) {
     this.size(b);
     const img = this.ctx.createImageData(b.w, b.h), d = img.data;
     for (let i = 0; i < b.on.length; i++) {
-      const on = b.on[i] !== (invert ? 1 : 0);
+      const old = rank > 0 && ghost && BAYER[((i / b.w) & 3) * 4 + (i % b.w & 3)]! >= rank;
+      const on = (old ? ghost.on[i] : b.on[i]) === 1;
       const c = on ? this.ink : this.paper;
-      const m = ghost && !on && ghost.on[i] ? mix : 0;
+      const m = ghost && !old && !on && ghost.on[i] ? mix : 0;
       const g = on ? 0 : this.grain[i]!;
       for (let k = 0; k < 3; k++) d[i * 4 + k] = c[k]! + (this.ink[k]! - c[k]!) * m + g;
       d[i * 4 + 3] = 255;
     }
     this.ctx.putImageData(img, 0, 0);
-  }
-
-  /** fill paints the whole canvas in colour `c`. */
-  private fill(c: number[]) {
-    this.ctx.fillStyle = `rgb(${c.join(" ")})`;
-    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
   }
 }
 

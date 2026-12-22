@@ -70,6 +70,7 @@
   `scripts/tlc-walks.sh`: the test refuses walks of an older model. When the replay and the model differ, find out
   which one is wrong; the replay found model errors and no code errors so far.
 - `docs/spec/loop.md` gives each loop rule with its code place and its TLA+ name. Keep it true.
+- `docs/spec/settings.md` does the same for `Settings.tla`, and lists where the code still differs from that model.
 - The tests of `app.Run` run the real `Run` in a child process with a fake MyGo backend (`-tags runchild`, a temporary
   `go.work`; Linux only). Add a start or quit case there, not a second harness.
 - Before you call a test weak or strong, put its fault into the code and see it fail. `go test -run X -count 1`.

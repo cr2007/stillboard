@@ -512,7 +512,10 @@ export async function settingsStatus(s: Status) {
   // A field that takes typing or a drag keeps what the person does; a checkbox or radio has nothing half done.
   if (pending || applying || document.activeElement?.matches("input:not([type=checkbox], [type=radio]), select")) return void (late = s);
   late = null;
-  rev = s.ConfigRev;
+  // A status that waited (late) can carry a rev older than the window's own last write: ask for the rev of now.
+  const now = await Service.configRev().catch(() => s.ConfigRev);
+  if (now === rev) return;
+  rev = now;
   cfg = await Service.config().catch(() => cfg);
   fill();
 }

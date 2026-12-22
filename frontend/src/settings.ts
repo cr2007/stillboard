@@ -461,12 +461,16 @@ volOk.addEventListener("click", () => void applyVolume(true));
 volOnly.addEventListener("click", () => void applyVolume(false));
 
 
+let late: Status | null = null; // a hand edit that waits for the focus to leave a field
+addEventListener("focusout", () => setTimeout(() => late && void settingsStatus(late))); // after the focus moved on
 /** settingsStatus takes a status: it ends an Apply of the volume, and reads the settings again after a hand edit. */
 export async function settingsStatus(s: Status) {
   if (applying && s.Busy === "volume") applying.busy = true;
   else if (applying?.busy) applying.end(s.Error);
   if (!cfg || !s.ConfigRev || s.ConfigRev === rev) return;
-  if (pending || applying || document.activeElement?.matches("input, select")) return; // the next status asks again
+  // A field that takes typing or a drag keeps what the person does; a checkbox or radio has nothing half done.
+  if (pending || applying || document.activeElement?.matches("input:not([type=checkbox], [type=radio]), select")) return void (late = s);
+  late = null;
   rev = s.ConfigRev;
   cfg = await Service.config().catch(() => cfg);
   fill();

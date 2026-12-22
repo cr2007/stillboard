@@ -63,17 +63,24 @@ export function mark(el: Element, text: string, error = false, by = idOf(el), re
   if (!error) s.dataset.t = String(setTimeout(() => s.removeAttribute("data-on"), 1800));
 }
 
-/** fill puts the config values into the settings controls. A number field that has the focus keeps what the person types. */
-function fill() {
+/** keeps says whether the field `el` keeps its text: it has the focus, or `own` and it holds a refused value. */
+const keeps = (el: HTMLInputElement, own: boolean) => el === document.activeElement || (own && !el.validity.valid);
+
+/**
+ * fill puts the config values into the settings controls. A field that {@link keeps} its text is not drawn. `own`
+ * is the draw after a save of this window: what the person has not saved stays, also a volume that is not applied.
+ */
+function fill(own = false) {
   const num = (id: string, v: number) => {
-    if ($in(id) !== document.activeElement) $in(id).value = String(v);
+    if (!keeps($in(id), own)) $in(id).value = String(v);
   };
-  renderViews();
+  renderViews(own);
   $in("#chirp-on").checked = cfg.alerts.chirp;
   document.querySelectorAll<HTMLInputElement>('input[name="gap"]').forEach((r) => (r.checked = Number(r.value) === cfg.alerts.gap_min));
-  volume(cfg.alerts.volume);
+  if (own && !$("#vol-apply").hidden) volCost(); // the chirp can differ now, and the cost names what Apply does
+  else volume(cfg.alerts.volume);
   document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) => (r.checked = r.value === cfg.display.mode));
-  gapShow(cfg.display.refresh_gap_s);
+  if (!keeps(gapIn, own)) gapShow(cfg.display.refresh_gap_s); // the unit stays too: it gives the text its meaning
   num("#full-after", cfg.display.full_after);
   $in("#mask").checked = cfg.board.mask_secrets;
   document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((r) => (r.checked = r.value === cfg.app.theme));
@@ -84,7 +91,8 @@ let rev = ""; // the revision of config.json that this window knows: a status wi
 
 /**
  * write reads the config, applies `change` and saves it. When the file changed between the read and the save, Go
- * refuses and write starts again from a new read, so a hand edit and a volume are kept.
+ * refuses and write starts again from a new read, so a hand edit and a volume are kept. The last save that waits
+ * draws what it wrote.
  */
 async function write(change: (c: Config) => void) {
   for (let n = 0; ; n++) {
@@ -94,7 +102,9 @@ async function write(change: (c: Config) => void) {
     try {
       await Service.saveConfig(next, at);
       rev = await Service.configRev();
-      return next;
+      cfg = next;
+      if (pending === 1) fill(true); // rev names this file now, so no status draws a hand edit that it holds
+      return;
     } catch (e) {
       if (n >= 3 || !/file changed/.test(msg(e))) throw e;
     }
@@ -125,7 +135,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   pending++;
   queue(async () => {
     try {
-      cfg = await write(change);
+      await write(change);
       if (cfgErr) { // the file is good now: the old file error is stale
         cfgErr = "";
         const v = savedOf($("#views"));
@@ -187,8 +197,8 @@ const keyed = (list: HTMLElement, key: string) =>
 
 
 /** renderViews shows the views in their config order (on or off, Show, Up and Down) and the settings of each view. */
-function renderViews() {
-  if (held(viewList, renderViews)) return;
+function renderViews(own = false) {
+  if (held(viewList, () => renderViews(own))) return;
   // Step 1: one row per view; the focus stays on its control
   const key = (document.activeElement as HTMLElement | null)?.dataset.key;
   viewList.replaceChildren(
@@ -234,13 +244,13 @@ function renderViews() {
   const stocks = cfg.views.find((v) => v.name === "stocks");
   const repos = cfg.views.find((v) => v.name === "repos");
   $in("#repos-private").checked = !!repos?.private;
-  if (document.activeElement !== $in("#repos-days")) $in("#repos-days").value = String(repos?.active_days ?? 30);
+  if (!keeps($in("#repos-days"), own)) $in("#repos-days").value = String(repos?.active_days ?? 30);
   const show = cfg.views.find((v) => v.name === "mashup")?.show ?? FOUR;
   document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s, q) => {
     if (!s.options.length) s.replaceChildren(...FOUR.map((n) => new Option(NAMES[n]!, n)));
     s.value = show[q]!;
   });
-  if (document.activeElement !== $in("#fetch-at")) $in("#fetch-at").value = stocks?.fetch_at ?? "06:00";
+  if (!keeps($in("#fetch-at"), own)) $in("#fetch-at").value = stocks?.fetch_at ?? "06:00";
   renderTickers(stocks?.tickers ?? []);
   // Step 3: the stock key and Fetch now
   $("#key-state").textContent = keySet ? "Key set" : "No key";
@@ -401,7 +411,10 @@ fetchBtn.addEventListener("click", () => {
 on("#chirp-on", (c, el) => (c.alerts.chirp = el.checked));
 on('input[name="gap"]', (c, el) => (c.alerts.gap_min = Number(el.value)));
 on('input[name="mode"]', (c, el) => (c.display.mode = el.value));
-on("#gap-s", (c, el) => (c.display.refresh_gap_s = Math.round(el.valueAsNumber * gapUnit())));
+on("#gap-s", (c, el) => {
+  gapPicked = true; // the typed number is in this unit: no later draw changes the unit
+  c.display.refresh_gap_s = Math.round(el.valueAsNumber * gapUnit());
+});
 
 // The refresh gap shows in seconds or minutes. The config keeps seconds; minutes start when the gap is whole minutes.
 const gapIn = $in("#gap-s"), gapSel = $<HTMLSelectElement>("#gap-unit");
@@ -415,7 +428,7 @@ function gapShow(secs: number) {
   Object.assign(gapIn, { max: String(max), step: u === 1 ? "1" : "any" });
   gapIn.dataset.invalid = `Use a number from 0 to ${max} ${word}.`;
   $("#gap-range").textContent = `From 0 to ${max} ${word}.`;
-  if (gapIn !== document.activeElement) gapIn.value = String(+(secs / u).toFixed(2));
+  gapIn.value = String(+(secs / u).toFixed(2));
 }
 gapSel.addEventListener("change", () => {
   const secs = gapIn.checkValidity() ? Math.round(gapIn.valueAsNumber * (gapSel.value === "1" ? 60 : 1)) : cfg.display.refresh_gap_s;
@@ -483,7 +496,7 @@ async function applyVolume(chirp: boolean) {
       restored = new Promise((done) =>
         queue(async () => {
           try {
-            cfg = await write((c) => (c.alerts.volume = old));
+            await write((c) => (c.alerts.volume = old));
           } finally {
             pending--;
             done();

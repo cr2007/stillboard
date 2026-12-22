@@ -125,18 +125,19 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.display.refresh_gap_s = 120)));
   await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("2")); // whole minutes show as minutes
   expect(await page.locator("#gap-unit").inputValue()).toBe("60");
-  await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => (c.display.refresh_gap_s = 130)));
+  await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => (c.display.refresh_gap_s = 180)));
   await page.getByRole("region", { name: "Views" }).getByText("Hide secrets in commands").click();
   await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().board.mask_secrets)).toBe(false));
-  expect(await fileGap(page)).toBe(130);
+  expect(await fileGap(page)).toBe(180);
+  await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("3")); // the save shows the edit that it wrote
   // Step 5: the unit picker shows the same wait in seconds or minutes; a value in minutes saves as seconds.
   const shownMin = Number(await gap.inputValue());
   await page.locator("#gap-unit").selectOption("1");
   expect(Number(await gap.inputValue())).toBe(shownMin * 60);
   await page.locator("#gap-unit").selectOption("60");
-  await gap.fill("3");
+  await gap.fill("4");
   await gap.press("Tab");
-  await eventually(async () => expect(await fileGap(page)).toBe(180));
+  await eventually(async () => expect(await fileGap(page)).toBe(240));
   // Step 6: a hand edit shows while the focus is on a checkbox, and after it leaves a slider (5324b94).
   await page.locator("#chirp-on").focus();
   await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.alerts.gap_min = 10)));
@@ -147,7 +148,49 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await eventually(async () => expect(await page.getByRole("radio", { name: "1 min" }).isChecked()).toBe(true));
   await ctx.close();
 
-  // Step 7: the error of a bad settings file shows at the start and goes after a good save.
+  // Step 7: the draw after a save keeps what the person has not saved: a volume not applied, a refused value, and
+  // the text and unit of a field.
+  const own = await open(browser, site.url);
+  const wait = own.page.getByLabel("Wait between updates", { exact: true }), unit = own.page.locator("#gap-unit");
+  const mask = own.page.getByRole("region", { name: "Views" }).getByText("Hide secrets in commands");
+  const apply = own.page.getByRole("button", { name: "Apply and restart" });
+  const full = own.page.locator("#full-after");
+  /** handGap sets gap_min by hand between the read and the write of the next save. */
+  const handGap = (min: number) => own.page.evaluate((m) => (window as unknown as Fake).fake.afterNextRead((c) => (c.alerts.gap_min = m)), min);
+  /** drawn waits for the radio of that hand edit: the draw after the save is done. */
+  const drawn = (min: number) => eventually(async () => expect(await own.page.getByRole("radio", { name: `${min} min` }).isChecked()).toBe(true));
+  await setVolume(own.page, 20);
+  await full.fill("999");
+  await full.blur();
+  await handGap(10);
+  await mask.click();
+  await drawn(10);
+  expect(await own.page.locator("#vol").inputValue()).toBe("20");
+  expect(await apply.isVisible()).toBe(true);
+  expect(await full.inputValue()).toBe("999");
+  // with no volume of the person, a hand edit of the volume shows
+  await own.page.locator("#vol-cancel").click();
+  await own.page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => (c.alerts.volume = 40)));
+  await mask.click();
+  await eventually(async () => expect(await own.page.locator("#vol").inputValue()).toBe("40"));
+  expect(await apply.isHidden()).toBe(true);
+  // the field with the focus keeps its text and unit
+  await wait.fill("2");
+  await own.page.evaluate(() => {
+    (window as unknown as Fake).fake.afterNextRead((c) => ((c.display.refresh_gap_s = 120), (c.alerts.gap_min = 1)));
+    document.querySelector<HTMLInputElement>("#mask")!.click(); // a click with no focus change
+  });
+  await drawn(1);
+  expect([await wait.inputValue(), await unit.inputValue()]).toEqual(["2", "1"]);
+  // a save of a typed time keeps its unit
+  await handGap(5);
+  await wait.fill("120");
+  await wait.press("Tab");
+  await drawn(5);
+  expect([await wait.inputValue(), await unit.inputValue()]).toEqual(["120", "1"]);
+  await own.ctx.close();
+
+  // Step 8: the error of a bad settings file shows at the start and goes after a good save.
   const bad = await open(browser, site.url, "nobar&data=slow");
   const note = bad.page.getByText("The settings file has an error");
   await note.waitFor();
@@ -322,6 +365,35 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await page.mouse.move(g.x + g.width / 2, g.y - 200, { steps: 6 });
   await page.mouse.up();
   await eventually(async () => expect(await order()).not.toBe(before));
+  // Step 5: a status that waited for a field is taken at the press on a grip. The list draws when the press ends,
+  // not under the pointer before the first move.
+  const msft = stocks.getByRole("button", { name: "Move MSFT", exact: true });
+  /** pressWith presses the MSFT grip while a hand edit that adds ticker `added` waits for the focus. */
+  const pressWith = async (added: string) => {
+    await field.focus();
+    await page.evaluate((s) => (window as unknown as Fake).fake.edit((c) => c.views.find((v) => v.name === "stocks")!.tickers!.push(s)), added);
+    await msft.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => [...document.querySelectorAll("#tickers li")].every((x) => !x.getAnimations().length));
+    const at = (await msft.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(200);
+    expect(await rows()).not.toContain(added);
+    return at;
+  };
+  await pressWith("SAP.DEX");
+  await page.mouse.up();
+  await eventually(async () => expect(await rows()).toEqual(["MSFT", "SAP.DEX"]));
+  // a click still opens the menu, on the row as it is now
+  expect(await page.getByRole("menu", { name: "Move MSFT" }).count()).toBe(1);
+  await page.getByRole("menu", { name: "Move MSFT" }).getByRole("menuitem", { name: "Move down" }).click();
+  await eventually(async () => expect(await fileTickers()).toEqual(["SAP.DEX", "MSFT"])); // the save ends before the next press
+  // a press that ends off the grip gets no click: the list draws all the same
+  const at = await pressWith("IBM");
+  await page.mouse.move(at.x + 200, at.y + at.height / 2);
+  await page.mouse.up();
+  await eventually(async () => expect(await rows()).toEqual(["SAP.DEX", "MSFT", "IBM"]));
+  expect(await page.getByRole("menu").count()).toBe(0);
   expect(problems).toEqual([]);
   await ctx.close();
 });

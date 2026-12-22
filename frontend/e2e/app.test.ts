@@ -257,6 +257,8 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await stocks.getByText("Saved", { exact: true }).waitFor();
   // a drag lifts the row and moves it; Escape in a drag puts it back
   const drag = async (name: string, dy: number, cancel = false) => {
+    // aim at the row where it rests, as a person does: a slide of the drop before can still run
+    await page.waitForFunction(() => [...document.querySelectorAll("#tickers li")].every((x) => !x.getAnimations().length));
     const b = (await stocks.getByRole("button", { name: `Move ${name}`, exact: true }).boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();

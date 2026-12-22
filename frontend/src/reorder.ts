@@ -46,6 +46,13 @@ function slide(rs: HTMLElement[], from: Map<HTMLElement, number>, skip?: HTMLEle
   }
 }
 
+/** box gives the place of `x` at rest, less the translate of a slide that still runs: a quick next drag aims right. */
+function box(x: HTMLElement) {
+  const q = x.getBoundingClientRect(), t = getComputedStyle(x).transform;
+  const dy = t === "none" ? 0 : new DOMMatrixReadOnly(t).m42;
+  return { top: q.top - dy, bottom: q.bottom - dy, height: q.height };
+}
+
 /** flash inverts row `r` once: the eye finds where it landed. Colour only, so it stays with reduced motion. */
 const flash = (r: HTMLElement) => r.animate([{ background: "var(--color-ink)", color: "var(--color-paper)" }, {}], { duration: 420, easing: "ease-out" });
 
@@ -100,14 +107,14 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
     if (!b || e.button !== 0) return;
     e.preventDefault(); // no text selection while the row moves
     b.focus();
-    const r = rowOf(b), start = rows(), y0 = e.clientY, top0 = r.getBoundingClientRect().top;
+    const r = rowOf(b), start = rows(), y0 = e.clientY, top0 = box(r).top;
     dragged = false;
     const move = (m: PointerEvent) => {
       if (!dragged && Math.abs(m.clientY - y0) < 4) return; // a press, not a drag yet
       if (!dragged) (dragged = true, r.classList.add("is-lifted"), say(`${b.dataset.name} picked up, ${place(b)}.`));
-      const over = rows().find((x) => { const q = x.getBoundingClientRect(); return x !== r && m.clientY >= q.top && m.clientY <= q.bottom; });
+      const over = rows().find((x) => { const q = box(x); return x !== r && m.clientY >= q.top && m.clientY <= q.bottom; });
       if (over) {
-        const q = over.getBoundingClientRect(), mid = q.top + q.height / 2, after = rows().indexOf(over) > rows().indexOf(r);
+        const q = box(over), mid = q.top + q.height / 2, after = rows().indexOf(over) > rows().indexOf(r);
         if (after ? m.clientY > mid : m.clientY < mid) {
           const before = tops();
           over.parentElement!.insertBefore(r, after ? over.nextElementSibling : over);
@@ -116,7 +123,7 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
       }
       // the row's own place without its transform, so it stays under the pointer
       r.style.transform = "";
-      const dy = m.clientY - y0 - (r.getBoundingClientRect().top - top0);
+      const dy = m.clientY - y0 - (box(r).top - top0);
       r.style.transform = `translateY(${dy}px)`;
     };
     const end = (cancel: boolean) => {

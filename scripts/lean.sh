@@ -4,6 +4,8 @@
 # catch each one: a copy with the fault must give an error in that theorem, and no error outside a theorem (a fault
 # that breaks a definition proves nothing). A fault line is three parts with a tab between them: the theorem, the text
 # in NAME.lean (it occurs exactly once), and the text with the fault.
+# shortcut: an error shows that the proof fails, not that the theorem is false. Check each new fault line by hand with
+# an input for which the theorem is false (#guard or example).
 # Usage: scripts/lean.sh. LEAN sets the lean binary (default lean on PATH).
 set -eu
 

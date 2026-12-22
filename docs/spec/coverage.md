@@ -9,8 +9,6 @@ A model is a TLA+ property in `spec/tla` or a Lean theorem in `spec/lean`.
 - Update the row when you add, rename or remove a test or a model.
 - Set the status to `test`, `model`, `both` or `gap`. A `gap` row has no direct check.
 - When a check covers only a part of the row, write that in brackets.
-- A name with `(in progress)` comes from another branch. It does not count in the status. The row for it comes from the
-  name only. Check the row when the model lands.
 
 ## Names
 
@@ -188,15 +186,15 @@ use only the name and the doc of a test.
 | First calls fail or are slow | main.ts (top level) | e2e start steps 2 and 3 | none | test |
 | Bad value in a field | save | e2e change a setting step 2 | none | test |
 | Change of the wait unit changes the stored wait | gapShow | e2e change a setting step 5 | Lean gap_round_trip, whole_minutes | both |
-| Save fails (read-only file), Retry fails again | save, mark | e2e a failed save step 1 | Settings HonestMark (in progress) | test |
-| Later change lost after a failed save | queue, write | e2e a failed save steps 2 and 3; e2e edit a list step 3 | Settings HonestMark (in progress) | test |
+| Save fails (read-only file), Retry fails again | save, mark | e2e a failed save step 1 | Settings HonestMark | both |
+| Later change lost after a failed save | queue, write | e2e a failed save steps 2 and 3; e2e edit a list step 3 | Settings HonestMark | both |
 | "file changed" stops the save after 3 retries | write | none | none | gap |
 | Bad settings file at start, then a good save | startSettings, save | e2e change a setting step 7 | none | test |
-| Hand edit with the focus on a checkbox or a slider | settingsStatus | e2e change a setting step 6 | Settings SettingsConverge (in progress) | test |
-| Hand edit with the focus on a typed field | settingsStatus, fill | none | Settings SettingsConverge (in progress) | gap |
-| Hand edit that changes no loop status | loop.report, Service.update | none (the fake sends a status on each edit) | Settings SettingsConverge (in progress) | gap |
-| Hand edit or view change during a drag or a move menu | renderViews, sortable, held | e2e edit a list step 4 (c06d8c2) | Settings DropKept (in progress) | test |
-| Ticker reorder drops a ticker from a hand edit | sortable, tickerEdit, byKeys | e2e edit a list step 2 (4301ede) | Settings NoLostItem (in progress); Lean byKeys_perm, byKeys_unnamed_last, byKeys_unnamed_keep | both |
+| Hand edit with the focus on a checkbox or a slider | settingsStatus | e2e change a setting step 6 | Settings SettingsConverge | both |
+| Hand edit with the focus on a typed field | settingsStatus, fill | none | Settings SettingsConverge | model |
+| Hand edit that changes no loop status | loop.report, Service.update | none (the fake sends a status on each edit) | Settings SettingsConverge | model |
+| Hand edit or view change during a drag or a move menu | renderViews, sortable, held | e2e edit a list step 4 (c06d8c2) | Settings DropKept | both |
+| Ticker reorder drops a ticker from a hand edit | sortable, tickerEdit, byKeys | e2e edit a list step 2 (4301ede) | Settings NoLostItem; Lean byKeys_perm, byKeys_unnamed_last, byKeys_unnamed_keep | both |
 | Move loses, doubles or misplaces a row | sortable | e2e edit a list step 2 | Lean move_perm, move_lands, move_length | both |
 | Move menu, drag or Escape does not work | sortable, menu | e2e edit a list step 2 | none | test |
 | Two moves before the first save ends | viewSave, sortable | e2e edit a list step 3 (no order check) | none | test |
@@ -207,9 +205,9 @@ use only the name and the doc of a test.
 | Show press gives no feedback | renderViews | e2e edit a list step 1 | none | test |
 | Show view call fails | renderViews | none | none | gap |
 | Volume change with no Cancel or with a hidden cost | volume, volCost, applyVolume | e2e apply a volume steps 1 and 3 | none | test |
-| Display refuses a volume: no error, or no new Apply | applyVolume | e2e apply a volume step 2 (fake) | Settings VolumeTruth (in progress) | test |
-| Failed volume apply keeps the new volume in the file | Service.ApplyVolume, applyVolume | e2e apply a volume step 2 (ab4f4be) | Settings VolumeTruth (in progress) | test |
-| Volume apply with no answer for 60 s | applyVolume | none | Settings VolumeTruth (in progress) | gap |
+| Display refuses a volume: no error, or no new Apply | applyVolume | e2e apply a volume step 2 (fake) | Settings VolumeTruth | both |
+| Failed volume apply keeps the new volume in the file | Service.ApplyVolume, applyVolume | e2e apply a volume step 2 (ab4f4be) | Settings VolumeTruth | both |
+| Volume apply with no answer for 60 s | applyVolume | none | Settings VolumeTruth | model |
 | Command queue full | Service.queue, Service.ApplyVolume | TestApplyVolumeFullQueue, TestCommands | none | test |
 | Press that the loop never takes | main.ts act | e2e send now | none | test |
 | Command call rejects | main.ts act, fetchBtn handler | none | none | gap |
@@ -345,4 +343,4 @@ Each line gives the check that fits and the reason.
 
 ## Count
 
-183 rows. 155 rows have a check: 28 both, 125 test, 2 model. 28 rows are gaps.
+183 rows. 158 rows have a check: 34 both, 119 test, 5 model. 25 rows are gaps.

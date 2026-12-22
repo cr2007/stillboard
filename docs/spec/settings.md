@@ -41,7 +41,7 @@ yet. A green run does not say that the code is right at those places.
 |---|---|---|---|
 | When the events stop and the focus leaves, the window shows the file. A volume that is not saved shows with Apply. | `settingsStatus`, the `focusout` listener, `save`, `write` | `Settings` SettingsConverge | 5324b94 |
 | A list item that a hand edit added stays in the file. | `Service.SaveConfig`, `write`, `tickerEdit`, `byKeys` | `Settings` NoLostItem | 4301ede |
-| With no apply and no save that waits, the file has the volume of the display. A failed restore is the exception. | `applyVolume`, `Service.ApplyVolume` | `Settings` VolumeTruth | ab4f4be |
+| With no apply and no save that waits, the file has the volume of the display. A failed restore is the exception. | `applyVolume`, `Service.ApplyVolume` | `Settings` VolumeTruth | ab4f4be, 8d8e6ef |
 | "Saved" shows only after a good write of that control. A mark has the error tone only while it shows an error. | `save`, `mark`, `applyVolume` | `Settings` HonestMark | 1b9b4bb |
 | The row that a drag holds stays in the list until the drop. | `sortable`, `held`, `renderViews`, `renderTickers` | `Settings` DropKept | c06d8c2 |
 
@@ -54,7 +54,7 @@ yet. A green run does not say that the code is right at those places.
 | A late status sets its old rev. | SettingsConverge | open, see 2 |
 | The reorder replaces the list with the keys of the window. | NoLostItem | fixed by 4301ede |
 | A save writes with no rev check. | NoLostItem | the check is there |
-| A refused volume stays in the file. | VolumeTruth | fixed by ab4f4be |
+| A refused volume stays in the file. | VolumeTruth | fixed by ab4f4be and 8d8e6ef |
 | The old volume is read after the display answers. | VolumeTruth | open, see 4 |
 | Apply is free before the restore ends. | VolumeTruth | open, see 5 |
 | A good write keeps the error tone of the file error. | HonestMark | fixed by 1b9b4bb |
@@ -64,20 +64,21 @@ yet. A green run does not say that the code is right at those places.
 
 ## Where the code differs
 
-These come from the model and from a read of the code. No test of the window ran for them.
+These come from the model and from a read of the code. Items 2, 4 and 5 are fixed now; 1 and 3 are open.
 
 1. `write` sets `rev` to the file after its save. That file can hold a hand edit that the window did not show. After
    it, a status with that rev does nothing, and the page keeps the old values of that edit. The model draws the written config when
    the last save job ends. It keeps the volume slider.
 2. `settingsStatus` sets `rev = s.ConfigRev` for a status that waited, then reads the newest config. A later hand edit
    that gives the old content back has that rev, and the window ignores it. The model reads the rev from Go again
-   before it reads the config.
+   before it reads the config. Fixed by 9c7aa76: the window asks Go for the rev of now.
 3. `held` holds a draw only while a row has the class `is-lifted`, which comes after a 4 px move. A status that waited
    is taken at the press, so it can draw the list under the pointer. The model holds the draw from the press.
 4. The restore reads `cfg.alerts.volume` after the display answers. A save during the apply can put the new volume in
-   `cfg`, and "Turn on and apply" starts such a save. The model keeps the old volume from before the apply.
+   `cfg`, and "Turn on and apply" starts such a save. The model keeps the old volume from before the apply. Fixed by
+   8d8e6ef, with an e2e step.
 5. Apply and Retry are free while the restore still waits in the queue. A new apply can then end with the old volume in
-   the file. The model keeps them off until the restore ends.
+   the file. The model keeps them off until the restore ends. Fixed by 8d8e6ef.
 
 ## Not in the model
 

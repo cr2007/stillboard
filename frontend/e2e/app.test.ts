@@ -311,12 +311,15 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await page.keyboard.press("Escape");
   expect(await menu.count()).toBe(0);
   expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Move MSFT");
+  await page.locator("#tickers li", { hasText: "MSFT" }).evaluate((li) => li.setAttribute("data-old", "")); // the row before the redraw
   await grip.click();
   await menu.getByRole("menuitem", { name: "Move up" }).click();
   await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
   expect(await page.locator("#live").textContent()).toBe("MSFT moved to place 1 of 2.");
-  // the list draws new rows at once; the ring of the landed row is on the new row (ba014d1)
-  expect(await page.locator("#tickers li", { hasText: "MSFT" }).evaluate((li) => getComputedStyle(li).outlineStyle)).toBe("solid");
+  // the list draws new rows at once; the ring of the landed row is on the new row (ba014d1). A row that a later
+  // redraw takes away reads as "", so read again.
+  const redrawn = page.locator("#tickers li:not([data-old])", { hasText: "MSFT" });
+  await eventually(async () => expect(await redrawn.evaluate((li) => getComputedStyle(li).outlineStyle)).toBe("solid"), 1000);
   await stocks.getByText("Saved", { exact: true }).waitFor();
   // a drag lifts the row and moves it; Escape in a drag puts it back
   const drag = async (name: string, dy: number, cancel = false) => {

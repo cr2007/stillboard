@@ -128,7 +128,9 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
       cfg = await write(change);
       if (cfgErr) { // the file is good now: the old file error is stale
         cfgErr = "";
-        Object.assign(savedOf($("#views")), { textContent: "" }).removeAttribute("data-on");
+        const v = savedOf($("#views"));
+        Object.assign(v, { textContent: "" }).removeAttribute("data-on");
+        v.dataset.tone = v.dataset.by = ""; // else a save of a Views control never shows Saved
       }
       if (at.dataset.tone !== "error" || at.dataset.by === me) mark(at, "Saved"); // the error of another control stays
     } catch (e) {

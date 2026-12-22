@@ -27,6 +27,7 @@ export function startSections() {
       const head = words(g.querySelector(".group__head")!);
       let n = 0;
       for (const part of parts(g)) {
+        const shows = !g.hidden && !(part as HTMLElement).hidden; // a view not in this build hides its settings
         const byOption = part.matches(".sub") && !hit(`${head} ${words(part.querySelector(".sub__head, legend") ?? part)} ${(part as HTMLElement).dataset.keys ?? ""}`);
         if (byOption) {
           let found = 0;
@@ -36,12 +37,12 @@ export function startSections() {
             found += Number(match);
           }
           miss(part, !found);
-          n += found;
+          n += shows ? found : 0;
         } else {
           for (const x of part.querySelectorAll("[data-miss]")) x.removeAttribute("data-miss");
           const match = hit(`${head} ${words(part)}`);
           miss(part, !match);
-          n += Number(match && !(part as HTMLElement).hidden);
+          n += Number(match && shows);
         }
       }
       miss(g, !n);

@@ -243,6 +243,7 @@ function renderViews(own = false) {
   if (key) keyed(viewList, key)?.focus();
   // Step 2: the settings of each built view; a field keeps what the person types
   for (const id of ["stocks", "repos", "mashup"]) $(`#${id}`).hidden = !built.includes(id);
+  for (const a of document.querySelectorAll<HTMLAnchorElement>(".jump > a")) a.hidden = $(a.hash).hidden; // no link to a hidden group
   const stocks = cfg.views.find((v) => v.name === "stocks");
   const repos = cfg.views.find((v) => v.name === "repos");
   $in("#repos-private").checked = !!repos?.private;

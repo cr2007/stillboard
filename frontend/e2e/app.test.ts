@@ -546,6 +546,14 @@ test("find a setting: the bar filters by words and keywords, and the jump links 
   expect(head.y).toBeGreaterThanOrEqual(bar.y + bar.height);
   expect(problems).toEqual([]);
   await ctx.close();
+  // Step 5: a build without the data views hides their links, and a search counts only the settings that show.
+  const lean = await open(browser, site.url, "data=small");
+  expect(await lean.page.locator(".jump a", { hasText: "Stocks" }).isVisible()).toBe(false);
+  await lean.page.getByRole("searchbox", { name: "Find a setting" }).fill("last"); // only in an option of the hidden Repositories part
+  await lean.page.getByText('No setting matches "last". Press Escape to see all.').waitFor();
+  expect(await lean.page.locator(".jump a", { hasText: "Views" }).getAttribute("data-n")).toBe("0");
+  expect(lean.problems).toEqual([]);
+  await lean.ctx.close();
 });
 
 // The Try again button hides when the send starts: the focus must go to a shown control, not to BODY.

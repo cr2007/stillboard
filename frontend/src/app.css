@@ -42,14 +42,14 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 
 .facts { margin: 0; display: grid; gap: var(--space-sm); }
 .facts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3xs); min-width: 0; }
-.facts dt { font: 400 16px/1 var(--font-display); text-transform: uppercase; color: var(--color-muted); letter-spacing: 0.04em; }
+.facts dt { font: 500 var(--text-sm)/1.2 var(--font-body); color: var(--color-muted); } /* the pixel face is kept for what the panel says */
 .facts dd { margin: 0; font-weight: 600; font-size: 17px; min-height: 1.55em; /* an empty value keeps its line until the status comes */ display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3xs) var(--space-xs); }
 .facts .sub { color: var(--color-muted); font-weight: 400; }
 .facts .addr { flex-basis: 100%; font-size: var(--text-sm); }
 /* a long name stays on one line; the title and the accessible name keep all of it */
 #st-name { min-width: 0; max-width: calc(100% - 28px - var(--space-xs)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a low battery is marked in ink, like the board marks a state */
-.low { font: 400 8px/1 var(--font-display); text-transform: uppercase; padding: 3px 4px; background: var(--color-ink); color: var(--color-paper); }
+.low { font: 600 var(--text-xs)/1 var(--font-body); padding: var(--space-3xs) var(--space-2xs); background: var(--color-ink); color: var(--color-paper); }
 
 /* eye button: the address shows only on request */
 .eye { align-self: center; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: calc(-1 * var(--space-2xs)) 0; padding: 0; border: var(--rule-hair) solid transparent; background: none; color: var(--color-muted); cursor: pointer; transition: transform 160ms var(--ease-out); }
@@ -201,7 +201,7 @@ html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
 @media (hover: hover) and (pointer: fine) { .icon-btn:hover:not(:disabled) { background: var(--color-paper-3); } }
 @media (prefers-reduced-motion: reduce) { .icon-btn { transition: none; } }
 .group__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
-.saved { font: 600 var(--text-xs)/1.2 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 6px; background: var(--color-ink); color: var(--color-paper); opacity: 0; transition: opacity 140ms var(--ease-out); }
+.saved { font: 600 var(--text-xs)/1.2 var(--font-body); padding: var(--space-3xs) var(--space-xs); background: var(--color-ink); color: var(--color-paper); opacity: 0; transition: opacity 140ms var(--ease-out); }
 .saved[data-on] { opacity: 1; transition-duration: 220ms; }
 .saved[data-tone="error"] { flex-basis: 100%; overflow-wrap: anywhere; background: none; color: var(--color-ink); font: 600 var(--text-xs)/1.3 var(--font-body); text-transform: none; margin-bottom: var(--space-xs); }
 .saved:empty { visibility: hidden; }

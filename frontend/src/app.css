@@ -72,8 +72,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* the layout follows two shapes: the panel (preview.ts sets data-shape from the frame) and the stage box.
    A tall panel is a tall column with the settings beside it when the stage has room; a wide one stays on top. */
 /* the window opens to change a setting: the settings come first, the preview shows the effect beside them.
-   preview.ts reads the min-width of .side for the fit. A narrow stage stacks them, settings first. */
-.sheet > .side { order: -1; }
+   preview.ts reads the min-width of .side for the fit. A narrow stage stacks them, settings first: the markup order, so Tab follows the page (WCAG 2.4.3). */
 @container stage (min-width: 52rem) {
   .sheet { --beside: 1; grid-template-columns: 26rem minmax(0, 1fr); align-items: start; }
   .side { min-width: 26rem; }

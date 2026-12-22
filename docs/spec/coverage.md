@@ -102,7 +102,7 @@ use only the name and the doc of a test.
 | Lost press | Tracker.Feed | TestCountJumpGivesEachPress, TestLiveScanReleasesOnly, TestProtocolFirstRelease | Buttons PressActs, ReleaseActs | both |
 | Press before the start acts | Tracker.Feed | TestNoActionOnFirstReport, TestCachedAdvertIsNoBaseline | Buttons_pt2mr NoPhantom (Buttons_pt2m shows the fault) | both |
 | Count wrap at 16 | Tracker.Feed | TestCountWrapsAround | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
-| Count step of 5 to 15 | Tracker.Feed | TestStepLimit, TestCountJumpOverMaxGivesOne, TestUnknownButtonHighCount | Lean press count (in progress) | test |
+| Count step of 5 to 15 | Tracker.Feed | TestStepLimit, TestCountJumpOverMaxGivesOne, TestUnknownButtonHighCount | Lean Buttons press_each, press_burst, press_old | both |
 | Panel restart gives a duplicate action | Tracker.Feed | TestRestartGivesNoFalseAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
 | Contact bounce | Tracker.Feed | TestDebounceIsPerButton, TestDebounceEdge | none | test |
 | Button bytes of the device config (two blocks, ladder) | Link.connect, Tracker.Feed | TestInputsTwoBytes, TestInputsLadder, TestButtonInputs | none | test |
@@ -195,20 +195,20 @@ use only the name and the doc of a test.
 | Hand edit with the focus on a checkbox or a slider | settingsStatus | e2e change a setting step 6 | Settings SettingsConverge (in progress) | test |
 | Hand edit with the focus on a typed field | settingsStatus, fill | none | Settings SettingsConverge (in progress) | gap |
 | Hand edit that changes no loop status | loop.report, Service.update | none (the fake sends a status on each edit) | Settings SettingsConverge (in progress) | gap |
-| Hand edit or view change during a drag or a move menu | renderViews, sortable | none | Settings DropKept (in progress) | gap |
-| Ticker reorder drops a ticker from a hand edit | sortable, tickerEdit | none | Settings NoLostItem (in progress); Lean byKeys (in progress) | gap |
+| Hand edit or view change during a drag or a move menu | renderViews, sortable, held | e2e edit a list step 4 (c06d8c2) | Settings DropKept (in progress) | test |
+| Ticker reorder drops a ticker from a hand edit | sortable, tickerEdit, byKeys | e2e edit a list step 2 (4301ede) | Settings NoLostItem (in progress); Lean byKeys_perm, byKeys_unnamed_last, byKeys_unnamed_keep | both |
 | Move loses, doubles or misplaces a row | sortable | e2e edit a list step 2 | Lean move_perm, move_lands, move_length | both |
 | Move menu, drag or Escape does not work | sortable, menu | e2e edit a list step 2 | none | test |
 | Two moves before the first save ends | viewSave, sortable | e2e edit a list step 3 (no order check) | none | test |
 | Focus lost after a row is removed or drawn again | keyed, renderTickers | e2e edit a list steps 2 and 3 | none | test |
 | Bad or duplicate ticker | addTicker | e2e edit a list step 2 | none | test |
 | Seventh ticker | addTicker, config.Parse | TestParseViewsInvalid (not the window check) | none | test |
-| Mashup pick does not swap the two quadrants | settings.ts mashup select | none | Lean mashup swap (in progress) | gap |
+| Mashup pick does not swap the two quadrants | settings.ts mashup select | none | Lean quad_shows, quad_nodup | model |
 | Show press gives no feedback | renderViews | e2e edit a list step 1 | none | test |
 | Show view call fails | renderViews | none | none | gap |
 | Volume change with no Cancel or with a hidden cost | volume, volCost, applyVolume | e2e apply a volume steps 1 and 3 | none | test |
 | Display refuses a volume: no error, or no new Apply | applyVolume | e2e apply a volume step 2 (fake) | Settings VolumeTruth (in progress) | test |
-| Failed volume apply keeps the new volume in the file | Service.ApplyVolume | none | Settings VolumeTruth (in progress) | gap |
+| Failed volume apply keeps the new volume in the file | Service.ApplyVolume, applyVolume | e2e apply a volume step 2 (ab4f4be) | Settings VolumeTruth (in progress) | test |
 | Volume apply with no answer for 60 s | applyVolume | none | Settings VolumeTruth (in progress) | gap |
 | Command queue full | Service.queue, Service.ApplyVolume | TestApplyVolumeFullQueue, TestCommands | none | test |
 | Press that the loop never takes | main.ts act | e2e send now | none | test |
@@ -279,14 +279,14 @@ These faults have a fix commit:
 | The error tone of a bad settings file stayed after a good save. | 1b9b4bb | e2e change a setting step 7 |
 | Tab went up the page at 390 px. | 7136988 | e2e Tab |
 
-These faults have a fix in progress, with no commit on this branch. Code reading shows each one. No test reproduced them
-here.
+These faults were found by code reading and then reproduced by a test step that fails without the fix.
 
-| Fault | What the code does | State |
+| Fault | Fix | Test |
 |---|---|---|
-| A ticker reorder drops a ticker that a hand edit added. | The tickerList `sortable` call writes the row keys of the window over the list of the file in `tickerEdit`. | fix in progress |
-| A list is drawn again during a drag. | `viewMoved` and `fill` call `renderViews`, which replaces the rows. The drag in `sortable` holds the old rows. A move can then double a row. Escape can read a null parent. | fix in progress |
-| A failed volume apply keeps the new volume in the file. | `Service.ApplyVolume` saves before the loop sends. `loop.command` does not put the old value back. A later status reads the file and hides Apply. The fake also saves the value, but its failed status has no new ConfigRev, so the e2e test does not see it. | fix in progress |
+| A ticker reorder dropped a ticker that a hand edit added between the read and the write of its save. | 4301ede: a reorder sorts the file's list by the order on screen (`byKeys`); an unknown row stays at the end. | e2e edit a list step 2 |
+| A list was drawn again during a drag, so the lifted row left the pointer. | c06d8c2: `held` keeps the redraw until the drop. | e2e edit a list step 4 |
+| A failed volume apply kept the new volume in the file, and the next status hid Apply (rule A8). The fake hid it: it sent the new rev only on success. | ab4f4be: the window saves the old volume back; the fake sends the file rev with each status, as `Service.update` does. | e2e apply a volume step 2 |
+| A drag that started while rows still slid hit-tested their moving place. | b37b0d5: the hit test uses the place at rest. | e2e edit a list step 2 |
 
 Code reading also shows one open fault. No test reproduced it. `Service.update` gives the window the new ConfigRev only
 when the loop reports a status. `loop.report` reports only a changed status. Thus a hand edit of most settings can stay
@@ -345,4 +345,4 @@ Each line gives the check that fits and the reason.
 
 ## Count
 
-183 rows. 151 rows have a check: 26 both, 124 test, 1 model. 32 rows are gaps.
+183 rows. 155 rows have a check: 28 both, 125 test, 2 model. 28 rows are gaps.

@@ -62,9 +62,18 @@ function box(x: HTMLElement) {
   return { top: q.top - dy, bottom: q.bottom - dy, height: q.height };
 }
 
-/** flash rings row `r` with an ink outline that fades like an e-paper ghost: the eye finds where it landed. Colour only, so it stays with reduced motion. */
+/**
+ * flash marks row `r` where it landed: an ink ring and a faint ink tint that fade together, like an e-paper ghost that
+ * settles. Colour only, so it stays with reduced motion.
+ */
 const flash = (r: HTMLElement) =>
-  r.animate([{ outline: "2px solid var(--color-ink)", outlineOffset: "0px" }, { outline: "2px solid transparent", outlineOffset: "0px" }], { duration: 600, easing: "ease-out" });
+  r.animate(
+    [
+      { outline: "2px solid var(--color-ink)", background: "color-mix(in oklch, var(--color-ink) 14%, transparent)" },
+      { outline: "2px solid transparent", background: "transparent" },
+    ],
+    { duration: 900, easing: "ease-out" },
+  );
 
 /**
  * sortable lets the grips in `list` reorder its rows (the children that hold a grip). After a move it calls `done`
@@ -72,6 +81,15 @@ const flash = (r: HTMLElement) =>
  */
 export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLButtonElement) => void, rows = () => [...list.children] as HTMLElement[]) {
   list.dataset.sortable = ""; // a list inside a list: each one moves only its own rows
+  // The save after a move draws the list again with new rows. Mark the new row of the one that landed, else its mark
+  // dies with the old element before anyone sees it.
+  let landed: { row: HTMLElement; key: string; at: number } | null = null;
+  const land = (r: HTMLElement, b: HTMLButtonElement) => (flash(r), (landed = { row: r, key: b.dataset.row!, at: performance.now() }));
+  new MutationObserver(() => {
+    if (!landed || landed.row.isConnected || performance.now() - landed.at > 900) return;
+    const now = rows().find((x) => x.querySelector<HTMLElement>(".grip")?.dataset.row === landed!.key);
+    if (now) (flash(now), (landed.row = now));
+  }).observe(list, { childList: true });
   const mine = (t: EventTarget | null) => { const b = (t as HTMLElement).closest<HTMLButtonElement>(".grip"); return b?.closest("[data-sortable]") === list ? b : null; };
   const keys = () => rows().map((r) => r.querySelector<HTMLElement>(".grip")!.dataset.row!);
   const rowOf = (b: HTMLElement) => rows().find((r) => r.contains(b))!;
@@ -87,7 +105,7 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
     const before = tops(), at = all[to]!;
     at.parentElement!.insertBefore(r, to < i ? at : at.nextElementSibling);
     slide(rows(), before);
-    flash(r);
+    land(r, b);
     b.focus();
     say(`${b.dataset.name} moved to ${place(b)}.`);
     done(keys(), b);
@@ -161,7 +179,7 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
       if (cancel || keys().join() === start.map((x) => x.querySelector<HTMLElement>(".grip")!.dataset.row).join()) {
         say(`${b.dataset.name}: move cancelled, ${place(b)}.`);
       } else {
-        flash(r);
+        land(r, b);
         say(`${b.dataset.name} moved to ${place(b)}.`);
         done(keys(), b); // its redraw clears a redraw that waits
       }

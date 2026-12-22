@@ -1,0 +1,13 @@
+# Faults that the theorems of Settings.lean must catch (scripts/lean.sh). Each line has three parts with a tab
+# between them: the theorem, the text in Settings.lean, and the text with the fault. A theorem that misses its fault
+# proves nothing. move_length has no line: it follows from move_perm, so no fault in the model can break it alone.
+gap_round_trip	(6 * h + 5) / 10	6 * h / 10
+whole_minutes	(10 * s + 3) / 6	(10 * s + 6) / 6
+move_perm	(l.eraseIdx i).insertIdx t l[i]	l.insertIdx t l[i]
+move_lands	insertIdx t l[i]	insertIdx i l[i]
+byKeys_perm	l.mergeSort	(l.filter (fun a => keys.contains (key a))).mergeSort
+byKeys_named_order	place keys (key a) ≤ place keys (key b)	place keys (key b) ≤ place keys (key a)
+byKeys_unnamed_last	Nat := keys.idxOf k	Nat := if keys.contains k then keys.idxOf k + 1 else 0
+byKeys_unnamed_keep	l.mergeSort	l.reverse.mergeSort
+quad_shows	.set q pick	.set q s[q]
+quad_nodup	(s.set (s.idxOf pick) s[q]).set q pick	s.set q pick

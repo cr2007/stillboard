@@ -41,7 +41,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 @media (prefers-reduced-motion: reduce) { [data-link="connecting"] .state::before { animation: none; transform: translateX(75%); } }
 
 .facts { margin: 0; display: grid; gap: var(--space-sm); }
-.facts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3xs); min-width: 0; }
+.facts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3xs); min-width: 0; padding-bottom: var(--space-xs); border-bottom: var(--rule-hair) dotted var(--color-ink); } /* the board's own row divider */
 .facts dt { font: 500 var(--text-sm)/1.2 var(--font-body); color: var(--color-muted); } /* the pixel face is kept for what the panel says */
 .facts dd { margin: 0; font-weight: 600; font-size: 17px; min-height: 1.55em; /* an empty value keeps its line until the status comes */ display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3xs) var(--space-xs); }
 .facts .sub { color: var(--color-muted); font-weight: 400; }

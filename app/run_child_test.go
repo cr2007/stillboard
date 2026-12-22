@@ -61,6 +61,16 @@ func (d *fakeDisplay) count() int { d.mu.Lock(); defer d.mu.Unlock(); return d.s
 
 func say(f string, a ...any) { fmt.Fprintf(os.Stdout, f+"\n", a...) }
 
+// until waits up to 20 s for ok and reports it: a slow runner (emulated linux arm) takes seconds for a step.
+func until(ok func() bool) bool {
+	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			return false
+		}
+	}
+	return true
+}
+
 // TestMain runs the case of SB_CASE, or is the watchdog child that [watchdog.Start] makes.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "watchdog" { // report the end of the pipe, and hold the lock as Watch does
@@ -69,8 +79,8 @@ func TestMain(m *testing.M) {
 		if hold := os.Getenv("SB_WATCHDOG_HOLDS"); hold != "" && string(b) != "ok" {
 			p, _ := lock.InstancePath()
 			rel, err := lock.Try(p)
-			wait, _ := time.ParseDuration(hold)
-			time.Sleep(wait)
+			fmt.Fprintf(os.Stderr, "WATCHDOG holds the lock: %v\n", err)
+			until(func() bool { _, err := os.Stat(hold); return err == nil }) // the parent makes this file
 			if err == nil {
 				rel()
 			}
@@ -99,6 +109,13 @@ func runCase(name string) {
 	newDisplay = func(string, string) loop.Display { return d }
 	stopWait = 2 * time.Second
 	lockWait = 10 * time.Second
+	started := func() { // the tray is the last part that Run makes
+		if !until(func() bool { return len(fb.TrayStates()) > 0 }) {
+			say("the app did not start")
+			os.Exit(3)
+		}
+		mygo.RunOnMain(func() {}) // after the end of that start
+	}
 	click := func(label string) { // a click of a tray item runs on the main thread
 		for _, it := range fb.TrayStates()[0].Menu.Items {
 			if it.Label == label {
@@ -112,7 +129,7 @@ func runCase(name string) {
 	}
 	sleep := func(ms int) { time.Sleep(time.Duration(ms) * time.Millisecond) }
 	script := map[string]func(){
-		"idle": func() {}, // the parent sends the signals
+		"idle": func() { started(); say("APP READY") }, // the parent sends its signals only now
 		"quit": func() {
 			sleep(500)
 			click("Send now")
@@ -139,7 +156,7 @@ func runCase(name string) {
 			say("after second start: %s", state())
 			click("Quit")
 		},
-		"second": func() { sleep(3000); say("second start runs"); click("Quit") },
+		"second": func() { started(); say("second start runs"); click("Quit") },
 		"loopdead": func() {
 			d.size.Scheme = 3 // not monochrome
 			sleep(500)

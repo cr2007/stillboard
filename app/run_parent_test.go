@@ -65,11 +65,34 @@ func childBinary(t *testing.T) string {
 	return filepath.Join(childDir, "child")
 }
 
+// output is what a child writes. It is safe to read while the child runs.
+type output struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+// Write adds what the child wrote.
+func (o *output) Write(p []byte) (int, error) { o.mu.Lock(); defer o.mu.Unlock(); return o.b.Write(p) }
+
+// String gives all that the child wrote.
+func (o *output) String() string { o.mu.Lock(); defer o.mu.Unlock(); return o.b.String() }
+
 // proc is a child that runs one case.
 type proc struct {
 	cmd *exec.Cmd
-	out *bytes.Buffer
+	out *output
 	env []string
+}
+
+// waitFor waits until the child writes text. Signals and next starts come after an event, not after a fixed time:
+// a slow runner (emulated linux arm) takes seconds to start the app.
+func (p *proc) waitFor(t *testing.T, text string) {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); !strings.Contains(p.out.String(), text); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("no %q in the output after 20 s:\n%s", text, p.out.String())
+		}
+	}
 }
 
 // start runs a case in its own folders. env adds variables; a later one wins.
@@ -103,7 +126,7 @@ func startIn(t *testing.T, bin, name string, env, argv []string) *proc {
 		cmd = exec.Command(argv[0], argv[1:]...)
 	}
 	cmd.Env = append(append([]string(nil), env...), "SB_CASE="+name)
-	out := &bytes.Buffer{}
+	out := &output{}
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -379,11 +402,17 @@ func TestRunBrokenStderr(t *testing.T) {
 // (A31, L49).
 func TestRunStartAfterCrash(t *testing.T) {
 	t.Parallel()
-	p := start(t, "idle", "SB_WATCHDOG_HOLDS=1s")
-	ms(2500)
+	release := filepath.Join(t.TempDir(), "release")
+	p := start(t, "idle", "SB_WATCHDOG_HOLDS="+release) // the watchdog holds the lock until release exists
+	p.waitFor(t, "APP READY")
 	_ = p.cmd.Process.Kill()
-	ms(300)
+	p.waitFor(t, "WATCHDOG holds the lock: <nil>")
 	second := p.again(t, "second", "")
+	second.waitFor(t, "the crash watchdog has the instance lock")
+	ms(1000) // the start must wait on: the lock stays held
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	code, out := second.wait(t)
 	want(t, out, []string{"the crash watchdog has the instance lock", "second start runs"}, "already running")
 	if code != 0 {

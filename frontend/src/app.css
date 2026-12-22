@@ -137,26 +137,25 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 
 /* settings: one column of groups in the order the person uses them most */
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 40rem; }
-.group { padding: var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; border-top: var(--rule-hair) solid var(--color-rule); scroll-margin-top: calc(var(--control-h) + var(--space-lg)); }
+.group { padding: var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; border-top: var(--rule-hair) solid var(--color-rule); }
 .jump + .group { border-top: 0; }
 /* a view option sits under the view list with its own name */
 .sub { padding-left: var(--space-sm); border-left: var(--rule-bar) solid var(--color-rule); }
 .sub__head { font: 600 var(--text-sm)/1.3 var(--font-body); margin: 0; }
 
-/* the section bar: tabs (a) or jump links (b) */
-/* five equal cells, so a narrow column never leaves one tab alone on a line */
-.jump { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr)); padding: var(--rule-bar) 0 0 var(--rule-bar); margin-bottom: var(--space-sm); }
-.jump > * { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-h-s); padding: 0 var(--space-xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); text-decoration: none; cursor: pointer; transition: transform 160ms var(--ease-out); }
-.jump > *:active { transform: scale(0.97); }
-.jump [aria-selected="true"] { background: var(--color-ink); color: var(--color-paper); }
-.jump > *:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
-[data-layout="b"] .jump, [data-layout="d"] .jump { position: sticky; top: 0; z-index: var(--z-sticky); background: var(--color-paper); padding-bottom: var(--space-xs); }
+/* WCAG 2.4.11: a jump or a focused field scrolls to below the sticky bar, never under it */
+html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
+/* the section bar: a search row, then five equal jump links; it stays on top while the sheet scrolls */
+.jump { position: sticky; top: 0; z-index: var(--z-sticky); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: var(--rule-bar) 0 var(--space-xs) var(--rule-bar); margin-bottom: var(--space-sm); background: var(--color-paper); }
+.jump > a { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2xs); min-height: var(--control-h-s); padding: 0 var(--space-3xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); text-decoration: none; white-space: nowrap; overflow: hidden; cursor: pointer; transition: transform 160ms var(--ease-out); }
+.jump > a .ico { width: 14px; height: 14px; }
+.jump > a:active { transform: scale(0.97); }
+.jump > a[aria-current] { background: var(--color-ink); color: var(--color-paper); }
+.jump > a:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
 /* the section a jump went to: an ink bar on its left, at once, like the panel marks a state */
-[data-layout="b"] .group:target, [data-layout="d"] .group:target { box-shadow: calc(-1 * var(--space-sm)) 0 0 0 var(--color-paper), calc(-1 * var(--space-sm) - var(--rule-bar) * 2) 0 0 0 var(--color-ink); }
-[data-layout="a"] .group { border-top: 0; padding-top: var(--space-xs); }
-[data-layout="a"] .group[data-off] { display: none; }
-/* the tab names the group; the heading stays for a screen reader */
-[data-layout="a"] .group__head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.group:target { box-shadow: calc(-1 * var(--space-sm)) 0 0 0 var(--color-paper), calc(-1 * var(--space-sm) - var(--rule-bar) * 2) 0 0 0 var(--color-ink); }
+
+/* the grip: drag the row, or focus it and press an arrow key. A lifted row gets the ink shadow of the panel. */
 /* a row in a drag: lifted off the sheet with an ink edge and the hard shadow of the preview frame; it follows the pointer */
 [data-sortable] > * { position: relative; }
 .is-lifted { z-index: calc(var(--z-sticky) - 1); background: var(--color-paper-3); outline: var(--rule-bar) solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); cursor: grabbing; }
@@ -168,23 +167,10 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .move-menu [aria-disabled="true"] { color: var(--color-muted); cursor: default; }
 .move-menu [aria-disabled="true"]:focus-visible { background: var(--color-paper-3); color: var(--color-muted); }
 @media (hover: hover) and (pointer: fine) { .move-menu [role="menuitem"]:not([aria-disabled]):hover { background: var(--color-paper-3); } }
-[data-layout="a"] .group__head:has(.saved:empty) { display: none; }
-[data-layout="a"] .group:focus-visible { outline: 0; }
-
-/* cards (c): each group is a card that moves by its head and folds to its head */
-[data-layout="c"] .settings { gap: var(--space-sm); }
-[data-layout="c"] .group { border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); padding: var(--space-sm) var(--space-md) var(--space-md); }
-[data-layout="c"] .group__head { justify-content: flex-start; align-items: center; }
-[data-layout="c"] .group.is-folded { padding-bottom: var(--space-sm); }
-[data-layout="c"] .group.is-folded > :not(.group__head) { display: none; }
-.card__fold { margin-left: auto; }
-
-/* the grip: drag the row, or focus it and press an arrow key. A lifted row gets the ink shadow of the panel. */
 .grip { display: inline-grid; place-items: center; width: 24px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--color-muted); cursor: grab; touch-action: none; }
 .grip .ico { stroke-width: 2.5; }
 .grip:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 0; color: var(--color-ink); }
 /* the move menu sits on its row, after the grip: the row keeps its place while the person picks */
-/* Layout d: the search row is the first row of the jump bar; a match count sits after each link while a search runs. */
 .find { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); padding: 0 var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper); }
 .find:focus-within { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
 .find input { flex: 1; min-width: 0; min-height: var(--control-h-s); border: 0; background: transparent; color: inherit; font: 500 var(--text-sm)/1 var(--font-body); }
@@ -192,9 +178,6 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .find input::placeholder { color: var(--color-muted); }
 .jump a[data-n]:not([data-n=""])::after { content: attr(data-n); margin-left: var(--space-2xs); font-variant-numeric: tabular-nums; }
 .jump a[data-n="0"] { color: var(--color-muted); }
-[data-layout="d"] .jump { grid-template-columns: repeat(5, minmax(0, 1fr)); padding-left: var(--rule-bar); }
-[data-layout="d"] .jump a { gap: var(--space-2xs); padding: 0 var(--space-3xs); white-space: nowrap; overflow: hidden; }
-[data-layout="d"] .jump a .ico { width: 14px; height: 14px; }
 .jump a[data-n]:not([data-n=""]) .ico { display: none; } /* while a search runs, the count takes the place of the icon */
 .find input::-webkit-search-cancel-button { filter: grayscale(1) contrast(3); cursor: pointer; }
 .vol:has(#vol-apply:not([hidden])) #vol-help { display: none; } /* the cost line says it */
@@ -326,10 +309,10 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 /* icons: one sprite of 16 px stroke shapes; an icon never carries the name of its control */
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 .ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.link:has(.ico), .cells span:has(.ico), .group__head h2:has(.ico), .jump > :has(.ico) { display: inline-flex; align-items: center; gap: 6px; }
+.link:has(.ico), .cells span:has(.ico), .group__head h2:has(.ico) { display: inline-flex; align-items: center; gap: 6px; }
 /* a view icon sits between the box and the name, in the muted ink, so the name stays the first thing read */
 .check .ico { color: var(--color-muted); }
 .check:has(input:checked) .ico { color: var(--color-ink); }
 .group__head h2 .ico { width: 14px; height: 14px; }
 /* a narrow settings column: the tabs keep their words and drop the icons, so no label is cut */
-@container side (max-width: 25rem) { .jump > :not(.find) .ico { display: none; } }
+@container side (max-width: 25rem) { .jump > a .ico { display: none; } }

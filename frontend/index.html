@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-link="loading" data-layout="a">
+<html lang="en" data-link="loading">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -109,14 +109,15 @@
     </figcaption>
   </figure>
   <aside class="side" aria-label="Settings"><div class="settings" inert>
-    <nav class="jump" id="jump" role="tablist" aria-label="Settings sections">
-      <button type="button" role="tab" id="tab-s-views" aria-controls="s-views" aria-selected="true" tabindex="0"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</button>
-      <button type="button" role="tab" id="tab-s-alerts" aria-controls="s-alerts" aria-selected="false" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</button>
-      <button type="button" role="tab" id="tab-s-display" aria-controls="s-display" aria-selected="false" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>Display</button>
-      <button type="button" role="tab" id="tab-stocks" aria-controls="stocks" aria-selected="false" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>Stocks</button>
-      <button type="button" role="tab" id="tab-s-app" aria-controls="s-app" aria-selected="false" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>App</button>
+    <nav class="jump" id="jump" aria-label="Settings sections">
+      <div class="find" role="search"><label class="sr" for="find">Find a setting</label><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Find a setting: volume, dark, secrets" aria-describedby="find-none"></div>
+      <a href="#s-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</a>
+      <a href="#s-alerts"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</a>
+      <a href="#s-display"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>Display</a>
+      <a href="#stocks"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>Stocks</a>
+      <a href="#s-app"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>App</a>
     </nav>
-    <section class="group" id="s-views" role="tabpanel" aria-labelledby="tab-s-views" tabindex="-1">
+    <section class="group" id="s-views" aria-labelledby="g-views">
       <div class="group__head"><h2 id="g-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</h2><span class="saved" aria-live="polite"></span></div>
       <ol class="views" id="views"></ol>
       <p class="field__help">The tray item "Next view" shows the next view that is on.</p>
@@ -151,7 +152,7 @@
       </fieldset>
     </section>
 
-    <section class="group" id="s-alerts" role="tabpanel" aria-labelledby="tab-s-alerts" tabindex="-1" data-off>
+    <section class="group" id="s-alerts" aria-labelledby="g-alerts">
       <div class="group__head"><h2 id="g-alerts"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</h2><span class="saved" aria-live="polite"></span></div>
       <div class="row">
         <label class="switch" data-keys="sound beep alert notify mute buzzer">
@@ -184,7 +185,7 @@
       </div>
     </section>
 
-    <section class="group" id="s-display" role="tabpanel" aria-labelledby="tab-s-display" tabindex="-1" data-off>
+    <section class="group" id="s-display" aria-labelledby="g-display">
       <div class="group__head"><h2 id="g-display"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>Display</h2><span class="saved" aria-live="polite"></span></div>
       <fieldset class="field">
         <legend data-keys="bluetooth link held always open battery">Connection</legend>
@@ -205,7 +206,7 @@
       </div>
     </section>
 
-    <section class="group" id="stocks" role="tabpanel" aria-labelledby="tab-stocks" tabindex="-1" data-off>
+    <section class="group" id="stocks" aria-labelledby="g-stocks">
       <div class="group__head"><h2 id="g-stocks"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>Stocks</h2><span class="saved" aria-live="polite"></span></div>
       <div class="field">
         <span class="field__label" id="tickers-label">Tickers</span>
@@ -233,7 +234,7 @@
       </div>
     </section>
 
-    <section class="group" id="s-app" role="tabpanel" aria-labelledby="tab-s-app" tabindex="-1" data-off>
+    <section class="group" id="s-app" aria-labelledby="g-app">
       <div class="group__head"><h2 id="g-app"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>App</h2><span class="saved" aria-live="polite"></span></div>
       <label class="switch" data-keys="startup boot autostart login">
         <input type="checkbox" id="login">
@@ -253,6 +254,7 @@
         <button class="btn btn--small" type="button" id="quit"><svg class="ico" aria-hidden="true"><use href="#i-power"/></svg><span class="btn__label">Quit</span></button>
       </div>
     </section>
+    <p class="field__help find__none" id="find-none" role="status"></p>
     <div class="file">
       <span>Settings file</span>
       <code id="path"></code>

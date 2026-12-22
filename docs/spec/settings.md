@@ -1,11 +1,10 @@
 # How the settings window saves
 
-This is the behaviour of the settings window when it saves `config.json` and reads it again. The TLA+ model
-`spec/tla/Settings.tla` checks the rules; `scripts/tlc.sh` runs it. `spec/tla/Settings.faults` puts each known bug into
-the model, and the named rule must break. Code places are function names, so they stay right when lines move.
+This is how the settings window saves `config.json` and reads it again. `scripts/tlc.sh` checks the TLA+ model
+`spec/tla/Settings.tla`. Each line of `spec/tla/Settings.faults` puts a bug into the model, and its rule must break.
+Code places are function names.
 
-The model is the wanted behaviour. [Where the code differs](#where-the-code-differs) lists what the code does not do
-yet. A green run does not say that the code is right at those places.
+The model is the wanted behaviour. A green run does not prove that the code is right.
 
 ## State of the window
 
@@ -25,7 +24,7 @@ yet. A green run does not say that the code is right at those places.
 
 | Event | Effect | Code |
 |---|---|---|
-| hand edit | the file changes; the model then sends a status | `Service.update` |
+| hand edit | the file changes, then a status goes to the window | `Service.update`, `Service.watch` |
 | status with a new rev | read the config and draw it; it waits while a save or an apply runs, or a field has the focus | `settingsStatus` |
 | focus leaves a control | the status that waits is taken again | the `focusout` listener |
 | value change | one save job | `save` |
@@ -47,43 +46,27 @@ yet. A green run does not say that the code is right at those places.
 
 ## Faults
 
+Each fault has a line in `Settings.faults`. A fix commit or the code guards against it.
+
 | Fault in the model | Rule that breaks | The code |
 |---|---|---|
 | A focus change does not ask again. | SettingsConverge | fixed by 5324b94 |
-| A good save does not draw what it wrote. | SettingsConverge | open, see 1 |
-| A late status sets its old rev. | SettingsConverge | open, see 2 |
+| A good save does not draw what it wrote. | SettingsConverge | fixed by b986283 |
+| A late status sets its old rev. | SettingsConverge | fixed by 9c7aa76: it asks Go for the rev |
 | The reorder replaces the list with the keys of the window. | NoLostItem | fixed by 4301ede |
 | A save writes with no rev check. | NoLostItem | the check is there |
 | A refused volume stays in the file. | VolumeTruth | fixed by ab4f4be and 8d8e6ef |
-| The old volume is read after the display answers. | VolumeTruth | open, see 4 |
-| Apply is free before the restore ends. | VolumeTruth | open, see 5 |
+| The old volume is read after the display answers. | VolumeTruth | fixed by 8d8e6ef |
+| Apply is free before the restore ends. | VolumeTruth | fixed by 8d8e6ef |
 | A good write keeps the error tone of the file error. | HonestMark | fixed by 1b9b4bb |
 | The restore of a volume shows "Saved". | HonestMark | the restore is silent |
 | A list draws during a drag. | DropKept | fixed by c06d8c2 |
-| A list draws between the press on the grip and the first move. | DropKept | open, see 3 |
-
-## Where the code differs
-
-These come from the model and from a read of the code. All five are fixed now, each with an e2e step.
-
-1. `write` sets `rev` to the file after its save. That file can hold a hand edit that the window did not show. After
-   it, a status with that rev does nothing, and the page keeps the old values of that edit. The model draws the written config when
-   the last save job ends. It keeps the volume slider. Fixed by b986283: the window draws what the last save wrote.
-2. `settingsStatus` sets `rev = s.ConfigRev` for a status that waited, then reads the newest config. A later hand edit
-   that gives the old content back has that rev, and the window ignores it. The model reads the rev from Go again
-   before it reads the config. Fixed by 9c7aa76: the window asks Go for the rev of now.
-3. `held` holds a draw only while a row has the class `is-lifted`, which comes after a 4 px move. A status that waited
-   is taken at the press, so it can draw the list under the pointer. The model holds the draw from the press. Fixed by 5253bcf: the hold starts at the press.
-4. The restore reads `cfg.alerts.volume` after the display answers. A save during the apply can put the new volume in
-   `cfg`, and "Turn on and apply" starts such a save. The model keeps the old volume from before the apply. Fixed by
-   8d8e6ef, with an e2e step.
-5. Apply and Retry are free while the restore still waits in the queue. A new apply can then end with the old volume in
-   the file. The model keeps them off until the restore ends. Fixed by 8d8e6ef.
+| A list draws between the press on the grip and the first move. | DropKept | fixed by 5253bcf |
 
 ## Not in the model
 
 - The display gives no answer in 60 s. The window keeps the new volume in the file, so VolumeTruth cannot hold there.
-- A hand edit that changes no loop status reaches the window by the config watch (e521886), not by a model rule.
+- The config watch of `Service.watch`. The model sends a status after each hand edit.
 - A hand edit between `saveConfig` and the next `configRev` in `write`. The window takes its rev and does not draw it.
 - A number field with the focus keeps what the person types (`fill`).
 - The move menu, a remove by the person, and the Retry of a save, which is the same change again.

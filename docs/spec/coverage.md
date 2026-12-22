@@ -13,7 +13,7 @@ A model is a TLA+ property in `spec/tla` or a Lean theorem in `spec/lean`.
 ## Names
 
 - `Loop`, `Buttons` and `Settings` names are TLA+ properties or actions. CI runs the models with `scripts/tlc.sh`.
-- `Lean` names are theorems. They prove a hand copy of the rule, not the code. No script or CI job runs them yet.
+- `Lean` names are theorems. They prove a hand copy of the rule, not the code. CI runs them with `scripts/lean.sh`.
 - `e2e` names are short forms of the tests in `frontend/e2e/app.test.ts`. A step is a `// Step N:` comment.
 
 | Short name | Test name |
@@ -31,8 +31,7 @@ A model is a TLA+ property in `spec/tla` or a Lean theorem in `spec/lean`.
 | Tab | Tab moves down the page with a visible focus ring |
 | layout | the layout holds in a short, a wide and a narrow window |
 
-This map comes from code reading. Each test and model name is in the code. No test or model ran for this map. Some rows
-use only the name and the doc of a test.
+This map comes from code reading. Some rows use only the name and the doc of a test.
 
 ## BLE and display link
 
@@ -171,7 +170,7 @@ use only the name and the doc of a test.
 | Bad hand edit while the app runs | File.Get | TestFileGetBadKeepsGood, TestConfigInvalid, TestFileProp | none | test |
 | File missing once (editor rename) or deleted | File.Get | TestFileGet, TestFileProp | none | test |
 | File unreadable or stat error | File.Get | TestFileGetReadErrorRetried, TestFileGetStatErrorOnce | none | test |
-| Same size edit in one mod time tick (known limit) | File.Get | none | none | gap |
+| Same size edit in one mod time tick (`stillboard run` keeps this limit) | File.Get, Service.watch | TestWatch (app only) | none | test |
 | Write fails or leaves a half file | config.WriteFile | TestWriteFile, TestWriteFileFailedRename | none | test |
 | Config is a symlink | config.WriteFile | TestSaveConfigSymlink | none | test |
 | Save over a bad or unreadable file | Service.save, Service.ConfigError | TestSaveRefusesBadFile, TestSaveKeepsUnreadableFile, TestConfigError | none | test |
@@ -267,32 +266,9 @@ use only the name and the doc of a test.
 | Bindings mygo.ts out of date | ci.yml | CI bindings check | none | test |
 | render: bad flags or bad agents file | render (cmd/stillboard) | TestRenderArgs, TestRenderBadFixture, TestRenderNoTuios | none | test |
 
-## Faults of the settings window branch
-
-These faults have a fix commit:
-
-| Fault | Commit | Check |
-|---|---|---|
-| A hand edit did not show while a slider or a checkbox had the focus. | 5324b94 | e2e change a setting step 6 |
-| The error tone of a bad settings file stayed after a good save. | 1b9b4bb | e2e change a setting step 7 |
-| Tab went up the page at 390 px. | 7136988 | e2e Tab |
-
-These faults were found by code reading and then reproduced by a test step that fails without the fix.
-
-| Fault | Fix | Test |
-|---|---|---|
-| A ticker reorder dropped a ticker that a hand edit added between the read and the write of its save. | 4301ede: a reorder sorts the file's list by the order on screen (`byKeys`); an unknown row stays at the end. | e2e edit a list step 2 |
-| A list was drawn again during a drag, so the lifted row left the pointer. | c06d8c2: `held` keeps the redraw until the drop. | e2e edit a list step 4 |
-| A failed volume apply kept the new volume in the file, and the next status hid Apply (rule A8). The fake hid it: it sent the new rev only on success. | ab4f4be: the window saves the old volume back; the fake sends the file rev with each status, as `Service.update` does. | e2e apply a volume step 2 |
-| A drag that started while rows still slid hit-tested their moving place. | b37b0d5: the hit test uses the place at rest. | e2e edit a list step 2 |
-
-Code reading also shows one open fault. No test reproduced it. `Service.update` gives the window the new ConfigRev only
-when the loop reports a status. `loop.report` reports only a changed status. Thus a hand edit of most settings can stay
-unseen until the next status change.
-
 ## Gaps
 
-Each line gives the check that fits and the reason.
+Each line gives a check that fits a `gap` or `model` row.
 
 ### BLE, loop and buttons
 
@@ -310,19 +286,14 @@ Each line gives the check that fits and the reason.
 - Fetch past fetchWait: a Go test with a fetch that waits for its ctx. A hung view holds its first frame.
 - Cache write fails: a Go test with a cache path that refuses writes. The data must stay on the display.
 - Holiday or no zone data: a Go test with `newYork` set to nil. A holiday stays a known limit.
-- Same size edit in one tick: a Go test with `os.Chtimes`. It pins the known limit.
 - Edit between check and rename: a TLA+ rule in `Settings`. Only a model can try each order.
 
 ### Settings window
 
 - Retry limit of "file changed": an e2e step that changes the file at each read. The mark must show "Not saved".
 - Hand edit in a typed field: an e2e step in "change a setting". The field must keep the typed text.
-- Hand edit with no status change: a Go test of the app with a hand edit and no pass. The fake hides this case.
-- Hand edit during a drag or menu: an e2e step that edits the fake file in a drag. The order of events is the fault.
-- Ticker reorder with a hand edit: an e2e step with `afterNextRead`, and the Lean `byKeys` proof for all lists.
-- Mashup swap: a Lean proof that the four quadrants stay different, or an e2e step that picks a used view.
+- Mashup swap: an e2e step that picks a used view.
 - Show view call fails: an e2e step with a fake that rejects `ShowView`. The button must read "Show" again.
-- Failed volume apply: a Go test that fails `SetVolume` and reads the file. The fake does not show the real state.
 - No volume answer: an e2e step with the Playwright clock. The window must offer Retry after 60 s.
 - Command call rejects: an e2e step with `?data=small`, whose fake rejects Send now. Free the button first.
 - Quit call rejects: an e2e step with a fake `Quit` that fails. The button must work again.
@@ -343,4 +314,4 @@ Each line gives the check that fits and the reason.
 
 ## Count
 
-183 rows. 158 rows have a check: 35 both, 119 test, 4 model. 25 rows are gaps.
+183 rows. 159 rows have a check: 35 both, 120 test, 4 model. 24 rows are gaps.

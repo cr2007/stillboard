@@ -280,6 +280,7 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
   .rail .mark { display: none; }
   .state { grid-auto-flow: column; justify-content: start; align-items: center; grid-row: span 2; }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm) var(--space-lg); } /* fixed columns: a value that comes late does not move a fact to a new row */
+  .facts > div { padding-bottom: 0; border-bottom: 0; } /* in two columns a short rule reads as an input line; the gap separates */
   .facts > div { max-width: 100%; }
   .actions { flex-direction: row; flex-wrap: wrap; align-items: center; grid-column: 2; margin-top: 0; }
   .alert { grid-column: 1 / -1; order: 1; }

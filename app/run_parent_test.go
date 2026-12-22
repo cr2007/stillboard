@@ -77,22 +77,22 @@ func (o *output) Write(p []byte) (int, error) { o.mu.Lock(); defer o.mu.Unlock()
 // String gives all that the child wrote.
 func (o *output) String() string { o.mu.Lock(); defer o.mu.Unlock(); return o.b.String() }
 
+// waitFor waits up to 20 s until the child writes text, else it fails t. A test signals the child only after an
+// event: a slow runner (emulated linux arm) takes seconds to start the app.
+func (o *output) waitFor(t *testing.T, text string) {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); !strings.Contains(o.String(), text); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("no %q in the output after 20 s:\n%s", text, o.String())
+		}
+	}
+}
+
 // proc is a child that runs one case.
 type proc struct {
 	cmd *exec.Cmd
 	out *output
 	env []string
-}
-
-// waitFor waits until the child writes text. Signals and next starts come after an event, not after a fixed time:
-// a slow runner (emulated linux arm) takes seconds to start the app.
-func (p *proc) waitFor(t *testing.T, text string) {
-	t.Helper()
-	for end := time.Now().Add(20 * time.Second); !strings.Contains(p.out.String(), text); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatalf("no %q in the output after 20 s:\n%s", text, p.out.String())
-		}
-	}
 }
 
 // start runs a case in its own folders. env adds variables; a later one wins.
@@ -182,8 +182,6 @@ func want(t *testing.T, out string, has []string, hasNot ...string) {
 	}
 }
 
-func ms(n int) { time.Sleep(time.Duration(n) * time.Millisecond) }
-
 // A quit waits for the stop frame, then says ok to the watchdog (A26, A35). Quit signals do the same.
 func TestRunQuits(t *testing.T) {
 	t.Parallel()
@@ -200,7 +198,7 @@ func TestRunQuits(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			p := start(t, "idle")
-			p.waitFor(t, "APP READY")
+			p.out.waitFor(t, "APP READY")
 			_ = p.cmd.Process.Signal(sig)
 			code, out := p.wait(t)
 			want(t, out, []string{"Run returned 0", `WATCHDOG pipe ended with "ok"`})
@@ -225,7 +223,7 @@ func TestRunStopTimeout(t *testing.T) {
 func TestRunSecondStartShowsWindow(t *testing.T) {
 	t.Parallel()
 	p := start(t, "close")
-	p.waitFor(t, "after close:")
+	p.out.waitFor(t, "after close:")
 	second := p.again(t, "idle", "")
 	code2, _ := second.wait(t)
 	_, out := p.wait(t)
@@ -244,7 +242,7 @@ func TestRunSecondStartWhileStopping(t *testing.T) {
 			t.Parallel()
 			gen := filepath.Join(t.TempDir(), "gen")
 			p := start(t, c, "SB_GEN="+gen)
-			p.waitFor(t, "APP STOPPING")
+			p.out.waitFor(t, "APP STOPPING")
 			second := p.again(t, "second", "SB_GEN=")
 			_, _ = second.wait(t)
 			_, out := p.wait(t)
@@ -325,9 +323,9 @@ func TestRunNohup(t *testing.T) {
 	t.Parallel()
 	bin := childBinary(t)
 	p := startIn(t, bin, "idle", freshEnv(t), []string{"sh", "-c", `trap "" HUP; exec "$0" -test.run='^$'`, bin})
-	p.waitFor(t, "APP READY")
+	p.out.waitFor(t, "APP READY")
 	_ = p.cmd.Process.Signal(syscall.SIGHUP)
-	ms(1000)
+	time.Sleep(time.Second)
 	var ws syscall.WaitStatus
 	if pid, _ := syscall.Wait4(p.cmd.Process.Pid, &ws, syscall.WNOHANG, nil); pid != 0 {
 		t.Fatalf("the app quit at SIGHUP: %v", ws)
@@ -393,7 +391,7 @@ func TestRunBrokenStderr(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
 	w.Close()
-	(&proc{cmd: cmd, out: out}).waitFor(t, "APP READY")
+	out.waitFor(t, "APP READY")
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 	if err := cmd.Wait(); err != nil {
 		t.Errorf("the app ended with %v", err)
@@ -406,12 +404,12 @@ func TestRunStartAfterCrash(t *testing.T) {
 	t.Parallel()
 	release := filepath.Join(t.TempDir(), "release")
 	p := start(t, "idle", "SB_WATCHDOG_HOLDS="+release) // the watchdog holds the lock until release exists
-	p.waitFor(t, "APP READY")
+	p.out.waitFor(t, "APP READY")
 	_ = p.cmd.Process.Kill()
-	p.waitFor(t, "WATCHDOG holds the lock: <nil>")
+	p.out.waitFor(t, "WATCHDOG holds the lock: <nil>")
 	second := p.again(t, "second", "")
-	second.waitFor(t, "the crash watchdog has the instance lock")
-	ms(1000) // the start must wait on: the lock stays held
+	second.out.waitFor(t, "the crash watchdog has the instance lock")
+	time.Sleep(time.Second) // the start must wait on: the lock stays held
 	if err := os.WriteFile(release, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

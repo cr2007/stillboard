@@ -92,7 +92,7 @@ function say(b: HTMLElement, n: number, of: number) {
   $("#live").textContent = `${b.getAttribute("aria-label")!.replace(/^Move /, "")} moved to place ${n} of ${of}.`;
 }
 
-/** menu shows Top, Up, Down and Bottom on the row; a pick calls `go`. Escape or a press elsewhere closes it. */
+/** menu shows Move to top, up, down and to bottom as icons on the row; a pick calls `go`. Escape or a press elsewhere closes it. */
 function menu(b: HTMLButtonElement, r: HTMLElement, n: number, go: (to: "top" | "bottom" | -1 | 1) => void) {
   // Step 1: one menu at a time
   document.querySelector(".move-menu")?.remove();
@@ -101,12 +101,17 @@ function menu(b: HTMLButtonElement, r: HTMLElement, n: number, go: (to: "top" | 
   m.setAttribute("role", "group");
   m.setAttribute("aria-label", b.getAttribute("aria-label")!);
   const i = [...r.parentElement!.children].indexOf(r);
-  const picks: [string, "top" | "bottom" | -1 | 1, boolean][] = [["Top", "top", i > 0], ["Up", -1, i > 0], ["Down", 1, i < n - 1], ["Bottom", "bottom", i < n - 1]];
-  for (const [label, to, can] of picks) {
+  const picks: [string, string, "top" | "bottom" | -1 | 1, boolean][] = [
+    ["Move to top", "top", "top", i > 0], ["Move up", "up", -1, i > 0],
+    ["Move down", "down", 1, i < n - 1], ["Move to bottom", "bottom", "bottom", i < n - 1],
+  ];
+  for (const [label, icon, to, can] of picks) {
     const x = document.createElement("button");
     x.type = "button";
-    x.className = "link";
-    x.textContent = label;
+    x.className = "icon-btn";
+    x.setAttribute("aria-label", label);
+    x.title = label;
+    x.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${icon}"/></svg>`;
     x.disabled = !can;
     x.addEventListener("click", () => (close(), go(to)));
     m.append(x);

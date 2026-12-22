@@ -175,9 +175,15 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .is-dragging { background: var(--color-paper-3); box-shadow: 4px 4px 0 var(--color-ink); cursor: grabbing; position: relative; z-index: var(--z-base); }
 .is-dragging .grip { color: var(--color-ink); cursor: grabbing; }
 /* the move menu sits on its row, after the grip: the row keeps its place while the person picks */
-.move-menu { display: inline-flex; gap: var(--space-sm); padding: 0 var(--space-xs); background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-ink); }
+.move-menu { display: inline-flex; gap: 0; padding: 0; background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-ink); }
 .views li .move-menu { grid-column: 2 / -1; justify-self: start; }
-.move-menu .link:disabled { color: var(--color-muted); text-decoration: none; cursor: default; }
+/* An icon-only action: the icon is the label, the name is in aria-label and the tooltip. */
+.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--color-ink); cursor: pointer; transition: transform 120ms var(--ease-out, ease-out); }
+.icon-btn:active:not(:disabled) { transform: scale(0.94); }
+.icon-btn:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
+.icon-btn:disabled { color: var(--color-muted); cursor: default; }
+@media (hover: hover) and (pointer: fine) { .icon-btn:hover:not(:disabled) { background: var(--color-paper-3); } }
+@media (prefers-reduced-motion: reduce) { .icon-btn { transition: none; } }
 .group__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-sm); }
 .saved { font: 600 var(--text-xs)/1.2 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; padding: 3px 6px; background: var(--color-ink); color: var(--color-paper); opacity: 0; transition: opacity 140ms var(--ease-out); }
 .saved[data-on] { opacity: 1; transition-duration: 220ms; }

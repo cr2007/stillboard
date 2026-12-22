@@ -251,12 +251,13 @@ function renderTickers(list: string[]) {
       const li = document.createElement("li");
       li.dataset.sym = s;
       li.innerHTML = `<span class="tickers__sym"></span>
-        <span class="views__acts"><button class="link" type="button">Remove</button></span>`;
+        <span class="views__acts"><button class="icon-btn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button></span>`;
       li.prepend(grip(s, s));
       li.querySelector(".tickers__sym")!.textContent = s;
       const rm = li.querySelector<HTMLButtonElement>(".views__acts button");
       rm!.dataset.key = `${s}-rm`;
       rm!.setAttribute("aria-label", `Remove ${s}`);
+      rm!.title = `Remove ${s}`;
       rm!.addEventListener("click", () => {
         focusNext = `${list[i + 1] ?? list[i - 1] ?? ""}-rm`; // the next Remove, else the one before, else the Add field
         tickerEdit(rm!, (t) => t.splice(Math.max(t.indexOf(s), 0), t.indexOf(s) < 0 ? 0 : 1));

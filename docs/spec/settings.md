@@ -64,16 +64,16 @@ yet. A green run does not say that the code is right at those places.
 
 ## Where the code differs
 
-These come from the model and from a read of the code. Items 2, 4 and 5 are fixed now; 1 and 3 are open.
+These come from the model and from a read of the code. All five are fixed now, each with an e2e step.
 
 1. `write` sets `rev` to the file after its save. That file can hold a hand edit that the window did not show. After
    it, a status with that rev does nothing, and the page keeps the old values of that edit. The model draws the written config when
-   the last save job ends. It keeps the volume slider.
+   the last save job ends. It keeps the volume slider. Fixed by b986283: the window draws what the last save wrote.
 2. `settingsStatus` sets `rev = s.ConfigRev` for a status that waited, then reads the newest config. A later hand edit
    that gives the old content back has that rev, and the window ignores it. The model reads the rev from Go again
    before it reads the config. Fixed by 9c7aa76: the window asks Go for the rev of now.
 3. `held` holds a draw only while a row has the class `is-lifted`, which comes after a 4 px move. A status that waited
-   is taken at the press, so it can draw the list under the pointer. The model holds the draw from the press.
+   is taken at the press, so it can draw the list under the pointer. The model holds the draw from the press. Fixed by 5253bcf: the hold starts at the press.
 4. The restore reads `cfg.alerts.volume` after the display answers. A save during the apply can put the new volume in
    `cfg`, and "Turn on and apply" starts such a save. The model keeps the old volume from before the apply. Fixed by
    8d8e6ef, with an e2e step.
@@ -83,8 +83,7 @@ These come from the model and from a read of the code. Items 2, 4 and 5 are fixe
 ## Not in the model
 
 - The display gives no answer in 60 s. The window keeps the new volume in the file, so VolumeTruth cannot hold there.
-- A hand edit that changes no loop status. The model sends a status after each hand edit, but the loop sends one only
-  when its own state changes. The window learns of such an edit at the next status.
+- A hand edit that changes no loop status reaches the window by the config watch (e521886), not by a model rule.
 - A hand edit between `saveConfig` and the next `configRev` in `write`. The window takes its rev and does not draw it.
 - A number field with the focus keeps what the person types (`fill`).
 - The move menu, a remove by the person, and the Retry of a save, which is the same change again.

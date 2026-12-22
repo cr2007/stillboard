@@ -192,7 +192,7 @@ use only the name and the doc of a test.
 | Bad settings file at start, then a good save | startSettings, save | e2e change a setting step 7 | none | test |
 | Hand edit with the focus on a checkbox or a slider | settingsStatus | e2e change a setting step 6 | Settings SettingsConverge | both |
 | Hand edit with the focus on a typed field | settingsStatus, fill | none | Settings SettingsConverge | model |
-| Hand edit that changes no loop status | loop.report, Service.update | none (the fake sends a status on each edit) | Settings SettingsConverge | model |
+| Hand edit that changes no loop status | Service.watch, Service.publish | TestWatch; run case themeedit (e521886, cb24069) | Settings SettingsConverge | both |
 | Hand edit or view change during a drag or a move menu | renderViews, sortable, held | e2e edit a list step 4 (c06d8c2) | Settings DropKept | both |
 | Ticker reorder drops a ticker from a hand edit | sortable, tickerEdit, byKeys | e2e edit a list step 2 (4301ede) | Settings NoLostItem; Lean byKeys_perm, byKeys_unnamed_last, byKeys_unnamed_keep | both |
 | Move loses, doubles or misplaces a row | sortable | e2e edit a list step 2 | Lean move_perm, move_lands, move_length | both |
@@ -343,4 +343,4 @@ Each line gives the check that fits and the reason.
 
 ## Count
 
-183 rows. 158 rows have a check: 34 both, 119 test, 5 model. 25 rows are gaps.
+183 rows. 158 rows have a check: 35 both, 119 test, 4 model. 25 rows are gaps.

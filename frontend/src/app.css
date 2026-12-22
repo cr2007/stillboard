@@ -278,7 +278,7 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
   .rail { position: static; height: auto; overflow: visible; display: grid; grid-template-columns: 20rem minmax(0, 1fr); align-items: start; border-right: 0; border-bottom: var(--rule-bar) solid var(--color-ink); padding: var(--space-md); gap: var(--space-sm) var(--space-lg); }
   .rail .mark { display: none; }
   .state { grid-auto-flow: column; justify-content: start; align-items: center; grid-row: span 2; }
-  .facts { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm) var(--space-lg); } /* fixed columns: a value that comes late does not move a fact to a new row */
   .facts > div { max-width: 100%; }
   .actions { flex-direction: row; flex-wrap: wrap; align-items: center; grid-column: 2; margin-top: 0; }
   .alert { grid-column: 1 / -1; order: 1; }

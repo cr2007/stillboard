@@ -496,3 +496,27 @@ func TestWatch(t *testing.T) {
 		after("no file", 0)
 	})
 }
+
+// A status event that waits does not land after a newer one: the window keeps the newest status.
+func TestPublishInOrder(t *testing.T) {
+	old := sendStatus
+	t.Cleanup(func() { sendStatus = old })
+	entered, slow, sent := make(chan struct{}), make(chan struct{}), make(chan string, 2)
+	sendStatus = func(st Status) error {
+		if st.Link == "connecting" {
+			close(entered)
+			<-slow
+		}
+		sent <- st.Link
+		return nil
+	}
+	s := newService(filepath.Join(t.TempDir(), "config.json"), nil, display.DefaultSize)
+	go s.update(loop.Status{Link: "connecting", BatteryPct: -1})
+	<-entered
+	go s.update(loop.Status{Link: "connected", BatteryPct: -1})
+	time.Sleep(50 * time.Millisecond) // a second event that does not wait for the first goes out now
+	close(slow)
+	if got := []string{<-sent, <-sent}; got[1] != "connected" {
+		t.Errorf("the window got %q; the last must be the newest", got)
+	}
+}

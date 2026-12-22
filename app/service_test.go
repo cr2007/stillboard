@@ -468,9 +468,7 @@ func TestWatch(t *testing.T) {
 		s := newService(path, nil, display.DefaultSize)
 		s.update(loop.Status{Link: "connected", BatteryPct: -1}) // the last status of the loop
 		<-sent
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		go s.watch(ctx)
+		go s.watch(t.Context())
 		// after gives the watch 2 s and checks the number of statuses and commands that it made.
 		after := func(what string, n int) {
 			t.Helper()

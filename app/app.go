@@ -225,7 +225,7 @@ func Run(stderr io.Writer) int {
 		private(filepath.Dir(cfgPath), logs)
 	}
 	err = mygo.App.Run()
-	if stop != nil { // nil: the start was refused. After a dead loop, the quit did not call it
+	if stop != nil { // nil when the start was refused. A quit after a dead loop has not called it: the watch runs on
 		stop()
 	}
 	watched.Wait()

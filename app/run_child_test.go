@@ -27,13 +27,12 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// fakeDisplay is a display whose Send takes sendFor, then waits while the channel of holdSends is open.
+// fakeDisplay is a [loop.Display] with no Bluetooth that counts its sends.
 type fakeDisplay struct {
-	mu      sync.Mutex
-	sendFor time.Duration
-	hold    chan struct{}
-	size    display.Size
-	sends   int
+	mu    sync.Mutex
+	hold  chan struct{} // set by holdSends
+	size  display.Size
+	sends int
 }
 
 func (d *fakeDisplay) Name() string                           { return "Board1A2B" }
@@ -46,12 +45,13 @@ func (d *fakeDisplay) Buttons() <-chan buttons.Report         { return nil }
 func (d *fakeDisplay) ButtonInputs() []devconfig.BinaryInputs { return nil }
 func (d *fakeDisplay) Poll() error                            { return nil }
 
+// Send counts the send and takes 300 ms. After [fakeDisplay.holdSends], it then waits for the release.
 func (d *fakeDisplay) Send(context.Context, display.Frame, display.SendOptions) (display.Sent, error) {
 	d.mu.Lock()
 	d.sends++
-	hold, wait := d.hold, d.sendFor
+	hold := d.hold
 	d.mu.Unlock()
-	time.Sleep(wait)
+	time.Sleep(300 * time.Millisecond)
 	if hold != nil {
 		<-hold // the library Update ignores ctx
 	}
@@ -71,9 +71,10 @@ func (d *fakeDisplay) holdSends() (release func()) {
 
 func say(f string, a ...any) { fmt.Fprintf(os.Stdout, f+"\n", a...) }
 
-// until waits up to 20 s for ok and reports it: a slow runner (emulated linux arm) takes seconds for a step.
-func until(ok func() bool) bool {
-	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+// until waits up to 20 s for done and reports whether it came. A slow runner (emulated linux arm) takes seconds
+// for a step.
+func until(done func() bool) bool {
+	for end := time.Now().Add(20 * time.Second); !done(); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(end) {
 			return false
 		}
@@ -86,11 +87,11 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "watchdog" { // report the end of the pipe, and hold the lock as Watch does
 		b, _ := io.ReadAll(os.Stdin)
 		fmt.Fprintf(os.Stderr, "WATCHDOG pipe ended with %q\n", b)
-		if hold := os.Getenv("SB_WATCHDOG_HOLDS"); hold != "" && string(b) != "ok" {
+		if release := os.Getenv("SB_WATCHDOG_HOLDS"); release != "" && string(b) != "ok" {
 			p, _ := lock.InstancePath()
 			rel, err := lock.Try(p)
 			fmt.Fprintf(os.Stderr, "WATCHDOG holds the lock: %v\n", err)
-			until(func() bool { _, err := os.Stat(hold); return err == nil }) // the parent makes this file
+			until(func() bool { _, err := os.Stat(release); return err == nil }) // the parent makes this file
 			if err == nil {
 				rel()
 			}
@@ -116,14 +117,14 @@ func runCase(name string) {
 	fb := mygo.UseFake()
 	mygo.App.SetName("stillboard-run-test")
 	mygo.OnMessage(func(msg string) { say("dialog: %s", msg) })
-	d := &fakeDisplay{size: display.DefaultSize, sendFor: 300 * time.Millisecond}
+	d := &fakeDisplay{size: display.DefaultSize}
 	newDisplay = func(string, string) loop.Display { return d }
 	stopWait = 2 * time.Second
 	lockWait = 10 * time.Second
 	// Step 2: make the helpers of the scripts.
 	came := make(chan struct{}, 1)
 	mygo.App.OnSecondInstance(func([]string, string) { came <- struct{}{} })
-	waitSecond := func() { // a second start, and the end of its handlers, also that of Run
+	waitSecond := func() { // a second start, and the end of all its handlers: those of the script and of Run
 		select {
 		case <-came:
 		case <-time.After(20 * time.Second):
@@ -149,7 +150,6 @@ func runCase(name string) {
 		w := fb.Windows()[0]
 		return fmt.Sprintf("visible %v closed %v", w.IsVisible(), w.IsClosed())
 	}
-	sleep := func(ms int) { time.Sleep(time.Duration(ms) * time.Millisecond) }
 	// Step 3: the script of each case.
 	script := map[string]func(){
 		"idle": func() { started(); say("APP READY") }, // the parent sends its signals only now
@@ -237,8 +237,7 @@ func runCase(name string) {
 			started()
 			before := mygo.PageLoads()
 			mygo.RunOnMain(mygo.RenderGone)
-			until(func() bool { return mygo.PageLoads() > before })
-			say("page loads after the crash: %v", mygo.PageLoads() > before)
+			say("page loads after the crash: %v", until(func() bool { return mygo.PageLoads() > before }))
 			click("Quit")
 		},
 		"lockbusy": func() {
@@ -258,7 +257,7 @@ func runCase(name string) {
 				<-saving
 				p, _ := config.Path()
 				until(func() bool { b, _ := os.ReadFile(p); return strings.Contains(string(b), "dark") })
-				sleep(200) // the save wrote the file: it now asks the main thread for the theme
+				time.Sleep(200 * time.Millisecond) // the save wrote the file: it now asks the main thread for the theme
 				_ = s.SendNow()
 				close(done)
 			})

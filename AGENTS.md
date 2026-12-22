@@ -66,6 +66,7 @@
 ## Models and checks
 - `scripts/tlc.sh` checks the TLA+ models in `spec/tla`. Each config names its result on line 1, and each line of
   `NAME.faults` is a fault that its rule must catch. A new rule gets a fault line; a fault that no rule catches fails.
+- `scripts/lean.sh` checks the Lean proofs in `spec/lean`; each line of `NAME.faults` must break its theorem.
 - `TestSpecWalks` runs random walks of `Loop.tla` on the real loop. After a change of `Loop.tla` or `Walk.tla`, run
   `scripts/tlc-walks.sh`: the test refuses walks of an older model. When the replay and the model differ, find out
   which one is wrong; the replay found model errors and no code errors so far.

@@ -4,7 +4,7 @@
 
 structure S where
   now : Int
-  gap : Int
+  gap : Int              -- the gap that loop.pass applies; for an urgent frame at most urgentGap
   sent : Option Int      -- loop.lastSent
   tried : Option Int     -- loop.lastTry
   fails : Nat            -- Retry.Fails, after Retry.Trigger of this pass

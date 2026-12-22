@@ -135,12 +135,12 @@ jobs:
           TLC_SHARD: ${{ matrix.shard }}/2
 
   lean:
-    # The Lean proofs of spec/lean. Each proof must check, and each fault in NAME.faults must break its theorem.
+    # scripts/lean.sh checks the proofs of spec/lean and their faults.
     name: Lean proofs
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      # Pinned by SHA-256, the digest of the release asset. Change the version and the hash together.
+      # The hash is the digest of the release asset. Change the version and the hash together.
       LEAN_VERSION: 4.37.1
       LEAN_SHA256: dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1
     steps:

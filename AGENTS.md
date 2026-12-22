@@ -61,7 +61,7 @@
 - The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved".
 - `agents.Mask` is one table of rules: add a secret form there, with a case in `TestMaskTable` and a word that must
   stay. A false mask is better than a leak. Pane names are always masked; the setting covers the commands.
-- Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `dom.ts`.
+- Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `sections.ts` (the find bar and jump links), `reorder.ts` (grips: drag, keys, move menu), `dom.ts`. A new option gets `data-keys` with the words people may search for.
 
 ## Models and checks
 - `scripts/tlc.sh` checks the TLA+ models in `spec/tla`. Each config names its result on line 1, and each line of

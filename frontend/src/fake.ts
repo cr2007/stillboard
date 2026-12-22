@@ -186,8 +186,9 @@ const service: Record<string, (...a: never[]) => unknown> = {
     parse(c);
     if (scene.fail?.save) throw new Error(scene.fail.save);
     cfg = complete(c);
+    rev++;
     scheme();
-    set({ Mode: c.display.mode, ConfigRev: String(++rev) });
+    setTimeout(() => set({ Mode: c.display.mode })); // like the loop of Go: the status comes after the call returns
   },
   "Service.Quit": () => wait(scene.slowMs ?? 0),
   "Service.SendNow": () => action("send", 2600, async () => ({ Frame: await frame((shown ^= 1), "partial", 2.6) })),

@@ -18,10 +18,14 @@ afterAll(async () => {
 /** The part of config.json that the tests read. */
 type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean }; alerts: { chirp: boolean; gap_min: number; volume: number }; views: { name: string; tickers?: string[] }[] };
 /** The console handle of the fake page (src/fake.ts). */
-type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; lost: boolean } };
+type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean } };
 
 /** fileGap gives refresh_gap_s from the file of the fake. */
 const fileGap = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s);
+/** fileTickers gives the tickers of the stocks view from the file of the fake. */
+const fileTickers = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().views.find((v) => v.name === "stocks")!.tickers);
+/** fileVolume gives the volume from the file of the fake. */
+const fileVolume = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().alerts.volume);
 
 /** markOf gives the tone and the text of the "Saved" mark of the group of the control `id`. */
 const markOf = (page: Page, id: string) =>
@@ -52,13 +56,17 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   expect(problems).toEqual([]);
   await ctx.close();
 
-  // Step 2: a slow first status shows Starting, then the state.
-  const slow = await open(browser, site.url, "nobar&startms=800", undefined, false);
+  // Step 2: a slow first status shows Starting, then the state. In a narrow rail no fact moves when the values come (10de8ed).
+  const slow = await open(browser, site.url, "nobar&startms=800", { width: 800, height: 800 }, false);
   await slow.page.getByRole("heading", { name: "On the display" }).waitFor();
+  await slow.page.evaluate(() => document.fonts.ready.then(() => {}));
+  const places = () => slow.page.locator(".facts > div").evaluateAll((ds) => ds.map((d) => [d.getBoundingClientRect().x, d.getBoundingClientRect().y]));
+  const empty = await places();
   expect(await slow.page.locator("#st-conn").textContent()).toBe("Starting");
   expect(await slow.page.locator(".facts").evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
   await slow.page.waitForTimeout(1200);
   expect(await slow.page.locator("#st-conn").textContent()).toBe("Connected");
+  expect(await places()).toEqual(empty);
   expect(slow.problems).toEqual([]);
   await slow.ctx.close();
 
@@ -188,6 +196,16 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await wait.press("Tab");
   await drawn(5);
   expect([await wait.inputValue(), await unit.inputValue()]).toEqual(["120", "1"]);
+  // a hand edit that waited for the focus is older than the save after it: it draws nothing over the form (9c7aa76)
+  await wait.focus();
+  await own.page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.alerts.gap_min = 10)));
+  await wait.fill("90");
+  await wait.press("Tab");
+  await eventually(async () => expect(await fileGap(own.page)).toBe(90));
+  await setVolume(own.page, 25);
+  await own.page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await own.page.waitForTimeout(300);
+  expect(await apply.isVisible()).toBe(true);
   await own.ctx.close();
 
   // Step 8: the error of a bad settings file shows at the start and goes after a good save.
@@ -297,6 +315,8 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await menu.getByRole("menuitem", { name: "Move up" }).click();
   await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
   expect(await page.locator("#live").textContent()).toBe("MSFT moved to place 1 of 2.");
+  // the list draws new rows at once; the ring of the landed row is on the new row (ba014d1)
+  expect(await page.locator("#tickers li", { hasText: "MSFT" }).evaluate((li) => getComputedStyle(li).outlineStyle)).toBe("solid");
   await stocks.getByText("Saved", { exact: true }).waitFor();
   // a drag lifts the row and moves it; Escape in a drag puts it back
   const drag = async (name: string, dy: number, cancel = false) => {
@@ -315,15 +335,14 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   expect(await page.locator("#live").textContent()).toBe("AAPL: move cancelled, place 2 of 2.");
   await drag("AAPL", -40);
   await eventually(async () => expect(await rows()).toEqual(["AAPL", "MSFT"]));
-  await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().views.find((v) => v.name === "stocks")!.tickers)).toEqual(["AAPL", "MSFT"]));
+  await eventually(async () => expect(await fileTickers(page)).toEqual(["AAPL", "MSFT"]));
   await drag("AAPL", 40);
   await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
   // a reorder keeps a ticker that a hand edit adds between the read and the write of its save
-  const fileTickers = () => page.evaluate(() => (window as unknown as Fake).fake.file().views.find((v) => v.name === "stocks")!.tickers);
   await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => c.views.find((v) => v.name === "stocks")!.tickers!.push("SAP.DEX")));
   await stocks.getByRole("button", { name: "Move AAPL", exact: true }).focus();
   await page.keyboard.press("ArrowUp");
-  await eventually(async () => expect(await fileTickers()).toEqual(["AAPL", "MSFT", "SAP.DEX"]));
+  await eventually(async () => expect(await fileTickers(page)).toEqual(["AAPL", "MSFT", "SAP.DEX"]));
   await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.views.find((v) => v.name === "stocks")!.tickers = ["MSFT", "AAPL"])));
   await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
   // a removed row gives the focus to the next Remove, else the one before
@@ -359,7 +378,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
   await page.mouse.down();
   await page.mouse.move(g.x + g.width / 2, g.y - 30, { steps: 6 });
-  await page.evaluate(() => (window as unknown as { fake: { set(s: object): void } }).fake.set({ View: "stocks" }));
+  await page.evaluate(() => (window as unknown as Fake).fake.set({ View: "stocks" }));
   await page.waitForTimeout(200);
   expect(await page.locator("#views .is-lifted").count()).toBe(1);
   await page.mouse.move(g.x + g.width / 2, g.y - 200, { steps: 6 });
@@ -387,7 +406,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   // a click still opens the menu, on the row as it is now
   expect(await page.getByRole("menu", { name: "Move MSFT" }).count()).toBe(1);
   await page.getByRole("menu", { name: "Move MSFT" }).getByRole("menuitem", { name: "Move down" }).click();
-  await eventually(async () => expect(await fileTickers()).toEqual(["SAP.DEX", "MSFT"])); // the save ends before the next press
+  await eventually(async () => expect(await fileTickers(page)).toEqual(["SAP.DEX", "MSFT"])); // the save ends before the next press
   // a press that ends off the grip gets no click: the list draws all the same
   const at = await pressWith("IBM");
   await page.mouse.move(at.x + 200, at.y + at.height / 2);
@@ -466,8 +485,8 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await alerts.locator('.saved[data-tone="error"]').getByText("display not found").waitFor();
   expect(await apply.isVisible()).toBe(true);
   // A8: the file holds the volume that the display has, so the next status keeps Apply and the new value shown
-  await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().alerts.volume)).toBe(10));
-  await page.evaluate(() => (window as unknown as { fake: { set(s: object): void } }).fake.set({}));
+  await eventually(async () => expect(await fileVolume(page)).toBe(10));
+  await page.evaluate(() => (window as unknown as Fake).fake.set({}));
   await page.waitForTimeout(300);
   expect(await apply.isVisible()).toBe(true);
   expect(await page.locator("#vol").inputValue()).toBe("20");
@@ -482,12 +501,11 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await alerts.getByText('The chirp is off. "Turn on and apply" turns it on at 30. The display restarts.').waitFor();
   expect(await alerts.getByRole("button", { name: "Apply only" }).isVisible()).toBe(true);
   // a display that refuses Turn on and apply: the file gets back the volume of before the press, not the refused one
-  const fileVol = () => page.evaluate(() => (window as unknown as Fake).fake.file().alerts.volume);
-  const was = await fileVol();
+  const was = await fileVolume(page);
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
   await alerts.getByRole("button", { name: "Turn on and apply" }).click();
   await alerts.locator('.saved[data-tone="error"]').getByText("display not found").waitFor();
-  await eventually(async () => expect(await fileVol()).toBe(was));
+  await eventually(async () => expect(await fileVolume(page)).toBe(was));
   expect(await alerts.getByRole("button", { name: "Apply and restart" }).isEnabled()).toBe(true); // after the restore
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
   await alerts.getByRole("button", { name: "Apply and restart" }).click();

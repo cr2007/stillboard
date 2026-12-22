@@ -11,8 +11,8 @@ const words = (el: Element) =>
 const parts = (el: Element) => [...el.children].filter((x) => !x.matches(".group__head, .sub__head, legend"));
 
 /**
- * startSections starts the bar. A search hides the options that do not match, and each jump link counts the
- * matches of its group. The link of the group at the top of the sheet gets aria-current.
+ * startSections starts the bar. A search hides the options that do not match ({@link words}), and each jump link
+ * counts the matches of its group. The link of the group at the top of the sheet gets aria-current.
  */
 export function startSections() {
   const box = $in("#find"), none = $("#find-none"), links = [...document.querySelectorAll<HTMLAnchorElement>(".jump > a")];
@@ -27,21 +27,21 @@ export function startSections() {
       const head = words(g.querySelector(".group__head")!);
       let n = 0;
       for (const part of parts(g)) {
-        const sub = part.matches(".sub") && !hit(`${head} ${words(part.querySelector(".sub__head, legend") ?? part)} ${(part as HTMLElement).dataset.keys ?? ""}`);
-        if (sub) {
-          let m = 0;
+        const byOption = part.matches(".sub") && !hit(`${head} ${words(part.querySelector(".sub__head, legend") ?? part)} ${(part as HTMLElement).dataset.keys ?? ""}`);
+        if (byOption) {
+          let found = 0;
           for (const x of parts(part)) {
-            const ok = hit(`${head} ${words(x)}`);
-            miss(x, !ok);
-            m += Number(ok);
+            const match = hit(`${head} ${words(x)}`);
+            miss(x, !match);
+            found += Number(match);
           }
-          miss(part, !m);
-          n += m;
+          miss(part, !found);
+          n += found;
         } else {
           for (const x of part.querySelectorAll("[data-miss]")) x.removeAttribute("data-miss");
-          const ok = hit(`${head} ${words(part)}`);
-          miss(part, !ok);
-          n += Number(ok && !(part as HTMLElement).hidden);
+          const match = hit(`${head} ${words(part)}`);
+          miss(part, !match);
+          n += Number(match && !(part as HTMLElement).hidden);
         }
       }
       miss(g, !n);

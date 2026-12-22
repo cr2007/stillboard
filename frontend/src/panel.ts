@@ -2,9 +2,7 @@
 type Bits = { w: number; h: number; on: Uint8Array };
 
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-// A 4 x 4 ordered (Bayer) matrix. A full refresh lays a half-tone of ink on the old frame, changes the frame under it,
-// then lifts it through a quarter-tone: slower than a partial, as on the panel, with no black and white flash. The real panel flashes here; a screen copy of that
-// can trigger a seizure (WCAG 2.3.1).
+// A 4 x 4 ordered (Bayer) dither: the rank of each pixel in a half-tone.
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -40,7 +38,9 @@ export class Panel {
       this.paint(next);
       return;
     }
-    // Each step is one panel phase. A newer show ends this one.
+    // Each step is one panel phase. A newer show ends this one. A full refresh lays a half-tone of ink on the old
+    // frame, changes the frame under it, then lifts it through a quarter-tone, slower than a partial. The real panel
+    // flashes black and white here; a screen copy of that flash can trigger a seizure (WCAG 2.3.1).
     const steps: [() => void, number][] =
       refresh === "full"
         ? [[() => this.paint(old, null, 0, 8), 240], [() => this.paint(next, null, 0, 8), 240], [() => this.paint(next, null, 0, 4), 240]]

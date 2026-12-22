@@ -3,6 +3,7 @@
 import { $ } from "./dom";
 
 const GRIP = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5h1M9.5 3.5h1M5.5 8h1M9.5 8h1M5.5 12.5h1M9.5 12.5h1"/></svg>';
+const MARK_MS = 1400; // the ring on a landed row holds, then settles: a ghost that is read, not a blink
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** grip makes the move button of the row with key `key` and name `name`: a menu button (APG menu button pattern). */
@@ -34,7 +35,7 @@ export function held(list: HTMLElement, redraw: () => void): boolean {
   return true;
 }
 
-/** release ends the press on `list` and runs the redraw that waited for it. */
+/** release ends the press on `list` and runs the redraw that waited for it (see {@link held}). */
 function release(list: HTMLElement) {
   pressed.delete(list);
   const redraw = later.get(list);
@@ -44,6 +45,9 @@ function release(list: HTMLElement) {
 
 /** say puts a line in the status line, for a screen reader. */
 const say = (text: string) => ($("#live").textContent = text);
+
+/** closeMenu closes the open move menu, if there is one. */
+const closeMenu = () => void document.querySelector(".move-menu")?.dispatchEvent(new Event("close"));
 
 /** slide moves each row of `rs` from where it was (`from`, the tops before a DOM move) to where it is now. */
 function slide(rs: HTMLElement[], from: Map<HTMLElement, number>, skip?: HTMLElement) {
@@ -73,30 +77,36 @@ const flash = (r: HTMLElement) =>
       { outline: "2px solid var(--color-ink)", offset: 0.4 },
       { outline: "2px solid transparent" },
     ],
-    { duration: 1400, easing: "ease-out" }, // it holds, then settles: a ghost that is read, not a blink
+    { duration: MARK_MS, easing: "ease-out" },
   );
 
 /**
- * sortable lets the grips in `list` reorder its rows (the children that hold a grip). After a move it calls `done`
- * with the row keys in their new order. `rows` gives the rows; by default the children of `list`.
+ * sortable lets the grips in `list` reorder its rows (its children). After a move it calls `done` with the row keys
+ * in their new order. A redraw of the list waits for a press on a grip to end: see {@link held}.
  */
-export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLButtonElement) => void, rows = () => [...list.children] as HTMLElement[]) {
+export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLButtonElement) => void) {
   list.dataset.sortable = ""; // a list inside a list: each one moves only its own rows
+  const rows = () => [...list.children] as HTMLElement[];
+  const keyOf = (r: HTMLElement) => r.querySelector<HTMLElement>(".grip")!.dataset.row!;
+  const keys = () => rows().map(keyOf);
+  const rowOf = (b: HTMLElement) => rows().find((r) => r.contains(b))!;
+  const tops = () => new Map(rows().map((x) => [x, x.getBoundingClientRect().top]));
+  const place = (b: HTMLElement) => `place ${rows().indexOf(rowOf(b)) + 1} of ${rows().length}`;
+  /** mine gives the grip of event target `t` when the grip is of this list, not of a list inside it. */
+  const mine = (t: EventTarget | null) => { const b = (t as HTMLElement).closest<HTMLButtonElement>(".grip"); return b?.closest("[data-sortable]") === list ? b : null; };
+  let dragged = false; // a drag ends with a click on the grip; that click must not open the menu
+
   // The save after a move draws the list again with new rows. Mark the new row of the one that landed, else its mark
   // dies with the old element before anyone sees it.
   let landed: { row: HTMLElement; key: string; at: number } | null = null;
   const land = (r: HTMLElement, b: HTMLButtonElement) => (flash(r), (landed = { row: r, key: b.dataset.row!, at: performance.now() }));
   new MutationObserver(() => {
-    if (!landed || landed.row.isConnected || performance.now() - landed.at > 1400) return;
-    const now = rows().find((x) => x.querySelector<HTMLElement>(".grip")?.dataset.row === landed!.key);
-    if (now) (flash(now), (landed.row = now));
+    const l = landed;
+    const redrawn = l !== null && !l.row.isConnected && performance.now() - l.at <= MARK_MS;
+    if (!redrawn) return;
+    const now = rows().find((x) => keyOf(x) === l.key);
+    if (now) (flash(now), (l.row = now));
   }).observe(list, { childList: true });
-  const mine = (t: EventTarget | null) => { const b = (t as HTMLElement).closest<HTMLButtonElement>(".grip"); return b?.closest("[data-sortable]") === list ? b : null; };
-  const keys = () => rows().map((r) => r.querySelector<HTMLElement>(".grip")!.dataset.row!);
-  const rowOf = (b: HTMLElement) => rows().find((r) => r.contains(b))!;
-  const tops = () => new Map(rows().map((x) => [x, x.getBoundingClientRect().top]));
-  const place = (b: HTMLElement) => `place ${rows().indexOf(rowOf(b)) + 1} of ${rows().length}`;
-  let dragged = false; // a drag ends with a click on the grip; that click must not open the menu
 
   /** moveTo puts the row of grip `b` at place `to` (0 based), slides the rows, says it and saves. */
   const moveTo = (b: HTMLButtonElement, to: number) => {
@@ -122,19 +132,19 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
 
   // Step 2: a click (a press with no drag, or Enter or Space) opens the move menu of the row
   list.addEventListener("click", (e) => {
-    let b = mine(e.target);
-    if (!b || dragged) return void (dragged = false);
-    const key = b.dataset.key!;
+    const wasDrag = dragged;
+    dragged = false;
+    const hit = mine(e.target);
+    if (!hit || wasDrag) return;
     release(list); // a redraw that waited for this press runs first: the menu opens on the row as it is now
-    b = list.querySelector<HTMLButtonElement>(`[data-key="${CSS.escape(key)}"]`);
+    const b = list.querySelector<HTMLButtonElement>(`[data-key="${CSS.escape(hit.dataset.key!)}"]`);
     if (!b) return;
-    if (b.getAttribute("aria-expanded") === "true") return void document.querySelector(".move-menu")?.dispatchEvent(new Event("close")); // a second press closes it
-    const n = rows().length;
-    menu(b, rows().indexOf(rowOf(b)), n, (to) => moveTo(b, to === "top" ? 0 : to === "bottom" ? n - 1 : rows().indexOf(rowOf(b)) + to));
+    if (b.getAttribute("aria-expanded") === "true") return closeMenu(); // a second press closes it
+    const all = rows();
+    menu(b, all.indexOf(rowOf(b)), all.length, (to) => moveTo(b, to));
   });
 
-  // Step 3: a drag from the grip. The row follows the pointer; the others slide aside as it passes their middle.
-  // The window gets the moves, as a row that moves in the DOM loses its pointer capture.
+  // Step 3: a drag from the grip. The window gets the moves, as a row that moves in the DOM loses its pointer capture.
   list.addEventListener("pointerdown", (e) => {
     const b = mine(e.target);
     if (!b || e.button !== 0) return;
@@ -143,23 +153,23 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
     b.focus();
     const r = rowOf(b), start = rows(), y0 = e.clientY, top0 = box(r).top;
     dragged = false;
+    // Step 3.1: the row follows the pointer; a row slides aside when the pointer passes its middle
     const move = (m: PointerEvent) => {
       if (!dragged && Math.abs(m.clientY - y0) < 4) return; // a press, not a drag yet
       if (!dragged) (dragged = true, r.classList.add("is-lifted"), say(`${b.dataset.name} picked up, ${place(b)}.`));
       const over = rows().find((x) => { const q = box(x); return x !== r && m.clientY >= q.top && m.clientY <= q.bottom; });
       if (over) {
         const q = box(over), mid = q.top + q.height / 2, after = rows().indexOf(over) > rows().indexOf(r);
-        if (after ? m.clientY > mid : m.clientY < mid) {
+        const pastMiddle = after ? m.clientY > mid : m.clientY < mid;
+        if (pastMiddle) {
           const before = tops();
           over.parentElement!.insertBefore(r, after ? over.nextElementSibling : over);
           slide(rows(), before, r);
         }
       }
-      // the row's own place without its transform, so it stays under the pointer
-      r.style.transform = "";
-      const dy = m.clientY - y0 - (box(r).top - top0);
-      r.style.transform = `translateY(${dy}px)`;
+      r.style.transform = `translateY(${m.clientY - y0 - (box(r).top - top0)}px)`; // box is the place at rest
     };
+    // Step 3.2: a drop saves the new order; Escape puts the rows back in the order of the start
     const end = (cancel: boolean) => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
@@ -170,16 +180,16 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
       pressed.delete(list); // before done: its redraw draws now
       if (cancel) {
         const before = tops();
-        for (const x of start) x.parentElement!.append(x); // the order of the start
+        for (const x of start) x.parentElement!.append(x);
         slide(rows(), before);
       }
       r.classList.remove("is-lifted");
-      const last = r.getBoundingClientRect().top;
+      const last = new Map([[r, r.getBoundingClientRect().top]]);
       r.style.transform = "";
-      if (!still()) r.animate([{ transform: `translateY(${last - r.getBoundingClientRect().top}px)` }, { transform: "none" }], { duration: 160, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
-      if (cancel || keys().join() === start.map((x) => x.querySelector<HTMLElement>(".grip")!.dataset.row).join()) {
-        say(`${b.dataset.name}: move cancelled, ${place(b)}.`);
-      } else {
+      slide([r], last); // from under the pointer to its place
+      const moved = !cancel && keys().join() !== start.map(keyOf).join();
+      if (!moved) say(`${b.dataset.name}: move cancelled, ${place(b)}.`);
+      else {
         land(r, b);
         say(`${b.dataset.name} moved to ${place(b)}.`);
         done(keys(), b); // its redraw clears a redraw that waits
@@ -197,19 +207,20 @@ export function sortable(list: HTMLElement, done: (keys: string[], grip: HTMLBut
 
 /**
  * menu opens the move menu of grip `b` (row `i` of `n`) under the grip: Move to top, up, down and to bottom.
- * Arrow keys, Home and End move in it; Escape or Tab closes it; a pick calls `go`.
+ * Arrow keys, Home and End move in it; Escape or Tab closes it; a pick calls `go` with the new place (0 based).
  */
-function menu(b: HTMLButtonElement, i: number, n: number, go: (to: "top" | "bottom" | -1 | 1) => void) {
+function menu(b: HTMLButtonElement, i: number, n: number, go: (to: number) => void) {
   // Step 1: one menu at a time, under the grip
-  document.querySelector(".move-menu")?.dispatchEvent(new Event("close"));
+  closeMenu();
   const m = document.createElement("div");
   m.className = "move-menu";
   m.id = `${b.dataset.key}-menu`;
   m.setAttribute("role", "menu");
   m.setAttribute("aria-label", b.getAttribute("aria-label")!);
-  const picks: [string, string, "top" | "bottom" | -1 | 1, boolean][] = [
-    ["Move to top", "top", "top", i > 0], ["Move up", "up", -1, i > 0],
-    ["Move down", "down", 1, i < n - 1], ["Move to bottom", "bottom", "bottom", i < n - 1],
+  const notFirst = i > 0, notLast = i < n - 1;
+  const picks: [string, string, number, boolean][] = [
+    ["Move to top", "top", 0, notFirst], ["Move up", "up", i - 1, notFirst],
+    ["Move down", "down", i + 1, notLast], ["Move to bottom", "bottom", n - 1, notLast],
   ];
   for (const [label, icon, to, can] of picks) {
     const x = document.createElement("button");
@@ -238,8 +249,8 @@ function menu(b: HTMLButtonElement, i: number, n: number, go: (to: "top" | "bott
   const outside = (e: Event) => { if (!m.contains(e.target as Node) && !b.contains(e.target as Node)) close(); };
   m.addEventListener("close", () => close());
   m.addEventListener("keydown", (e) => {
-    const k = items.indexOf(document.activeElement as HTMLButtonElement), last = items.length - 1;
-    const j = { ArrowDown: k + 1 > last ? 0 : k + 1, ArrowUp: k - 1 < 0 ? last : k - 1, Home: 0, End: last }[e.key];
+    const k = items.indexOf(document.activeElement as HTMLButtonElement), count = items.length;
+    const j = { ArrowDown: (k + 1) % count, ArrowUp: (k - 1 + count) % count, Home: 0, End: count - 1 }[e.key];
     if (j !== undefined) return (e.preventDefault(), items[j]!.focus());
     if (e.key === "Escape") return (e.preventDefault(), e.stopPropagation(), close(true));
     if (e.key === "Tab") close(); // the focus moves on as Tab says

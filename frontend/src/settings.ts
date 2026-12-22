@@ -202,7 +202,17 @@ function renderViews() {
       });
       show.hidden = !v.on || !has || shown;
       show.setAttribute("aria-label", `Show ${name} now`);
-      show.addEventListener("click", () => Service.showView(v.name).catch((e) => mark(viewList, msg(e), true)));
+      // The display takes seconds: the press shows at once that it was heard. aria-disabled keeps the focus on the button.
+      show.addEventListener("click", () => {
+        if (show.getAttribute("aria-disabled")) return;
+        show.textContent = "Showing";
+        show.setAttribute("aria-disabled", "true");
+        Service.showView(v.name).catch((e) => {
+          show.textContent = "Show";
+          show.removeAttribute("aria-disabled");
+          mark(viewList, msg(e), true);
+        });
+      });
       return li;
     }),
   );

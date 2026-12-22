@@ -208,6 +208,7 @@ html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
 .views li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-xs); }
 .views__acts { display: flex; gap: var(--space-sm); }
 .views__acts .link:disabled { color: var(--color-muted); text-decoration: none; cursor: default; }
+.views__acts .link[aria-disabled] { color: var(--color-muted); text-decoration: none; cursor: progress; }
 .views__note:empty { display: none; }
 .views__note { grid-column: 2 / -1; font-size: var(--text-xs); color: var(--color-muted); margin-left: calc(18px + 16px + 2 * var(--space-sm)); margin-top: -6px; }
 .check { display: inline-flex; align-items: center; gap: var(--space-sm); font-weight: 500; font-size: var(--text-sm); cursor: pointer; min-height: 32px; }

@@ -167,7 +167,7 @@ func Run(stderr io.Writer) int {
 		hook := &loop.Hook{Status: s.update, Commands: s.cmds}
 		go func() {
 			focus := func(ctx context.Context, a agents.Agent) error { return agents.Focus(ctx, sock, a) }
-			err := loop.Run(ctx, &config.File{Path: cfgPath}, list, focus, agents.Triggers(ctx, sock), d, logger, hook)
+			err := loop.Run(ctx, &config.File{Path: cfgPath}, list, focus, agents.Triggers(ctx, sock, logger.Printf), d, logger, hook)
 			if err != nil {
 				logger.Print(err)
 				s.fail(err)

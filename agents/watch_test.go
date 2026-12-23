@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -184,7 +185,8 @@ func TestTriggers(t *testing.T) {
 	path := filepath.Join(dir, "s.sock")
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	ch := Triggers(ctx, path)
+	lines := make(chan string, 100)
+	ch := Triggers(ctx, path, func(format string, a ...any) { lines <- fmt.Sprintf(format, a...) })
 	wait := func(what string) {
 		t.Helper()
 		select {
@@ -194,6 +196,13 @@ func TestTriggers(t *testing.T) {
 		}
 	}
 	wait("failed try")
+	wait("second failed try") // the same error: no new line
+	if n := len(lines); n != 1 {
+		t.Fatalf("%d log lines for the same error, want 1", n)
+	}
+	if l := <-lines; !strings.HasPrefix(l, "tuios subscribe: tuios is not running at ") {
+		t.Fatalf("log line %q", l)
+	}
 	serveStream(t, path, []string{ack, evt("119", "agent-state")}, true, make(chan map[string]any, 8))
 	wait("ack")
 	wait("event")

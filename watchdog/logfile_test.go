@@ -70,12 +70,12 @@ func TestOpenLogStartsAgainWhileOpen(t *testing.T) {
 	}
 	defer f.Close()
 	line := make([]byte, 1<<19)
-	for range 3 {
+	for i, want := range []int64{1 << 19, 1 << 20, 1 << 19} { // a file of exactly the limit stays
 		if _, err := f.Write(line); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if st, _ := os.Stat(p); st.Size() != 1<<19 {
-		t.Fatalf("size %d", st.Size())
+		if st, _ := os.Stat(p); st.Size() != want {
+			t.Fatalf("write %d: size %d, want %d", i+1, st.Size(), want)
+		}
 	}
 }

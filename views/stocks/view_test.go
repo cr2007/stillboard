@@ -795,6 +795,25 @@ func TestEditKeepsRetry(t *testing.T) {
 	}
 }
 
+// A redirect is not followed: the Referer header would give the URL, with the key, to the other server.
+func TestRedirectKeepsKeyHome(t *testing.T) {
+	var seen []string
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.URL.String()+" "+r.Referer())
+	}))
+	t.Cleanup(other.Close)
+	home := httptest.NewTLSServer(http.RedirectHandler(other.URL, http.StatusFound))
+	t.Cleanup(home.Close)
+	v := New(Config{Tickers: []string{"AAPL"}}, "", nil)
+	v.client.Transport, v.base = home.Client().Transport, home.URL // the test certificate, and the client of New
+	if _, err := v.get(t.Context(), "secretkey", "AAPL"); err == nil {
+		t.Error("a redirect answer counts as data")
+	}
+	if len(seen) > 0 {
+		t.Errorf("the other server got %q", seen)
+	}
+}
+
 // The context ends right after the last answer came. The pass still returns the cancel, and keeps the answer. The
 // transport cancels after it makes the answer, so no race decides what the client sees.
 func TestCancelAfterLastAnswer(t *testing.T) {

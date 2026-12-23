@@ -79,10 +79,14 @@ type View struct {
 	retry  time.Time // a US answer lacked the newest close: ask again then; zero for none
 }
 
-// New makes a view. dir holds stocks.key. A nil client gets a client with a 20 s timeout.
+// New makes a view. dir holds stocks.key. A nil client gets a client with a 20 s timeout that follows no redirect.
 func New(cfg Config, dir string, client *http.Client) *View {
 	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
+		client = &http.Client{
+			Timeout: 20 * time.Second,
+			// a redirect would send the URL, with the key, as the Referer of the next request
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	if len(cfg.Tickers) > 6 {
 		cfg.Tickers = cfg.Tickers[:6]

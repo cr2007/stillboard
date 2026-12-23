@@ -109,6 +109,24 @@ func TestSleepKeepsForce(t *testing.T) {
 	})
 }
 
+// Only the wake runs a pass from the 1 s poll: a frame that waits for a sleeping panel costs no extra list reads.
+func TestSleepWaitReadsNoMore(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.d.setAsleep(true)
+		r.tu.add(ag("b", "needs_input", time.Minute))
+		r.fire()
+		r.at(10 * time.Minute)
+		r.tu.mu.Lock()
+		defer r.tu.mu.Unlock()
+		if r.tu.reads > 20 { // one each 60 s, and the start, the event and the hold
+			t.Fatalf("%d list reads in 10 min", r.tu.reads)
+		}
+	})
+}
+
 // A chirp command on a sleeping panel says so, and does not change the link state.
 func TestSleepCommand(t *testing.T) {
 	t.Parallel()

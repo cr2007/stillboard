@@ -135,14 +135,16 @@ func (d *fakeDisplay) Close() error {
 
 // fakeTuios is the list function. The test changes the list.
 type fakeTuios struct {
-	mu   sync.Mutex
-	list []agents.Agent
-	err  error
+	mu    sync.Mutex
+	list  []agents.Agent
+	err   error
+	reads int // List calls
 }
 
 func (f *fakeTuios) List(context.Context) ([]agents.Agent, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.reads++
 	return slices.Clone(f.list), f.err
 }
 

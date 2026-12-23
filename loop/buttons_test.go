@@ -358,3 +358,19 @@ func TestAdvertBattery(t *testing.T) {
 		}
 	})
 }
+
+// A poll error that comes back after the display was there again gets a new log line.
+func TestButtonPollErrorAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.run(t)
+		for i := range 2 {
+			r.setPollErr(ble.ErrNotFound)
+			r.at(time.Duration(20*i+10) * time.Second)
+			r.setPollErr(nil)
+			r.at(time.Duration(20*i+20) * time.Second)
+		}
+		r.logs(t, "buttons: "+ble.ErrNotFound.Error(), 2)
+	})
+}

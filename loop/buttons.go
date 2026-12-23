@@ -133,6 +133,7 @@ func (l *loop) poll() {
 		l.silent, l.st.Link, l.st.Err = true, "not_found", err.Error()
 	case err == nil && l.silent:
 		l.silent, l.st.Link, l.st.Err = false, "connected", ""
+		l.btn.pollErr = "" // the same error can come again: it gets a new log line
 	}
 	l.report()
 }

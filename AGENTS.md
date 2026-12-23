@@ -20,6 +20,7 @@
 ## Browser (PinchTab)
 - The e2e suite (`frontend/e2e`) uses Playwright: CI needs WebKit and WebView2, which PinchTab cannot drive. Use PinchTab for manual checks and `frontend/test/layout.ts`.
 - PinchTab may open only localhost.
+- WebKit has no layout-shift API. Measure CLS in Chromium; in WebKit an e2e step compares box positions before and after a state change.
 - Start its server in a capped scope. Close the tabs when done.
 - Run one browser at a time.
 - A crash can leave an orphan PinchTab Chromium. Its profile is `pinchtab-profiles`. Stop it.
@@ -32,6 +33,7 @@
 - A quit tries the stop frame for up to 40 s. The app then tells the crash watchdog "ok"; the watchdog sends the stop
   frame only after a crash or a quit that hangs.
 - `bluetoothctl` prints the adapter address. Mask it: `| sed -E 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/XX:XX/g'`.
+- To show a rendered frame without the app, stop the live copy and run `opendisplay upload -exact [-state FILE] X.png` (go-opendisplay `cmd/opendisplay`) under `flock /run/user/$UID/opendisplay-device.lock`. With `-state` the next upload sends only the change, as a partial refresh.
 
 ## Performance
 - `docs/performance.md` holds the numbers. Bench with `go test -bench . -count 10` and compare with `benchstat` (`~/go/bin/benchstat`) on a quiet machine: no other build or test at the same time.
@@ -59,15 +61,20 @@
   chain in one boolean. No weak names (`ok`, `valid`, `flag`). Early returns only for preconditions and errors.
 - `go tool mygo build` (or `go tool mygo generate`) writes `frontend/src/mygo.ts` from the bound Go types and their GoDoc. After a change to them, commit that file too; CI checks it.
 - Before a test is removed, check that another test has each of its assertions. Keep every regression test of a fix commit. Coverage per package and mutation efficacy (gremlins) must not drop.
+- Compare `gremlins unleash ./PKG` on both trees mutant by mutant, not only the efficacy. A "not viable" or errored mutant with "package X is not in std" is a fault of the Go install: run it again.
 - A test that sets `time.Local` cannot call `t.Parallel()`: it races with the other tests.
 - Strip the monotonic clock with `Round(0)` from a time whose age must include a suspend. The monotonic clock stops while the machine sleeps.
 - The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved".
+- `bun run e2e` runs the window tests in Chromium only. `E2E_BROWSER=webkit bun run e2e` runs them in WebKit.
   The fake page sends the status of a save after the call returns, as the Go loop does.
 - `agents.Mask` is one table of rules: add a secret form there, with a case in `TestMaskTable` and a word that must
   stay. A false mask is better than a leak. Pane names are always masked; the setting covers the commands.
 - Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `sections.ts` (the find bar and jump links), `reorder.ts` (grips: drag, keys, move menu), `dom.ts`. A new option gets `data-keys` with the words people may search for.
 - The preview replays a panel refresh with a dithered half-tone (`panel.ts`). Never draw a black and white flash: a
   screen copy of the panel flash can trigger a seizure (WCAG 2.3.1). A full refresh stays slower than a partial, as on the panel.
+- The title bar time, the overlay age and the age on a narrow row take a slot of `widestClock` or `widestAge` width (`clockWidth`, `ageWidth`), so a new minute moves nothing beside them. `TestBarKeepsPlace` and `TestAgeKeepsNames` check this. On a wide row the state ends at the real age.
+- A window button whose label changes keeps the width of its longest label. Fetch now puts that text in `data-wide` on its `.btn__label`; `#send`, `#full`, `#chirp` and `#copy` have a `min-width`.
+- The overlay line "N more agents need you" is the NEEDS YOU tile count less one (`Model.MoreNeedYou`), so it changes only with the tile.
 
 ## Models and checks
 - `scripts/tlc.sh` checks the TLA+ models in `spec/tla`. Each config names its result on line 1, and each line of

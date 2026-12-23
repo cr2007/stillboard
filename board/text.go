@@ -148,13 +148,17 @@ func textWidth(st screen.Style, s string) int {
 	return w
 }
 
+// widestAge and widestClock are the widest age and time of day in the board fonts: a slot of their width holds
+// every value, so a new minute moves nothing beside it.
+const widestAge, widestClock = "44m", "44:44"
+
 // clockTime is a time of day, HH:MM.
 var clockTime = regexp.MustCompile(`[0-9][0-9]:[0-9][0-9]`)
 
-// clockWidth is [textWidth] of s with each time of day as 44:44, the widest digits of the board fonts: the place
-// that s needs stays the same when a time in it changes.
+// clockWidth is [textWidth] of s with each time of day as [widestClock]: the place that s needs stays the same when
+// a time in it changes.
 func clockWidth(st screen.Style, s string) int {
-	return textWidth(st, clockTime.ReplaceAllString(s, "44:44"))
+	return textWidth(st, clockTime.ReplaceAllString(s, widestClock))
 }
 
 // drawText draws s in visual order (see shape) with its line box top-left at (x, top), each emoji cluster as one icon.

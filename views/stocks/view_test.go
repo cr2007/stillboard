@@ -778,6 +778,23 @@ func TestFetchJustAfterClose(t *testing.T) {
 	}
 }
 
+// A config edit keeps the 1 h retry of a late US close.
+func TestEditKeepsRetry(t *testing.T) {
+	days, cl := walk(1, 100, 40, time.Date(2026, 12, 3, 12, 0, 0, 0, utc))
+	v, dir := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, body("AAPL", days, cl))
+	}, "AAPL")
+	at := time.Date(2026, 12, 4, 16, 35, 0, 0, newYork)
+	if err := v.Fetch(context.Background(), at); err != nil {
+		t.Fatal(err)
+	}
+	n := New(Config{Tickers: []string{"AAPL"}, FetchAt: "06:00"}, dir, v.client)
+	n.Carry(v)
+	if next := n.Next(at); !next.Equal(at.Add(time.Hour)) {
+		t.Errorf("after the edit the next try is %v, want in 1 h", next)
+	}
+}
+
 // The context ends right after the last answer came. The pass still returns the cancel, and keeps the answer. The
 // transport cancels after it makes the answer, so no race decides what the client sees.
 func TestCancelAfterLastAnswer(t *testing.T) {

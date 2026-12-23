@@ -250,7 +250,7 @@ func (v *View) Carry(old views.View) {
 	for _, t := range o.ticks {
 		had[t.sym] = t
 	}
-	last, st, goodAt, burst := o.last, o.st, o.goodAt, o.burst
+	last, st, goodAt, burst, retry := o.last, o.st, o.goodAt, o.burst, o.retry
 	o.mu.Unlock()
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -259,7 +259,7 @@ func (v *View) Carry(old views.View) {
 			v.ticks[i] = h
 		}
 	}
-	v.last, v.st, v.goodAt, v.burst = last, st, goodAt, burst
+	v.last, v.st, v.goodAt, v.burst, v.retry = last, st, goodAt, burst, retry
 }
 
 // Stale makes the next fetch ask for every symbol at once ("Fetch now", a new key). The data stays on the display

@@ -255,7 +255,7 @@ func topStyle(s string, w int) screen.Style {
 
 // barText is the instance when it fits in w px, else the update time alone, cut to w.
 func barText(m agents.Model, now time.Time, w int) (label, rest string) {
-	if label, rest = instance(m, now); textWidth(titleBarText, label)+textWidth(titleBarText, rest) <= w {
+	if label, rest = instance(m, now); barWidth(label, rest) <= w {
 		return label, rest
 	}
 	return "", Fit(titleBarText, Updated(now), w)
@@ -314,9 +314,9 @@ func paintCompact(c *screen.Canvas, m agents.Model, now time.Time) int {
 	title := pageTitle(m.Page, pages)
 	room := compactBar.room(bar, title, agents.Working)
 	label, rest := barText(m, now, room)
-	if textWidth(titleBarText, "updated Mon 00:00") > room { // drop the word, then the day
+	if barWidth("updated Mon 00:00") > room { // drop the word, then the day
 		rest = now.Format("Mon 15:04")
-		if textWidth(titleBarText, rest) > room {
+		if barWidth(rest) > room {
 			rest = now.Format("15:04")
 		}
 	}

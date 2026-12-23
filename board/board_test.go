@@ -206,7 +206,7 @@ func TestBarEmoji(t *testing.T) {
 	// bar (10,430)-(790,470): the instance ends 10 px before the edge and starts with the emoji
 	st := screen.TitleBarText
 	l, r := instance(m, now)
-	x0 := 790 - 10 - textWidth(st, l) - textWidth(st, r)
+	x0 := 790 - 10 - textWidth(st, l) - clockWidth(st, r)
 	n := emojiSize(st)
 	y := 430 + (40-st.LineHeight)/2 + 1 + (st.LineHeight-n)/2
 	want := screen.NewSize(800, 480, false)
@@ -243,7 +243,7 @@ func TestBarArabicLabel(t *testing.T) {
 		rest := " working 14:31  |  updated Mon 14:32"
 		want := screen.NewSize(800, 480, false)
 		want.FullView("", " ") // the bar background, as Paint draws it
-		x := 780 - st.Width(shape(label)) - st.Width(rest)
+		x := 780 - st.Width(shape(label)) - clockWidth(st, rest)
 		top := 430 + (40-st.LineHeight)/2 + 1
 		x += want.StrokedText(x, top, st, shape(label))
 		want.StrokedText(x, top, st, rest)
@@ -579,6 +579,23 @@ func TestNarrowLimitRow(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: no %q at the right end", tc.name, s)
+		}
+	}
+}
+
+// The footer keeps its place when only the digits of a time change ("1" is narrower than the other digits).
+func TestBarKeepsPlace(t *testing.T) {
+	bar := func(rest string) *screen.Canvas {
+		c := screen.NewSize(800, 40, false)
+		drawBar(c, c.Bounds(), fullBar, "Agents", agents.Idle, "audit fixes", rest)
+		return c
+	}
+	a, b := bar(" done 11:11  |  updated Mon 11:11"), bar(" done 14:32  |  updated Mon 14:32")
+	for y := range 40 {
+		for x := range 500 { // the label is left of this column
+			if a.ColorIndexAt(x, y) != b.ColorIndexAt(x, y) {
+				t.Fatalf("pixel (%d, %d) moved", x, y)
+			}
 		}
 	}
 }

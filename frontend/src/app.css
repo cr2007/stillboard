@@ -202,15 +202,16 @@ html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
 .saved:empty { visibility: hidden; }
 
 .views { list-style: none; margin: 0; padding: 0; display: grid; }
-/* before the script runs, the view list keeps the size of its five rows (32 px each) and the one "On the display" note */
-#views:empty { min-height: calc(5 * 32px + var(--text-xs) * 1.55 - 6px); }
+/* before the script runs, the view list keeps the size of its five rows (32 px each) */
+#views:empty { min-height: calc(5 * 32px); }
 .views li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-xs); }
-.views__acts { display: flex; gap: var(--space-sm); }
+.views__acts { display: flex; align-items: center; gap: var(--space-sm); min-height: 32px; }
 .views__acts .link[aria-disabled] { color: var(--color-muted); text-decoration: none; cursor: progress; }
 .views__note:empty { display: none; }
-.views__note { grid-column: 2 / -1; font-size: var(--text-xs); color: var(--color-muted); margin-left: calc(18px + 16px + 2 * var(--space-sm)); margin-top: -6px; }
+/* the note takes the place of Show: a row keeps its height when the view on the display changes */
+.views__note { font-size: var(--text-xs); color: var(--color-muted); }
 .check { display: inline-flex; align-items: center; gap: var(--space-sm); font-weight: 500; font-size: var(--text-sm); cursor: pointer; min-height: 32px; }
-.check input { appearance: none; margin: 0; width: 18px; height: 18px; border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); display: grid; place-content: center; cursor: pointer; }
+.check input { appearance: none; flex: none; margin: 0; width: 18px; height: 18px; border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); display: grid; place-content: center; cursor: pointer; }
 .check input::after { content: ""; width: 5px; height: 10px; margin-top: -3px; border: solid var(--color-paper); border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0.6); opacity: 0; }
 .check input:checked { background: var(--color-ink); }
 .check input:checked::after { transform: rotate(45deg) scale(1); opacity: 1; }

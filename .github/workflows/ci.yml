@@ -173,7 +173,8 @@ jobs:
         include:
           - { os: ubuntu-24.04, engine: webkit }
           - { os: ubuntu-24.04, engine: chromium }
-          - { os: macos-26, engine: webkit }
+          # the arm64 macOS pool is short of runners (actions/runner-images#15291); the Intel pool takes the job
+          - { os: macos-26-intel, engine: webkit }
           - { os: windows-2025, engine: chromium }
     defaults:
       run:

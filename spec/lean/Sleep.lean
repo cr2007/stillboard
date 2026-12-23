@@ -50,9 +50,9 @@ def seen (known n : Nat) (down : Bool) : Nat :=
   if (n + 16 - known) % 16 = 0 then (if down then 1 else 0) else (n + 16 - known) % 16
 
 /-- The reset rule of Tracker.Feed on `p` reported presses. Count 1 can be the first press after a wake, and the
-release of count 0 is the end of a press that was held through a boot. -/
+release of count 0 with a step over maxStep (4) is the end of a press that was held through a boot. -/
 def act (p n : Nat) (down : Bool) : Nat :=
-  if p = 0 ∨ (8 < p ∧ n ≠ 1) ∨ (n = 0 ∧ down = false ∧ 1 < p) then 0
+  if p = 0 ∨ (8 < p ∧ n ≠ 1) ∨ (n = 0 ∧ down = false ∧ 4 < p) then 0
   else if p < 2 ∨ 4 < p then 1 else p
 
 /-- The actions of a report after the release of count `known`. -/
@@ -86,17 +86,19 @@ theorem wake_release (c : Nat) (h : c ≤ 12) (h1 : c ≠ 1) : acts c 1 false = 
     clear hs
     split <;> (try split) <;> (try simp_all) <;> omega
 
-/-- The count drops to 0 after a wake: no action, except from count 15, which is one step before 0. -/
-theorem drop_to_zero (c : Nat) (h : c ≤ 14) : acts c 0 false = 0 := by
+/-- The count drops to 0 after a wake: no action, up to count 11. From 12 the drop has the
+bytes of 1 to 4 real presses, which the rule keeps. -/
+theorem drop_to_zero (c : Nat) (h : c ≤ 11) : acts c 0 false = 0 := by
   have hs : seen c 0 false = (16 - c) % 16 := by
     simp [seen]
     intro; omega
   unfold acts act
   rw [hs, ite_eq_left (by simp; omega)]
 
-/-- The limits of the rule. From count 15 a click gives 2 actions, and the drop to 0 gives 1. 2 presses that end at
-count 0, seen by the release, are both lost. A click from count 1 that shows only its release is lost. -/
-theorem limits : acts 15 1 true = 2 ∧ acts 15 0 false = 1 ∧ acts 14 0 false = 0 ∧ acts 1 1 false = 0 := by decide
+/-- The limits of the rule. From count 15 a click gives 2 actions. A drop to 0 from count 12 to 15 gives 4 to 1, the
+same as 2 presses from 14 that end at count 0. A click from count 1 that shows only its release is lost. -/
+theorem limits : acts 15 1 true = 2 ∧ acts 12 0 false = 4 ∧ acts 15 0 false = 1 ∧ acts 14 0 false = 2 ∧
+    acts 1 1 false = 0 := by decide
 
 inductive Panel where
   | press (k : Nat) -- k presses before the next report
@@ -111,11 +113,10 @@ def real : Panel → Nat
   | .press k => k
   | .wake => 1
 
-/-- Each event is in reach of the rule: 1 to 4 presses between reports, not 2 to 4 that end at count 0, and a
-count of at most 12 at a sleep. -/
+/-- Each event is in reach of the rule: 1 to 4 presses between reports, and a count of at most 12 at a sleep. -/
 def inReach : Nat → List Panel → Prop
   | _, [] => True
-  | c, .press k :: l => 1 ≤ k ∧ k ≤ 4 ∧ (k = 1 ∨ (c + k) % 16 ≠ 0) ∧ inReach ((c + k) % 16) l
+  | c, .press k :: l => 1 ≤ k ∧ k ≤ 4 ∧ inReach ((c + k) % 16) l
   | c, .wake :: l => c ≤ 12 ∧ inReach 1 l
 
 /-- Over a sequence of presses and wakes, the actions are the presses of the person. -/
@@ -126,7 +127,7 @@ theorem actions_are_presses (l : List Panel) (c n : Nat) (hc : c < 16) (h : inRe
   | cons e l ih =>
     cases e with
     | press k =>
-      obtain ⟨h1, h4, h0, hl⟩ := h
+      obtain ⟨h1, h4, hl⟩ := h
       have hs : seen c ((c + k) % 16) false = k := by
         unfold seen
         split <;> omega

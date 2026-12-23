@@ -48,6 +48,23 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 8. Send failed: `Fails`+1; tries 1 and 2 retry 10 s after the end of the try; the 3rd ends the round (`Retry.Failed`).
 9. ErrSize: paint again at the new size, send again with Full, in the same try (`loop.resend`).
 
+## A sleeping panel
+
+A panel with `power_mode` 1 and a `deep_sleep_time_seconds` over 0 takes a connect only while it is awake: over an open
+link, or less than 5 s after a fresh advert (`Link.Awake`). `Loop.tla` has `sleeps`, `awake` and `wakeWait`, and the
+actions `Sleep`, `PanelWake`, `WakePass` and `StopAsleep`. A send in flight keeps the panel awake.
+
+| Event | Effect | TLA+ |
+|---|---|---|
+| a send to an asleep panel | `display.ErrAsleep` before a scan or a dial: the frame waits, no try counts, and `l.last` stays | `Loop` `PassWith` |
+| the 1 s poll sees the panel awake while a send waits | a pass | `Loop` WakePass |
+| quit while the panel sleeps | no stop frame and no wait for a wake | `Loop` StopAsleep |
+| watchdog try while the panel sleeps | a try that sends nothing | `Loop` WatchdogTry |
+
+Liveness needs that the panel wakes again, and that the 1 s poll and the scan miss not every awake window: the model
+has strong fairness on WakePass and TakeReboot. The silent limit is max(3 min, 2 sleeps + 1 min)
+(`Link.silentAfter`); the loop model has no silent limit, `spec/lean/Sleep.lean` proves it.
+
 ## Invariants
 
 | Rule | Code | TLA+ |
@@ -55,11 +72,14 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | At most one send is in flight; the watchdog sends only after the app died. | `Run`, `watchdog.Watch` | `Loop` OneSender |
 | `l.st.Frame` is the last frame that a send finished. | `loop.send` | `Loop` BeliefIsShown |
 | The panel shows only frames painted at its size. | `Link.Send`, `loop.resend` | `Loop` SizeOK |
+| No send and no stop frame starts to an asleep panel. | `Link.connect` | `Loop` NoSendAsleep |
+| An asleep panel costs no try. | `loop.send` | `Loop` NoTryAsleep; Lean no_try_asleep, retry_bound |
+| The silent limit is over one sleep and one awake window, and over 2 cycles when the window is at most 30 s. | `Link.silentAfter` | Lean silent_covers, missed_window |
 | A round has at most 3 tries, 10 s apart. A new round waits the refresh gap, an urgent frame at most 30 s. | `display.Retry`, `loop.pass` | `Loop` RetryBound, TriesApart |
 | Two good sends are the refresh gap apart. Only a new waiting agent and a new overlay go out before that. | `Policy.SendAt` | `Loop` GapKept |
 | No send of a frame that the panel shows already. | `loop.pass` | `Loop` NoWaste |
 | After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
-| Time passes only while the panel is right, while a gap or a retry time runs, or until the next read of the list after a change with no event. | `loop.wake` | `Loop` Prompt |
+| Time passes only while the panel is right or asleep, while a gap or a retry time runs, or until the next read of the list after a change with no event. | `loop.wake` | `Loop` Prompt |
 | A quit tries the stop frame each 3 s for 45 s (ErrSize resend in a try). After a good one nothing more goes out. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
 | A quit with no good stop frame ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
 | A crash gives tries of the stop frame, 5 s apart, for 60 s. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |

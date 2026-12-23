@@ -536,6 +536,18 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   const a = await page.evaluate(() => (window as unknown as Fake).fake.file().alerts);
   expect({ chirp: a.chirp, volume: a.volume }).toEqual({ chirp: true, volume: 30 });
   await ctx.close();
+
+  // Step 4: a send in progress can hold the press: Apply waits 100 s for the display, as the action buttons do.
+  // The jump fires only the due timers: the fake display answers 2 s after it, so after the end of the wait.
+  const lost = await open(browser, site.url);
+  await lost.page.clock.install();
+  await setVolume(lost.page, 33);
+  await lost.page.locator("#vol-ok").click();
+  await lost.page.clock.fastForward(99_000);
+  expect((await markOf(lost.page, "vol")).tone).not.toBe("error");
+  await lost.page.clock.fastForward(2_000);
+  await eventually(async () => expect((await markOf(lost.page, "vol")).text).toContain("the display did not answer"));
+  await lost.ctx.close();
 });
 
 // Find a setting: the bar filters the options by their words and keywords, counts the matches of each group, and

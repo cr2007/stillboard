@@ -1,6 +1,6 @@
 // The settings form: each change saves the config file through Go, and the "Saved" mark of its group says the result.
 import { Service, type Config, type Status } from "./mygo";
-import { $, $in, failed, msg } from "./dom";
+import { $, $in, failed, msg, LOOP_WAIT_MS } from "./dom";
 import { grip, sortable, held } from "./reorder";
 
 const NAMES: Record<string, string> = {
@@ -491,7 +491,7 @@ async function applyVolume(chirp: boolean) {
   try {
     const result = new Promise<string>((end) => {
       applying = { v, busy: false, end };
-      setTimeout(() => end(silent), 60_000);
+      setTimeout(() => end(silent), LOOP_WAIT_MS);
     });
     await Service.applyVolume(v);
     const err = await result;

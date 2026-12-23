@@ -1,6 +1,6 @@
 // The stillboard window: the state rail, the alert and the actions; preview.ts and settings.ts do the rest.
 import { Service, events, type Status } from "./mygo";
-import { $, msg } from "./dom";
+import { $, msg, LOOP_WAIT_MS } from "./dom";
 import { ageMeta, fit, showFrame, watchScale } from "./preview";
 import { mark, settingsStatus, startSettings, viewMoved } from "./settings";
 import { startSections } from "./sections";
@@ -201,14 +201,13 @@ async function act(a: "send" | "full" | "chirp") {
   taken = false;
   start(a);
   alertBox();
-  // The loop reads a press only between passes, and one pass can hold a send of up to about 48 s.
-  // So a press that the loop did not take in 100 s failed before the send: free the buttons.
+  // A press that the loop did not take in this time failed before the send: free the buttons.
   const guard = setTimeout(() => {
     if (press !== n || running !== a || taken) return;
     finish(false);
     callErr = "The display did not start the command. Try again.";
     alertBox();
-  }, 100_000);
+  }, LOOP_WAIT_MS);
   try {
     await { send: Service.sendNow, full: Service.fullRefresh, chirp: Service.testChirp }[a]();
   } catch (e) {

@@ -112,6 +112,10 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .btn[data-state]:not(.btn--primary) { color: var(--color-ink); border-color: var(--color-ink); border-style: solid; }
 /* the label changes; the width does not, so nothing next to it moves */
 #send, #full { min-width: calc(12ch + 2 * var(--space-lg) + 4px); }
+#chirp { min-width: 9rem; } /* "Chirping" and "Chirp sent" are wider than "Test chirp" */
+#copy { min-width: 8em; justify-content: start; } /* "Copied" is shorter than "Copy path" */
+/* the label takes the width of its resting text, so the time field beside it keeps its size */
+#stocks-fetch .btn__label::after { content: "Asked, wait 1 min"; display: block; height: 0; overflow: hidden; visibility: hidden; }
 
 .link { border: 0; padding: var(--space-2xs) 0; background: none; color: var(--color-ink); font-weight: 500; font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; min-height: 32px; transition: transform 160ms var(--ease-out); }
 .link:active { transform: scale(0.97); }

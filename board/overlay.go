@@ -181,9 +181,6 @@ func headText(label, age string, room int) (words, name, rest string) {
 		words = ""
 	}
 	name, rest = cutName(label, age, room)
-	if words != "" {
-		name = Fit(bold21, label, room-ageWidth(rest))
-	}
 	return words, name, rest
 }
 
@@ -202,7 +199,8 @@ func lineText(label, age string, room int) (name, rest string) {
 // cutName gives the label and then rest in room px. It cuts the label first, then rest. When no part of the label
 // fits next to rest, rest goes: the name tells who needs you. A bare "..." names nobody.
 func cutName(label, rest string, room int) (string, string) {
-	if l := Fit(bold21, label, room-textWidth(bold21, rest)); l != "" && l != "..." || label == "" {
+	l := Fit(bold21, label, room-textWidth(bold21, rest))
+	if namesSomeone := l != "" && l != "..."; namesSomeone || label == "" {
 		return l, Fit(bold21, rest, room-textWidth(bold21, l))
 	}
 	return Fit(bold21, label, room), ""

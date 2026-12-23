@@ -234,18 +234,21 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, capped bool, now tim
 	if tiles[0].Dx() < 150 {
 		sums[0].l = "PRS"
 	}
-	labels := true // no tile shows its word when one word would meet its number, so the three tiles stay alike
+	// A tile is: pad, icon, gap, word ... number, pad. No tile shows its word when one word would meet its number,
+	// so the three tiles stay alike.
+	const pad, icon, gap = 12, 18, 6
+	labels := true
 	for i, t := range sums {
-		labels = labels && 12+18+6+screen.LabelBase.Width(t.l)+8+screen.ValueSmall.Width(fmt.Sprint(t.n))+12 <= tiles[i].Dx()
+		labels = labels && pad+icon+gap+screen.LabelBase.Width(t.l)+8 <= tiles[i].Dx()-pad-screen.ValueSmall.Width(fmt.Sprint(t.n))
 	}
 	for i, t := range sums {
 		r := tiles[i]
 		c.StrokeRounded(r, 10)
 		n := fmt.Sprint(t.n)
-		c.Text(r.Max.X-12-screen.ValueSmall.Width(n), r.Min.Y+14, screen.ValueSmall, n)
-		icons.DrawGlyph(c, r.Min.X+12, r.Min.Y+(r.Dy()-18)/2, 18, t.g)
+		c.Text(r.Max.X-pad-screen.ValueSmall.Width(n), r.Min.Y+14, screen.ValueSmall, n)
+		icons.DrawGlyph(c, r.Min.X+pad, r.Min.Y+(r.Dy()-icon)/2, icon, t.g)
 		if labels {
-			c.Text(r.Min.X+12+18+6, r.Min.Y+21, screen.LabelBase, t.l)
+			c.Text(r.Min.X+pad+icon+gap, r.Min.Y+21, screen.LabelBase, t.l)
 		}
 	}
 	// Step 3: paint the rows that fit.

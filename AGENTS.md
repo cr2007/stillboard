@@ -20,6 +20,7 @@
 ## Browser (PinchTab)
 - The e2e suite (`frontend/e2e`) uses Playwright: CI needs WebKit and WebView2, which PinchTab cannot drive. Use PinchTab for manual checks and `frontend/test/layout.ts`.
 - PinchTab may open only localhost.
+- WebKit has no layout-shift API. Measure CLS in Chromium; in WebKit an e2e step compares box positions before and after a state change.
 - Start its server in a capped scope. Close the tabs when done.
 - Run one browser at a time.
 - A crash can leave an orphan PinchTab Chromium. Its profile is `pinchtab-profiles`. Stop it.
@@ -32,6 +33,7 @@
 - A quit tries the stop frame for up to 40 s. The app then tells the crash watchdog "ok"; the watchdog sends the stop
   frame only after a crash or a quit that hangs.
 - `bluetoothctl` prints the adapter address. Mask it: `| sed -E 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/XX:XX/g'`.
+- To show a rendered frame without the app, stop the live copy and run `opendisplay upload -exact [-state FILE] X.png` (go-opendisplay `cmd/opendisplay`) under `flock /run/user/$UID/opendisplay-device.lock`. With `-state` the next upload sends only the change, as a partial refresh.
 
 ## Performance
 - `docs/performance.md` holds the numbers. Bench with `go test -bench . -count 10` and compare with `benchstat` (`~/go/bin/benchstat`) on a quiet machine: no other build or test at the same time.
@@ -68,6 +70,9 @@
 - Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `sections.ts` (the find bar and jump links), `reorder.ts` (grips: drag, keys, move menu), `dom.ts`. A new option gets `data-keys` with the words people may search for.
 - The preview replays a panel refresh with a dithered half-tone (`panel.ts`). Never draw a black and white flash: a
   screen copy of the panel flash can trigger a seizure (WCAG 2.3.1). A full refresh stays slower than a partial, as on the panel.
+- A board value that changes often (a time, an age) takes a slot of `widestClock` or `widestAge` width (`clockWidth`, `ageWidth`), so a new minute moves nothing beside it. `TestBarKeepsPlace` and `TestAgeKeepsNames` check this.
+- A window label with several states (Fetch now, Asked, wait 1 min) keeps the width of its longest state: put that text in `data-wide` on its `.btn__label`.
+- The overlay line "N more agents need you" is the NEEDS YOU tile count less one (`Model.MoreNeedYou`), so it changes only with the tile.
 
 ## Models and checks
 - `scripts/tlc.sh` checks the TLA+ models in `spec/tla`. Each config names its result on line 1, and each line of

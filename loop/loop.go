@@ -53,7 +53,12 @@ type Display interface {
 	Buttons() <-chan buttons.Report         // the advert data for the buttons; nil: none
 	ButtonInputs() []devconfig.BinaryInputs // the binary inputs of the display
 	Poll() error                            // every 1 s: read the buttons over a held link, else keep the scan on
+	Awake() bool                            // the panel takes a connect now; false only for a panel that sleeps
+	SleepTime() time.Duration               // the deep sleep time of the panel, 0 when it does not sleep
 }
+
+// waitsForWake is the status text of a frame that waits for a sleeping panel.
+const waitsForWake = "Waits for the panel to wake."
 
 // Hook connects the app to the loop. Run with a nil Hook works as for "stillboard run".
 type Hook struct {
@@ -102,7 +107,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 	fetched := make(chan string, 8) // the name of a data view after each fetch
 	set := views.NewSet(filepath.Dir(cfg.Path), fetched, log)
 	l := &loop{cfg: cfg, list: list, focus: focus, d: d, log: log, start: time.Now(), hook: hook,
-		st: Status{Link: "idle", BatteryPct: -1, Views: set}, views: set}
+		st: Status{Link: "idle", BatteryPct: -1, Views: set}, views: set, awake: d.Awake()}
 	var cmds <-chan Command // nil: never ready
 	if hook != nil {
 		cmds = hook.Commands
@@ -151,8 +156,10 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			}
 			trig, shown = true, false
 		case <-poll.C:
-			l.poll()
-			goto wait
+			if !l.poll() {
+				goto wait
+			}
+			trig, shown = false, false // the panel woke: the frame that waits goes now
 		}
 	}
 }
@@ -221,9 +228,9 @@ func (l *loop) command(ctx context.Context, c Command) string {
 	return ""
 }
 
-// connecting reports a try that starts.
+// connecting reports a try that starts. A sleeping panel gets no try.
 func (l *loop) connecting() {
-	if l.st.Link != "connected" {
+	if l.st.Link != "connected" && l.d.Awake() {
 		l.st.Link = "connecting"
 	}
 	l.report()
@@ -236,6 +243,8 @@ func (l *loop) result(ctx context.Context, err error) {
 	case err == nil:
 		l.st.Link, l.st.Err = "connected", ""
 	case ctx.Err() != nil: // a quit, not a failure
+	case errors.Is(err, display.ErrAsleep): // no try ran
+		l.st.Err = err.Error()
 	case errors.Is(err, ble.ErrNotFound):
 		l.st.Link, l.st.Err = "not_found", err.Error()
 	default:
@@ -283,6 +292,9 @@ type loop struct {
 	rechirp        bool // the chirp of the last sent frame failed: it goes with the next one, once
 	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
 	sendAt         time.Time
+	owed           string // the force of a send that found the panel asleep: it goes at the wake
+	awake          bool   // d.Awake at the last poll
+	warnedHeld     bool
 	skip           string // the last skip in the log, so a skip that goes on logs once
 	heard          bool   // the log has a tuios event since the last settle (a send settles too)
 	chirps         alert.Chirps
@@ -302,6 +314,9 @@ type loop struct {
 // past the gap and the change checks. Its only error is from display.Prepare.
 func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force string) error {
 	// Step 1: find the triggers and read the config, the view and the agents.
+	if l.owed == "full" || force == "" {
+		force = l.owed
+	}
 	agentTick := l.ticks() && !now.Before(l.nextTick)
 	tick := agentTick || shown // a fetch of the shown view: its new data or time values do not wait for the agent tick
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
@@ -311,6 +326,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	}
 	l.c = c
 	l.nextTick = l.start.Add((now.Sub(l.start)/l.tickEvery() + 1) * l.tickEvery())
+	l.warnHeld()
 	l.views.Sync(ctx, c.Views)
 	view := l.current()
 
@@ -431,11 +447,20 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		}
 		return nil
 	}
-	return l.send(ctx, p, draw, now, at, f, force == "full")
+	return l.send(ctx, p, draw, now, at, f, force)
 }
 
 // tickEvery is the time between two updates of the times on the board (display.tick_min).
 func (l *loop) tickEvery() time.Duration { return time.Duration(l.c.Display.TickMin) * time.Minute }
+
+// warnHeld logs once that held mode and a sleeping panel work against each other.
+func (l *loop) warnHeld() {
+	sleeper := l.d.SleepTime() > 0
+	if l.c.Display.Mode == "held" && sleeper && !l.warnedHeld {
+		l.warnedHeld = true
+		l.log.Print("held mode keeps the panel awake, so its deep sleep saves no battery: set display.mode to per_update")
+	}
+}
 
 // agesOnly reports whether now differs from old only in the StateAt of panes that do not wait for input.
 func agesOnly(old, now []agents.Agent) bool {
@@ -533,19 +558,26 @@ func (l *loop) logSkip(reason string, until time.Time) {
 }
 
 // settle records that no frame waits, and that the next tuios event logs again.
-func (l *loop) settle() { l.waiting, l.chirp, l.tickWait, l.heard = false, false, false, false }
+func (l *loop) settle() {
+	l.waiting, l.chirp, l.tickWait, l.heard, l.owed = false, false, false, false, ""
+}
 
-// send sends f, painted at t with the agent rows of the mashup at at, with a full refresh when full. Its only error
-// is ErrNotMono from a paint at a new size.
+// send sends f, painted at t with the agent rows of the mashup at at, with a full refresh when force is "full". Its
+// only error is ErrNotMono from a paint at a new size. A sleeping panel keeps the frame waiting, with no failed try.
 func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t, at time.Time,
-	f display.Frame, full bool) error {
+	f display.Frame, force string) error {
 	// Step 1: send, and count a failed try.
-	l.skip = ""
 	l.connecting()
 	begin := time.Now()
-	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || l.last == nil || p.Full(l.last, f.Idx), FullAfter: l.c.Display.FullAfter,
+	o := display.SendOptions{Mode: l.c.Display.Mode, Full: force == "full" || l.last == nil || p.Full(l.last, f.Idx), FullAfter: l.c.Display.FullAfter,
 		Chirp: l.chirp || l.rechirp && l.m.Overlay != nil}
 	f, sent, err := l.resend(ctx, draw, t, f, o)
+	if errors.Is(err, display.ErrAsleep) && ctx.Err() == nil {
+		l.owed, l.st.Err = force, waitsForWake
+		l.logSkip("send waits for the panel to wake", time.Time{})
+		return nil
+	}
+	l.skip, l.owed = "", ""
 	l.lastTry = time.Now()
 	if errors.Is(err, display.ErrNotMono) {
 		return err

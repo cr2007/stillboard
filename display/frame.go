@@ -70,6 +70,7 @@ type Frame struct {
 var (
 	ErrNotMono = errors.New("the display is not monochrome; stillboard v1 supports only monochrome displays")
 	ErrSize    = errors.New("the display size changed")
+	ErrAsleep  = errors.New("the panel sleeps; try again after it wakes")
 )
 
 // Prepare checks that img is pure black and white at the canvas size of s and encodes it for the panel.

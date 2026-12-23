@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
@@ -311,4 +313,41 @@ func sleepRun(t *testing.T, cfg string, script []sleepOp, seen map[string]bool) 
 		return "the last change was not on the panel"
 	}
 	return ""
+}
+
+// A sleeping panel that stays silent shows "not_found", also when no try ran yet; a wake clears it.
+func TestSleepSilentStatus(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.asleep = true
+		r.hooked()
+		d := &silentDisplay{fakeDisplay: r.d}
+		r.start(t, nil, d)
+		r.at(time.Minute)
+		d.silent.Store(true)
+		r.at(time.Minute + 2*time.Second)
+		if s := r.last(t); s.Link != "not_found" {
+			t.Fatalf("status %+v", s)
+		}
+		d.silent.Store(false)
+		r.d.setAsleep(false)
+		r.at(time.Minute + 4*time.Second)
+		if s := r.last(t); s.Link != "connected" || s.Err != "" {
+			t.Fatalf("status after the wake %+v", s)
+		}
+	})
+}
+
+// silentDisplay is a fakeDisplay whose Poll gives ErrNotFound while silent.
+type silentDisplay struct {
+	*fakeDisplay
+	silent atomic.Bool
+}
+
+func (d *silentDisplay) Poll() error {
+	if d.silent.Load() {
+		return ble.ErrNotFound
+	}
+	return nil
 }

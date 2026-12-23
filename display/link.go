@@ -35,7 +35,7 @@ const (
 	readTries = 3
 )
 
-// silentFor is how long the display can be silent: it sends a new advert each 60 s.
+// silentFor is how long the display can be silent: it sends a new advert each 60 s. See [Link.silentAfter].
 const silentFor = 3 * time.Minute
 
 // awakeFor is how long after a fresh advert a sleeping panel still takes a connect.
@@ -93,6 +93,9 @@ func NewLink(dir, lockPath string) *Link {
 	path := filepath.Join(dir, "display.json")
 	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(path), sleep: LoadSleep(path),
 		scan: ble.Scan, reports: make(chan buttons.Report, 64)}
+	if l.sleep > 0 {
+		l.hear() // the silent limit runs from the start: a sleeping panel that never wakes must show
+	}
 	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
 		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
 		if err != nil {
@@ -153,14 +156,22 @@ func (l *Link) sawAwake() {
 	l.seen.Store(&now)
 }
 
+// silentAfter is [silentFor], but a sleeping panel can miss one wake: at least 2 sleeps and 1 min.
+func (l *Link) silentAfter() time.Duration {
+	if l.sleep == 0 {
+		return silentFor
+	}
+	return max(silentFor, 2*l.sleep+time.Minute)
+}
+
 // Poll keeps the buttons read between sends. Call it every 1 s. A held link: it reads the advert data over the
 // link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it keeps the scan
-// on. It gives the scrubbed error of a scan that ended, and [ble.ErrNotFound] after [silentFor] with no advert.
+// on. It gives the scrubbed error of a scan that ended, and [ble.ErrNotFound] after [Link.silentAfter] with no advert.
 func (l *Link) Poll() error {
 	if l.dev == nil {
 		err := l.listen()
-		if t := l.heard.Load(); t != nil && time.Since(*t) > silentFor {
-			err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, errSilent))
+		if t, limit := l.heard.Load(), l.silentAfter(); t != nil && time.Since(*t) > limit {
+			err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, fmt.Errorf("no advert for %d min", limit/time.Minute)))
 		}
 		if err == nil && l.size.Buttons && !l.based && l.addr != "" && l.reads < readTries && time.Since(l.readAt) >= readEvery {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -184,8 +195,6 @@ func (l *Link) Poll() error {
 	}
 	return nil
 }
-
-var errSilent = errors.New("no advert for 3 min")
 
 // hear records a sign of the display. The monotonic clock stops in a suspend, so a wake does not look like a silence.
 func (l *Link) hear() {

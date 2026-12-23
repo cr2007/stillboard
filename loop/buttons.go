@@ -130,7 +130,7 @@ func (l *loop) poll() (woke bool) {
 		l.log.Printf("buttons: %v", err)
 	}
 	switch {
-	case errors.Is(err, ble.ErrNotFound) && l.st.Link == "connected":
+	case errors.Is(err, ble.ErrNotFound) && (l.st.Link == "connected" || l.st.Link == "idle"):
 		l.silent, l.st.Link, l.st.Err = true, "not_found", err.Error()
 	case err == nil && l.silent:
 		l.silent, l.st.Link, l.st.Err = false, "connected", ""

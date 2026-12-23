@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -207,6 +208,35 @@ func TestSleepFirstConnect(t *testing.T) {
 			t.Fatalf("Send = %v, address %q, %d opens", err, l.Address(), d.opens)
 		}
 	})
+}
+
+// The silent limit of a sleeping panel is max(3 min, 2 x sleep + 1 min); it also runs from the start of a run.
+func TestSleepSilentLimit(t *testing.T) {
+	for _, c := range []struct {
+		sleep, limit time.Duration
+		text         string
+	}{{30 * time.Second, 3 * time.Minute, "no advert for 3 min"}, {2 * time.Minute, 5 * time.Minute, "no advert for 5 min"}} {
+		synctest.Test(t, func(t *testing.T) {
+			linkHome(t)
+			dir := t.TempDir()
+			if err := SaveSize(filepath.Join(dir, "display.json"), DefaultSize, c.sleep); err != nil {
+				t.Fatal(err)
+			}
+			d := &linkFake{adverts: make(chan ble.Found)}
+			l := NewLink(dir, "")
+			defer l.Close()
+			l.scan = d.scan
+			time.Sleep(c.limit)
+			if err := l.Poll(); err != nil {
+				t.Fatalf("sleep %v: Poll at the limit = %v", c.sleep, err)
+			}
+			time.Sleep(time.Second)
+			if err := l.Poll(); !errors.Is(err, ble.ErrNotFound) || !strings.Contains(err.Error(), c.text) {
+				t.Fatalf("sleep %v: Poll after %v = %v, want %q", c.sleep, c.limit, err, c.text)
+			}
+			synctest.Wait()
+		})
+	}
 }
 
 // Poll counts no baseline read while the panel is asleep. After one at a wake, the panel still counts as awake, so a

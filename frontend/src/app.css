@@ -199,7 +199,9 @@ html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
 .saved { font: 600 var(--text-xs)/1.2 var(--font-body); padding: var(--space-3xs) var(--space-xs); background: var(--color-ink); color: var(--color-paper); opacity: 0; transition: opacity 140ms var(--ease-out); }
 .saved[data-on] { opacity: 1; transition-duration: 220ms; }
 .saved[data-tone="error"] { flex-basis: 100%; overflow-wrap: anywhere; background: none; color: var(--color-ink); font: 600 var(--text-xs)/1.3 var(--font-body); margin-bottom: var(--space-xs); }
+/* an empty mark keeps the line of its text: the first save does not move the group */
 .saved:empty { visibility: hidden; }
+.saved:empty::before { content: "\a0"; }
 
 .views { list-style: none; margin: 0; padding: 0; display: grid; }
 /* before the script runs, the view list keeps the size of its five rows (32 px each) */
@@ -285,6 +287,7 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 /* a narrow window or a large zoom: one column, the state on top */
 @media (max-width: 45rem) {
   .rail { grid-template-columns: minmax(0, 1fr); }
+  .facts { grid-template-columns: minmax(0, 1fr) 7em; } /* the mode is short: the battery line, with Low and its age, does not wrap */
   .state { grid-row: auto; justify-content: start; }
   .actions { grid-column: auto; margin-top: var(--space-md); } /* facts 12 px apart, actions 40 px below: a 3x gap reads as a new group */
 }

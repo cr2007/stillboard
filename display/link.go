@@ -396,12 +396,6 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		_ = dev.Close()
 		return errNoKey
 	}
-	if found.Address != "" { // only now: a display that refuses us can be the display of another person
-		l.addr = found.Address
-	}
-	if found.Name != "" {
-		l.name = found.Name
-	}
 	l.hear()
 	// Step 3: read the advert of the connect for the reboot flag and the battery.
 	l.dev = dev
@@ -412,7 +406,15 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	// Step 4: read the device config and set the upload options from it. Config also sets the session timeout.
 	cfg, err := dev.Config()
 	if err != nil {
-		return err
+		return ble.Redact(err, found) // scrub does not know this display
+	}
+	// only now: a display that refuses us can be the display of another person, and with no key the config read is the
+	// first call that it can refuse
+	if found.Address != "" {
+		l.addr = found.Address
+	}
+	if found.Name != "" {
+		l.name = found.Name
 	}
 	caps, err := cfg.Capabilities()
 	if err != nil {

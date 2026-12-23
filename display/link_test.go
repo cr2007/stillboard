@@ -27,6 +27,7 @@ type linkFake struct {
 	cfg        []byte
 	found      ble.Found
 	openErr    error
+	cfgErr     error
 	updateErrs []error // returned by Update in order; nil means success
 	buzzErr    error
 
@@ -67,9 +68,14 @@ func (d *linkFake) scan(ctx context.Context, fn func(ble.Found)) error {
 	}
 }
 
-func (d *linkFake) Config() (*config.Config, error) { return config.Parse(d.cfg, false) }
-func (d *linkFake) BytesSent() uint64               { return d.bytes }
-func (d *linkFake) Close() error                    { d.calls = append(d.calls, "close"); return nil }
+func (d *linkFake) Config() (*config.Config, error) {
+	if d.cfgErr != nil {
+		return nil, d.cfgErr
+	}
+	return config.Parse(d.cfg, false)
+}
+func (d *linkFake) BytesSent() uint64 { return d.bytes }
+func (d *linkFake) Close() error      { d.calls = append(d.calls, "close"); return nil }
 
 // SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
 func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
@@ -420,23 +426,31 @@ func TestChirp(t *testing.T) {
 	}
 }
 
-// The first connect finds the display of another person, and its key refuses us. The link is not pinned to it: the next
-// connect takes the only display in range.
+// The first connect finds the display of another person, which refuses us at the open or, on a link with no key, at the
+// config read. The link is not pinned to it: the next connect takes the only display in range.
 func TestNoPinOnFailedConnect(t *testing.T) {
-	l, d, _ := linkNew(t)
 	const other = "1A2B3C4D-0000-4000-8000-00805F9B34FB" // an address on macOS
-	d.found.Address, d.found.Name = other, "Other board"
-	d.openErr = fmt.Errorf("open %s (Other board): %w", other, opendisplay.ErrAuthRequired)
-	_, err := l.Send(t.Context(), linkFrame(), linkPer)
-	if !errors.Is(err, opendisplay.ErrAuthRequired) || strings.Contains(err.Error(), other) || strings.Contains(err.Error(), "Other") {
-		t.Fatalf("Send = %v, want the refusal with no address and no name", err)
-	}
-	if l.Address() != "" || l.Name() != "" {
-		t.Fatal("the link keeps the display that refused it")
-	}
-	d.openErr, d.found.Address = nil, linkAddr
-	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Address() != linkAddr {
-		t.Fatalf("send to the own display: %v", err)
+	refusal := fmt.Errorf("open %s (Other board): %w", other, opendisplay.ErrAuthRequired)
+	for _, c := range []struct {
+		name            string
+		openErr, cfgErr error
+	}{{"open", refusal, nil}, {"config read", nil, refusal}} {
+		t.Run(c.name, func(t *testing.T) {
+			l, d, _ := linkNew(t)
+			d.found.Address, d.found.Name = other, "Other board"
+			d.openErr, d.cfgErr = c.openErr, c.cfgErr
+			_, err := l.Send(t.Context(), linkFrame(), linkPer)
+			if !errors.Is(err, opendisplay.ErrAuthRequired) || strings.Contains(err.Error(), other) || strings.Contains(err.Error(), "Other") {
+				t.Fatalf("Send = %v, want the refusal with no address and no name", err)
+			}
+			if l.Address() != "" || l.Name() != "" {
+				t.Fatal("the link keeps the display that refused it")
+			}
+			d.openErr, d.cfgErr, d.found.Address = nil, nil, linkAddr
+			if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Address() != linkAddr {
+				t.Fatalf("send to the own display: %v", err)
+			}
+		})
 	}
 }
 

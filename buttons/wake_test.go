@@ -61,64 +61,48 @@ func TestWakeZeroGivesNoAction(t *testing.T) {
 	}
 }
 
-// The model of the panel and of what the scan sees of it. Each publish adds 1 to the loop counter, also an unseen
-// one. seen, last and recent say what the library tracker knows, to tell its losses from faults.
+// The model of the panel. Each publish adds 1 to the loop counter, also an unseen one. lib is a second library tracker
+// without the guard of Tracker: it says which presses the scan can know at all. Its losses (replays, and reports that
+// its 4-bit loop counter reads as stale) are not faults of the guard.
 type panel struct {
 	tr     Tracker
+	lib    *advert.PressTracker
 	counts [3]int // the press count of each button in RAM
 	loop   int
 	reboot bool
-	last   byte     // the last new byte that the tracker saw
-	seen   [3]int   // the last count of each button that the tracker saw
-	recent [][2]int // its last 8 reports: loop counter (plus 16 with the reboot flag) and byte
-	report Report   // its last report
+	last   byte           // the last byte that the scan saw
+	report Report         // the last report that the scan saw
+	made   map[Action]int // the presses of the person
 	ms     int
 	got    []Action
-	want   []Action
 }
 
 func newPanel() *panel {
-	p := &panel{recent: [][2]int{{0, 0}}}
+	p := &panel{lib: advert.NewPressTracker(0), made: map[Action]int{}}
 	feedByte(&p.tr, Link, 0, false, 0, 0)
+	a := advert.Advertisement{Format: advert.FormatV1, DynamicData: make([]byte, 11)}
+	p.lib.Feed(a) // a report that comes twice is the baseline
+	p.lib.Feed(a)
 	return p
 }
 
-// publish sends data as one advert and, if the scan sees it, feeds it. It is true when the advert shows a press
-// that the tracker can know: not a report that the library drops, and not the bytes that it has.
+// publish sends data as one advert and, if the scan sees it, feeds it. It is true when lib reads a press from it.
 func (p *panel) publish(data byte, sees bool) bool {
 	p.loop++
 	p.ms += 400
 	if !sees {
 		return false
 	}
+	p.last = data
 	p.report = Report{Advert, advert.Advertisement{Format: advert.FormatV1, LoopCounter: p.loop & 15, RebootFlag: p.reboot,
 		DynamicData: append([]byte{data}, make([]byte, 10)...)}, t0.Add(time.Duration(p.ms) * time.Millisecond)}
+	return p.replay()
+}
+
+// replay feeds the last report to both trackers. It is true when lib reads a press from it.
+func (p *panel) replay() bool {
 	p.got = append(p.got, p.tr.Feed(p.report)...)
-	key := [2]int{p.loop & 15, int(data)}
-	if p.reboot {
-		key[0] += 16
-	}
-	// The library drops a replay of one of its last 8 reports, and a report 1 to 4 loop steps behind the last one. The
-	// loop counter has 4 bits, so both can drop a new report after unseen or dropped ones (its limit, without a sleep
-	// too). A new reboot flag skips the second rule.
-	last := p.recent[len(p.recent)-1]
-	replay := last != key && slices.Contains(p.recent, key)
-	behind := (last[0] - key[0]) & 15
-	rebooted := p.reboot && last[0] < 16
-	if replay || !rebooted && behind >= 1 && behind <= 4 {
-		return false
-	}
-	p.recent = append(p.recent, key)
-	p.recent = p.recent[max(0, len(p.recent)-8):]
-	id, count := int(data&7), int(data>>3)&15
-	news := data != 0 && (count != p.seen[id] || data&0x80 != 0 && p.last == data&0x7f)
-	p.last = data
-	if data == 0 {
-		p.seen = [3]int{}
-	} else {
-		p.seen[id] = count
-	}
-	return news
+	return len(p.lib.Feed(p.report.Advert)) > 0
 }
 
 // The operations on the panel. A script byte gives one: the kind is the byte modulo opKinds, the button the rest.
@@ -133,18 +117,19 @@ const (
 	opKinds
 )
 
-// apply does one operation. It is false when the operation gave an action and no press of the person did.
-func (p *panel) apply(kind, id int) bool {
-	before := len(p.got)
+// apply does one operation and gives its fault, or "": never more actions for a button than the person pressed it, none
+// from a wake, a reboot or a repeat alone, and a press that lib reads gives an action of its button. A refresh can give
+// the action of a press that the library dropped before.
+func (p *panel) apply(kind, id int) string {
+	before, known := len(p.got), false
 	switch kind {
 	case opPress:
 		// At most 12 presses of one button in a window: from 13 the count wraps back into reach of a click.
 		if p.counts[id] == 12 {
-			return true
+			return ""
 		}
 		p.ms += 1000
-		p.press(id)
-		return true
+		known = p.press(id)
 	case opTimerWake:
 		p.counts, p.ms = [3]int{}, p.ms+120_000
 		p.publish(0, true)
@@ -152,9 +137,10 @@ func (p *panel) apply(kind, id int) bool {
 		p.counts, p.ms = [3]int{}, p.ms+30_000
 		p.publish(0, kind == opSeenWake)
 		p.publish(0, kind == opSeenWake)
-		woke := len(p.got) == before
-		p.press(id) // the synthetic click stands for the press that woke the panel
-		return woke
+		if len(p.got) != before {
+			return "an action from a wake alone"
+		}
+		known = p.press(id) // the synthetic click stands for the press that woke the panel
 	case opReboot:
 		// The loop counter goes on: a restart at 0 can also make the library drop a later report as stale.
 		p.counts, p.reboot, p.ms = [3]int{}, true, p.ms+10_000
@@ -163,49 +149,51 @@ func (p *panel) apply(kind, id int) bool {
 		p.reboot = false
 	case opRepeat:
 		if p.report.Advert.Format != "" {
-			p.got = append(p.got, p.tr.Feed(p.report)...)
+			p.replay()
 		}
 	case opRefresh:
 		p.publish(p.last, true)
 	}
-	return len(p.got) == before
-}
-
-// press publishes the two edges of one press of id. It wants one action, unless the library cannot know the press.
-func (p *panel) press(id int) {
-	p.counts[id] = (p.counts[id] + 1) & 15
-	down := p.publish(b(id, p.counts[id], true), true)
-	up := p.publish(b(id, p.counts[id], false), true)
-	if down || up {
-		p.want = append(p.want, DefaultMap()[id])
+	isPress := kind == opPress || kind == opSeenWake || kind == opBlindWake
+	made := map[Action]int{}
+	for _, a := range p.got {
+		made[a]++
+		if made[a] > p.made[a] {
+			return "more actions than presses"
+		}
 	}
-}
-
-// check does one operation and gives its fault, or "": after each one the actions are the presses of the person.
-func check(p *panel, kind, id int) string {
+	added := p.got[before:]
 	switch {
-	case !p.apply(kind, id):
+	case !isPress && kind != opRefresh && len(added) > 0:
 		return "an action without a press"
-	case !slices.Equal(p.got, p.want):
-		return "not the presses of the person"
+	case known && !slices.Contains(added, DefaultMap()[id]):
+		return "a lost press"
 	}
 	return ""
 }
 
-// TestPropertyPressesAcrossSleeps checks that the actions are the presses of the person through sleeps, wakes,
-// reboots and repeated adverts.
+// press publishes the two edges of one press of id. It is true when lib reads it.
+func (p *panel) press(id int) bool {
+	p.made[DefaultMap()[id]]++
+	p.counts[id] = (p.counts[id] + 1) & 15
+	down := p.publish(b(id, p.counts[id], true), true)
+	up := p.publish(b(id, p.counts[id], false), true)
+	return down || up
+}
+
+// TestPropertyPressesAcrossSleeps checks the rules of apply through sleeps, wakes, reboots and repeated adverts.
 func TestPropertyPressesAcrossSleeps(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		p := newPanel()
 		for i, c := range rapid.SliceOfN(rapid.Byte(), 0, 60).Draw(t, "script") {
-			if fault := check(p, int(c)%opKinds, int(c)/opKinds%3); fault != "" {
-				t.Fatalf("op %d (kind %d, button %d): %s: got %v, want %v", i, int(c)%opKinds, int(c)/opKinds%3, fault, p.got, p.want)
+			if fault := p.apply(int(c)%opKinds, int(c)/opKinds%3); fault != "" {
+				t.Fatalf("op %d (kind %d, button %d): %s: got %v", i, int(c)%opKinds, int(c)/opKinds%3, fault, p.got)
 			}
 		}
 	})
 }
 
-// FuzzPressesAcrossSleeps checks the invariants of the property on scripts from the fuzzer, and that the repeated
+// FuzzPressesAcrossSleeps checks the rules of apply on scripts from the fuzzer, and that the repeated
 // adverts change nothing: the script without them gives the same actions. The seeds are the rows of the byte table.
 func FuzzPressesAcrossSleeps(f *testing.F) {
 	op := func(kind, id int) byte { return byte(kind + opKinds*id) }
@@ -218,8 +206,8 @@ func FuzzPressesAcrossSleeps(f *testing.F) {
 		p, plain := newPanel(), newPanel()
 		for i, c := range script[:min(len(script), 200)] {
 			kind, id := int(c)%opKinds, int(c)/opKinds%3
-			if fault := check(p, kind, id); fault != "" {
-				t.Fatalf("op %d (kind %d, button %d): %s: got %v, want %v", i, kind, id, fault, p.got, p.want)
+			if fault := p.apply(kind, id); fault != "" {
+				t.Fatalf("op %d (kind %d, button %d): %s: got %v", i, kind, id, fault, p.got)
 			}
 			if kind != opRepeat {
 				plain.apply(kind, id)

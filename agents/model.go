@@ -29,7 +29,7 @@ type Model struct {
 	Counts          [3]int    // index NeedsYou, Done, Working
 	Rows            []Row     // in draw order
 	Overlay         *Agent    // the needs_input agent to show, nil for none
-	MoreNeedYou     int       // other agents that pass the overlay rule
+	MoreNeedYou     int       // the other agents in Counts[NeedsYou] when there is an overlay: the line matches the tile
 	Last            *Agent    // the agent with the newest known StateAt, nil when there is none
 	NextHold        time.Time // the earliest time a held agent passes Hold; zero when no agent waits for it
 	Page            int       // the board page to show, 0 for page 1; the painter wraps it round (see Page)
@@ -181,7 +181,6 @@ func Build(list []Agent, now time.Time) Model {
 	// Step 3: count the agents and pick the overlay agent, Last and NextHold.
 	m.dup = map[string]int{}
 	var unknown *Agent // an eligible needs_input agent with no time, used only when no known one passes
-	eligible := 0
 	for i := range list {
 		a := &list[i]
 		m.dup[a.label()]++
@@ -196,7 +195,6 @@ func Build(list []Agent, now time.Time) Model {
 		}
 		waits, held := needsInput(*a, now)
 		if waits && !held {
-			eligible++
 			switch {
 			case a.StateAt == 0:
 				if unknown == nil || a.Window < unknown.Window {
@@ -218,8 +216,8 @@ func Build(list []Agent, now time.Time) Model {
 	if m.Overlay == nil {
 		m.Overlay = unknown
 	}
-	if eligible > 0 {
-		m.MoreNeedYou = eligible - 1
+	if m.Overlay != nil {
+		m.MoreNeedYou = m.Counts[NeedsYou] - 1 // the same count as the tile, so the line changes only with the tile
 	}
 	m.Working = m.Counts[Working]
 	return m

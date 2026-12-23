@@ -230,6 +230,28 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await bad.page.getByRole("region", { name: "Views" }).getByText("Saved", { exact: true }).waitFor();
   await eventually(async () => expect(await note.count()).toBe(0));
   await bad.ctx.close();
+
+  // Step 9: a redraw of the views keeps a refused value with its error: a saved view, a saved key, a new view on the display.
+  const kept = await open(browser, site.url);
+  const days = kept.page.getByLabel("Pushed in the last"), fetchAt = kept.page.locator("#fetch-at");
+  await days.fill("999");
+  await days.blur();
+  await fetchAt.fill("");
+  await fetchAt.blur();
+  /** refused checks that both fields hold what was refused. */
+  const refused = async () => expect([await days.inputValue(), await fetchAt.inputValue()]).toEqual(["999", ""]);
+  await kept.page.getByRole("checkbox", { name: "Stocks" }).check();
+  await kept.page.getByRole("button", { name: "Show Stocks now" }).waitFor();
+  await kept.page.waitForTimeout(300); // the second draw of a view save comes after the first; the error mark stays
+  await refused();
+  await kept.page.locator("#stock-key").fill("demo-key");
+  await kept.page.getByRole("button", { name: "Save key" }).click();
+  await kept.page.getByText("Key set").waitFor();
+  await refused();
+  await kept.page.evaluate(() => (window as unknown as Fake).fake.set({ View: "stocks" }));
+  await kept.page.getByRole("button", { name: "Show Agents now" }).waitFor();
+  await refused();
+  await kept.ctx.close();
 });
 
 // A failed save puts the control back and shows the error as Go sends it, with "Not saved:" once in front. A later

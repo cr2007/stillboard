@@ -183,7 +183,7 @@ function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, 
   save(el, change);
   queue(async () => {
     cfg = await Service.config().catch(() => cfg);
-    renderViews();
+    renderViews(true);
   });
 }
 
@@ -367,7 +367,7 @@ async function setKey(b: HTMLButtonElement, key: string) {
     await Service.setStockKey(key);
     keyIn.value = "";
     keySet = !!key.trim();
-    renderViews();
+    renderViews(true);
     mark(keyIn, key ? "Saved" : "Removed");
   } catch (e) {
     mark(keyIn, failed(e), true);
@@ -590,7 +590,7 @@ export function startSettings(first: { cfg: Config; path: string; login: boolean
 export function viewMoved(name: string) {
   onDisplay = name;
   viewKnown = true;
-  if (cfg) renderViews();
+  if (cfg) renderViews(true);
 }
 
 // Until the first answer of Go, the views list shows its rows in the default order, so the form keeps its size

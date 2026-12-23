@@ -558,9 +558,7 @@ func (l *loop) logSkip(reason string, until time.Time) {
 }
 
 // settle records that no frame waits, and that the next tuios event logs again.
-func (l *loop) settle() {
-	l.waiting, l.chirp, l.tickWait, l.heard, l.owed = false, false, false, false, ""
-}
+func (l *loop) settle() { l.waiting, l.chirp, l.tickWait, l.heard = false, false, false, false }
 
 // send sends f, painted at t with the agent rows of the mashup at at, with a full refresh when force is "full". Its
 // only error is ErrNotMono from a paint at a new size. A sleeping panel keeps the frame waiting, with no failed try.

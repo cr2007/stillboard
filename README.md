@@ -200,8 +200,22 @@ The stock key is not in `config.json`. It is in `stocks.key` (see "The stock key
 | `display.refresh_gap_s` | `30` | 0 to 3600 | Minimum seconds between two sends. |
 | `display.full_after` | `5` | 0 to 100 | Partial refreshes in a row before a full refresh. |
 | `display.full_share` | `0.2` | 0 to 1 | Share of changed pixels above which stillboard does a full refresh. |
+| `display.tick_min` | `5` | 5 to 60 | Minutes between two updates of the times on the board, while an agent works or waits. A change does not wait for it. |
 | `board.mask_secrets` | `true` | `true` or `false` | Hide secrets in commands on the board. |
 | `app.theme` | `"system"` | `"light"`, `"dark"` or `"system"` | The theme of the app window. `system` follows the desktop. |
+
+## A panel that sleeps
+
+A battery panel can deep sleep between frames. The panel config sets this: `power_mode` 1 and
+`deep_sleep_time_seconds` above 0. stillboard reads these values from the panel; `config.json` has no setting for them.
+
+- A frame waits until the panel wakes and advertises. The wait is not a failed send. A new frame can then take one
+  sleep time more.
+- Send now, a chirp and a volume change need an awake panel. A button press wakes it.
+- A quit or a crash while the panel sleeps sends no "stopped" line. The panel keeps its last frame.
+- "Not found" shows after 2 sleeps (each `deep_sleep_time_seconds` plus `sleep_timeout_ms`) and 1 minute with no
+  advert, and not before 3 minutes.
+- Use `display.mode` `per_update`. An open link in `held` mode keeps the panel awake.
 
 ## Privacy
 

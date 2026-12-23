@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/lock"
 )
 
@@ -222,4 +223,19 @@ func TestChildPath(t *testing.T) {
 	if p, err := childPath("/home/u/stillboard-1.0-x86_64.AppImage", "/tmp/.mount_stillbXYZ", bad); err == nil || p != "" {
 		t.Fatalf("no exe: %q %v", p, err)
 	}
+}
+
+// A sleeping panel cannot take the stop frame: the child tries once, and does not wait out its time.
+func TestCrashAsleepTriesOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := rig{fails: 1 << 30}
+		d := r.deps(time.Now())
+		d.Wait = Wait
+		send := d.Send
+		d.Send = func(at time.Time) error { _ = send(at); return display.ErrAsleep }
+		from := time.Now()
+		if code := Watch(strings.NewReader(""), d); code != 1 || r.sends.Load() != 1 || time.Since(from) != 0 {
+			t.Fatalf("code %d, %d sends after %v; want 1, 1, 0s", code, r.sends.Load(), time.Since(from))
+		}
+	})
 }

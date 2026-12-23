@@ -25,7 +25,7 @@ func TestSizeFile(t *testing.T) {
 		t.Errorf("missing file: %+v, want DefaultSize", got)
 	}
 	for _, want := range []Size{{Width: 400, Height: 300, Rotation: 90}, {Width: 1, Height: 1}, {Width: 4000, Height: 4000, Rotation: 270}} {
-		if err := SaveSize(path, want); err != nil {
+		if err := SaveSize(path, want, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 		if got := LoadSize(path); got != want {

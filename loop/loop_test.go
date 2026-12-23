@@ -42,6 +42,30 @@ type fakeDisplay struct {
 	deaf   bool // a chirp with a frame fails
 	volume []int
 	actErr error // Chirp and SetVolume fail with actErr
+
+	asleep  bool          // Send, Chirp and SetVolume give ErrAsleep
+	nap     *display.Size // the next Send changes the size to this, returns ErrSize and falls asleep
+	sleep   time.Duration // SleepTime
+	refused int           // Sends that found the panel asleep
+}
+
+func (d *fakeDisplay) Awake() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return !d.asleep
+}
+
+func (d *fakeDisplay) SleepTime() time.Duration {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.sleep
+}
+
+// setAsleep puts the panel to sleep or wakes it.
+func (d *fakeDisplay) setAsleep(v bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.asleep = v
 }
 
 func (d *fakeDisplay) Name() string    { return "Board1A2B" }
@@ -50,6 +74,9 @@ func (d *fakeDisplay) Address() string { return "AA:BB:CC:DD:EE:FF" }
 func (d *fakeDisplay) Chirp(context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.asleep {
+		return display.ErrAsleep
+	}
 	d.chirps++
 	return d.actErr
 }
@@ -69,6 +96,16 @@ func (d *fakeDisplay) Size() display.Size {
 
 func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendOptions) (display.Sent, error) {
 	d.mu.Lock()
+	if d.asleep {
+		d.refused++
+		d.mu.Unlock()
+		return display.Sent{}, display.ErrAsleep
+	}
+	if d.nap != nil {
+		d.size, d.nap, d.asleep = *d.nap, nil, true
+		d.mu.Unlock()
+		return display.Sent{}, display.ErrSize
+	}
 	first := len(d.sends) == 0
 	d.sends = append(d.sends, fakeSend{time.Since(d.t0), o, f.Idx.Bounds().Size()})
 	block, err := d.block, d.err

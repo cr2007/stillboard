@@ -17,6 +17,7 @@ type names, so they stay right when lines move.
 | Model | the last built model `m`, the model of the shown frame `shown` | `loop` struct |
 | Buttons | tracker counts, last focus press, board page | `presses`, `buttons.Tracker` |
 | Link | closed (scan runs), or open (held mode, or during a send) | `display.Link` |
+| Sleep | the panel sleeps or not; awake or not; `owed` (the force of a send that waits for the wake) | `Link.Awake`, `loop` struct |
 
 ## Events
 
@@ -31,9 +32,9 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass; commands that wait join in one pass | `Run`, `loop.commandsFrom` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
-| poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass. With no advert and no connect for 3 min the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
+| poll (1 s) | reads the buttons over a held link, or keeps the scan on. A pass only when the panel woke and a frame waits. With no advert and no connect for the silent limit the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
 | quit (ctx ends) | the stop frame, with new tries for 45 s, then Run returns | `Run`, `loop.stopAt` |
-| send result | ok, failed try, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
+| send result | ok, failed try, ErrAsleep, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
 
 ## Transitions of a pass
 
@@ -46,7 +47,25 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 6. Send when `sendAt` passed and the retry is ready, or at once on force (`loop.pass`).
 7. Send ok: record the frame, clear the retry, settle (`loop.send`).
 8. Send failed: `Fails`+1; tries 1 and 2 retry 10 s after the end of the try; the 3rd ends the round (`Retry.Failed`).
-9. ErrSize: paint again at the new size, send again with Full, in the same try (`loop.resend`).
+9. ErrSize: paint again at the new size, send again with Full, in the same try (`loop.resend`). When that send gives
+   ErrAsleep, the last frame is not the panel frame any more: the next one goes in full.
+10. ErrAsleep: no try counts and `lastTry` stays. The frame and its chirp wait, and a forced "send" or "full" stays
+    in `owed`. The wake runs a pass (`loop.send`, `loop.poll`).
+
+## A sleeping panel
+
+The panel sleeps when its config has `power_mode` 1 and `deep_sleep_time_seconds` above 0 (`display.sleepTime`).
+`display.json` keeps the sleep time and the awake hold, so the first connect of a run also waits (`SaveSize`, `LoadSleep`).
+
+| Rule | Code |
+|---|---|
+| Awake: the panel does not sleep, a link is open, or a fresh (not cached) advert is less than 5 s old. | `Link.Awake` |
+| No scan stop and no connect for a panel that is not awake. | `Link.connect` |
+| A link that was open a moment ago counts as awake: a chirp on a held link, a lost link in an upload, ErrSize, and the button baseline read. | `Link.fresh`, `Link.Send`, `Link.connect`, `Link.Poll` |
+| The poll counts no baseline read on ErrAsleep. | `Link.Poll` |
+| The silent limit is the larger of 3 min and 2 x (sleep + `sleep_timeout_ms`) + 1 min. It also runs from the start of a run. | `Link.silentAfter`, `NewLink` |
+| The stop frame goes only to an awake panel. Else the log says so, Run returns nil, and the watchdog tries once. | `loop.stopTry`, `loop.stopAt`, `watchdog.Watch` |
+| Held mode with a sleeping panel gets one warning. | `loop.warnHeld` |
 
 ## A sleeping panel
 

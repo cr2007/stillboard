@@ -49,6 +49,7 @@ type Display struct {
 	RefreshGapS int     `json:"refresh_gap_s"` // the shortest time between two sends in seconds, 0 to 3600
 	FullAfter   int     `json:"full_after"`    // a full refresh after this many partial ones, 0 to 100 (0: never)
 	FullShare   float64 `json:"full_share"`    // a change of more than this share of pixels gets a full refresh
+	TickMin     int     `json:"tick_min"`      // the minutes between two updates of the times, 5 to 60
 }
 
 // App holds the settings of the desktop app.
@@ -66,7 +67,7 @@ func Default() Config {
 	return Config{
 		Views:   defaultViews(),
 		Alerts:  Alerts{Chirp: true, GapMin: 5, Volume: 10},
-		Display: Display{Mode: "per_update", RefreshGapS: 30, FullAfter: 5, FullShare: 0.2},
+		Display: Display{Mode: "per_update", RefreshGapS: 30, FullAfter: 5, FullShare: 0.2, TickMin: 5},
 		Board:   Board{MaskSecrets: true},
 		App:     App{Theme: "system"},
 	}
@@ -224,6 +225,8 @@ func Parse(b []byte) (Config, error) {
 		return Config{}, fmt.Errorf("config: display.refresh_gap_s must be 0 to 3600")
 	case c.Display.FullAfter < 0 || c.Display.FullAfter > 100:
 		return Config{}, fmt.Errorf("config: display.full_after must be 0 to 100")
+	case c.Display.TickMin < 5 || c.Display.TickMin > 60:
+		return Config{}, fmt.Errorf("config: display.tick_min must be 5 to 60")
 	case c.Alerts.GapMin != 1 && c.Alerts.GapMin != 5 && c.Alerts.GapMin != 10:
 		return Config{}, fmt.Errorf("config: alerts.gap_min must be 1, 5 or 10")
 	case c.Display.FullShare < 0 || c.Display.FullShare > 1:

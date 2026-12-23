@@ -226,21 +226,27 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, capped bool, now tim
 	y += vs.LineHeight + 10
 	// Step 2: paint the tiles of the open PRs, issues and stars.
 	tiles := screen.Columns(image.Rect(box.Min.X, y, box.Max.X, y+58), 3, screen.GapMedium)
-	for i, t := range []struct {
+	sums := []struct {
 		l string
 		n int
 		g icons.Glyph
-	}{{"OPEN PRS", prs, icons.PullRequest}, {"ISSUES", issues, icons.Issue}, {"STARS", stars, icons.Star}} {
+	}{{"OPEN PRS", prs, icons.PullRequest}, {"ISSUES", issues, icons.Issue}, {"STARS", stars, icons.Star}}
+	if tiles[0].Dx() < 150 {
+		sums[0].l = "PRS"
+	}
+	labels := true // no tile shows its word when one word would meet its number, so the three tiles stay alike
+	for i, t := range sums {
+		labels = labels && 12+18+6+screen.LabelBase.Width(t.l)+8+screen.ValueSmall.Width(fmt.Sprint(t.n))+12 <= tiles[i].Dx()
+	}
+	for i, t := range sums {
 		r := tiles[i]
 		c.StrokeRounded(r, 10)
 		n := fmt.Sprint(t.n)
 		c.Text(r.Max.X-12-screen.ValueSmall.Width(n), r.Min.Y+14, screen.ValueSmall, n)
-		l := t.l
-		if tiles[0].Dx() < 150 && l == "OPEN PRS" {
-			l = "PRS"
-		}
 		icons.DrawGlyph(c, r.Min.X+12, r.Min.Y+(r.Dy()-18)/2, 18, t.g)
-		c.Text(r.Min.X+12+18+6, r.Min.Y+21, screen.LabelBase, l)
+		if labels {
+			c.Text(r.Min.X+12+18+6, r.Min.Y+21, screen.LabelBase, t.l)
+		}
 	}
 	// Step 3: paint the rows that fit.
 	y += 58 + 16

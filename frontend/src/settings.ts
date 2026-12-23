@@ -209,8 +209,7 @@ function renderViews(own = false) {
       const name = NAMES[v.name] ?? v.name, has = built.includes(v.name), shown = onDisplay === v.name;
       // static markup only: names go in through dataset and textContent, never through HTML
       li.innerHTML = `<label class="check"><input type="checkbox"><svg class="ico" aria-hidden="true"><use></use></svg><span></span></label>
-        <span class="views__acts"><button class="link" type="button">Show</button></span>
-        <span class="views__note"></span>`;
+        <span class="views__acts"><button class="link" type="button">Show</button><span class="views__note"></span></span>`;
       li.prepend(grip(v.name, name));
       const box = li.querySelector("input")!, show = li.querySelector<HTMLButtonElement>(".views__acts button")!;
       box.dataset.key = `${v.name}-on`;

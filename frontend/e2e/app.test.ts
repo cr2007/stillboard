@@ -77,6 +77,17 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   expect(await dead.page.evaluate(() => document.documentElement.dataset.link)).toBe("idle");
   expect(await dead.page.getByRole("button", { name: "Try again" }).isHidden()).toBe(true);
   await dead.ctx.close();
+
+  // Step 4: the first connect brings the display name into the rail and moves no fact.
+  const idle = await open(browser, site.url, "nobar&data=empty", undefined, false);
+  await idle.page.locator("#st-conn", { hasText: "Not connected" }).waitFor();
+  await idle.page.evaluate(() => document.fonts.ready.then(() => {}));
+  const tops = () => idle.page.locator(".facts > div").evaluateAll((ds) => ds.map((d) => d.getBoundingClientRect().y));
+  const before = await tops();
+  await idle.page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "connected", Name: "OD-desk" }));
+  await idle.page.getByText("OD-desk").waitFor();
+  expect(await tops()).toEqual(before);
+  await idle.ctx.close();
 });
 
 // The loop reads a press only between passes, so a press waits up to 100 s before the window calls it lost.
@@ -106,8 +117,11 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   const { ctx, page } = await open(browser, site.url);
   const display = page.getByRole("region", { name: "Display" });
   // Step 1: a radio saves and the rail shows the new mode. The radio input lies over its label: force skips that check.
+  const height = () => display.evaluate((e) => e.getBoundingClientRect().height);
+  const unsaved = await height();
   await display.getByRole("radio", { name: "Held link" }).check({ force: true });
   await display.getByText("Saved", { exact: true }).waitFor();
+  expect(await height()).toBe(unsaved); // the first "Saved" of a group does not move it
   await eventually(async () => expect(await page.locator("#st-mode").textContent()).toMatch(/held/i));
   // Step 2: a value out of range shows its error by its field, in the unit shown, and keeps what was typed.
   const gap = page.getByLabel("Wait between updates", { exact: true });
@@ -278,10 +292,13 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   const show = page.getByRole("button", { name: "Show Stocks now" });
   await show.waitFor();
   // a press shows at once that it was heard, as the display takes seconds; the focus stays on the button
+  const heights = () => list.getByRole("listitem").evaluateAll((ls) => ls.map((l) => l.getBoundingClientRect().height));
+  const rest = await heights();
   await show.click();
   expect(await show.textContent()).toBe("Showing");
   expect(await show.getAttribute("aria-disabled")).toBe("true");
   await eventually(async () => expect(await page.locator('[data-key="stocks-on"]').locator("xpath=ancestor::li").textContent()).toContain("On the display"), 5000);
+  expect(await heights()).toEqual(rest); // the note takes the place of Show: no row below it moves
   await page.getByRole("button", { name: "Show Agents now" }).click();
   await eventually(async () => expect(await show.isVisible()).toBe(true), 5000);
   await on.uncheck();
@@ -435,9 +452,12 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   expect(await key.inputValue()).toBe("");
   expect(await page.content()).not.toContain("demo-key");
   await eventually(async () => expect(await fetch.isEnabled()).toBe(true));
+  const time = () => page.locator("#fetch-at").evaluate((e) => e.getBoundingClientRect().width);
+  const wide = await time();
   await fetch.click();
   const resting = stocks.getByRole("button", { name: "Asked, wait 1 min" });
   await resting.waitFor();
+  expect(await time()).toBe(wide); // the longer label does not resize the field beside it
   expect(await resting.isDisabled()).toBe(true); // one press a minute: each press asks once per ticker
   // Remove key asks once: Cancel has the focus and Escape cancels; Remove removes it
   await stocks.getByRole("button", { name: "Remove key" }).click();
@@ -633,5 +653,15 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
     }),
   );
   expect(lines.filter((l) => l.lines !== 1 || l.cut)).toEqual([]);
+  // the battery detail takes no style from the view options
+  expect(await page.locator("#st-batt .sub").evaluate((e) => getComputedStyle(e).borderLeftWidth)).toBe("0px");
+  // no jump link and no mashup list is cut, also at a 200% text size
+  const cutLinks = () => page.locator(".jump > a").evaluateAll((as) => as.filter((a) => a.scrollWidth > a.clientWidth).map((a) => a.textContent));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await cutLinks()).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = "32px")); // the page CSP refuses an added style tag
+  expect(await cutLinks()).toEqual([]);
+  expect((await page.locator("#mashup select").first().boundingBox())!.width).toBeGreaterThan(250);
   await ctx.close();
 });

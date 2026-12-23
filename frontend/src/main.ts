@@ -31,7 +31,6 @@ function bar() {
   name.textContent = st.Name || "No name";
   name.title = st.Name;
   name.classList.toggle("sub", !st.Name);
-  $("#st-who").hidden = !st.Name && st.Link === "idle";
   const batt = $("#st-batt"), age = Date.now() - st.BatteryAt;
   // a reading older than 1 hour shows its age
   const v = (st.BatteryMV / 1000).toFixed(2) + " V" + (st.BatteryAt && age > H ? `, ${Math.floor(age / H)} h ago` : "");

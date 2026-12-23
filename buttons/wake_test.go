@@ -102,7 +102,10 @@ func (p *panel) publish(data byte, sees bool) bool {
 // replay feeds the last report to both trackers. It is true when lib reads a press from it.
 func (p *panel) replay() bool {
 	p.got = append(p.got, p.tr.Feed(p.report)...)
-	return len(p.lib.Feed(p.report.Advert)) > 0
+	lp := p.lib.Feed(p.report.Advert)
+	// A step back is an older byte, except to count 1. So a count of 2 or more that is lower than the last one that the
+	// scan saw gives none: it did not see the click of the wake.
+	return len(lp) > 0 && (lp[0].Count <= 8 || p.report.Advert.DynamicData[0]>>3&15 == 1)
 }
 
 // The operations on the panel. A script byte gives one: the kind is the byte modulo opKinds, the button the rest.

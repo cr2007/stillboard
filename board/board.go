@@ -237,7 +237,7 @@ func topLine(m agents.Model, w int) string {
 		if m.Active == 1 {
 			noun = "agent"
 		}
-		n := fmt.Sprintf("%d of %d", m.Working, m.Active)
+		n := fmt.Sprintf("%d of %d", m.Counts[agents.Working], m.Active)
 		lines = []string{n + " " + noun + " working", n + " working", n}
 	}
 	for _, s := range lines[:len(lines)-1] {
@@ -376,7 +376,7 @@ func compactLine(m agents.Model, w int) string {
 		if n == 1 {
 			verb = "needs"
 		}
-		lines = append(lines, fmt.Sprintf("%d %s you, %d of %d working", n, verb, m.Working, m.Active), fmt.Sprintf("%d %s you", n, verb))
+		lines = append(lines, fmt.Sprintf("%d %s you, %d of %d working", n, verb, m.Counts[agents.Working], m.Active), fmt.Sprintf("%d %s you", n, verb))
 	}
 	return firstFit(titleBarText, w, append(lines, topLine(m, w))...)
 }

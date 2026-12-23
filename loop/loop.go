@@ -469,7 +469,7 @@ func (l *loop) logOverlay() {
 
 // ticks reports whether the 5-min tick runs: only while an agent works or waits for the person, not for done,
 // errored or limit rows, so a quiet night sends no frames.
-func (l *loop) ticks() bool { return l.m.Working+l.m.Waiting > 0 }
+func (l *loop) ticks() bool { return l.m.Counts[agents.Working]+l.m.Waiting > 0 }
 
 // onViews gives the names of the views that are on and that this program has, in the config order; agents when none.
 func (l *loop) onViews() []string {

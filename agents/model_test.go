@@ -34,8 +34,8 @@ func TestCounts(t *testing.T) {
 		ag("7", "e", "done", time.Minute), ag("8", "f", "idle", time.Minute),
 	}, now)
 	// done+unread is Done, plain done is Idle
-	if m.Counts != [3]int{2, 1, 2} || m.Working != 2 || m.Active != 5 {
-		t.Fatalf("counts %v working %d active %d", m.Counts, m.Working, m.Active)
+	if m.Counts != [3]int{2, 1, 2} || m.Active != 5 {
+		t.Fatalf("counts %v active %d", m.Counts, m.Active)
 	}
 }
 
@@ -393,8 +393,8 @@ func TestSubagentShrinkOrder(t *testing.T) {
 // A quiet lead with running subagents is working: icon, state word and counts agree.
 func TestQuietLeadWithSubagentsIsWorking(t *testing.T) {
 	m := Build(subFixture(), now)
-	if m.Counts != [3]int{1, 0, 4} || m.Working != 4 || m.Active != 5 {
-		t.Errorf("counts %v working %d active %d, want [1 0 4], 4, 5", m.Counts, m.Working, m.Active)
+	if m.Counts != [3]int{1, 0, 4} || m.Active != 5 {
+		t.Errorf("counts %v active %d, want [1 0 4], 5", m.Counts, m.Active)
 	}
 	for _, r := range m.Rows {
 		want := map[string]Word{"N": NeedsYou, "R": Working, "D": Working, "A": Working, "Q": Idle, "K": Working}[r.Agent.Name]
@@ -417,7 +417,7 @@ func TestUrgentLeadKeepsWordWithSubagents(t *testing.T) {
 		l.FinishedUnread = true
 		l = withSubs(l, 5*time.Minute, 2*time.Minute)
 		m := Build([]Agent{l}, now)
-		if w := WordOf(l); m.Rows[0].Word != w || m.Counts[w] != 1 || m.Working != 0 {
+		if w := WordOf(l); m.Rows[0].Word != w || m.Counts[w] != 1 || m.Counts[Working] != 0 {
 			t.Errorf("%s: row %+v counts %v", l.State, m.Rows[0], m.Counts)
 		}
 		if got := show(m, 3); !slices.Equal(got, []string{"L", "L0", "L1"}) {

@@ -61,13 +61,13 @@ func TestTopLine(t *testing.T) {
 		want string
 	}{
 		{agents.Model{}, 800, "No agents working"},
-		{agents.Model{Working: 5, Active: 11}, 800, "5 of 11 agents working"},
-		{agents.Model{Working: 5, Active: 11}, 108, "5 of 11"},
+		{agents.Model{Counts: [3]int{agents.Working: 5}, Active: 11}, 800, "5 of 11 agents working"},
+		{agents.Model{Counts: [3]int{agents.Working: 5}, Active: 11}, 108, "5 of 11"},
 		{agents.Model{}, 108, "No agents"},
-		{agents.Model{Working: 0, Active: 1}, 800, "0 of 1 agent working"},
+		{agents.Model{Active: 1}, 800, "0 of 1 agent working"},
 	} {
 		if got := topLine(tc.m, tc.w); got != tc.want {
-			t.Errorf("%d of %d in %d px: %q, want %q", tc.m.Working, tc.m.Active, tc.w, got, tc.want)
+			t.Errorf("%d of %d in %d px: %q, want %q", tc.m.Counts[agents.Working], tc.m.Active, tc.w, got, tc.want)
 		}
 	}
 }

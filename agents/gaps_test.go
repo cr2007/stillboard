@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TestBuildTies checks the edge rules of Build: grandchild panes, Waiting, MoreNeedYou, ties and the Hold edge.
+// TestBuildTies checks the edge rules of Build: grandchild panes, Waiting, ties and the Hold edge (TestOverlay has MoreNeedYou).
 func TestBuildTies(t *testing.T) {
 	t.Run("grandchild sits under its root", func(t *testing.T) {
 		a := ag("A", "A", "working", time.Minute)
@@ -28,14 +28,6 @@ func TestBuildTies(t *testing.T) {
 		m := Build([]Agent{ag("1", "a", "needs_input", time.Minute)}, now)
 		if m.Waiting != 1 || m.Working != 0 {
 			t.Fatalf("waiting %d working %d, want 1, 0", m.Waiting, m.Working)
-		}
-	})
-	t.Run("MoreNeedYou boundary", func(t *testing.T) {
-		zero := Build(nil, now)
-		one := Build([]Agent{ag("1", "a", "needs_input", time.Minute)}, now)
-		two := Build([]Agent{ag("1", "a", "needs_input", time.Minute), ag("2", "b", "needs_input", time.Minute)}, now)
-		if zero.MoreNeedYou != 0 || one.MoreNeedYou != 0 || two.MoreNeedYou != 1 {
-			t.Fatalf("more %d, %d, %d; want 0, 0, 1", zero.MoreNeedYou, one.MoreNeedYou, two.MoreNeedYou)
 		}
 	})
 	t.Run("Overlay and Last ties go to the first agent", func(t *testing.T) {

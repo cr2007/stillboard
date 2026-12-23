@@ -40,7 +40,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Send to a sleeping panel | Link.connect, Link.Awake | TestSleepGate, TestSleepTime, TestSleepRadioProp | none | test |
 | Sleeping panel costs a try or loses a frame, a chirp or a full refresh | loop.send, loop.poll | TestSleepFrameWaits, TestSleepCountsNoTry, TestSleepKeepsForce, TestSleepWakeNoChange, TestSleepProp | none | test |
 | Start of a run with a sleeping panel | Link.connect, Link.listen, display.LoadSleep | TestSleepFirstConnect, TestSleepCache, TestLoadSleep | none | test |
-| False or missing "not found" for a sleeping panel | Link.silentAfter, loop.poll | TestSleepSilentLimit, TestSleepRadioProp, TestSleepSilentStatus | none | test |
+| False or missing "not found" for a sleeping panel | Link.silentAfter, loop.poll | TestSleepSilentLimit, TestSilentLimitMissedWake, TestSleepHoldCache, TestSleepRadioProp, TestSleepSilentStatus | none | test |
+| Panel falls asleep between ErrSize and the resend | loop.resend | TestSleepAfterErrSize | none | test |
 | Reconnect or baseline read on a panel that just answered | Link.Send, Link.fresh, Link.Poll | TestSleepReconnects, TestSleepPollReads | none | test |
 | Stop frame for a sleeping panel | loop.stopAt, watchdog.Watch | TestSleepQuit, TestSendStopAsleep, TestCrashAsleepTriesOnce | none | test |
 | Held mode keeps a sleeping panel awake | loop.warnHeld | TestSleepHeldWarning | none | test |
@@ -324,4 +325,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-190 rows. 166 rows have a check: 35 both, 127 test, 4 model. 24 rows are gaps.
+191 rows. 167 rows have a check: 35 both, 128 test, 4 model. 24 rows are gaps.

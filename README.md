@@ -213,7 +213,8 @@ A battery panel can deep sleep between frames. The panel config sets this: `powe
   sleep time more.
 - Send now, a chirp and a volume change need an awake panel. A button press wakes it.
 - A quit or a crash while the panel sleeps sends no "stopped" line. The panel keeps its last frame.
-- "Not found" shows after 2 sleep times and 1 minute with no advert, and not before 3 minutes.
+- "Not found" shows after 2 sleeps (each `deep_sleep_time_seconds` plus `sleep_timeout_ms`) and 1 minute with no
+  advert, and not before 3 minutes.
 - Use `display.mode` `per_update`. An open link in `held` mode keeps the panel awake.
 
 ## Privacy

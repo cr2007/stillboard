@@ -47,14 +47,15 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 6. Send when `sendAt` passed and the retry is ready, or at once on force (`loop.pass`).
 7. Send ok: record the frame, clear the retry, settle (`loop.send`).
 8. Send failed: `Fails`+1; tries 1 and 2 retry 10 s after the end of the try; the 3rd ends the round (`Retry.Failed`).
-9. ErrSize: paint again at the new size, send again with Full, in the same try (`loop.resend`).
+9. ErrSize: paint again at the new size, send again with Full, in the same try (`loop.resend`). When that send gives
+   ErrAsleep, the last frame is not the panel frame any more: the next one goes in full.
 10. ErrAsleep: no try counts and `lastTry` stays. The frame and its chirp wait, and a forced "send" or "full" stays
     in `owed`. The wake runs a pass (`loop.send`, `loop.poll`).
 
 ## A sleeping panel
 
 The panel sleeps when its config has `power_mode` 1 and `deep_sleep_time_seconds` above 0 (`display.sleepTime`).
-`display.json` keeps the time, so the first connect of a run also waits (`SaveSize`, `LoadSleep`).
+`display.json` keeps the sleep time and the awake hold, so the first connect of a run also waits (`SaveSize`, `LoadSleep`).
 
 | Rule | Code |
 |---|---|
@@ -62,7 +63,7 @@ The panel sleeps when its config has `power_mode` 1 and `deep_sleep_time_seconds
 | No scan stop and no connect for a panel that is not awake. | `Link.connect` |
 | A link that was open a moment ago counts as awake: a chirp on a held link, a lost link in an upload, ErrSize, and the button baseline read. | `Link.fresh`, `Link.Send`, `Link.connect`, `Link.Poll` |
 | The poll counts no baseline read on ErrAsleep. | `Link.Poll` |
-| The silent limit is the larger of 3 min and 2 sleeps and 1 min. It also runs from the start of a run. | `Link.silentAfter`, `NewLink` |
+| The silent limit is the larger of 3 min and 2 x (sleep + `sleep_timeout_ms`) + 1 min. It also runs from the start of a run. | `Link.silentAfter`, `NewLink` |
 | The stop frame goes only to an awake panel. Else the log says so, Run returns nil, and the watchdog tries once. | `loop.stopTry`, `loop.stopAt`, `watchdog.Watch` |
 | Held mode with a sleeping panel gets one warning. | `loop.warnHeld` |
 

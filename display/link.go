@@ -79,6 +79,7 @@ type Link struct {
 	heard atomic.Pointer[time.Time] // the last sign of the display: a connect, an advert or ReadMSD
 	seen  atomic.Pointer[time.Time] // the last proof that a sleeping panel is awake: see Awake
 	sleep time.Duration             // the deep sleep time of the panel, 0 for none; from the config or display.json
+	hold  time.Duration             // how long it stays awake with no link before each sleep
 
 	// The scan goroutine writes these. The other methods read them only after the scan ends (scanDone).
 	scanStop context.CancelFunc
@@ -91,8 +92,8 @@ type Link struct {
 // NewLink reads dir/display.json. lockPath "" means no device lock (Windows).
 func NewLink(dir, lockPath string) *Link {
 	path := filepath.Join(dir, "display.json")
-	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(path), sleep: LoadSleep(path),
-		scan: ble.Scan, reports: make(chan buttons.Report, 64)}
+	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(path), scan: ble.Scan, reports: make(chan buttons.Report, 64)}
+	l.sleep, l.hold = LoadSleep(path)
 	if l.sleep > 0 {
 		l.hear() // the silent limit runs from the start: a sleeping panel that never wakes must show
 	}
@@ -156,12 +157,12 @@ func (l *Link) sawAwake() {
 	l.seen.Store(&now)
 }
 
-// silentAfter is [silentFor], but a sleeping panel can miss one wake: at least 2 sleeps and 1 min.
+// silentAfter is [silentFor], but a sleeping panel can miss one wake: at least 2 x (sleep + hold) and 1 min.
 func (l *Link) silentAfter() time.Duration {
 	if l.sleep == 0 {
 		return silentFor
 	}
-	return max(silentFor, 2*l.sleep+time.Minute)
+	return max(silentFor, 2*(l.sleep+l.hold)+time.Minute)
 }
 
 // Poll keeps the buttons read between sends. Call it every 1 s. A held link: it reads the advert data over the
@@ -477,8 +478,8 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		sent.Chemistry = int(cfg.Power.CapacityEstimator)
 	}
 	l.inputs = cfg.BinaryInputs
-	oldSleep := l.sleep
-	l.sleep = sleepTime(cfg.Power)
+	oldSleep, oldHold := l.sleep, l.hold
+	l.sleep, l.hold = sleepTimes(cfg.Power)
 	d := cfg.Displays[0] // Capabilities checked that there is one
 	l.upload = opendisplay.UploadOptionsFor(d)
 	l.compress = d.SupportsZlib()
@@ -490,9 +491,9 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	}
 	resized := s != l.size
 	l.size = s
-	stale := resized || l.sleep != oldSleep
+	stale := resized || l.sleep != oldSleep || l.hold != oldHold
 	if stale && s.Scheme == 0 { // a cached colour size would refuse every later start before a connect
-		_ = SaveSize(filepath.Join(l.dir, "display.json"), s, l.sleep) // only a cache: the values in memory are correct
+		_ = SaveSize(filepath.Join(l.dir, "display.json"), s, l.sleep, l.hold) // only a cache: the values in memory are correct
 	}
 	if resized {
 		l.sawAwake() // the panel just answered: the frame at the new size follows at once
@@ -501,12 +502,13 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	return nil
 }
 
-// sleepTime gives the deep sleep time of p. The firmware sleeps only on battery power (power_mode 1).
-func sleepTime(p *config.PowerOption) time.Duration {
-	if p == nil || p.PowerMode != 1 {
-		return 0
+// sleepTimes gives the deep sleep time of p and the awake hold before each sleep, 0 and 0 for a panel that does not
+// sleep. The firmware sleeps only on battery power (power_mode 1).
+func sleepTimes(p *config.PowerOption) (sleep, hold time.Duration) {
+	if p == nil || p.PowerMode != 1 || p.DeepSleepTimeSeconds == 0 {
+		return 0, 0
 	}
-	return time.Duration(p.DeepSleepTimeSeconds) * time.Second
+	return time.Duration(p.DeepSleepTimeSeconds) * time.Second, time.Duration(p.SleepTimeoutMs) * time.Millisecond
 }
 
 // Close closes a held link, unlocks and stops the scan.

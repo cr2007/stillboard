@@ -13,6 +13,7 @@ import (
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/config"
 	"github.com/cr2007/go-opendisplay/transport/ble"
+	"pgregory.net/rapid"
 )
 
 // sleepConfig is linkConfig with the power mode and deep sleep time of a panel.
@@ -129,7 +130,7 @@ func TestSleepCache(t *testing.T) {
 		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadSleep(path); got != 0 || l.SleepTime() != 0 {
+		if got, _ := LoadSleep(path); got != 0 || l.SleepTime() != 0 {
 			t.Fatalf("LoadSleep = %v after the sleep is off", got)
 		}
 	})
@@ -137,7 +138,7 @@ func TestSleepCache(t *testing.T) {
 
 func TestLoadSleep(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "display.json")
-	if got := LoadSleep(path); got != 0 {
+	if got, _ := LoadSleep(path); got != 0 {
 		t.Errorf("missing file: %v", got)
 	}
 	for _, c := range []struct {
@@ -145,15 +146,40 @@ func TestLoadSleep(t *testing.T) {
 		want time.Duration
 	}{
 		{`{"sleep_s":1}`, time.Second}, {`{"sleep_s":65535}`, 65535 * time.Second}, {`{"sleep_s":65536}`, 0},
-		{`{"sleep_s":-1}`, 0}, {`{"sleep_s":"120"}`, 0}, {`{"sleep_s":120`, 0}, {`{}`, 0},
+		{`{"sleep_s":-1}`, 0}, {`{"sleep_s":"120"}`, 0}, {`{"sleep_s":120`, 0}, {`{}`, 0}, {`{"sleep_s":1,"hold_ms":65536}`, 0},
 	} {
 		if err := os.WriteFile(path, []byte(c.file), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadSleep(path); got != c.want {
+		if got, _ := LoadSleep(path); got != c.want {
 			t.Errorf("LoadSleep(%s) = %v, want %v", c.file, got, c.want)
 		}
 	}
+}
+
+// display.json keeps the awake hold (sleep_timeout_ms) too, and a new one is saved.
+func TestSleepHoldCache(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, d, _ := linkNew(t)
+		for _, ms := range []uint16{15000, 40000} {
+			c, err := config.Parse(sleepConfig(t, 1, 120), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Power.SleepTimeoutMs = ms
+			if d.cfg, err = config.Serialize(c); err != nil {
+				t.Fatal(err)
+			}
+			l.sawAwake()
+			if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+				t.Fatal(err)
+			}
+			want := 2*(120*time.Second+time.Duration(ms)*time.Millisecond) + time.Minute
+			if got := NewLink(l.dir, "").silentAfter(); got != want || l.silentAfter() != want {
+				t.Fatalf("hold %d ms: silentAfter %v and %v, want %v", ms, got, l.silentAfter(), want)
+			}
+		}
+	})
 }
 
 // The first connect of a run with a cached sleeping panel waits for a fresh advert, then keeps the key rule and pins
@@ -166,7 +192,7 @@ func TestSleepFirstConnect(t *testing.T) {
 			t.Fatal(err)
 		}
 		dir := t.TempDir()
-		if err := SaveSize(filepath.Join(dir, "display.json"), DefaultSize, 2*time.Minute); err != nil {
+		if err := SaveSize(filepath.Join(dir, "display.json"), DefaultSize, 2*time.Minute, 0); err != nil {
 			t.Fatal(err)
 		}
 		d := &linkFake{cfg: sleepConfig(t, 1, 120), adverts: make(chan ble.Found)}
@@ -210,16 +236,21 @@ func TestSleepFirstConnect(t *testing.T) {
 	})
 }
 
-// The silent limit of a sleeping panel is max(3 min, 2 x sleep + 1 min); it also runs from the start of a run.
+// The silent limit of a sleeping panel is max(3 min, 2 x (sleep + awake hold) + 1 min); it also runs from the start
+// of a run.
 func TestSleepSilentLimit(t *testing.T) {
 	for _, c := range []struct {
-		sleep, limit time.Duration
-		text         string
-	}{{30 * time.Second, 3 * time.Minute, "no advert for 3 min"}, {2 * time.Minute, 5 * time.Minute, "no advert for 5 min"}} {
+		sleep, hold, limit time.Duration
+		text               string
+	}{
+		{30 * time.Second, 0, 3 * time.Minute, "no advert for 3 min"},
+		{2 * time.Minute, 15 * time.Second, 330 * time.Second, "no advert for 5 min"},
+		{2 * time.Minute, 65535 * time.Millisecond, 431070 * time.Millisecond, "no advert for 7 min"},
+	} {
 		synctest.Test(t, func(t *testing.T) {
 			linkHome(t)
 			dir := t.TempDir()
-			if err := SaveSize(filepath.Join(dir, "display.json"), DefaultSize, c.sleep); err != nil {
+			if err := SaveSize(filepath.Join(dir, "display.json"), DefaultSize, c.sleep, c.hold); err != nil {
 				t.Fatal(err)
 			}
 			d := &linkFake{adverts: make(chan ble.Found)}
@@ -230,13 +261,25 @@ func TestSleepSilentLimit(t *testing.T) {
 			if err := l.Poll(); err != nil {
 				t.Fatalf("sleep %v: Poll at the limit = %v", c.sleep, err)
 			}
-			time.Sleep(time.Second)
+			time.Sleep(time.Millisecond)
 			if err := l.Poll(); !errors.Is(err, ble.ErrNotFound) || !strings.Contains(err.Error(), c.text) {
 				t.Fatalf("sleep %v: Poll after %v = %v, want %q", c.sleep, c.limit, err, c.text)
 			}
 			synctest.Wait()
 		})
 	}
+}
+
+// One missed wake is no alarm, over the full range of the config: the gap between the adverts of two wakes around a
+// missed one is at most 2 x (sleep + hold).
+func TestSilentLimitMissedWake(t *testing.T) {
+	rapid.Check(t, func(rt *rapid.T) {
+		l := &Link{sleep: time.Duration(rapid.IntRange(1, 65535).Draw(rt, "sleep")) * time.Second,
+			hold: time.Duration(rapid.IntRange(0, 65535).Draw(rt, "hold")) * time.Millisecond}
+		if gap := 2 * (l.sleep + l.hold); l.silentAfter() <= gap || l.silentAfter() < silentFor {
+			rt.Fatalf("silentAfter %v, gap %v", l.silentAfter(), gap)
+		}
+	})
 }
 
 // Poll counts no baseline read while the panel is asleep. After one at a wake, the panel still counts as awake, so a

@@ -1,10 +1,10 @@
 #!/bin/sh
 # tlc-walks.sh writes loop/testdata/walks.txt.gz: random walks of the model spec/tla/Loop.tla, for TestSpecWalks.
 # Run it after each change of Loop.tla or Walk.tla: the test fails when the walks are older than the model.
-# It needs the jar that scripts/tlc.sh downloads, and java 11 or later. The seed is fixed, so the walks are too.
+# It gets and checks the jar with scripts/tlc-jar.sh, and needs java 11 or later. The seed is fixed, so the walks are too.
 set -eu
-jar=${TLA_DIR:-$HOME/.local/share/tla}/tla2tools.jar
 root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/tlc-jar.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp "$root/spec/tla/Loop.tla" "$root/spec/tla/Walk.tla" "$tmp"

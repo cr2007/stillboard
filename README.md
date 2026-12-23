@@ -91,6 +91,9 @@ Only one stillboard drives the display at a time.
 Another program cannot use the display while stillboard holds a link to it.
 The app and its crash watchdog log to `stillboard.log` in the log folder of the app, and a file over 1 MB starts again at the next start of stillboard, not while it runs.
 
+At the first connect, stillboard takes the only display in range. When your display has a key file, a display with no
+key file is refused. With no key file, stillboard cannot tell your display from another one.
+
 ## Views
 
 The display shows one view at a time. A view switch is a full refresh.

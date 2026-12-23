@@ -139,9 +139,18 @@ func linkAdvert(status byte) []byte {
 	return p
 }
 
+// linkHome sets a temp home folder, so that a test never reads the key files of the person.
+func linkHome(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
+}
+
 // linkNew gives a Link in a temp folder with the fake as its display, and the lock path.
 func linkNew(t *testing.T) (*Link, *linkFake, string) {
 	t.Helper()
+	linkHome(t)
 	dir := t.TempDir()
 	lockPath := filepath.Join(dir, "run", "opendisplay-device.lock")
 	d := &linkFake{cfg: linkConfig(t, 800, 480), found: ble.Found{MSD: linkAdvert(0x01)}, adverts: make(chan ble.Found, 8)}
@@ -428,6 +437,45 @@ func TestNoPinOnFailedConnect(t *testing.T) {
 	d.openErr, d.found.Address = nil, linkAddr
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Address() != linkAddr {
 		t.Fatalf("send to the own display: %v", err)
+	}
+}
+
+// The first connect has no pin. When the key folder holds a key, a display with no key file is not the display of the
+// person: it gets no frame and no pin. With no key file at all, the only display in range is taken.
+func TestFirstConnectKeyRule(t *testing.T) {
+	const stranger = "11:22:33:44:55:66"
+	for _, c := range []struct {
+		name, key, found string
+		refused          bool
+	}{
+		{"no key files", "", stranger, false},
+		{"own display with its key", linkAddr, linkAddr, false},
+		{"display with no key file", linkAddr, stranger, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l, d, lockPath := linkNew(t)
+			if c.key != "" {
+				if err := opendisplay.SaveKey(opendisplay.KeyPath(c.key), make([]byte, 16)); err != nil { // a dummy key
+					t.Fatal(err)
+				}
+			}
+			d.found.Address = c.found
+			_, err := l.Send(t.Context(), linkFrame(), linkPer)
+			if !c.refused {
+				if err != nil || d.count("update") != 1 || l.Address() != c.found {
+					t.Fatalf("Send = %v, %d updates", err, d.count("update"))
+				}
+				return
+			}
+			if err != errNoKey || d.count("update") != 0 || d.count("close") != 1 || l.Address() != "" {
+				t.Fatalf("Send = %v, calls %v, want errNoKey, a close and no pin", err, d.calls)
+			}
+			linkLockFree(t, lockPath)
+			d.found.Address = c.key
+			if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Address() != c.key {
+				t.Fatalf("send to the own display: %v", err)
+			}
+		})
 	}
 }
 

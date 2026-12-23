@@ -50,10 +50,10 @@ const instSep = "  |  "
 // still does not fit, "updated HH:MM" drops its word, so the title stays whole. The agent board does the same.
 func shortInstance(r image.Rectangle, s barSize, title, instance string) string {
 	room := s.room(r, title, noIcon)
-	if i := strings.LastIndex(instance, instSep); i >= 0 && textWidth(titleBarText, instance) > room {
+	if i := strings.LastIndex(instance, instSep); i >= 0 && barWidth(instance) > room {
 		instance = instance[i+len(instSep):]
 	}
-	if t, ok := strings.CutPrefix(instance, "updated "); ok && textWidth(titleBarText, instance) > room {
+	if t, ok := strings.CutPrefix(instance, "updated "); ok && barWidth(instance) > room {
 		return t
 	}
 	return instance
@@ -113,10 +113,7 @@ func drawBar(c *screen.Canvas, r image.Rectangle, s barSize, title string, icon 
 	}
 	// Step 2: the title, cut to leave room for the instance.
 	top := r.Min.Y + (r.Dy()-st.LineHeight)/2 + 1
-	w := 0
-	for _, p := range parts {
-		w += textWidth(st, p)
-	}
+	w := barWidth(parts...)
 	t, x := s.title(r, title, icon), s.titleX(r, icon)
 	room := r.Max.X - s.right - x
 	if t != "" && textWidth(st, t)+s.instGap+w > room { // the instance has the data time or the error: the title is cut first
@@ -128,19 +125,31 @@ func drawBar(c *screen.Canvas, r image.Rectangle, s barSize, title string, icon 
 	}
 	// Step 3: the instance at the right end.
 	if w > room && len(parts) > 0 {
-		parts = []string{Fit(st, parts[len(parts)-1], room)}
+		last := parts[len(parts)-1]
+		parts = []string{Fit(st, last, room-(clockWidth(st, last)-textWidth(st, last)))}
 	}
 	barInstance(c, r.Max.X-s.right, top, parts...)
 }
 
-// barInstance draws the parts one after the other, ending at x1, with the line box top at top. Each part is in visual
+// barWidth is the width that the instance parts take. The last part ends with the times, so it takes its
+// [clockWidth]: the parts before it stay in place when a time changes.
+func barWidth(parts ...string) int {
+	w := 0
+	for i, p := range parts {
+		if i < len(parts)-1 {
+			w += textWidth(titleBarText, p)
+		} else {
+			w += clockWidth(titleBarText, p)
+		}
+	}
+	return w
+}
+
+// barInstance draws the parts one after the other in [barWidth] px that end at x1, with the line box top at top. Each part is in visual
 // order (see shape), with each emoji cluster as an icon on a paper square.
 func barInstance(c *screen.Canvas, x1, top int, parts ...string) {
 	st := titleBarText
-	x := x1
-	for _, p := range parts {
-		x -= textWidth(st, p)
-	}
+	x := x1 - barWidth(parts...)
 	for _, p := range parts {
 		runs(shape(p), func(part string, emoji bool) {
 			if !emoji {

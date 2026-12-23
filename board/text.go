@@ -3,6 +3,7 @@ package board
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -145,6 +146,15 @@ func textWidth(st screen.Style, s string) int {
 		}
 	})
 	return w
+}
+
+// clockTime is a time of day, HH:MM.
+var clockTime = regexp.MustCompile(`[0-9][0-9]:[0-9][0-9]`)
+
+// clockWidth is [textWidth] of s with each time of day as 44:44, the widest digits of the board fonts: the place
+// that s needs stays the same when a time in it changes.
+func clockWidth(st screen.Style, s string) int {
+	return textWidth(st, clockTime.ReplaceAllString(s, "44:44"))
 }
 
 // drawText draws s in visual order (see shape) with its line box top-left at (x, top), each emoji cluster as one icon.

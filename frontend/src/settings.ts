@@ -1,6 +1,7 @@
 // The settings form: each change saves the config file through Go, and the "Saved" mark of its group says the result.
 import { Service, type Config, type Status } from "./mygo";
 import { $, $in, failed, msg } from "./dom";
+import { grip, sortable, held } from "./reorder";
 
 const NAMES: Record<string, string> = {
   agents: "Agents",
@@ -10,6 +11,7 @@ const NAMES: Record<string, string> = {
   mashup: "Mashup 2 x 2",
 };
 const FOUR = ["agents", "contributions", "repos", "stocks"]; // the views a mashup can show
+const ICONS: Record<string, string> = { agents: "i-agents", contributions: "i-contrib", repos: "i-branch", stocks: "i-chart", mashup: "i-quad" };
 const TICKER = /^[A-Z0-9][A-Z0-9.-]{0,19}$/; // the same rule as config.Parse
 
 let cfg: Config;
@@ -17,6 +19,7 @@ let cfgErr = ""; // the error of the settings file at start, until a good save
 let built: string[] = []; // the views that this program can show
 let keySet = false;
 let onDisplay = ""; // the view on the display
+let viewKnown = false; // a status named the view on the display
 
 // ---- save ----
 
@@ -38,29 +41,46 @@ const idOf = (el: Element) => el.id || (el as HTMLElement).dataset.key || el.get
 /**
  * mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays.
  * @param by - the control that the error is for, when `el` is the mark itself
+ * @param retry - when given, the error offers a Retry button that runs it
  */
-export function mark(el: Element, text: string, error = false, by = idOf(el)) {
+export function mark(el: Element, text: string, error = false, by = idOf(el), retry?: () => void) {
   const s = savedOf(el);
   s.textContent = ""; // an empty live region first, so the same text is read again
   s.dataset.tone = error ? "error" : "";
   s.dataset.by = error ? by : "";
   s.toggleAttribute("data-on", true);
   clearTimeout(Number(s.dataset.t));
-  setTimeout(() => (s.textContent = text), 30);
+  setTimeout(() => {
+    s.textContent = text;
+    if (!retry) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "link";
+    b.textContent = "Retry";
+    b.addEventListener("click", () => (s.textContent = "", s.removeAttribute("data-on"), retry()));
+    s.append(" ", b);
+  }, 30);
   if (!error) s.dataset.t = String(setTimeout(() => s.removeAttribute("data-on"), 1800));
 }
 
-/** fill puts the config values into the settings controls. A number field that has the focus keeps what the person types. */
-function fill() {
+/** keeps says whether the field `el` keeps its text: it has the focus, or `own` and it holds a refused value. */
+const keeps = (el: HTMLInputElement, own: boolean) => el === document.activeElement || (own && !el.validity.valid);
+
+/**
+ * fill puts the config values into the settings controls. A field that {@link keeps} its text is not drawn. `own`
+ * is the draw after a save of this window: what the person has not saved stays, also a volume that is not applied.
+ */
+function fill(own = false) {
   const num = (id: string, v: number) => {
-    if ($in(id) !== document.activeElement) $in(id).value = String(v);
+    if (!keeps($in(id), own)) $in(id).value = String(v);
   };
-  renderViews();
+  renderViews(own);
   $in("#chirp-on").checked = cfg.alerts.chirp;
   document.querySelectorAll<HTMLInputElement>('input[name="gap"]').forEach((r) => (r.checked = Number(r.value) === cfg.alerts.gap_min));
-  volume(cfg.alerts.volume);
+  if (own && !$("#vol-apply").hidden) volCost(); // the chirp can differ now, and the cost names what Apply does
+  else volume(cfg.alerts.volume);
   document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) => (r.checked = r.value === cfg.display.mode));
-  num("#gap-s", cfg.display.refresh_gap_s);
+  if (!keeps(gapIn, own)) gapShow(cfg.display.refresh_gap_s); // the unit stays too: it gives the text its meaning
   num("#full-after", cfg.display.full_after);
   $in("#mask").checked = cfg.board.mask_secrets;
   document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((r) => (r.checked = r.value === cfg.app.theme));
@@ -71,7 +91,8 @@ let rev = ""; // the revision of config.json that this window knows: a status wi
 
 /**
  * write reads the config, applies `change` and saves it. When the file changed between the read and the save, Go
- * refuses and write starts again from a new read, so a hand edit and a volume are kept.
+ * refuses and write starts again from a new read, so a hand edit and a volume are kept. The last save that waits
+ * draws what it wrote.
  */
 async function write(change: (c: Config) => void) {
   for (let n = 0; ; n++) {
@@ -81,7 +102,9 @@ async function write(change: (c: Config) => void) {
     try {
       await Service.saveConfig(next, at);
       rev = await Service.configRev();
-      return next;
+      cfg = next;
+      if (pending === 1) fill(true); // rev names this file now, so no status draws a hand edit that it holds
+      return;
     } catch (e) {
       if (n >= 3 || !/file changed/.test(msg(e))) throw e;
     }
@@ -112,21 +135,32 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   pending++;
   queue(async () => {
     try {
-      cfg = await write(change);
+      await write(change);
       if (cfgErr) { // the file is good now: the old file error is stale
         cfgErr = "";
-        Object.assign(savedOf($("#views")), { textContent: "" }).removeAttribute("data-on");
+        const v = savedOf($("#views"));
+        Object.assign(v, { textContent: "" }).removeAttribute("data-on");
+        v.dataset.tone = v.dataset.by = ""; // else a save of a Views control never shows Saved
       }
       if (at.dataset.tone !== "error" || at.dataset.by === me) mark(at, "Saved"); // the error of another control stays
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back
-      mark(at, failed(e), true, me);
+      mark(at, failed(e), true, me, () => save(el, change));
     } finally {
       pending--;
     }
   });
 }
+
+/**
+ * byKeys orders items as `keys` names them. An item that `keys` does not name (a hand edit since the list was
+ * drawn) goes after them and keeps its place, so a reorder never drops it. Array.sort is stable.
+ */
+const byKeys = <T,>(keys: string[], key: (x: T) => string) => (a: T, b: T) => {
+  const rank = (x: T) => { const i = keys.indexOf(key(x)); return i < 0 ? keys.length : i; };
+  return rank(a) - rank(b);
+};
 
 /** on saves the change of each control that matches `sel` through {@link save}. The change sees the control as it was. */
 const on = (sel: string, change: (c: Config, v: Pick<HTMLInputElement, "checked" | "value" | "valueAsNumber">) => void) =>
@@ -155,39 +189,33 @@ function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, 
 
 /**
  * keyed finds the enabled control with data-key `key` in `list`, else an enabled control of the same row.
- * The row is the key less its last part: "BRK-B-up" is in row "BRK-B" (a ticker can hold a hyphen).
+ * The row is the key less its last part: "BRK-B-rm" is in row "BRK-B" (a ticker can hold a hyphen).
  */
 const keyed = (list: HTMLElement, key: string) =>
   list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:not(:disabled)`) ??
   list.querySelector<HTMLElement>(`[data-key^="${CSS.escape(key.slice(0, key.lastIndexOf("-")))}-"]:not(:disabled)`);
 
-/** swap moves the item at `j` one place by `d` (-1 up, 1 down) when both places exist. */
-const swap = <T>(a: T[], j: number, d: number) => {
-  if (j >= 0 && a[j + d] !== undefined) [a[j], a[j + d]] = [a[j + d]!, a[j]!];
-};
-
-/** renderViews shows the views in their config order (on or off, Show, Up and Down) and the settings of each view. */
-function renderViews() {
+/**
+ * renderViews shows the views in their config order (grip, on or off, Show) and the settings of each view. It waits
+ * while a grip is pressed: see {@link held}. `own` is as in {@link fill}.
+ */
+function renderViews(own = false) {
+  if (held(viewList, () => renderViews(own))) return;
   // Step 1: one row per view; the focus stays on its control
   const key = (document.activeElement as HTMLElement | null)?.dataset.key;
   viewList.replaceChildren(
-    ...cfg.views.map((v, i) => {
+    ...cfg.views.map((v) => {
       const li = document.createElement("li");
       const name = NAMES[v.name] ?? v.name, has = built.includes(v.name), shown = onDisplay === v.name;
       // static markup only: names go in through dataset and textContent, never through HTML
-      li.innerHTML = `<label class="check"><input type="checkbox"><span></span></label>
-        <span class="views__acts">
-          <button class="link" type="button">Show</button>
-          <button class="link" type="button">Up</button>
-          <button class="link" type="button">Down</button>
-        </span>
-        <span class="views__note"></span>`;
-      const box = li.querySelector("input")!, [show, up, down] = li.querySelectorAll("button");
+      li.innerHTML = `<label class="check"><input type="checkbox"><svg class="ico" aria-hidden="true"><use></use></svg><span></span></label>
+        <span class="views__acts"><button class="link" type="button">Show</button><span class="views__note"></span></span>`;
+      li.prepend(grip(v.name, name));
+      const box = li.querySelector("input")!, show = li.querySelector<HTMLButtonElement>(".views__acts button")!;
       box.dataset.key = `${v.name}-on`;
-      show!.dataset.key = `${v.name}-show`;
-      up!.dataset.key = `${v.name}-up`;
-      down!.dataset.key = `${v.name}-down`;
+      show.dataset.key = `${v.name}-show`;
       li.querySelector(".check span")!.textContent = name;
+      li.querySelector(".check use")!.setAttribute("href", `#${ICONS[v.name] ?? "i-views"}`);
       li.querySelector(".views__note")!.textContent = !has ? "Not built yet" : shown ? "On the display" : "";
       box.checked = v.on && has;
       box.disabled = !has;
@@ -195,38 +223,44 @@ function renderViews() {
         const now = box.checked;
         viewSave(box, (c) => (view(c, v.name).on = now));
       });
-      show!.hidden = !v.on || !has || shown;
-      show!.setAttribute("aria-label", `Show ${name} now`);
-      show!.addEventListener("click", () => Service.showView(v.name).catch((e) => mark(viewList, msg(e), true)));
-      for (const [b, d] of [[up!, -1], [down!, 1]] as const) {
-        b.setAttribute("aria-label", `Move ${name} ${d < 0 ? "up" : "down"}`);
-        b.disabled = !cfg.views[i + d];
-        b.addEventListener("click", () =>
-          viewSave(b, (c) => swap(c.views, c.views.findIndex((x) => x.name === v.name), d)),
-        );
-      }
+      show.hidden = !v.on || !has || shown;
+      show.setAttribute("aria-label", `Show ${name} now`);
+      // The display takes seconds: the press shows at once that it was heard. aria-disabled keeps the focus on the button.
+      show.addEventListener("click", () => {
+        if (show.getAttribute("aria-disabled")) return;
+        show.textContent = "Showing";
+        show.setAttribute("aria-disabled", "true");
+        Service.showView(v.name).catch((e) => {
+          show.textContent = "Show";
+          show.removeAttribute("aria-disabled");
+          mark(viewList, msg(e), true);
+        });
+      });
       return li;
     }),
   );
   if (key) keyed(viewList, key)?.focus();
   // Step 2: the settings of each built view; a field keeps what the person types
   for (const id of ["stocks", "repos", "mashup"]) $(`#${id}`).hidden = !built.includes(id);
+  for (const a of document.querySelectorAll<HTMLAnchorElement>(".jump > a")) a.hidden = $(a.hash).hidden; // no link to a hidden group
   const stocks = cfg.views.find((v) => v.name === "stocks");
   const repos = cfg.views.find((v) => v.name === "repos");
   $in("#repos-private").checked = !!repos?.private;
-  if (document.activeElement !== $in("#repos-days")) $in("#repos-days").value = String(repos?.active_days ?? 30);
+  if (!keeps($in("#repos-days"), own)) $in("#repos-days").value = String(repos?.active_days ?? 30);
   const show = cfg.views.find((v) => v.name === "mashup")?.show ?? FOUR;
   document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s, q) => {
     if (!s.options.length) s.replaceChildren(...FOUR.map((n) => new Option(NAMES[n]!, n)));
     s.value = show[q]!;
   });
-  if (document.activeElement !== $in("#fetch-at")) $in("#fetch-at").value = stocks?.fetch_at ?? "06:00";
+  if (!keeps($in("#fetch-at"), own)) $in("#fetch-at").value = stocks?.fetch_at ?? "06:00";
   renderTickers(stocks?.tickers ?? []);
   // Step 3: the stock key and Fetch now
   $("#key-state").textContent = keySet ? "Key set" : "No key";
   $("#key-clear").hidden = !keySet;
   fetchBtn.disabled = !keySet || Date.now() < fetchLock;
 }
+
+sortable(viewList, (keys, b) => viewSave(b, (c) => c.views.sort(byKeys(keys, (v) => v.name))));
 
 on("#repos-private", (c, el) => (view(c, "repos").private = el.checked));
 on("#repos-days", (c, el) => (view(c, "repos").active_days = Number(el.value)));
@@ -248,8 +282,9 @@ document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s) =>
 const tickerList = $("#tickers"), tickerIn = $in("#ticker-new"), tickerAdd = $<HTMLButtonElement>("#ticker-add");
 let focusNext = ""; // the control that takes the focus at the next render
 
-/** renderTickers shows one row per symbol. A moved row slides from its old place (transform only). */
+/** renderTickers shows one row per symbol, after a press on a grip ends ({@link held}). A moved row slides from its old place. */
 function renderTickers(list: string[]) {
+  if (held(tickerList, () => renderTickers(list))) return;
   // Step 1: one row per symbol
   const key = focusNext || (tickerList.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : "");
   focusNext = "";
@@ -259,24 +294,16 @@ function renderTickers(list: string[]) {
       const li = document.createElement("li");
       li.dataset.sym = s;
       li.innerHTML = `<span class="tickers__sym"></span>
-        <span class="views__acts">
-          <button class="link" type="button">Up</button>
-          <button class="link" type="button">Down</button>
-          <button class="link" type="button">Remove</button>
-        </span>`;
+        <span class="views__acts"><button class="icon-btn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button></span>`;
+      li.prepend(grip(s, s));
       li.querySelector(".tickers__sym")!.textContent = s;
-      const [up, down, rm] = li.querySelectorAll("button");
-      rm!.dataset.key = `${s}-rm`;
-      rm!.setAttribute("aria-label", `Remove ${s}`);
-      for (const [b, d, dir] of [[up!, -1, "up"], [down!, 1, "down"]] as const) {
-        b.dataset.key = `${s}-${dir}`;
-        b.setAttribute("aria-label", `Move ${s} ${dir}`);
-        b.disabled = !list[i + d];
-        b.addEventListener("click", () => tickerEdit(b, (t) => swap(t, t.indexOf(s), d)));
-      }
-      rm!.addEventListener("click", () => {
+      const rm = li.querySelector<HTMLButtonElement>(".views__acts button")!;
+      rm.dataset.key = `${s}-rm`;
+      rm.setAttribute("aria-label", `Remove ${s}`);
+      rm.title = `Remove ${s}`;
+      rm.addEventListener("click", () => {
         focusNext = `${list[i + 1] ?? list[i - 1] ?? ""}-rm`; // the next Remove, else the one before, else the Add field
-        tickerEdit(rm!, (t) => t.splice(Math.max(t.indexOf(s), 0), t.indexOf(s) < 0 ? 0 : 1));
+        tickerEdit(rm, (t) => t.splice(Math.max(t.indexOf(s), 0), t.indexOf(s) < 0 ? 0 : 1));
       });
       return li;
     }),
@@ -307,6 +334,9 @@ function tickerEdit(el: HTMLButtonElement | HTMLInputElement, change: (t: string
   });
   renderTickers(mine.tickers); // after viewSave: this removes `el`
 }
+
+// The sort works on the list of the file: a ticker that a hand edit added since the list was drawn stays.
+sortable(tickerList, (keys, b) => tickerEdit(b, (t) => void t.sort(byKeys(keys, (x) => x))));
 
 /** addTicker checks the typed symbol as config.Parse does, and adds it or says what is wrong next to the field. */
 function addTicker() {
@@ -349,7 +379,25 @@ $("#key-save").addEventListener("click", (e) => {
   if (!keyIn.value.trim()) return mark(keyIn, "Type the key first.", true);
   void setKey(e.currentTarget as HTMLButtonElement, keyIn.value);
 });
-$("#key-clear").addEventListener("click", (e) => void setKey(e.currentTarget as HTMLButtonElement, ""));
+const keyClear = $<HTMLButtonElement>("#key-clear");
+keyClear.addEventListener("click", () => {
+  const ask = document.createElement("span");
+  ask.className = "ask";
+  ask.innerHTML = `<span>Remove the key?</span><button class="btn btn--small" type="button">Remove</button><button class="link" type="button">Cancel</button>`;
+  const [yes, no] = ask.querySelectorAll("button");
+  /** done ends the question; `back` gives the focus back to Remove key. */
+  const done = (back: boolean) => {
+    ask.remove();
+    keyClear.hidden = !keySet;
+    if (back) keyClear.focus();
+  };
+  yes!.addEventListener("click", async () => (await setKey(yes!, ""), done(false)));
+  no!.addEventListener("click", () => done(true));
+  ask.addEventListener("keydown", (e) => e.key === "Escape" && done(true));
+  keyClear.hidden = true;
+  keyClear.after(ask);
+  no!.focus(); // the safe answer first
+});
 
 // Each press asks once per ticker, so the button rests for a minute and says so.
 const fetchBtn = $<HTMLButtonElement>("#stocks-fetch"), fetchLabel = fetchBtn.querySelector(".btn__label")!;
@@ -370,7 +418,31 @@ fetchBtn.addEventListener("click", () => {
 on("#chirp-on", (c, el) => (c.alerts.chirp = el.checked));
 on('input[name="gap"]', (c, el) => (c.alerts.gap_min = Number(el.value)));
 on('input[name="mode"]', (c, el) => (c.display.mode = el.value));
-on("#gap-s", (c, el) => (c.display.refresh_gap_s = el.valueAsNumber));
+
+// The refresh gap shows in seconds or minutes. The config keeps seconds; minutes start when the gap is whole minutes.
+const gapIn = $in("#gap-s"), gapSel = $<HTMLSelectElement>("#gap-unit");
+let gapPicked = false;
+/** gapUnit gives the seconds in one step of the picked unit: 1 or 60. */
+const gapUnit = () => Number(gapSel.value);
+/** gapShow shows `secs` in the picked unit, with the range of that unit. */
+function gapShow(secs: number) {
+  if (!gapPicked) gapSel.value = secs >= 60 && secs % 60 === 0 ? "60" : "1";
+  const u = gapUnit(), max = 3600 / u, word = u === 1 ? "seconds" : "minutes";
+  Object.assign(gapIn, { max: String(max), step: u === 1 ? "1" : "any" });
+  gapIn.dataset.invalid = `Use a number from 0 to ${max} ${word}.`;
+  $("#gap-range").textContent = `From 0 to ${max} ${word}.`;
+  gapIn.value = String(+(secs / u).toFixed(2));
+}
+gapSel.addEventListener("change", () => {
+  const oldUnit = gapSel.value === "1" ? 60 : 1;
+  const secs = gapIn.checkValidity() ? Math.round(gapIn.valueAsNumber * oldUnit) : cfg.display.refresh_gap_s;
+  gapPicked = true;
+  gapShow(secs); // the same time in the new unit: nothing to save
+});
+on("#gap-s", (c, el) => {
+  gapPicked = true; // the typed number is in this unit: no later draw changes the unit
+  c.display.refresh_gap_s = Math.round(el.valueAsNumber * gapUnit());
+});
 on("#full-after", (c, el) => (c.display.full_after = el.valueAsNumber));
 on("#mask", (c, el) => (c.board.mask_secrets = el.checked));
 on('input[name="theme"]', (c, el) => (c.app.theme = el.value));
@@ -383,42 +455,91 @@ function volume(v: number) {
   $("#vol-out").textContent = String(v);
   $("#vol-apply").hidden = true;
 }
+const volOk = $<HTMLButtonElement>("#vol-ok"), volOnly = $<HTMLButtonElement>("#vol-only"), chirpOn = $in("#chirp-on");
+/** volCost says what Apply does before the press: it restarts the display, and with the chirp off it can turn it on. */
+function volCost() {
+  const off = !chirpOn.checked;
+  $("#vol-cost").textContent = off
+    ? `The chirp is off. "Turn on and apply" turns it on at ${vol.value}. The display restarts.`
+    : `The display restarts with volume ${vol.value}.`;
+  volOk.querySelector(".btn__label")!.textContent = off ? "Turn on and apply" : "Apply and restart";
+  volOnly.hidden = !off;
+}
 vol.addEventListener("input", () => {
   $("#vol-out").textContent = vol.value;
   $("#vol-apply").hidden = vol.valueAsNumber === cfg.alerts.volume;
+  volCost();
 });
+chirpOn.addEventListener("change", volCost);
 $("#vol-cancel").addEventListener("click", () => volume(cfg.alerts.volume));
 // Apply is done when the display has taken the volume: the status says Busy "volume", then the result.
 let applying: { v: number; busy: boolean; end: (err: string) => void } | null = null;
-$("#vol-ok").addEventListener("click", async (e) => {
-  const ok = e.currentTarget as HTMLButtonElement, v = vol.valueAsNumber;
-  ok.disabled = true; // one press, one restart
+/** applyVolume sends the volume to the display and waits until the display took it. With `chirp`, it turns the chirp on first. */
+async function applyVolume(chirp: boolean) {
+  // Step 1: one press, one restart; the chirp save goes first in the queue
+  const v = vol.valueAsNumber, old = cfg.alerts.volume; // before the chirp save: it reads the file, which Go may change
+  volOk.disabled = volOnly.disabled = true;
+  if (chirp && !chirpOn.checked) {
+    chirpOn.checked = true; // no change event: the cost line and the button label follow by hand
+    volCost();
+    save(chirpOn, (c) => (c.alerts.chirp = true));
+  }
+  // Step 2: wait for the result in the status (see settingsStatus)
+  const silent = "the display did not answer"; // it may still take the volume: the file keeps it
+  let refused = false, restored = Promise.resolve();
   try {
     const result = new Promise<string>((end) => {
       applying = { v, busy: false, end };
-      setTimeout(() => end("the display did not answer"), 60_000);
+      setTimeout(() => end(silent), 60_000);
     });
     await Service.applyVolume(v);
     const err = await result;
+    refused = !!err && err !== silent;
     if (err) throw new Error(err);
     cfg.alerts.volume = v;
     volume(v);
     mark(vol, "Saved, display restarts");
   } catch (e) {
-    mark(vol, failed(e), true); // Apply stays: the display still has the old volume
+    // Step 3 (A8): Go wrote the volume to the file before the display refused it. The file gets back the volume that
+    // the display has, in the save queue, so no status shows the new value as applied. Apply stays.
+    if (refused) {
+      pending++;
+      restored = queue(async () => {
+        try {
+          await write((c) => (c.alerts.volume = old));
+        } finally {
+          pending--;
+        }
+      });
+    }
+    mark(vol, failed(e), true, "vol", () => void applyVolume(false));
   } finally {
     applying = null;
-    ok.disabled = false;
+    await restored; // Apply waits for the restore: a new press must not race it
+    volOk.disabled = volOnly.disabled = false;
   }
-});
+}
+volOk.addEventListener("click", () => void applyVolume(true));
+volOnly.addEventListener("click", () => void applyVolume(false));
 
-/** settingsStatus takes a status: it ends an Apply of the volume, and reads the settings again after a hand edit. */
+let late: Status | null = null; // a hand edit that waits for the focus to leave a field
+addEventListener("focusout", () => setTimeout(() => late && void settingsStatus(late))); // after the focus moved on
+/**
+ * settingsStatus takes a status: it ends an Apply of the volume, and reads the settings again after a hand edit. A
+ * hand edit waits (`late`) while a save runs or the focus is in a field, then draws through {@link fill}.
+ */
 export async function settingsStatus(s: Status) {
   if (applying && s.Busy === "volume") applying.busy = true;
   else if (applying?.busy) applying.end(s.Error);
   if (!cfg || !s.ConfigRev || s.ConfigRev === rev) return;
-  if (pending || applying || document.activeElement?.matches("input, select")) return; // the next status asks again
-  rev = s.ConfigRev;
+  // A field that takes typing or a drag keeps what the person does; a checkbox or radio has nothing half done.
+  const typing = document.activeElement?.matches("input:not([type=checkbox], [type=radio]), select");
+  if (pending || applying || typing) return void (late = s);
+  late = null;
+  // A status that waited (late) can carry a rev older than the window's own last write: ask for the rev of now.
+  const now = await Service.configRev().catch(() => s.ConfigRev);
+  if (now === rev) return;
+  rev = now;
   cfg = await Service.config().catch(() => cfg);
   fill();
 }
@@ -456,6 +577,8 @@ $("#copy").addEventListener("click", async (e) => {
 /** startSettings fills the form from the first answers of Go and shows an error of the settings file. */
 export function startSettings(first: { cfg: Config; path: string; login: boolean; cfgErr: string; built: string[]; keySet: boolean; rev: string }) {
   ({ cfg, cfgErr, built, keySet, rev } = first);
+  $(".settings").inert = false;
+  if (!viewKnown) onDisplay = "";
   $("#path").textContent = first.path;
   login.checked = first.login;
   fill();
@@ -465,5 +588,13 @@ export function startSettings(first: { cfg: Config; path: string; login: boolean
 /** viewMoved marks view `name` as the view on the display in the views list. */
 export function viewMoved(name: string) {
   onDisplay = name;
+  viewKnown = true;
   if (cfg) renderViews();
 }
+
+// Until the first answer of Go, the views list shows its rows in the default order, so the form keeps its size
+// when the real config comes. The form is inert until then: no save can use these rows.
+cfg = { views: Object.keys(NAMES).map((name) => ({ name, on: name === "agents" })) } as Config;
+built = Object.keys(NAMES);
+onDisplay = "agents";
+renderViews();

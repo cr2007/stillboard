@@ -77,7 +77,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	}
 
 	words, name, rest := headText(label, age, room)
-	nx := r.Max.X - p - textWidth(bold21, name) - textWidth(bold21, rest)
+	nx := r.Max.X - p - textWidth(bold21, name) - ageWidth(rest) // the age has one place: a new minute moves no name
 	if words == "" {
 		nx = hx
 	}
@@ -160,6 +160,14 @@ func actText(buttons bool, w int) string {
 	return firstFit(screen.LabelBase, w, forms...)
 }
 
+// ageWidth is the place for the age in the overlay head: an age up to "44m" or "44h" takes the same width.
+func ageWidth(age string) int {
+	if age == "" {
+		return 0
+	}
+	return max(textWidth(bold21, age), textWidth(bold21, "  44m"))
+}
+
 // headText gives the head text right of the icon in room px: the words "NEEDS YOU", the label, and the age after it.
 // When the full label and the age do not fit next to the words, it drops the words and gives the label their room.
 func headText(label, age string, room int) (words, name, rest string) {
@@ -167,7 +175,7 @@ func headText(label, age string, room int) (words, name, rest string) {
 		age = "  " + age
 	}
 	words = "NEEDS YOU"
-	if w := bold21.Width(words) + 20; w+textWidth(bold21, label)+textWidth(bold21, age) <= room {
+	if w := bold21.Width(words) + 20; w+textWidth(bold21, label)+ageWidth(age) <= room {
 		room -= w
 	} else {
 		words = ""
@@ -189,9 +197,10 @@ func lineText(label, age string, room int) (name, rest string) {
 }
 
 // cutName gives the label and then rest in room px. It cuts the label first, then rest. When no part of the label
-// fits next to rest, rest goes: the name tells who needs you.
+// fits next to rest, rest goes: the name tells who needs you. A bare "..." names nobody.
 func cutName(label, rest string, room int) (string, string) {
-	if l := Fit(bold21, label, room-textWidth(bold21, rest)); l != "" || label == "" {
+	l := Fit(bold21, label, room-textWidth(bold21, rest))
+	if namesSomeone := l != "" && l != "..."; namesSomeone || label == "" {
 		return l, Fit(bold21, rest, room-textWidth(bold21, l))
 	}
 	return Fit(bold21, label, room), ""

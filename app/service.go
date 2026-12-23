@@ -57,11 +57,15 @@ type Frame struct {
 // StatusChanged gives the window the new status after each change.
 var StatusChanged = mygo.NewEvent[Status]("status")
 
+// sendStatus gives the window a status. A test replaces it.
+var sendStatus = StatusChanged.Broadcast
+
 // Service is what the window calls. Every method is safe from any goroutine.
 type Service struct {
 	path string // config.json
 	list func(context.Context) ([]agents.Agent, error)
 	cmds chan loop.Command
+	send sync.Mutex // one status event at a time: the window never gets an old status after a new one
 
 	mu    sync.Mutex
 	file  config.File // the window's reader of config.json; the loop has its own
@@ -135,10 +139,7 @@ func (s *Service) SaveConfig(c config.Config, rev string) error {
 		err = s.save(c)
 	}
 	if err == nil {
-		select {
-		case s.cmds <- loop.Command{Do: "config"}:
-		default: // a full queue only delays it: the loop sees the new file at its next pass
-		}
+		s.reload()
 	}
 	s.mu.Unlock()
 	if err != nil {
@@ -146,6 +147,14 @@ func (s *Service) SaveConfig(c config.Config, rev string) error {
 	}
 	setTheme(c.App.Theme) // not under s.mu: SetSource waits for the main thread, and a tray click waits for s.mu
 	return nil
+}
+
+// reload tells the loop to read config.json again. The caller holds s.mu.
+func (s *Service) reload() {
+	select {
+	case s.cmds <- loop.Command{Do: "config"}:
+	default: // a full queue only delays it: the loop sees the new file at its next pass
+	}
 }
 
 // setTheme makes the window theme the app.theme value v.
@@ -340,17 +349,49 @@ func (s *Service) update(ls loop.Status) {
 	}
 	s.st, s.size, s.addr, s.views = st, ls.Size, ls.Address, ls.Views
 	s.mu.Unlock()
-	setTheme(s.Config().App.Theme) // a hand edit of app.theme: the loop has read it, so the window follows
-	_ = StatusChanged.Broadcast(st)
+	s.publish()
+}
+
+// watch reads config.json each second until ctx ends. A new rev goes to the window and the loop at once, because the
+// loop reports no status for most hand edits.
+func (s *Service) watch(ctx context.Context) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		rev := fileRev(s.path) // before s.mu: no file read under the lock
+		s.mu.Lock()
+		changed := rev != "" && rev != s.st.ConfigRev // "": no file to read, and the window ignores that rev
+		if changed {
+			s.st.ConfigRev = rev
+			s.file.Stale() // also a hand edit with the same size in the same mod time tick
+			s.reload()
+		}
+		s.mu.Unlock()
+		if changed {
+			s.publish()
+		}
+	}
+}
+
+// publish applies app.theme, which a hand edit can change, and gives the window the status of now.
+func (s *Service) publish() {
+	setTheme(s.Config().App.Theme)
+	s.send.Lock()
+	defer s.send.Unlock()
+	_ = sendStatus(s.Status())
 }
 
 // fail shows an error that ended the loop.
 func (s *Service) fail(err error) {
 	s.mu.Lock()
 	s.st.Link, s.st.Busy, s.st.Error = "failed", "", err.Error()
-	st := s.st
 	s.mu.Unlock()
-	_ = StatusChanged.Broadcast(st)
+	s.publish()
 }
 
 // frameOf encodes p, a frame as painted, as a PNG data URL. A nil p gives an empty Frame.

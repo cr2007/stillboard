@@ -206,7 +206,7 @@ func TestBarEmoji(t *testing.T) {
 	// bar (10,430)-(790,470): the instance ends 10 px before the edge and starts with the emoji
 	st := screen.TitleBarText
 	l, r := instance(m, now)
-	x0 := 790 - 10 - textWidth(st, l) - textWidth(st, r)
+	x0 := 790 - 10 - textWidth(st, l) - clockWidth(st, r)
 	n := emojiSize(st)
 	y := 430 + (40-st.LineHeight)/2 + 1 + (st.LineHeight-n)/2
 	want := screen.NewSize(800, 480, false)
@@ -243,7 +243,7 @@ func TestBarArabicLabel(t *testing.T) {
 		rest := " working 14:31  |  updated Mon 14:32"
 		want := screen.NewSize(800, 480, false)
 		want.FullView("", " ") // the bar background, as Paint draws it
-		x := 780 - st.Width(shape(label)) - st.Width(rest)
+		x := 780 - st.Width(shape(label)) - clockWidth(st, rest)
 		top := 430 + (40-st.LineHeight)/2 + 1
 		x += want.StrokedText(x, top, st, shape(label))
 		want.StrokedText(x, top, st, rest)
@@ -579,6 +579,54 @@ func TestNarrowLimitRow(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: no %q at the right end", tc.name, s)
+		}
+	}
+}
+
+// The footer keeps its place when only the digits of a time change ("1" is narrower than the other digits).
+func TestBarKeepsPlace(t *testing.T) {
+	bar := func(rest string) *screen.Canvas {
+		c := screen.NewSize(800, 40, false)
+		drawBar(c, c.Bounds(), fullBar, "Agents", agents.Idle, "audit fixes", rest)
+		return c
+	}
+	a, b := bar(" done 11:11  |  updated Mon 11:11"), bar(" done 14:32  |  updated Mon 14:32")
+	for y := range 40 {
+		for x := range 500 { // the label is left of this column
+			if a.ColorIndexAt(x, y) != b.ColorIndexAt(x, y) {
+				t.Fatalf("pixel (%d, %d) moved", x, y)
+			}
+		}
+	}
+}
+
+// A new minute changes the age only: the cut name of a narrow row and the name in the overlay head stay in place.
+func TestAgeKeepsNames(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		w, h int
+		keep image.Rectangle // left of the age
+	}{
+		{"row", 128, 296, image.Rect(0, 0, 80, 60)},
+		{"overlay head", 800, 480, image.Rect(100, 120, 640, 160)},
+	} {
+		paint := func(ago time.Duration) *screen.Canvas {
+			a := agents.Agent{Window: "w1", Name: "a long pane name for a narrow row", State: "working", StateAt: now.Add(-ago).UnixNano()}
+			c := screen.NewSize(tc.w, tc.h, false)
+			if tc.w < 320 {
+				Paint(c, agents.Build([]agents.Agent{a}, now), now)
+			} else {
+				Overlay(c, a, "deploy check", 0, now, true, false)
+			}
+			return c
+		}
+		a, b := paint(time.Minute), paint(44*time.Minute)
+		for y := tc.keep.Min.Y; y < tc.keep.Max.Y; y++ {
+			for x := tc.keep.Min.X; x < tc.keep.Max.X; x++ {
+				if a.ColorIndexAt(x, y) != b.ColorIndexAt(x, y) {
+					t.Fatalf("%s: pixel (%d, %d) moved", tc.name, x, y)
+				}
+			}
 		}
 	}
 }

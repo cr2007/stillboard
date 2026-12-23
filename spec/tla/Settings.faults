@@ -1,0 +1,15 @@
+# Faults that the rules of Settings.tla must catch (scripts/tlc.sh). Each line has three parts with a tab between them:
+# the rule, the text in Settings.tla, and the text with the fault. The faults use the constants of Settings_all.cfg.
+# Each fault is a bug of the window in model form. docs/spec/settings.md names the fix.
+PROPERTY SettingsConverge	IF focus # "none" /\ late # NoRev	IF FALSE
+PROPERTY SettingsConverge	IF LastSave THEN Draw(next.items	IF FALSE THEN Draw(next.items
+PROPERTY SettingsConverge	late' = NoRev /\ wrev' = file	late' = NoRev /\ wrev' = r
+INVARIANT NoLostItem	Sorted(l, keys) == 	Sorted(l, keys) == keys \* 
+INVARIANT NoLostItem	Changed == file # run.snap	Changed == FALSE
+INVARIANT VolumeTruth	/\ q' = Append(q, Job("restore", FALSE, <<>>, apply.old))	/\ UNCHANGED q
+INVARIANT VolumeTruth	apply.old))	copy.vol))
+INVARIANT VolumeTruth	~RestoreWaits	TRUE
+INVARIANT HonestMark	[text |-> "", tone |-> "ok", who |-> "none"]]	[text |-> "", tone |-> "error", who |-> "file"]]
+INVARIANT HonestMark	marks' = IF job.k = "restore" THEN marks ELSE [Cleared	marks' = IF FALSE THEN marks ELSE [Cleared
+INVARIANT DropKept	Holds(d) == d.item # "none"	Holds(d) == FALSE
+INVARIANT DropKept	Holds(d) == d.item # "none"	Holds(d) == d.lifted

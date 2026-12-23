@@ -130,7 +130,7 @@ func TestOrphanChildIsTopLevel(t *testing.T) {
 	}
 }
 
-// TestOverlay checks the overlay pick and MoreNeedYou. Focused, errored and limit agents never fill it. A start in the
+// TestOverlay checks the overlay pick and MoreNeedYou (the tile count less one). Focused, errored and limit agents never fill it. A start in the
 // future counts as passed (the clock stepped back), an unknown time loses to a known one, and a quiet pane's question
 // opens no overlay but its approval does.
 func TestOverlay(t *testing.T) {
@@ -151,7 +151,7 @@ func TestOverlay(t *testing.T) {
 	}{
 		{"oldest past hold", []Agent{ag("1", "A", "needs_input", 30*time.Second), ag("2", "B", "needs_input", 5*time.Minute),
 			ag("3", "C", "needs_input", 10*time.Second), focused, ag("5", "E", "errored", 10*time.Minute),
-			ag("6", "F", "needs_input", -time.Minute)}, "B", 2},
+			ag("6", "F", "needs_input", -time.Minute)}, "B", 5},
 		{"error and limit", []Agent{ag("1", "a", "errored", time.Hour), ag("2", "b", "limit_reached", time.Hour)}, "", 0},
 		{"clock stepped back", []Agent{{Window: "w", Name: "x", State: "needs_input", StateAt: now.Add(4 * time.Hour).UnixNano()}}, "x", 0},
 		{"unknown time by window", []Agent{first, second}, "first", 1},
@@ -197,9 +197,9 @@ func TestUnknownTime(t *testing.T) {
 	if m.Overlay.Name != "k" || m.MoreNeedYou != 1 {
 		t.Fatalf("overlay %+v more %d", m.Overlay, m.MoreNeedYou)
 	}
-	// a known one that has not passed the hold does not block the unknown one
+	// a known one that has not passed the hold does not block the unknown one, and counts in the line as on the tile
 	m = Build([]Agent{nu, ag("6", "fresh", "needs_input", time.Second)}, now)
-	if m.Overlay.Name != "nu" || m.MoreNeedYou != 0 {
+	if m.Overlay.Name != "nu" || m.MoreNeedYou != 1 {
 		t.Fatalf("overlay %+v more %d", m.Overlay, m.MoreNeedYou)
 	}
 }

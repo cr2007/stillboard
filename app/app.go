@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -80,6 +81,7 @@ func Run(stderr io.Writer) int {
 		stop    context.CancelFunc // ends the loop
 		again   bool               // a second start came while the loop stopped: the app starts again after it
 		gaveUp  bool               // the stop frame did not end in time: the watchdog must send it
+		watched sync.WaitGroup     // the watch of config.json; Run waits for it
 		release func()             // the instance lock; held until Run returns
 		guard   *watchdog.Guard    // the crash watchdog
 		logFile string             // the log file path, or "" before it opens
@@ -161,6 +163,7 @@ func Run(stderr io.Writer) int {
 		guard = watchdog.Start(logger, logFile) // the child logs its crash line to the same file
 		ctx, stop = context.WithCancel(context.Background())
 		running = true
+		watched.Go(func() { s.watch(ctx) })
 		hook := &loop.Hook{Status: s.update, Commands: s.cmds}
 		go func() {
 			focus := func(ctx context.Context, a agents.Agent) error { return agents.Focus(ctx, sock, a) }
@@ -217,11 +220,15 @@ func Run(stderr io.Writer) int {
 			logger.Printf("tray: %v", err)
 		}
 	})
-	// Step 5: make the folders private, run the app until it quits, then stop the watchdog and release the lock.
+	// Step 5: make the folders private, run the app until it quits, then stop the config watch and the watchdog.
 	if logs, err := mygo.App.Path(mygo.PathLogs); err == nil {
 		private(filepath.Dir(cfgPath), logs)
 	}
 	err = mygo.App.Run()
+	if stop != nil { // nil when the start was refused. A quit after a dead loop has not called it: the watch runs on
+		stop()
+	}
+	watched.Wait()
 	if !gaveUp {
 		guard.Done()
 	}

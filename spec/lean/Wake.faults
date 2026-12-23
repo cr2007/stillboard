@@ -1,0 +1,6 @@
+# Faults that the theorems of Wake.lean must catch (scripts/lean.sh). Each line has three parts with a tab between
+# them: the theorem, the text in Wake.lean, and the text with the fault.
+waits_has_wake	s.retry = some w	False
+waits_has_wake	w = t + tick	False
+gap_kept	max s.now (l + s.gap)	max s.now l
+urgent_bound	t > l ∧ t + s.gap > a then t + s.gap else a	t > l ∧ t + 2 * s.gap > a then t + 2 * s.gap else a

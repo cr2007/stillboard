@@ -33,7 +33,8 @@ export function fit() {
   canvas.classList.toggle("is-scaled", s < 1);
   $("#meta-scale").textContent = s < 1 && !canvas.hidden ? "Scaled" : "";
 }
-new ResizeObserver(fit).observe(stage);
+// the ruler has the width of the stage and no height: a fit that changes the stage height cannot loop (WebKit)
+new ResizeObserver(fit).observe($(".stage__ruler"));
 addEventListener("resize", fit);
 
 /** watchScale calls {@link fit} again when the device pixel ratio changes, as on a move to another screen. */

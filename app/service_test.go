@@ -445,3 +445,78 @@ func TestSaveConfigRefusesOldRead(t *testing.T) {
 		t.Fatalf("a save from a fresh read: %v", err)
 	}
 }
+
+// A hand edit of config.json reaches the window in 2 s with no loop status, and the loop is told. The edit keeps the
+// size and the mod time: only the content shows it.
+func TestWatch(t *testing.T) {
+	old := sendStatus
+	t.Cleanup(func() { sendStatus = old })
+	synctest.Test(t, func(t *testing.T) {
+		sent := make(chan Status, 8)
+		sendStatus = func(st Status) error { sent <- st; return nil }
+		path := filepath.Join(t.TempDir(), "config.json")
+		write := func(v string) {
+			t.Helper()
+			if err := os.WriteFile(path, []byte(v), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(path, time.Time{}, time.Unix(1e9, 0)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(`{"alerts":{"gap_min":1}}`)
+		s := newService(path, nil, display.DefaultSize)
+		s.update(loop.Status{Link: "connected", BatteryPct: -1}) // the last status of the loop
+		<-sent
+		go s.watch(t.Context())
+		// after gives the watch 2 s and checks the number of statuses and commands that it made.
+		after := func(what string, n int) {
+			t.Helper()
+			time.Sleep(2 * time.Second)
+			synctest.Wait()
+			if len(sent) != n || len(s.cmds) != n {
+				t.Fatalf("%s: %d statuses and %d commands, want %d of each", what, len(sent), len(s.cmds), n)
+			}
+		}
+		after("no edit", 0)
+		write(`{"alerts":{"gap_min":5}}`)
+		after("a hand edit", 1)
+		if st := <-sent; st.ConfigRev != s.ConfigRev() || st.Link != "connected" {
+			t.Errorf("status %+v, want rev %s and the loop state", st, s.ConfigRev())
+		}
+		if c := <-s.cmds; c != (loop.Command{Do: "config"}) {
+			t.Errorf("command %+v", c)
+		}
+		if g := s.Config().Alerts.GapMin; g != 5 {
+			t.Errorf("the window reads gap_min %d, want 5", g)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		after("no file", 0)
+	})
+}
+
+// A status event that waits does not land after a newer one: the window keeps the newest status.
+func TestPublishInOrder(t *testing.T) {
+	old := sendStatus
+	t.Cleanup(func() { sendStatus = old })
+	entered, slow, sent := make(chan struct{}), make(chan struct{}), make(chan string, 2)
+	sendStatus = func(st Status) error {
+		if st.Link == "connecting" {
+			close(entered)
+			<-slow
+		}
+		sent <- st.Link
+		return nil
+	}
+	s := newService(filepath.Join(t.TempDir(), "config.json"), nil, display.DefaultSize)
+	go s.update(loop.Status{Link: "connecting", BatteryPct: -1})
+	<-entered
+	go s.update(loop.Status{Link: "connected", BatteryPct: -1})
+	time.Sleep(50 * time.Millisecond) // a second event that does not wait for the first goes out now
+	close(slow)
+	if got := []string{<-sent, <-sent}; got[1] != "connected" {
+		t.Errorf("the window got %q; the last must be the newest", got)
+	}
+}

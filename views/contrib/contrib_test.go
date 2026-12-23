@@ -325,3 +325,26 @@ func TestNoticeWraps(t *testing.T) {
 		t.Errorf("ink lines: got %d, want 2", lines)
 	}
 }
+
+// TestPaintNeedsFreshDays checks that the graph paints only after a first fetch that gave days.
+func TestPaintNeedsFreshDays(t *testing.T) {
+	cases := []struct {
+		name  string
+		fresh bool
+		days  []day
+	}{
+		{"fresh, no days", true, nil},
+		{"days, no fetch yet", false, []day{{date: "2026-12-01", n: 3}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			v := New(ok200)
+			v.fresh, v.days = tc.fresh, tc.days
+			c := screen.NewSize(365, 173, false)
+			v.Paint(c, c.Bounds(), now)
+			if n := inked(c); n != 0 {
+				t.Errorf("%d ink pixels, want none", n)
+			}
+		})
+	}
+}

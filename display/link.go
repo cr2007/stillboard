@@ -35,7 +35,7 @@ const (
 	readTries = 3
 )
 
-// silentFor is how long the display can be silent: it sends a new advert each 60 s. See [Link.silentAfter].
+// silentFor is how long the display can be silent: it sends a new advert each 60 s. See [SilentAfter].
 const silentFor = 3 * time.Minute
 
 // awakeFor is how long after a fresh advert a sleeping panel still takes a connect.
@@ -157,13 +157,17 @@ func (l *Link) sawAwake() {
 	l.seen.Store(&now)
 }
 
-// silentAfter is [silentFor], but a sleeping panel can miss one wake: at least 2 x (sleep + hold) and 1 min.
-func (l *Link) silentAfter() time.Duration {
-	if l.sleep == 0 {
+// SilentAfter is how long a display can be silent before it is not found: 3 min, but a sleeping panel can miss one
+// wake, so at least 2 x (sleep + hold) and 1 min. spec/lean/Sleep.lean proves this rule.
+func SilentAfter(sleep, hold time.Duration) time.Duration {
+	if sleep == 0 {
 		return silentFor
 	}
-	return max(silentFor, 2*(l.sleep+l.hold)+time.Minute)
+	return max(silentFor, 2*(sleep+hold)+time.Minute)
 }
+
+// silentAfter is [SilentAfter] of the sleep times of the panel.
+func (l *Link) silentAfter() time.Duration { return SilentAfter(l.sleep, l.hold) }
 
 // Poll keeps the buttons read between sends. Call it every 1 s. A held link: it reads the advert data over the
 // link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it keeps the scan

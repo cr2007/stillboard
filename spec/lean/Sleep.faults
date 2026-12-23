@@ -1,7 +1,8 @@
 # Faults that the theorems of Sleep.lean must catch (scripts/lean.sh). Each line has three parts with a tab between
 # them: the theorem, the text in Sleep.lean, and the text with the fault.
-silent_covers	max 180 (2 * sleep + 60)	max 180 (sleep + 60)
-missed_window	max 180 (2 * sleep + 60)	max 180 (2 * sleep)
+silent_covers	2 * (sleepS * 1000 + holdMs)	2 * (sleepS * 1000)
+missed_window	2 * (sleepS * 1000 + holdMs)	(sleepS * 1000 + holdMs)
+missed_window	 + holdMs) + 60000)	 + holdMs))
 no_try_asleep	if !awake ∨ 3 ≤ f	if 3 ≤ f
 retry_bound	if !awake ∨ 3 ≤ f	if !awake
 wake_click	(8 < p ∧ n ≠ 1)	8 < p

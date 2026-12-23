@@ -4,19 +4,20 @@ import Lean.Data.Json
     The ranges come from go-opendisplay config/packets.go: deep_sleep_time_seconds and sleep_timeout_ms are 16 bits.
     Question: can a sleeping panel give a false alarm, a phantom or lost press, or cost a try? -/
 
-/-! ## The silent limit (display.Link.silentAfter), in seconds; sleep 0 is a panel that does not sleep -/
+/-! ## The silent limit (display.SilentAfter), in milliseconds; sleep 0 s is a panel that does not sleep -/
 
-def silentLimit (sleep : Nat) : Nat := if sleep = 0 then 180 else max 180 (2 * sleep + 60)
+def silentLimit (sleepS holdMs : Nat) : Nat :=
+  if sleepS = 0 then 180000 else max 180000 (2 * (sleepS * 1000 + holdMs) + 60000)
 
-/-- The limit is longer than one sleep and one awake window, with 54 s to spare for the boot and the scan. -/
+/-- The limit is longer than one sleep and one awake window, with 60 s to spare for the boot and the scan. -/
 theorem silent_covers (s holdMs : Nat) (h : holdMs ≤ 65535) :
-    s * 1000 + holdMs + 54000 ≤ silentLimit s * 1000 := by
+    s * 1000 + holdMs + 60000 ≤ silentLimit s holdMs := by
   unfold silentLimit
   split <;> omega
 
-/-- One missed window is no alarm, for an awake window of at most 30 s. A longer window can alarm. -/
-theorem missed_window (s holdMs : Nat) (h : holdMs ≤ 30000) :
-    2 * (s * 1000 + holdMs) ≤ silentLimit s * 1000 := by
+/-- One missed window is no alarm: two cycles fit, and for a sleeping panel 60 s more. -/
+theorem missed_window (s holdMs : Nat) (hs : 0 < s) :
+    2 * (s * 1000 + holdMs) + 60000 ≤ silentLimit s holdMs := by
   unfold silentLimit
   split <;> omega
 
@@ -154,7 +155,7 @@ def eval (j : Json) : Except String Nat := do
   match ← j.getObjValAs? String "rule" with
   | "press" =>
     return acts (← j.getObjValAs? Nat "known") (← j.getObjValAs? Nat "count") (← j.getObjValAs? Bool "down")
-  | "silent" => return silentLimit (← j.getObjValAs? Nat "sleep")
+  | "silent" => return silentLimit (← j.getObjValAs? Nat "sleep") (← j.getObjValAs? Nat "hold")
   | r => throw s!"no rule {r}"
 
 /-- Reads a JSON array of cases from stdin and writes the JSON array of the results. -/

@@ -94,7 +94,7 @@
 - macOS WebKit moves Tab only between text fields. Tests press Option+Tab there.
 - Ubuntu 24.04 blocks the user namespace of the WebKitGTK sandbox. The .deb ships an AppArmor profile (`scripts/deb-apparmor.sh`); other installs print the fixes.
 - The fake page takes `?startms=N` to delay the first status, as the real app does at start.
-- A job cancelled with "The job was not acquired by Runner of type hosted" is a GitHub capacity fault (often `macos-26` arm64). Re-run it with `gh run rerun ID --failed`; the person allows this.
+- A job cancelled with "The job was not acquired by Runner of type hosted" is a GitHub capacity fault of the arm64 macOS pool (`macos-15` and `macos-26`, actions/runner-images#15291). Re-run it with `gh run rerun ID --failed`; the person allows this. The macOS UI job runs on `macos-26-intel` for this reason; there is no macOS version between 15 and 26.
 - The release job pins appimagetool and the AppImage runtimes by SHA-256. To update one, take the digest from `gh release view TAG -R AppImage/... --json assets` and change the URL and the hash together.
 - The page has a Content-Security-Policy (`frontend/index.html`), and the window refuses navigation off its origin (`app.sameOrigin`). A new image, font or fetch source needs a CSP change; the e2e console check fails on a CSP report.
 - `gh run view --log` refuses until the whole run ends. Read one job: `gh api --allow-escape-sequences repos/cr2007/stillboard/actions/jobs/JOB_ID/logs`.

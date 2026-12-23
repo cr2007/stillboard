@@ -539,7 +539,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	l.skip = ""
 	l.connecting()
 	begin := time.Now()
-	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), FullAfter: l.c.Display.FullAfter,
+	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || l.last == nil || p.Full(l.last, f.Idx), FullAfter: l.c.Display.FullAfter,
 		Chirp: l.chirp || l.rechirp && l.m.Overlay != nil}
 	f, sent, err := l.resend(ctx, draw, t, f, o)
 	l.lastTry = time.Now()

@@ -461,3 +461,25 @@ func TestNotMonoStopsTheViews(t *testing.T) {
 		}
 	})
 }
+
+// A view that goes off gets a full refresh also when display.full_share is 1, which no share of pixels passes.
+func TestViewGoesOffFullShareOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "agents", "contributions")
+		write := func(views string) {
+			r.writeCfg(t, `{"display":{"full_share":1},"views":[`+views+`]}`)
+		}
+		write(`{"name":"agents","on":true},{"name":"contributions","on":true}`)
+		r.hooked()
+		r.run(t)
+		r.at(10 * time.Second)
+		r.do(Command{Do: "next"})
+		r.at(time.Minute)
+		write(`{"name":"agents","on":true}`)
+		r.do(Command{Do: "config"})
+		if s := r.sendAt(t, time.Minute); !s.o.Full {
+			t.Fatalf("send %+v, want Full", s)
+		}
+	})
+}

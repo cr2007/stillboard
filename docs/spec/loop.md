@@ -137,7 +137,7 @@ What stillboard adds to the library tracker (`pt2mr`):
 - Keep the 300 ms debounce: the live test saw a bounce 189 ms after a press, and the firmware counts it.
 - A count step of 2 to 4 gives one action per press, 5 to 8 gives one action (an old advert), 9 to 15 gives none
   (`maxStep`), except to count 1: a deep sleep starts the counts again, so that is the first press after a wake.
-- A release with count 0 and a step over 1 gives none: a button held through a boot publishes it.
+- A release with count 0 and a step over 4 gives none: a button held through a boot publishes it.
 
 ## Known limits
 
@@ -152,6 +152,8 @@ What stillboard adds to the library tracker (`pt2mr`):
   the last count seen for that button.
 - A count of 13 to 15 before a wake that the scan did not see gives 2 to 4 actions for one click (a wrap has the
   same bytes).
+- A button held through a boot after 12 to 15 presses gives 4 to 1 actions at its release: the bytes of 1 to 4 real
+  presses that end at count 0, which the rule keeps.
 - A restart that only ReadMSD sees (the connect clears the reboot flag) gives raw 0. The library reads it as a
   first green report and acts. Raw 0 as a restart (the retired rule `code`) instead loses the 16th green press when the scan
   sees only its release: byte 0x00 is also id 0, count 0, up.

@@ -92,8 +92,8 @@ func (t *Tracker) Feed(r Report) []Action {
 		// A wake starts the counts again at 0, so its first press is 1 also when the scan saw no zero byte.
 		restarted := e.PressCount == 1
 		older := n > 8 && !restarted // 9 to 15 on in 4 bits is 7 to 1 back: an older byte
-		// The release of a button that was held through a boot has count 0: no press.
-		heldRelease := e.PressCount == 0 && !e.Pressed && n > 1
+		// The release of a button held through a boot has count 0. A step of up to maxStep is real presses across a wrap.
+		heldRelease := e.PressCount == 0 && !e.Pressed && n > maxStep
 		if older || heldRelease {
 			continue
 		}

@@ -45,7 +45,7 @@ func TestWakeClickSeenByRelease(t *testing.T) {
 }
 
 // A count that drops to 0 after a wake is a new baseline: the zero byte of a wake, and the release of a button held
-// through a boot.
+// through a boot, up to count 11 (see TestCountZeroAmbiguity for 12 to 15).
 func TestWakeZeroGivesNoAction(t *testing.T) {
 	for n := 1; n <= 14; n++ {
 		run(t, &Tracker{}, []step{
@@ -53,6 +53,9 @@ func TestWakeZeroGivesNoAction(t *testing.T) {
 			{Advert, 0, 130_000, nil},
 			{Advert, b(1, 1, true), 140_000, []Action{NextView}},
 		})
+		if n > 11 {
+			continue
+		}
 		run(t, &Tracker{}, []step{
 			{Link, b(1, n, false), 0, nil},
 			{Advert, b(1, 0, false), 130_000, nil},
@@ -222,11 +225,25 @@ func FuzzPressesAcrossSleeps(f *testing.F) {
 	})
 }
 
-// A wrap to count 0 is still a press: the release of the 16th press, and two presses across the wrap.
+// A wrap to count 0 is still a press: 1 to 4 presses that end at count 0, seen by the last release or the last press.
 func TestWakeGuardKeepsWrap(t *testing.T) {
-	run(t, &Tracker{}, []step{{Link, b(1, 15, false), 0, nil}, {Advert, b(1, 0, false), 5000, []Action{NextView}}})
-	run(t, &Tracker{}, []step{
-		{Link, b(1, 14, false), 0, nil},
-		{Advert, b(1, 0, true), 5000, []Action{NextView, NextView}},
-	})
+	for n := 1; n <= 4; n++ {
+		for _, down := range []bool{false, true} {
+			run(t, &Tracker{}, []step{
+				{Link, b(1, 16-n, false), 0, nil},
+				{Advert, b(1, 0, down), 5000, slices.Repeat([]Action{NextView}, n)},
+			})
+		}
+	}
+}
+
+// The firmware sends the same bytes for two histories here, so the rule takes the real presses across a wrap. A button
+// held through a boot after 12 to 15 presses gives 4 to 1 actions, and a wake click after 13 to 15 presses 4 to 2.
+func TestCountZeroAmbiguity(t *testing.T) {
+	for n := 13; n <= 15; n++ {
+		run(t, &Tracker{}, []step{
+			{Link, b(1, n, false), 0, nil},
+			{Advert, b(1, 1, true), 200_000, slices.Repeat([]Action{NextView}, 17-n)},
+		})
+	}
 }

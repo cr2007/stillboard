@@ -126,7 +126,8 @@ func drawBar(c *screen.Canvas, r image.Rectangle, s barSize, title string, icon 
 	// Step 3: the instance at the right end.
 	if w > room && len(parts) > 0 {
 		last := parts[len(parts)-1]
-		parts = []string{Fit(st, last, room-(clockWidth(st, last)-textWidth(st, last)))}
+		slot := clockWidth(st, last) - textWidth(st, last) // the room the widest times take beyond these
+		parts = []string{Fit(st, last, room-slot)}
 	}
 	barInstance(c, r.Max.X-s.right, top, parts...)
 }

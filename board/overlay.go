@@ -160,12 +160,12 @@ func actText(buttons bool, w int) string {
 	return firstFit(screen.LabelBase, w, forms...)
 }
 
-// ageWidth is the place for the age in the overlay head: an age up to "44m" or "44h" takes the same width.
+// ageWidth is the place for the age in the overlay head: every age up to [widestAge] takes the same width.
 func ageWidth(age string) int {
 	if age == "" {
 		return 0
 	}
-	return max(textWidth(bold21, age), textWidth(bold21, "  44m"))
+	return max(textWidth(bold21, age), textWidth(bold21, "  "+widestAge))
 }
 
 // headText gives the head text right of the icon in room px: the words "NEEDS YOU", the label, and the age after it.

@@ -314,3 +314,16 @@ func TestSleepReconnects(t *testing.T) {
 		}
 	})
 }
+
+// A panel that does not sleep and was never heard raises no alarm at the start of a run.
+func TestNoSilentClockAtStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		linkHome(t)
+		l := NewLink(t.TempDir(), "")
+		defer l.Close()
+		time.Sleep(time.Hour)
+		if err := l.Poll(); err != nil || !l.Awake() {
+			t.Fatalf("Poll = %v, Awake %v", err, l.Awake())
+		}
+	})
+}

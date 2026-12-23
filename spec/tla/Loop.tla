@@ -12,6 +12,9 @@
 (* can go back), the row of a waiting agent (0: none, else the number of   *)
 (* its wait: each wait has another age), the NEEDS YOU overlay, and the    *)
 (* size that it was painted at.                                            *)
+(* A sleeping panel (power_mode 1, deep sleep time > 0) takes a send only  *)
+(* while it is awake. Its sleep and wake times are not modelled: Sleep and *)
+(* PanelWake are free actions. A send in flight keeps it awake.            *)
 (* Time values on the board are not modelled: the tick only makes a pass.  *)
 (***************************************************************************)
 EXTENDS Naturals
@@ -26,6 +29,7 @@ CONSTANTS
     MaxDrops,    \* the most times the display goes out of reach
     StopTries,   \* the most tries of the stop frame of the loop, and of the watchdog. A quit has 15 tries in 45 s and
                  \* the watchdog 12 in 60 s: a smaller number keeps the model small and changes no order
+    Panels,      \* the values of sleeps: {FALSE} a panel that stays awake, {TRUE} one that deep sleeps
     Fix,         \* TRUE: after the last try of a round, a new round starts after the tick time (the code now)
     LostAck      \* TRUE: a failed try can still show its frame (the link drops after the refresh starts)
 
@@ -51,12 +55,18 @@ VARIABLES
     sendAtLeft, wakeLeft,         \* l.sendAt - now, the loop timer (None: stopped)
     inflight, fly, resent,        \* "none", "loop", "stop", "wd"; the frame in flight; the ErrSize resend is done
     stops, wdTries,               \* the failed stop frame tries of the loop and of the watchdog
+    sleeps, awake,                \* the display: it deep sleeps; it is awake now (Link.Awake)
+    wakeWait,                     \* the loop: a send waits for the wake (display.ErrAsleep)
     sinceSend, sinceTry           \* only for the rules: time since the last good send (None: never) and the last try
 
 env   == <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, stale>>
 lvars == <<lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft, tryAfter,
            sendAtLeft, wakeLeft, inflight, fly, resent, stops, wdTries, sinceSend, sinceTry>>
-vars  == <<env, shown, lvars>>
+panel == <<sleeps, awake, wakeWait>>
+vars  == <<env, shown, lvars, panel>>
+
+Up == ~sleeps \/ awake                         \* a connect can reach the panel
+Woken == wakeWait /\ Up                        \* the 1 s poll sees the wake that a send waits for
 
 Eligible == waits /\ waitLeft = 0              \* agents.needsInput: waits and not held
 Wait == IF waits THEN waitN ELSE 0              \* the row of the waiting agent
@@ -83,6 +93,7 @@ Init ==
     /\ inflight = "none" /\ fly = Boot /\ resent = FALSE
     /\ stops = 0 /\ wdTries = 0
     /\ sinceSend = None /\ sinceTry = None
+    /\ sleeps \in Panels /\ awake \in (IF sleeps THEN BOOLEAN ELSE {TRUE}) /\ wakeWait = FALSE
 
 -----------------------------------------------------------------------------
 (* The environment. *)
@@ -98,27 +109,38 @@ Change ==
           /\ waitLeft' = IF w /\ ~waits THEN Hold ELSE IF w THEN waitLeft ELSE 0
           /\ busy' = (b \/ w)             \* loop.ticks: an agent works or waits
     /\ trigQ' \in {trigQ, TRUE} /\ stale' = TRUE
-    /\ UNCHANGED <<reach, drops, flag, psize, phase, shown, lvars>>
+    /\ UNCHANGED <<reach, drops, flag, psize, phase, shown, lvars, panel>>
 
 Drop ==
     /\ reach /\ drops < MaxDrops
     /\ reach' = FALSE /\ drops' = drops + 1
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, flag, psize, phase, trigQ, stale, shown, lvars>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, flag, psize, phase, trigQ, stale, shown, lvars, panel>>
 
 Back ==
     /\ ~reach /\ reach' = TRUE
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, drops, flag, psize, phase, trigQ, stale, shown, lvars>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, drops, flag, psize, phase, trigQ, stale, shown, lvars, panel>>
 
 (* The display restarts: it shows its boot screen, and its adverts have the reboot flag until a connect.
    A restart is rare: it counts as a drop. *)
 Restart ==
     /\ phase = "run" /\ inflight = "none" /\ drops < MaxDrops
     /\ shown' = Boot /\ flag' = TRUE /\ drops' = drops + 1
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, psize, phase, trigQ, stale, lvars>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, psize, phase, trigQ, stale, lvars, panel>>
 
-(* 10 s pass while the loop waits in select. An event that is ready goes first. *)
+(* A sleeping panel goes to sleep at the end of its awake window, and wakes on its timer or a button. *)
+Sleep ==
+    /\ sleeps /\ awake /\ inflight = "none" /\ phase # "done"
+    /\ awake' = FALSE
+    /\ UNCHANGED <<env, shown, lvars, sleeps, wakeWait>>
+
+PanelWake ==
+    /\ ~awake /\ phase # "done"
+    /\ awake' = TRUE
+    /\ UNCHANGED <<env, shown, lvars, sleeps, wakeWait>>
+
+(* 10 s pass while the loop waits in select. An event that is ready goes first: the 1 s poll is one. *)
 Advance ==
-    /\ phase = "run" /\ inflight = "none" /\ ~trigQ /\ wakeLeft # 0
+    /\ phase = "run" /\ inflight = "none" /\ ~trigQ /\ wakeLeft # 0 /\ ~Woken
     /\ waitLeft' = Dec(waitLeft)
     /\ gapLeft' = Dec(gapLeft) /\ tryLeft' = Dec(tryLeft) /\ retryLeft' = Dec(retryLeft)
     /\ sendAtLeft' = Dec(sendAtLeft) /\ holdLeft' = IF holdLeft = None THEN None ELSE Dec(holdLeft)
@@ -126,7 +148,7 @@ Advance ==
     /\ sinceSend' = Inc(sinceSend) /\ sinceTry' = Inc(sinceTry)
     /\ UNCHANGED <<ver, changes, waits, waitN, busy, reach, drops, flag, psize, phase, trigQ, stale, shown,
                    lsize, belief, everSent, shownOv, shownWt, waiting, fails, tryAfter, inflight, fly, resent,
-                   stops, wdTries>>
+                   stops, wdTries, panel>>
 
 Quit ==
     /\ phase = "run"
@@ -134,14 +156,14 @@ Quit ==
     /\ inflight' = "none"                 \* the ctx ends: a send in flight fails, and it is not a failed try
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, trigQ, stale, shown,
                    lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
-                   tryAfter, sendAtLeft, wakeLeft, fly, resent, stops, wdTries, sinceSend, sinceTry>>
+                   tryAfter, sendAtLeft, wakeLeft, fly, resent, stops, wdTries, sinceSend, sinceTry, panel>>
 
 Crash ==
     /\ phase = "run"
     /\ phase' = "crashed" /\ inflight' = "none"
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, trigQ, stale, shown,
                    lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
-                   tryAfter, sendAtLeft, wakeLeft, fly, resent, stops, wdTries, sinceSend, sinceTry>>
+                   tryAfter, sendAtLeft, wakeLeft, fly, resent, stops, wdTries, sinceSend, sinceTry, panel>>
 
 -----------------------------------------------------------------------------
 (* The loop: one pass (loop.pass), with trig for a trigger, a tick or the new round of Fix. A hold end and another
@@ -158,15 +180,17 @@ PassWith(trig, last) ==
         sa  == IF f1 = 0 /\ tryAfter /\ tl > sa0 THEN tl ELSE sa0      \* a new round waits the gap
         ready == f1 = 0 \/ (f1 < RetryTries /\ r1 = 0)                 \* Retry.Ready
         go == ~same /\ sa = 0 /\ ready
+        start == go /\ Up                                          \* else Link.connect gives ErrAsleep
         h == IF waits /\ waitLeft > 0 THEN waitLeft ELSE None
     IN  /\ fails' = f1 /\ retryLeft' = r1
         /\ waiting' = ~same
         /\ sendAtLeft' = IF same THEN 0 ELSE sa
         /\ holdLeft' = h /\ stale' = FALSE
-        /\ inflight' = IF go THEN "loop" ELSE "none"
-        /\ fly' = IF go THEN f ELSE fly
+        /\ inflight' = IF start THEN "loop" ELSE "none"
+        /\ fly' = IF start THEN f ELSE fly
+        /\ wakeWait' = (go /\ ~Up)                                \* no try: the frame waits for the wake
         /\ resent' = FALSE
-        /\ wakeLeft' = IF go THEN None ELSE Wake(h, ~same, sa, f1, r1)
+        /\ wakeLeft' = IF start THEN None ELSE Wake(h, ~same, sa, f1, r1)
         /\ everSent' = last
         /\ UNCHANGED <<lsize, belief, shownOv, shownWt, gapLeft, tryLeft, tryAfter, stops, wdTries, sinceSend, sinceTry>>
 Pass(trig) == PassWith(trig, everSent)
@@ -177,36 +201,42 @@ TakeTrigger ==
     /\ Idle /\ trigQ
     /\ trigQ' = FALSE
     /\ Pass(TRUE)
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, shown>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, shown, sleeps, awake>>
 
 TakeTimer ==
     /\ Idle /\ ~trigQ /\ wakeLeft = 0
     /\ Pass(FALSE)
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown, sleeps, awake>>
 
 (* The 5 min agent tick: only while an agent works or waits. *)
 AgentTick ==
     /\ Idle /\ ~trigQ /\ busy
     /\ Pass(TRUE)
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown, sleeps, awake>>
 
 (* The read of the list, 60 s after the last pass when nothing else wakes the loop. *)
 Poll ==
     /\ Idle /\ trigQ = FALSE
     /\ Pass(FALSE)
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown, sleeps, awake>>
 
 (* loop.buttons: a scan report has the reboot flag. With l.last = nil the next good send is full already. *)
 TakeReboot ==
-    /\ Idle /\ ~trigQ /\ reach /\ flag /\ everSent
+    /\ Idle /\ ~trigQ /\ reach /\ flag /\ everSent /\ Up       \* an asleep panel sends no advert
     /\ PassWith(TRUE, FALSE)
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown, sleeps, awake>>
+
+(* loop.Run, the 1 s poll: a send waits and the panel is awake now. *)
+WakePass ==
+    /\ Idle /\ ~trigQ /\ Woken
+    /\ Pass(FALSE)
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown, sleeps, awake>>
 
 (* Fix: after the last try of a round, a new round starts after the tick time, also with no agent at work. *)
 NewRound ==
     /\ Fix /\ Idle /\ ~trigQ /\ waiting /\ fails >= RetryTries
     /\ Pass(TRUE)
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, phase, trigQ, shown, sleeps, awake>>
 
 (* The end of loop.send. ErrSize: paint at the new size and send again with Full (loop.resend). *)
 SendEnd ==
@@ -237,15 +267,23 @@ SendEnd ==
           /\ UNCHANGED <<lsize, belief, shownOv, shownWt, waiting, gapLeft, sendAtLeft, fly, resent, sinceSend>>
     /\ flag' = (flag /\ ~reach) \* a connect clears the flag; Link keeps it until a good Update
     /\ UNCHANGED <<holdLeft, stops, wdTries>>
-    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, psize, phase, trigQ, stale>>
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, psize, phase, trigQ, stale, panel>>
 
 (* loop.stopAt: tries until one is good or the time ends, each with an ErrSize resend. Then Run gives its error, the app
    tells the watchdog no "ok", and its end starts the watchdog as a crash does. *)
 StopSend ==
-    /\ phase = "quit" /\ inflight = "none"
+    /\ phase = "quit" /\ inflight = "none" /\ Up
     /\ inflight' = "stop" /\ fly' = Stop(lsize) /\ resent' = FALSE
     /\ UNCHANGED <<env, shown, lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft,
-                   tryLeft, tryAfter, sendAtLeft, wakeLeft, stops, wdTries, sinceSend, sinceTry>>
+                   tryLeft, tryAfter, sendAtLeft, wakeLeft, stops, wdTries, sinceSend, sinceTry, panel>>
+
+(* A quit while the panel sleeps: no stop frame and no wait for the wake. stops = None marks it. *)
+StopAsleep ==
+    /\ phase = "quit" /\ inflight = "none" /\ ~Up
+    /\ phase' = "done" /\ stops' = None
+    /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, trigQ, stale, shown,
+                   lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
+                   tryAfter, sendAtLeft, wakeLeft, inflight, fly, resent, wdTries, sinceSend, sinceTry, panel>>
 
 StopEnd ==
     /\ phase = "quit" /\ inflight = "stop"
@@ -261,29 +299,33 @@ StopEnd ==
           /\ UNCHANGED <<shown, lsize, fly, resent>>
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, trigQ, stale, belief,
                    everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft, tryAfter, sendAtLeft, wakeLeft, wdTries,
-                   sinceSend, sinceTry>>
+                   sinceSend, sinceTry, panel>>
 
 (* watchdog.Watch: after a crash, or a quit with no stop frame, the tries of the stop frame (SendStop, with
    its ErrSize resend). *)
 WatchdogTry ==
     /\ phase = "crashed" /\ inflight = "none"
-    /\ IF reach
+    /\ IF reach /\ Up                   \* a try on an asleep panel sends nothing
        THEN shown' = Stop(psize) /\ phase' = "done" /\ UNCHANGED wdTries
        ELSE /\ wdTries' = wdTries + 1 /\ phase' = IF wdTries + 1 >= StopTries THEN "done" ELSE "crashed"
             /\ UNCHANGED shown
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, trigQ, stale,
                    lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
-                   tryAfter, sendAtLeft, wakeLeft, inflight, fly, resent, stops, sinceSend, sinceTry>>
+                   tryAfter, sendAtLeft, wakeLeft, inflight, fly, resent, stops, sinceSend, sinceTry, panel>>
 
 Next ==
     \/ Change \/ Drop \/ Back \/ Restart \/ Advance \/ Quit \/ Crash
     \/ TakeTrigger \/ TakeTimer \/ AgentTick \/ Poll \/ TakeReboot \/ NewRound \/ SendEnd
-    \/ StopSend \/ StopEnd \/ WatchdogTry
+    \/ StopSend \/ StopAsleep \/ StopEnd \/ WatchdogTry
+    \/ Sleep \/ PanelWake \/ WakePass
 
 Fairness ==
     /\ WF_vars(TakeTrigger) /\ WF_vars(TakeTimer) /\ WF_vars(AgentTick) /\ WF_vars(Poll)
-    /\ WF_vars(TakeReboot) /\ WF_vars(NewRound)
-    /\ WF_vars(SendEnd) /\ WF_vars(StopSend) /\ WF_vars(StopEnd) /\ WF_vars(WatchdogTry)
+    /\ WF_vars(NewRound)
+    /\ WF_vars(SendEnd) /\ WF_vars(StopSend \/ StopAsleep) /\ WF_vars(StopEnd) /\ WF_vars(WatchdogTry)
+    \* A sleeping panel wakes again. The 1 s poll and the scan are shorter than an awake window, so they miss no
+    \* window for ever: strong fairness. The 60 s read and the timers have no such tie to the window.
+    /\ WF_vars(PanelWake) /\ SF_vars(WakePass) /\ SF_vars(TakeReboot)
     /\ WF_vars(Advance)
 
 Spec == Init /\ [][Next]_vars /\ Fairness
@@ -310,8 +352,9 @@ Stopped == shown.ver = None /\ shown # Boot
 StopOnce == [][Stopped => inflight' = "none" /\ shown' = shown]_vars
 NothingAfterStop == Stopped => phase # "run"
 
-(* The app or the watchdog ends with no stop frame only after all its tries failed. *)
-StopShown == phase = "done" => Stopped \/ wdTries = StopTries
+(* The app or the watchdog ends with no stop frame only after all its tries failed, or at a
+   quit on an asleep panel. *)
+StopShown == phase = "done" => Stopped \/ wdTries = StopTries \/ stops = None
 
 (* A failed round has at most RetryTries tries. *)
 RetryBound == fails <= RetryTries
@@ -334,15 +377,22 @@ NoWaste == [][Starts /\ everSent => fly' # shown]_vars
 (* The overlay goes out only for an agent that waited for Hold, and then always. *)
 HoldKept == [][Starts => fly'.ov = Eligible]_vars
 
+(* No send starts to an asleep panel: not of the loop, not the stop frame of the loop or of the watchdog. *)
+WatchdogSends == phase = "crashed" /\ shown' # shown
+NoSendAsleep == [][(inflight = "none" /\ inflight' # "none") \/ WatchdogSends => Up]_vars
+(* An asleep panel costs no try. *)
+NoTryAsleep == [][~Up => fails' <= fails]_vars
+
 (* Time passes only for a reason: the panel is right, or a gap or a retry time still runs. *)
 Prompt ==
-    phase = "run" /\ inflight = "none" /\ ~trigQ /\ wakeLeft # 0 =>
+    phase = "run" /\ inflight = "none" /\ ~trigQ /\ wakeLeft # 0 /\ ~Woken =>
         \/ everSent /\ shown = Paint
         \/ fails >= RetryTries
         \/ fails > 0 /\ sinceTry < RetryGap
         \/ fails = 0 /\ tryAfter /\ sinceTry < RoundGap
         \/ sinceSend < Gap /\ ~NewNeed
         \/ flag                               \* the display restarted: its next advert tells it
+        \/ ~Up                                \* the panel sleeps: the frame waits for the wake
         \/ stale                              \* no event told of the change: the next Poll finds it
 
 (* Liveness. *)

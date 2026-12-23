@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"image"
+	"math"
 	"os"
 	"time"
 
@@ -50,9 +51,27 @@ func (s Size) valid() bool {
 		s.Scheme >= 0 && s.Scheme <= 255 && config.ColorScheme(s.Scheme).Valid()
 }
 
-// SaveSize writes s to path.
-func SaveSize(path string, s Size) error {
-	b, err := json.Marshal(s)
+// cache is display.json: the size and the deep sleep time of the panel.
+type cache struct {
+	Size
+	SleepS int `json:"sleep_s,omitempty"`
+}
+
+// LoadSleep reads the deep sleep time in path. A missing or bad file, or a time outside 0 to 65535 s, gives 0.
+func LoadSleep(path string) time.Duration {
+	var c struct {
+		SleepS int `json:"sleep_s"`
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(b, &c) != nil || c.SleepS < 0 || c.SleepS > math.MaxUint16 {
+		return 0
+	}
+	return time.Duration(c.SleepS) * time.Second
+}
+
+// SaveSize writes s and the deep sleep time of the panel, 0 for none, to path.
+func SaveSize(path string, s Size, sleep time.Duration) error {
+	b, err := json.Marshal(cache{s, int(sleep / time.Second)})
 	if err != nil {
 		return err
 	}

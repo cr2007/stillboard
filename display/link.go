@@ -78,7 +78,7 @@ type Link struct {
 
 	heard atomic.Pointer[time.Time] // the last sign of the display: a connect, an advert or ReadMSD
 	seen  atomic.Pointer[time.Time] // the last proof that a sleeping panel is awake: see Awake
-	sleep time.Duration             // the deep sleep time of the panel, 0 for none, from the config
+	sleep time.Duration             // the deep sleep time of the panel, 0 for none; from the config or display.json
 
 	// The scan goroutine writes these. The other methods read them only after the scan ends (scanDone).
 	scanStop context.CancelFunc
@@ -90,7 +90,8 @@ type Link struct {
 
 // NewLink reads dir/display.json. lockPath "" means no device lock (Windows).
 func NewLink(dir, lockPath string) *Link {
-	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(filepath.Join(dir, "display.json")),
+	path := filepath.Join(dir, "display.json")
+	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(path), sleep: LoadSleep(path),
 		scan: ble.Scan, reports: make(chan buttons.Report, 64)}
 	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
 		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
@@ -219,9 +220,10 @@ func (l *Link) report(src buttons.Source, msd []byte) bool {
 // listen starts the scan when no link is open, a connect found the display and no scan runs. It gives the error
 // of a scan that ended by itself.
 func (l *Link) listen() error {
-	// Step 1: stop when a link is open, no display is known or a scan runs. Take the error of a scan that ended.
+	// Step 1: stop when a link is open, a scan runs, or no display is known and it does not sleep: a sleeping panel
+	// is found by its advert. Take the error of a scan that ended.
 	addr := l.Address()
-	if l.dev != nil || addr == "" {
+	if l.dev != nil || addr == "" && l.sleep == 0 {
 		return nil
 	}
 	var err error
@@ -242,7 +244,9 @@ func (l *Link) listen() error {
 		var last []byte
 		again := false
 		l.scanErr = l.scan(ctx, func(f ble.Found) {
-			if f.Address != addr { // another display
+			otherDisplay := addr != "" && f.Address != addr
+			staleStranger := addr == "" && f.Cached // it must not replace a fresh report of another display
+			if otherDisplay || staleStranger {
 				return
 			}
 			l.found, l.foundAt = f, time.Now().Round(0) // wall clock: the age must count a suspend
@@ -464,6 +468,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		sent.Chemistry = int(cfg.Power.CapacityEstimator)
 	}
 	l.inputs = cfg.BinaryInputs
+	oldSleep := l.sleep
 	l.sleep = sleepTime(cfg.Power)
 	d := cfg.Displays[0] // Capabilities checked that there is one
 	l.upload = opendisplay.UploadOptionsFor(d)
@@ -474,11 +479,13 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if !s.valid() {
 		return fmt.Errorf("the display reports a size of %d x %d px; stillboard supports 1 to 4000 px", s.Width, s.Height)
 	}
-	if s != l.size {
-		l.size = s
-		if s.Scheme == 0 { // a cached colour size would refuse every later start before a connect
-			_ = SaveSize(filepath.Join(l.dir, "display.json"), s) // only a cache: the size in memory is correct
-		}
+	resized := s != l.size
+	l.size = s
+	stale := resized || l.sleep != oldSleep
+	if stale && s.Scheme == 0 { // a cached colour size would refuse every later start before a connect
+		_ = SaveSize(filepath.Join(l.dir, "display.json"), s, l.sleep) // only a cache: the values in memory are correct
+	}
+	if resized {
 		l.sawAwake() // the panel just answered: the frame at the new size follows at once
 		return ErrSize
 	}

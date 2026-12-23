@@ -1,7 +1,10 @@
 package display
 
 import (
+	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -106,6 +109,104 @@ func TestSleepTime(t *testing.T) {
 			t.Errorf("mode %d, %d s: SleepTime %v, Awake %v, want %v", c.mode, c.secs, got, l.Awake(), c.want)
 		}
 	}
+}
+
+// display.json keeps the sleep time with the size; a config that stops the sleep clears it.
+func TestSleepCache(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, d, _ := linkNew(t)
+		path := filepath.Join(l.dir, "display.json")
+		d.cfg = sleepConfig(t, 1, 120)
+		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil { // the size is the default: only the sleep is new
+			t.Fatal(err)
+		}
+		if got := NewLink(l.dir, "").SleepTime(); got != 2*time.Minute || LoadSize(path) != DefaultSize {
+			t.Fatalf("after a restart: SleepTime %v, size %+v", got, LoadSize(path))
+		}
+		d.cfg = sleepConfig(t, 1, 0)
+		l.sawAwake()
+		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadSleep(path); got != 0 || l.SleepTime() != 0 {
+			t.Fatalf("LoadSleep = %v after the sleep is off", got)
+		}
+	})
+}
+
+func TestLoadSleep(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "display.json")
+	if got := LoadSleep(path); got != 0 {
+		t.Errorf("missing file: %v", got)
+	}
+	for _, c := range []struct {
+		file string
+		want time.Duration
+	}{
+		{`{"sleep_s":1}`, time.Second}, {`{"sleep_s":65535}`, 65535 * time.Second}, {`{"sleep_s":65536}`, 0},
+		{`{"sleep_s":-1}`, 0}, {`{"sleep_s":"120"}`, 0}, {`{"sleep_s":120`, 0}, {`{}`, 0},
+	} {
+		if err := os.WriteFile(path, []byte(c.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadSleep(path); got != c.want {
+			t.Errorf("LoadSleep(%s) = %v, want %v", c.file, got, c.want)
+		}
+	}
+}
+
+// The first connect of a run with a cached sleeping panel waits for a fresh advert, then keeps the key rule and pins
+// only after the config read.
+func TestSleepFirstConnect(t *testing.T) {
+	const stranger = "11:22:33:44:55:66"
+	synctest.Test(t, func(t *testing.T) {
+		linkHome(t)
+		if err := opendisplay.SaveKey(opendisplay.KeyPath(linkAddr), make([]byte, 16)); err != nil { // a dummy key
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		if err := SaveSize(filepath.Join(dir, "display.json"), DefaultSize, 2*time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		d := &linkFake{cfg: sleepConfig(t, 1, 120), adverts: make(chan ble.Found)}
+		l := NewLink(dir, "")
+		defer l.Close()
+		var target string
+		l.scan = d.scan
+		l.open = func(context.Context, string) (device, ble.Found, error) { d.opens++; return d, ble.Found{}, nil }
+		l.dial = func(f ble.Found) (device, error) { d.dials++; target = f.Address; return d, nil }
+		send := func() error {
+			_, err := l.Send(t.Context(), linkFrame(), linkPer)
+			synctest.Wait()
+			return err
+		}
+		report := func(addr string, cached bool) {
+			d.adverts <- ble.Found{Address: addr, MSD: linkAdvert(0x01), Cached: cached}
+			synctest.Wait()
+		}
+		if err := send(); !errors.Is(err, ErrAsleep) || d.scans.Load() != 1 {
+			t.Fatalf("Send = %v with %d scans, want ErrAsleep and a scan for any display", err, d.scans.Load())
+		}
+		report(linkAddr, true)
+		if err := send(); !errors.Is(err, ErrAsleep) {
+			t.Fatalf("after a cached report: %v", err)
+		}
+		report(stranger, false)
+		if err := send(); !errors.Is(err, errNoKey) || l.Address() != "" || d.count("update") != 0 {
+			t.Fatalf("a display with no key: %v, address %q", err, l.Address())
+		}
+		report(linkAddr, false)
+		report(stranger, true) // a cached report of another display does not replace the fresh one
+		d.cfgErr = opendisplay.ErrAuthRequired
+		if err := send(); !errors.Is(err, opendisplay.ErrAuthRequired) || l.Address() != "" || target != linkAddr {
+			t.Fatalf("a failed config read: %v, address %q, dialed %q", err, l.Address(), target)
+		}
+		d.cfgErr = nil
+		report(linkAddr, false)
+		if err := send(); err != nil || l.Address() != linkAddr || d.opens != 0 {
+			t.Fatalf("Send = %v, address %q, %d opens", err, l.Address(), d.opens)
+		}
+	})
 }
 
 // Poll counts no baseline read while the panel is asleep. After one at a wake, the panel still counts as awake, so a

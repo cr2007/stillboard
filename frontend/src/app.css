@@ -148,9 +148,9 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 
 /* WCAG 2.4.11: a jump or a focused field scrolls to below the sticky bar, never under it */
 html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
-/* the section bar: a search row, then five equal jump links; it stays on top while the sheet scrolls */
-.jump { position: sticky; top: 0; z-index: var(--z-sticky); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: var(--rule-bar) 0 var(--space-xs) var(--rule-bar); margin-bottom: var(--space-sm); background: var(--color-paper); }
-.jump > a { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2xs); min-height: var(--control-h-s); padding: 0 var(--space-3xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); text-decoration: none; white-space: nowrap; overflow: hidden; cursor: pointer; transition: transform 160ms var(--ease-out); }
+/* the section bar: a search row, then equal jump links, in more rows at a large text size; it stays on top */
+.jump { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; flex-wrap: wrap; padding: var(--rule-bar) 0 var(--space-xs) var(--rule-bar); margin-bottom: var(--space-sm); background: var(--color-paper); }
+.jump > a { flex: 1 1 3.4rem; min-width: max-content; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2xs); min-height: var(--control-h-s); padding: 0 var(--space-3xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); text-decoration: none; white-space: nowrap; overflow: hidden; cursor: pointer; transition: transform 160ms var(--ease-out); }
 .jump > a .ico { width: 14px; height: 14px; }
 .jump > a:active { transform: scale(0.97); }
 .jump > a[aria-current] { background: var(--color-ink); color: var(--color-paper); }
@@ -172,7 +172,7 @@ html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
 .grip { display: inline-grid; place-items: center; width: 24px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--color-muted); cursor: grab; touch-action: none; }
 .grip .ico { stroke-width: 2.5; }
 .grip:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 0; color: var(--color-ink); }
-.find { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); padding: 0 var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper); }
+.find { flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: var(--space-xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); padding: 0 var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper); }
 .find:focus-within { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
 .find input { flex: 1; min-width: 0; min-height: var(--control-h-s); border: 0; background: transparent; color: inherit; font: 500 var(--text-sm)/1 var(--font-body); }
 .find input:focus-visible { outline: 0; }
@@ -236,6 +236,8 @@ html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
 .adder { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: stretch; margin-top: var(--space-xs); }
 .quads { display: grid; gap: var(--space-xs); }
 .quads label { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: var(--space-xs); font-size: var(--text-sm); font-weight: 500; min-width: 0; }
+/* a large text size: the corner name goes above its list, so the view name is not cut */
+@container side (max-width: 16rem) { .quads label { grid-template-columns: minmax(0, 1fr); gap: var(--space-3xs); } }
 #repos > label:not(.switch), #stocks .field > label, #stocks .field > .field__label { margin-top: var(--space-sm); }
 .quads select { min-height: var(--control-h-s); border: var(--rule-bar) solid var(--color-ink); border-radius: 0; background: var(--color-paper-3); color: var(--color-ink); padding: 0 var(--space-2xs); font-weight: 500; font-size: var(--text-sm); min-width: 0; }
 .quads select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }

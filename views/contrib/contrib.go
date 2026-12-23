@@ -374,13 +374,20 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	if p < 8 {
 		g = 1
 	}
-	// Step 4: paint each month tile: the name, the total, then the day cells.
-	for i, m := range lastMonths(now, nm) {
+	// Step 4: paint each month tile: the name, the total, then the day cells. No tile shows its total when one
+	// total would meet its month name.
+	months := lastMonths(now, nm)
+	totals := true
+	for _, m := range months {
+		totals = totals && lab.Width(m.Format("Jan"))+4+lab.Width(views.Comma(monthTotal(idx, m))) <= tw-g
+	}
+	for i, m := range months {
 		x := area.Min.X + i%cols*(tw+gapX)
 		ty := oy + i/cols*(th6+gapY)
 		c.Text(x, ty, lab, m.Format("Jan"))
-		tot := views.Comma(monthTotal(idx, m))
-		c.Text(x+tw-g-lab.Width(tot), ty, lab, tot)
+		if tot := views.Comma(monthTotal(idx, m)); totals {
+			c.Text(x+tw-g-lab.Width(tot), ty, lab, tot)
+		}
 		off := int(m.Weekday())
 		for d := m; d.Month() == m.Month(); d = d.AddDate(0, 0, 1) {
 			k := off + d.Day() - 1

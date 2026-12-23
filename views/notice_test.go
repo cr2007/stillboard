@@ -28,6 +28,9 @@ func TestNotice(t *testing.T) {
 			if outside(c, tc.box) {
 				t.Error("ink outside the box")
 			}
+			if top, bottom := margins(c, tc.box); top-bottom > 6 || bottom-top > 6 {
+				t.Errorf("not centred: %d px above the ink, %d px below", top, bottom)
+			}
 		})
 	}
 }
@@ -59,4 +62,21 @@ func outside(c *screen.Canvas, box image.Rectangle) bool {
 		}
 	}
 	return false
+}
+
+// margins gives the empty rows above the first and below the last ink row inside box.
+func margins(c *screen.Canvas, box image.Rectangle) (top, bottom int) {
+	first, last := -1, -1
+	for y := box.Min.Y; y < box.Max.Y; y++ {
+		for x := box.Min.X; x < box.Max.X; x++ {
+			if c.ColorIndexAt(x, y) == 1 {
+				if first < 0 {
+					first = y
+				}
+				last = y
+				break
+			}
+		}
+	}
+	return first - box.Min.Y, box.Max.Y - 1 - last
 }

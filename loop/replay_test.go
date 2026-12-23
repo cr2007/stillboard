@@ -400,16 +400,16 @@ func TestReplayDay(t *testing.T) {
 	got := costTable(replay(t, readTrace(t, filepath.Join("testdata", "replay-day.jsonl.gz")), "", time.Time{}))
 	const want = `
 hour           sends    full   partial chirps    bytes region
-2026-01-05 09h   30       8        22     3   275023     72%
-all              30       8        22     3   275023     72%
+2026-01-05 09h   30       8        22     3   271830     71%
+all              30       8        22     3   271830     71%
 
 cause          sends    full   partial chirps    bytes region
-start             1       1         0     0     5959      0%
-overlay           9       6         3     3    79856     90%
-state            10       1         9     0   113812     86%
-subagents         7       0         7     0    56125     58%
-state time        2       0         2     0    16632     60%
-time              1       0         1     0     2639     21%
+start             1       1         0     0     5957      0%
+overlay           9       6         3     3    79807     90%
+state            10       1         9     0   113778     86%
+subagents         7       0         7     0    54891     57%
+state time        2       0         2     0    16542     59%
+time              1       0         1     0      855      2%
 `
 	if got != want[1:] {
 		t.Errorf("the panel cost changed; got\n%s\nwant\n%s", got, want[1:])

@@ -171,7 +171,7 @@ func TestOverlayArabicLabelFirst(t *testing.T) {
 		w, h, x, top int
 		rest         string
 	}{
-		{400, 300, 360 - wl - textWidth(bold21, "  4m"), 37, "  4m"},
+		{400, 300, 360 - wl - ageWidth("  4m"), 37, "  4m"},
 		{296, 128, 72, 55, " 4m"},
 		{400, 120, 72, 51, " needs you 4m"},
 	} {
@@ -242,5 +242,13 @@ func TestOverlayQuestionNoGlyph(t *testing.T) {
 	}
 	if h, th := ink("क्या मैं जारी रखूँ"), ink("ดำเนินการต่อไหม"); h == 0 || h != th { // both show the same English text
 		t.Errorf("ink: Hindi %d, Thai %d", h, th)
+	}
+}
+
+// An age must not push out the whole name: a bare "..." names nobody.
+func TestHeadKeepsName(t *testing.T) {
+	room := textWidth(bold21, "  1h") + textWidth(bold21, "...") + 1
+	if _, name, _ := headText("review 119", "1h", room); name == "..." {
+		t.Errorf("the head names nobody: %q", name)
 	}
 }

@@ -66,6 +66,18 @@ func currency(sym string) string {
 // last gives the last close with its currency sign.
 func (t tick) last() string { return currency(t.sym) + price(t.closes[len(t.closes)-1]) }
 
+// short gives the last close in the longest form that fits w px: whole, then with no decimals, then with no sign
+// too. A cut price reads as another price.
+func (t tick) short(st screen.Style, w int) string {
+	whole := views.Comma(int(math.Round(t.closes[len(t.closes)-1])))
+	for _, s := range []string{t.last(), currency(t.sym) + whole} {
+		if st.Width(s) <= w {
+			return s
+		}
+	}
+	return fit(st, whole, w)
+}
+
 // pctText gives the change of t in percent with its sign: "+1.25%", or the date of its last close when it is older
 // than the newest close of another symbol (the bar names only that one).
 func pctText(t tick) string {
@@ -248,7 +260,7 @@ func tile(c *screen.Canvas, r image.Rectangle, pad, radius int, lab, vs screen.S
 		c.Text(in.Min.X, py, vs, "no data")
 		return
 	}
-	c.Text(in.Min.X, py, vs, t.last())
+	c.Text(in.Min.X, py, vs, t.short(vs, in.Dx()))
 	if sy := py + vs.LineHeight + 6; sy+12 <= in.Max.Y {
 		spark(c, image.Rect(in.Min.X, sy, in.Max.X-3, in.Max.Y), t.closes, true)
 	}
@@ -287,7 +299,7 @@ func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
 			continue
 		}
 		chg, _ := t.change()
-		c.Text(x, in.Min.Y+16, text16, fit(text16, t.last(), leftW))
+		c.Text(x, in.Min.Y+16, text16, t.short(text16, leftW))
 		lab := screen.LabelSmall
 		tn := lab.Size * 3 / 4
 		c.Text(x+tn+4, in.Min.Y+32, lab, pctText(t))
@@ -310,7 +322,7 @@ func paintStrip(c *screen.Canvas, box image.Rectangle, ts []tick) {
 			continue
 		}
 		chg, _ := t.change()
-		c.Text(in.Min.X, in.Min.Y+17, text16, fit(text16, t.last(), in.Dx()))
+		c.Text(in.Min.X, in.Min.Y+17, text16, t.short(text16, in.Dx()))
 		lab := screen.LabelSmall
 		tn := lab.Size * 3 / 4
 		tri(c, in.Min.X, in.Min.Y+34+(lab.LineHeight-tn)/2, tn, chg >= 0)

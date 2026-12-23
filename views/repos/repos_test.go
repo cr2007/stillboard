@@ -317,3 +317,14 @@ func TestCappedLine(t *testing.T) {
 		}
 	}
 }
+
+// Counts too wide for their tile words take the words away from all three tiles, so no number covers a word.
+func TestGoldenBigCounts(t *testing.T) {
+	v := New(Config{}, fake(reply1(100, node1("lantern-sync", "Go", "SUCCESS", 0, 12345, 1000, 2000)), nil))
+	if err := v.Fetch(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	c := screen.NewSize(480, 800, false)
+	views.Frame(c, v, now)
+	golden.Check(t, c, "repos-bigcounts-480x800.png")
+}

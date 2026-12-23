@@ -291,3 +291,15 @@ func TestBadBodyKeepsData(t *testing.T) {
 		}
 	}
 }
+
+// A month total too wide for its tile goes from all tiles, so no total covers a month name.
+func TestGoldenHeavyMonths(t *testing.T) {
+	v := New(ok200)
+	for d := now.AddDate(-1, 0, 0); !d.After(now); d = d.AddDate(0, 0, 1) {
+		v.days = append(v.days, day{d.Format("2006-01-02"), 40})
+	}
+	v.got, v.upd, v.fresh = now, now, true
+	c := screen.NewSize(400, 300, false)
+	views.Frame(c, v, now)
+	golden.Check(t, c, "contrib-heavy-400x300.png")
+}

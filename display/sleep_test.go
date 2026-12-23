@@ -244,7 +244,15 @@ func TestSleepSilentLimit(t *testing.T) {
 func TestSleepPollReads(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l, d, _ := linkNew(t)
-		d.cfg, d.found.Address = sleepConfig(t, 1, 120), linkAddr
+		c, err := config.Parse(sleepConfig(t, 1, 120), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.BinaryInputs = []config.BinaryInputs{{}} // the panel has buttons, so the read at a wake gives no ErrSize
+		if d.cfg, err = config.Serialize(c); err != nil {
+			t.Fatal(err)
+		}
+		d.found.Address = linkAddr
 		l.size.Buttons, l.addr, l.sleep = true, linkAddr, 2*time.Minute
 		for range 5 {
 			if err := l.Poll(); err != nil {
@@ -258,7 +266,7 @@ func TestSleepPollReads(t *testing.T) {
 		synctest.Wait()
 		advertise(d, false)
 		slowDial(l, d)
-		if err := l.Poll(); err != nil && !errors.Is(err, ErrSize) {
+		if err := l.Poll(); err != nil {
 			t.Fatal(err)
 		}
 		if l.reads != 1 || d.dials != 1 || !l.Awake() {

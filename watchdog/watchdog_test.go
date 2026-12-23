@@ -230,6 +230,7 @@ func TestCrashAsleepTriesOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := rig{fails: 1 << 30}
 		d := r.deps(time.Now())
+		d.Wait = Wait
 		send := d.Send
 		d.Send = func(at time.Time) error { _ = send(at); return display.ErrAsleep }
 		from := time.Now()

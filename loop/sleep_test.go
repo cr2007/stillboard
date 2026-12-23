@@ -2,8 +2,10 @@ package loop
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -154,6 +156,37 @@ func TestSleepCountsNoTry(t *testing.T) {
 			t.Fatalf("log:\n%s", log)
 		}
 	})
+}
+
+// A quit while the panel sleeps sends no stop frame, logs it and returns at once with no error.
+func TestSleepQuit(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.d.setAsleep(true)
+		from := time.Now()
+		if err := r.stop(); err != nil || time.Since(from) != 0 {
+			t.Fatalf("stop = %v after %v", err, time.Since(from))
+		}
+		if len(r.sends()) != 1 || r.d.refused != 1 || r.d.closed != 1 {
+			t.Fatalf("%d sends, %d refused, %d closes", len(r.sends()), r.d.refused, r.d.closed)
+		}
+		if log := r.log.String(); !strings.Contains(log, "panel asleep: stop frame not sent") || strings.Contains(log, "stop frame failed") {
+			t.Fatalf("log:\n%s", log)
+		}
+	})
+}
+
+// The crash watchdog gets the sleep error, so it tries no more.
+func TestSendStopAsleep(t *testing.T) {
+	t.Parallel()
+	d := &fakeDisplay{t0: time.Now(), size: display.DefaultSize, asleep: true}
+	var b bytes.Buffer
+	err := SendStop(context.Background(), d, config.Default(), time.Now(), log.New(&b, "", 0))
+	if !errors.Is(err, display.ErrAsleep) || b.String() != "panel asleep: stop frame not sent\n" {
+		t.Fatalf("SendStop = %v, log %q", err, b.String())
+	}
 }
 
 // Held mode with a sleeping panel gets one warning; per_update and a panel that does not sleep get none.

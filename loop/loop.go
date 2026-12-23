@@ -692,16 +692,24 @@ func (l *loop) wake(now time.Time) time.Time {
 }
 
 // stopAt sends the stop frame with the time now. After a failed try it tries again each [stopEvery] until [stopTries]
-// ends, then it gives the error of the last try.
+// ends, then it gives the error of the last try. A sleeping panel gets no new try and gives nil: the quit is clean.
 func (l *loop) stopAt(ctx context.Context, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTries)
 	defer cancel()
 	end := time.Now().Add(stopTries)
 	err := l.stopTry(ctx, now)
-	for ; err != nil && !errors.Is(err, display.ErrNotMono) && time.Until(end) > stopEvery; err = l.stopTry(ctx, now) {
+	for ; retryStop(err) && time.Until(end) > stopEvery; err = l.stopTry(ctx, now) {
 		time.Sleep(stopEvery)
 	}
+	if errors.Is(err, display.ErrAsleep) {
+		return nil
+	}
 	return err
+}
+
+// retryStop reports whether a new try can help after err of the stop frame.
+func retryStop(err error) bool {
+	return err != nil && !errors.Is(err, display.ErrNotMono) && !errors.Is(err, display.ErrAsleep)
 }
 
 // stopTry sends the stop frame with the time now once (again at a new size after ErrSize) and logs the result.
@@ -710,6 +718,10 @@ func (l *loop) stopTry(ctx context.Context, now time.Time) error {
 	f, err := l.paint(line, now)
 	if err == nil {
 		_, _, err = l.resend(ctx, line, now, f, display.SendOptions{Mode: l.c.Display.Mode, Full: true, FullAfter: l.c.Display.FullAfter})
+	}
+	if errors.Is(err, display.ErrAsleep) {
+		l.log.Print("panel asleep: stop frame not sent")
+		return err
 	}
 	if err != nil {
 		l.log.Printf("stop frame failed: %v", err)

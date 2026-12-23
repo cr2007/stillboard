@@ -172,19 +172,12 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Unlock()
 	switch {
 	case fail == views.GHMissing:
-		notice(c, box, "Install the GitHub CLI (gh)")
+		views.Notice(c, box, "Install the GitHub CLI (gh)")
 	case fail == views.GHNoLogin:
-		notice(c, box, "Run gh auth login on this machine")
+		views.Notice(c, box, "Run gh auth login on this machine")
 	case fresh && len(days) > 0:
 		paint(c, box, days, now)
 	}
-}
-
-// notice paints line in the center of box.
-func notice(c *screen.Canvas, box image.Rectangle, line string) {
-	st := screen.TitleBase
-	line = board.Fit(st, line, box.Dx())
-	c.Text(box.Min.X+(box.Dx()-st.Width(line))/2, box.Min.Y+(box.Dy()-st.LineHeight)/2, st, line)
 }
 
 // thresholds are the quartiles of the days with contributions. GitHub's own levels follow the maximum, so one

@@ -140,33 +140,15 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Unlock()
 	switch {
 	case st == views.GHMissing:
-		notice(c, box, "Install the GitHub CLI (gh)")
+		views.Notice(c, box, "Install the GitHub CLI (gh)")
 	case st == views.GHNoLogin:
-		notice(c, box, "Run gh auth login on this machine")
+		views.Notice(c, box, "Run gh auth login on this machine")
 	case have:
 		if views.Compact(box) {
 			compact(c, box, rs, capped, now)
 		} else {
 			full(c, box, rs, capped, now)
 		}
-	}
-}
-
-// notice paints one centered line, on two lines when it is too wide.
-func notice(c *screen.Canvas, box image.Rectangle, s string) {
-	st := screen.TitleBase
-	lines := []string{s}
-	if st.Width(s) > box.Dx()-4 {
-		w := strings.Fields(s)
-		best := len(w) / 2
-		lines = []string{strings.Join(w[:best], " "), strings.Join(w[best:], " ")}
-		st = screen.TitleBarText
-	}
-	y := box.Min.Y + (box.Dy()-len(lines)*(st.LineHeight+4))/2
-	for _, l := range lines {
-		l = board.Fit(st, l, box.Dx()-4)
-		c.Text(box.Min.X+(box.Dx()-st.Width(l))/2, y, st, l)
-		y += st.LineHeight + 4
 	}
 }
 

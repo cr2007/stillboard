@@ -305,13 +305,16 @@ StopEnd ==
    its ErrSize resend). *)
 WatchdogTry ==
     /\ phase = "crashed" /\ inflight = "none"
-    /\ IF reach /\ Up                   \* a try on an asleep panel sends nothing
-       THEN shown' = Stop(psize) /\ phase' = "done" /\ UNCHANGED wdTries
-       ELSE /\ wdTries' = wdTries + 1 /\ phase' = IF wdTries + 1 >= StopTries THEN "done" ELSE "crashed"
-            /\ UNCHANGED shown
+    /\ IF ~Up                            \* an asleep panel: no send and no more tries (stops = None, as StopAsleep)
+       THEN phase' = "done" /\ stops' = None /\ UNCHANGED <<shown, wdTries>>
+       ELSE /\ UNCHANGED stops
+            /\ IF reach
+               THEN shown' = Stop(psize) /\ phase' = "done" /\ UNCHANGED wdTries
+               ELSE /\ wdTries' = wdTries + 1 /\ phase' = IF wdTries + 1 >= StopTries THEN "done" ELSE "crashed"
+                    /\ UNCHANGED shown
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, trigQ, stale,
                    lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
-                   tryAfter, sendAtLeft, wakeLeft, inflight, fly, resent, stops, sinceSend, sinceTry, panel>>
+                   tryAfter, sendAtLeft, wakeLeft, inflight, fly, resent, sinceSend, sinceTry, panel>>
 
 Next ==
     \/ Change \/ Drop \/ Back \/ Restart \/ Advance \/ Quit \/ Crash
@@ -352,8 +355,8 @@ Stopped == shown.ver = None /\ shown # Boot
 StopOnce == [][Stopped => inflight' = "none" /\ shown' = shown]_vars
 NothingAfterStop == Stopped => phase # "run"
 
-(* The app or the watchdog ends with no stop frame only after all its tries failed, or at a
-   quit on an asleep panel. *)
+(* The app or the watchdog ends with no stop frame only after all its tries failed, or on an
+   asleep panel. *)
 StopShown == phase = "done" => Stopped \/ wdTries = StopTries \/ stops = None
 
 (* A failed round has at most RetryTries tries. *)

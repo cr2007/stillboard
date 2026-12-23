@@ -70,8 +70,8 @@
 - Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `sections.ts` (the find bar and jump links), `reorder.ts` (grips: drag, keys, move menu), `dom.ts`. A new option gets `data-keys` with the words people may search for.
 - The preview replays a panel refresh with a dithered half-tone (`panel.ts`). Never draw a black and white flash: a
   screen copy of the panel flash can trigger a seizure (WCAG 2.3.1). A full refresh stays slower than a partial, as on the panel.
-- A board value that changes often (a time, an age) takes a slot of `widestClock` or `widestAge` width (`clockWidth`, `ageWidth`), so a new minute moves nothing beside it. `TestBarKeepsPlace` and `TestAgeKeepsNames` check this.
-- A window label with several states (Fetch now, Asked, wait 1 min) keeps the width of its longest state: put that text in `data-wide` on its `.btn__label`.
+- The title bar time, the overlay age and the age on a narrow row take a slot of `widestClock` or `widestAge` width (`clockWidth`, `ageWidth`), so a new minute moves nothing beside them. `TestBarKeepsPlace` and `TestAgeKeepsNames` check this. On a wide row the state ends at the real age.
+- A window button whose label changes keeps the width of its longest label. Fetch now puts that text in `data-wide` on its `.btn__label`; `#send`, `#full`, `#chirp` and `#copy` have a `min-width`.
 - The overlay line "N more agents need you" is the NEEDS YOU tile count less one (`Model.MoreNeedYou`), so it changes only with the tile.
 
 ## Models and checks

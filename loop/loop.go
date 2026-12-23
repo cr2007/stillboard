@@ -27,7 +27,6 @@ import (
 )
 
 const (
-	tickEvery = 5 * time.Minute
 	downAfter = 5 * time.Minute  // tuios down this long gives the notice frame
 	listEvery = time.Minute      // the most time between two reads of the tuios list: no event tells of each change
 	downEvery = 10 * time.Second // the same while tuios is down
@@ -306,12 +305,12 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	agentTick := l.ticks() && !now.Before(l.nextTick)
 	tick := agentTick || shown // a fetch of the shown view: its new data or time values do not wait for the agent tick
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
-	l.nextTick = l.start.Add((now.Sub(l.start)/tickEvery + 1) * tickEvery)
 	c, err := l.cfg.Get()
 	if err != nil {
 		l.log.Printf("config: %s; the last good config stays", strings.TrimPrefix(err.Error(), "config: "))
 	}
 	l.c = c
+	l.nextTick = l.start.Add((now.Sub(l.start)/l.tickEvery() + 1) * l.tickEvery())
 	l.views.Sync(ctx, c.Views)
 	view := l.current()
 
@@ -325,7 +324,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	changed := !reflect.DeepEqual(list, l.listed) // a change with no tuios event is a trigger too
 	l.listed = list
 	// a spent round also starts again after the tick time: a quiet board gets no trigger (spec/tla/Loop.tla Converge)
-	if trig || tick || hold || changed || l.retry.Spent() && !now.Before(l.lastTry.Add(tickEvery)) {
+	if trig || tick || hold || changed || l.retry.Spent() && !now.Before(l.lastTry.Add(l.tickEvery())) {
 		l.retry.Trigger()
 	}
 	down := err != nil
@@ -435,6 +434,9 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	return l.send(ctx, p, draw, now, at, f, force == "full")
 }
 
+// tickEvery is the time between two updates of the times on the board (display.tick_min).
+func (l *loop) tickEvery() time.Duration { return time.Duration(l.c.Display.TickMin) * time.Minute }
+
 // agesOnly reports whether now differs from old only in the StateAt of panes that do not wait for input.
 func agesOnly(old, now []agents.Agent) bool {
 	if len(old) != len(now) {
@@ -467,7 +469,7 @@ func (l *loop) logOverlay() {
 	l.overlay = w
 }
 
-// ticks reports whether the 5-min tick runs: only while an agent works or waits for the person, not for done,
+// ticks reports whether the tick runs: only while an agent works or waits for the person, not for done,
 // errored or limit rows, so a quiet night sends no frames.
 func (l *loop) ticks() bool { return l.m.Counts[agents.Working]+l.m.Waiting > 0 }
 
@@ -642,7 +644,7 @@ func (l *loop) wake(now time.Time) time.Time {
 		add(l.sendAt)
 		add(l.retry.At)
 		if l.retry.Spent() {
-			add(l.lastTry.Add(tickEvery))
+			add(l.lastTry.Add(l.tickEvery()))
 		}
 	}
 	if l.downSince.IsZero() {

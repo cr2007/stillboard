@@ -493,6 +493,21 @@ func TestFirstConnectKeyRule(t *testing.T) {
 	}
 }
 
+// The key rule is for the first connect only: a key file that comes later does not refuse the pinned display.
+func TestPinnedKeylessKept(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.found.Address = "11:22:33:44:55:66"
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if err := opendisplay.SaveKey(opendisplay.KeyPath(linkAddr), make([]byte, 16)); err != nil { // a dummy key
+		t.Fatal(err)
+	}
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatalf("the second send = %v", err)
+	}
+}
+
 func TestRebooted(t *testing.T) {
 	l, d, _ := linkNew(t)
 	d.found.MSD = linkAdvert(0x03)
@@ -684,6 +699,9 @@ func TestNotFoundKept(t *testing.T) {
 	d.openErr = ble.ErrNotFound
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); !errors.Is(err, ble.ErrNotFound) {
 		t.Fatalf("Send = %v, want ble.ErrNotFound", err)
+	}
+	if l.scanDone != nil {
+		t.Fatal("a scan runs with no display to listen to")
 	}
 }
 

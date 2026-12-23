@@ -599,3 +599,34 @@ func TestBarKeepsPlace(t *testing.T) {
 		}
 	}
 }
+
+// A new minute changes the age only: the cut name of a narrow row and the name in the overlay head stay in place.
+func TestAgeKeepsNames(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		w, h int
+		keep image.Rectangle // left of the age
+	}{
+		{"row", 128, 296, image.Rect(0, 0, 80, 60)},
+		{"overlay head", 800, 480, image.Rect(100, 120, 640, 160)},
+	} {
+		paint := func(ago time.Duration) *screen.Canvas {
+			a := agents.Agent{Window: "w1", Name: "a long pane name for a narrow row", State: "working", StateAt: now.Add(-ago).UnixNano()}
+			c := screen.NewSize(tc.w, tc.h, false)
+			if tc.w < 320 {
+				Paint(c, agents.Build([]agents.Agent{a}, now), now)
+			} else {
+				Overlay(c, a, "deploy check", 0, now, true, false)
+			}
+			return c
+		}
+		a, b := paint(time.Minute), paint(44*time.Minute)
+		for y := tc.keep.Min.Y; y < tc.keep.Max.Y; y++ {
+			for x := tc.keep.Min.X; x < tc.keep.Max.X; x++ {
+				if a.ColorIndexAt(x, y) != b.ColorIndexAt(x, y) {
+					t.Fatalf("%s: pixel (%d, %d) moved", tc.name, x, y)
+				}
+			}
+		}
+	}
+}

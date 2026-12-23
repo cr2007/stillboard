@@ -171,7 +171,7 @@ func TestOverlayArabicLabelFirst(t *testing.T) {
 		w, h, x, top int
 		rest         string
 	}{
-		{400, 300, 360 - wl - textWidth(bold21, "  4m"), 37, "  4m"},
+		{400, 300, 360 - wl - ageWidth("  4m"), 37, "  4m"},
 		{296, 128, 72, 55, " 4m"},
 		{400, 120, 72, 51, " needs you 4m"},
 	} {

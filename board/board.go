@@ -141,6 +141,9 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 			if !narrow || ageX-g.gap-nx >= g.minName { // on a very narrow board the name comes first
 				drawText(c, ageX, y, g.text, age)
 				stateEnd = ageX - g.gap
+				if narrow { // the name ends here: give each age the same place, so the cut does not move
+					stateEnd = min(stateEnd, lay.Max.X-textWidth(g.text, "44m")-g.gap)
+				}
 			}
 		}
 	}

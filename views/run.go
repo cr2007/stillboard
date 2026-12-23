@@ -35,7 +35,8 @@ type run struct {
 	cfg   config.View
 	v     View
 	stop  context.CancelFunc
-	ready atomic.Bool // the first fetch ended, good or not, or the view was made again
+	done  chan struct{} // closed when the goroutine of the run ended
+	ready atomic.Bool   // the first fetch ended, good or not, or the view was made again
 }
 
 // NewSet gives an empty set. dir is the folder of config.json. After each fetch, a runner sends the view name on trig.
@@ -73,7 +74,7 @@ func (s *Set) Sync(ctx context.Context, vs []config.View) {
 			delete(s.runs, name)
 		case !reflect.DeepEqual(v, old):
 			r.stop()
-			s.runs[name] = s.start(ctx, v, r.v, false)
+			s.runs[name] = s.start(ctx, v, r, false)
 		}
 	}
 	// Step 3: start the views that do not run yet.
@@ -91,7 +92,7 @@ func (s *Set) Restart(ctx context.Context, name string) {
 	defer s.mu.Unlock()
 	if r := s.runs[name]; r != nil {
 		r.stop()
-		s.runs[name] = s.start(ctx, r.cfg, r.v, true)
+		s.runs[name] = s.start(ctx, r.cfg, r, true)
 	}
 }
 
@@ -151,20 +152,30 @@ func (s *Set) Shows(cur, name string) bool {
 	return cur == name || cur == "mashup" && slices.Contains(s.show, name)
 }
 
-// start makes the view of v and runs it until ctx ends or the run stops. old is the view that the new one replaces, or
+// start makes the view of v and runs it until ctx ends or the run stops. prev is the run that the new one replaces, or
 // nil; a view that replaces one is ready at once. stale makes the new view fetch all its data at once.
-func (s *Set) start(ctx context.Context, v config.View, old View, stale bool) *run {
+func (s *Set) start(ctx context.Context, v config.View, prev *run, stale bool) *run {
 	ctx, stop := context.WithCancel(ctx)
 	nv := makers[v.Name](v, s.dir)
-	if c, ok := nv.(interface{ Carry(View) }); ok && old != nil {
-		c.Carry(old) // a config edit must not fetch all the data again (the free stock key allows 25 requests a day)
+	take := func() {
+		if c, ok := nv.(interface{ Carry(View) }); ok && prev != nil {
+			c.Carry(prev.v) // a config edit must not fetch all the data again (the free stock key allows 25 requests a day)
+		}
+		if f, ok := nv.(interface{ Stale() }); ok && stale {
+			f.Stale()
+		}
 	}
-	if f, ok := nv.(interface{ Stale() }); ok && stale {
-		f.Stale() // before the runner starts, so its first Next gives now
-	}
-	r := &run{cfg: v, v: nv, stop: stop}
-	r.ready.Store(old != nil)
-	go r.loop(ctx, s.trig, s.log)
+	take() // at once, so a paint shows the data while the old run ends
+	r := &run{cfg: v, v: nv, stop: stop, done: make(chan struct{})}
+	r.ready.Store(prev != nil)
+	go func() {
+		defer close(r.done)
+		if prev != nil {
+			<-prev.done // its last fetch can still store answers that cost a request
+			take()
+		}
+		r.loop(ctx, s.trig, s.log)
+	}()
 	return r
 }
 
@@ -175,7 +186,7 @@ var clock = time.Now
 func (r *run) loop(ctx context.Context, trig chan<- string, log *log.Logger) {
 	var last, from time.Time // from: the start of this wait on the monotonic clock
 	var plan time.Duration   // the length of this wait when it began
-	for {
+	for ctx.Err() == nil {
 		// Step 1: find the next fetch time, at least minGap after the last fetch.
 		now := clock()
 		next := r.v.Next(now)

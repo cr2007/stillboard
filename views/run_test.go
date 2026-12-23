@@ -28,13 +28,29 @@ type fake struct {
 	last    time.Time
 	dead    bool          // the fetch context had no deadline
 	carried View          // the view that Carry took data from
-	stale   bool          // Stale was called
+	stale   bool          // Stale was called, with no Carry after it
+	took    int           // the fetches of the old view at the last Carry
 	gate    chan struct{} // nil, or a fetch waits until it closes
 }
 
-func (f *fake) Carry(old View) { f.carried = old }
+func (f *fake) Carry(old View) {
+	n := old.(*fake).count()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.carried, f.took, f.stale = old, n, false
+}
 
-func (f *fake) Stale() { f.stale = true }
+func (f *fake) Stale() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stale = true
+}
+
+func (f *fake) from() View {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.carried
+}
 
 func (f *fake) Fetch(ctx context.Context, now time.Time) error {
 	if f.gate != nil {
@@ -355,6 +371,40 @@ func TestRestart(t *testing.T) {
 		synctest.Wait()
 		if v := r.view("stocks"); v == old || v.count() != 1 || r.view("repos") != nil || v.carried != old || !v.stale {
 			t.Fatalf("restart: %+v", v)
+		}
+	})
+}
+
+// A fetch that still runs at an edit or a "Fetch now" can store answers that cost a request. The new view takes them
+// before its first fetch, also after a second edit, and a restart stays stale.
+func TestRemakeWaitsForOldFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		r := newRig(t)
+		gate := make(chan struct{})
+		r.gate = gate
+		r.set.Sync(ctx, views("stocks"))
+		synctest.Wait()
+		r.gate = nil
+		old := r.view("stocks")
+		r.set.Restart(ctx, "stocks")
+		mid := r.view("stocks")
+		vs := views("stocks")
+		vs[3].Tickers = []string{"AAPL"}
+		r.set.Sync(ctx, vs)
+		v := r.view("stocks")
+		synctest.Wait()
+		if mid.from() != old || v.from() != mid || v.count() != 0 {
+			t.Fatalf("before the old fetch ended: %d fetches", v.count())
+		}
+		close(gate)
+		synctest.Wait()
+		if mid.took != 1 || !mid.stale || mid.count() != 0 {
+			t.Fatalf("restart: took %d, stale %v, %d fetches", mid.took, mid.stale, mid.count())
+		}
+		if v.count() != 1 {
+			t.Fatalf("new view: %d fetches", v.count())
 		}
 	})
 }

@@ -188,6 +188,13 @@ func TestStateText(t *testing.T) {
 	}
 }
 
+// A reset on another day keeps its day and time: in the narrow column of a 400x300 board, "until" goes too.
+func TestStateTextDay(t *testing.T) {
+	if got := stateText(titleBase, "limit until Wed 23:58", 152); got != "Wed 23:58" {
+		t.Errorf("%q, want %q", got, "Wed 23:58")
+	}
+}
+
 func TestAgeText(t *testing.T) {
 	if got := ageText(agents.Agent{}, now); got != "" {
 		t.Errorf("StateAt 0: %q, want empty", got)
@@ -571,7 +578,7 @@ func TestNarrowLimitRow(t *testing.T) {
 			Paint(c, m, now)
 			right -= screen.Gap
 		}
-		s := agents.StateWord(a, now.Location())
+		s := agents.StateWord(a, now)
 		x := right - textWidth(tc.st, s)
 		found := false
 		for y := 0; y+tc.st.LineHeight <= tc.h && !found; y++ {

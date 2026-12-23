@@ -72,8 +72,9 @@ func WordOf(a Agent) Word {
 	return Unknown
 }
 
-// StateWord gives the short state text for an agent. loc shows limit times.
-func StateWord(a Agent, loc *time.Location) string {
+// StateWord gives the short state text for an agent at paint time now. A limit time shows in the zone of now,
+// with its day when that is not the date of now.
+func StateWord(a Agent, now time.Time) string {
 	switch a.State {
 	case "needs_input":
 		if a.BlockedBy == "approval" || a.BlockedBy == "question" {
@@ -86,7 +87,12 @@ func StateWord(a Agent, loc *time.Location) string {
 			return "limit"
 		}
 		if t, err := time.Parse(time.RFC3339, a.LimitResets); err == nil {
-			return "limit until " + t.In(loc).Format("15:04")
+			t = t.In(now.Location())
+			layout := "15:04"
+			if t.Format(time.DateOnly) != now.Format(time.DateOnly) {
+				layout = "Mon 15:04"
+			}
+			return "limit until " + t.Format(layout)
 		}
 		return "limit until " + a.LimitResets
 	}

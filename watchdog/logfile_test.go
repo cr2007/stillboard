@@ -1,6 +1,7 @@
 package watchdog
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -36,7 +37,7 @@ func TestOpenLogCreatesAndAppends(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.WriteString(s)
+		io.WriteString(f, s)
 		f.Close()
 	}
 	b, _ := os.ReadFile(p)
@@ -56,6 +57,25 @@ func TestOpenLogStartsAgainWhenBig(t *testing.T) {
 	}
 	f.Close()
 	if st, _ := os.Stat(p); st.Size() != 0 {
+		t.Fatalf("size %d", st.Size())
+	}
+}
+
+// The app keeps its log open for days: the limit applies at each write too.
+func TestOpenLogStartsAgainWhileOpen(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.log")
+	f, err := OpenLog(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	line := make([]byte, 1<<19)
+	for range 3 {
+		if _, err := f.Write(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st, _ := os.Stat(p); st.Size() != 1<<19 {
 		t.Fatalf("size %d", st.Size())
 	}
 }

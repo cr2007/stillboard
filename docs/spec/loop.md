@@ -146,6 +146,8 @@ What stillboard adds to the library tracker (`pt2mr`):
   wider counter.
 - After a wake that the scan did not see, two presses give nothing: a click that repeats the bytes of the last
   report, and a press with count 1 of a button last seen at count 1 when another button changed the byte since.
+- The 4-bit loop counter goes on through a sleep. After unseen wakes the library can drop the reports of a press as a
+  replay, or as 1 to 4 steps behind the last report.
 - A count of 13 to 15 before a wake that the scan did not see gives 2 to 4 actions for one click (a wrap has the
   same bytes).
 - A restart that only ReadMSD sees (the connect clears the reboot flag) gives raw 0. The library reads it as a

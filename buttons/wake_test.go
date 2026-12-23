@@ -70,7 +70,7 @@ type panel struct {
 	reboot bool
 	last   byte     // the last new byte that the tracker saw
 	seen   [3]int   // the last count of each button that the tracker saw
-	recent [][2]int // its last 8 reports: loop counter and byte
+	recent [][2]int // its last 8 reports: loop counter (plus 16 with the reboot flag) and byte
 	report Report   // its last report
 	ms     int
 	got    []Action
@@ -78,13 +78,13 @@ type panel struct {
 }
 
 func newPanel() *panel {
-	p := &panel{}
+	p := &panel{recent: [][2]int{{0, 0}}}
 	feedByte(&p.tr, Link, 0, false, 0, 0)
 	return p
 }
 
 // publish sends data as one advert and, if the scan sees it, feeds it. It is true when the advert shows a press
-// that the tracker can know: not a replay of one of its last 8 reports, and not the bytes that it has.
+// that the tracker can know: not a report that the library drops, and not the bytes that it has.
 func (p *panel) publish(data byte, sees bool) bool {
 	p.loop++
 	p.ms += 400
@@ -98,8 +98,14 @@ func (p *panel) publish(data byte, sees bool) bool {
 	if p.reboot {
 		key[0] += 16
 	}
-	// The library drops a replay (its limit, without a sleep too).
-	if n := len(p.recent); n > 0 && p.recent[n-1] != key && slices.Contains(p.recent, key) {
+	// The library drops a replay of one of its last 8 reports, and a report 1 to 4 loop steps behind the last one. The
+	// loop counter has 4 bits, so both can drop a new report after unseen or dropped ones (its limit, without a sleep
+	// too). A new reboot flag skips the second rule.
+	last := p.recent[len(p.recent)-1]
+	replay := last != key && slices.Contains(p.recent, key)
+	behind := (last[0] - key[0]) & 15
+	rebooted := p.reboot && last[0] < 16
+	if replay || !rebooted && behind >= 1 && behind <= 4 {
 		return false
 	}
 	p.recent = append(p.recent, key)
@@ -222,5 +228,14 @@ func FuzzPressesAcrossSleeps(f *testing.F) {
 				t.Fatalf("op %d: the repeated adverts changed the actions: %v, without them %v", i, p.got, plain.got)
 			}
 		}
+	})
+}
+
+// A wrap to count 0 is still a press: the release of the 16th press, and two presses across the wrap.
+func TestWakeGuardKeepsWrap(t *testing.T) {
+	run(t, &Tracker{}, []step{{Link, b(1, 15, false), 0, nil}, {Advert, b(1, 0, false), 5000, []Action{NextView}}})
+	run(t, &Tracker{}, []step{
+		{Link, b(1, 14, false), 0, nil},
+		{Advert, b(1, 0, true), 5000, []Action{NextView, NextView}},
 	})
 }

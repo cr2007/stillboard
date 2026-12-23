@@ -47,7 +47,7 @@ export const scenes: Record<string, Scene> = {
     config: {
       // every view on, in a new order, with the longest values that config.Parse takes; agents off
       views: [
-        { name: "stocks", on: true, tickers: ["RELIANCE.BSE", "TATAMOTORS.BSE", "005930.KS", "BRK-B", "SHOP.TRT", "NESN.SWX"], fetch_at: "23:59" },
+        { name: "stocks", on: true, tickers: ["RELIANCE.BSE", "TATAMOTORS.BSE", "005930.KS", "BRK-B", "SHOP.TRT", "IDFCFIRSTBANKLTD.BSE"], fetch_at: "23:59" },
         { name: "mashup", on: true, show: ["stocks", "repos", "contributions", "agents"] },
         { name: "repos", on: true, private: true, active_days: 365 },
         { name: "contributions", on: true },
@@ -59,7 +59,7 @@ export const scenes: Record<string, Scene> = {
       app: { theme: "dark" },
     },
     path: longPath,
-    address: "F2:3A:9C:41:7E:D8",
+    address: "9F8E7D6C-5B4A-4C3D-8E2F-1A0B9C8D7E6F", // macOS names a device by a UUID
     fail: {
       login: "open /home/aleksandra.wisniewska-kowalczyk/.config/autostart/stillboard.desktop: permission denied",
       volume: "too many actions wait; try again later",

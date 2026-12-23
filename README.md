@@ -204,6 +204,18 @@ The stock key is not in `config.json`. It is in `stocks.key` (see "The stock key
 | `board.mask_secrets` | `true` | `true` or `false` | Hide secrets in commands on the board. |
 | `app.theme` | `"system"` | `"light"`, `"dark"` or `"system"` | The theme of the app window. `system` follows the desktop. |
 
+## A panel that sleeps
+
+A battery panel can deep sleep between frames. The panel config sets this: `power_mode` 1 and
+`deep_sleep_time_seconds` above 0. stillboard reads these values from the panel; `config.json` has no setting for them.
+
+- A frame waits until the panel wakes and advertises. The wait is not a failed send. A new frame can then take one
+  sleep time more.
+- Send now, a chirp and a volume change need an awake panel. A button press wakes it.
+- A quit or a crash while the panel sleeps sends no "stopped" line. The panel keeps its last frame.
+- "Not found" shows after 2 sleep times and 1 minute with no advert, and not before 3 minutes.
+- Use `display.mode` `per_update`. An open link in `held` mode keeps the panel awake.
+
 ## Privacy
 
 - stillboard never reads or stores the device key.

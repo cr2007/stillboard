@@ -29,13 +29,16 @@ var maskRules = []*regexp.Regexp{
 	regexp.MustCompile(`(\b[A-Z][A-Z0-9]*_[A-Z0-9_]*(?:PASS|PASSWD|PASSWORD|PASSPHRASE|PWD|SECRET|TOKEN|AUTH|CREDENTIALS?|KEY|COOKIE)[ \t]+)` +
 		secretValue), // set -x API_TOKEN value
 	regexp.MustCompile(`(?i)(bearer[ \t]+)[A-Za-z0-9._~+/=-]{8,}`),
-	regexp.MustCompile(`((?:^|\s)(?:-u|--user)(?:[ \t]+|=)?['"]?[^\s:'"]*:)[^\s'"]+`),            // curl -u user:pass
-	regexp.MustCompile(`((?:^|\s)(?:-u|--user)(?:[ \t]+|=)?['"][^'":]*:)[^'"\n]*`),               // curl -u 'user:two words'
-	regexp.MustCompile(`((?:sshpass|docker[ \t]+login)\b[^\n|;&]*?[ \t]-p[ \t]*)` + secretValue), // sshpass -p, docker login -p
-	regexp.MustCompile(`(\bmysql\w*\b[^\n|;&]*?[ \t]-p)\S+`),                                     // mysql -pvalue
-	regexp.MustCompile(`(secret[ \t]+set[ \t]+\S+[ \t]+(?:--body|-b)[ \t=]+)` + secretValue),     // gh secret set
-	regexp.MustCompile(`(://[^\s:/@]*:)\S*(@)`),                                                  // scheme://user:pass@host; a password can hold / and @
-	regexp.MustCompile(`(://)[^\s:/@]+(@)`),                                                      // scheme://token@host
+	regexp.MustCompile(`((?:^|\s)(?:-u|--user)(?:[ \t]+|=)?['"]?[^\s:'"]*:)[^\s'"]+`),              // curl -u user:pass
+	regexp.MustCompile(`((?:^|\s)(?:-u|--user)(?:[ \t]+|=)?['"][^'":]*:)[^'"\n]*`),                 // curl -u 'user:two words'
+	regexp.MustCompile(`((?:sshpass|docker[ \t]+login)\b[^\n|;&]*?[ \t]-p[ \t]*)` + secretValue),   // sshpass -p, docker login -p
+	regexp.MustCompile(`(\b(?:mysql|mariadb)\w*\b[^\n|;&]*?[ \t]-p)\S+`),                           // mysql -pvalue, mariadb -pvalue
+	regexp.MustCompile(`((?:^|[\s/])(?:un)?zip\b[^\n|;&]*?[ \t]-P[ \t]*)` + secretValue),           // zip -P, unzip -P
+	regexp.MustCompile(`(\bsmbclient\b[^\n|;&]*?[ \t](?:-U|--user)[ \t=]*[^\s'"%]*%)[^\s'"]+`),     // smbclient -U user%pass
+	regexp.MustCompile(`(\bsmbclient\b[^\n|;&]*?[ \t](?:-U|--user)[ \t=]*['"][^'"%\n]*%)[^'"\n]*`), // smbclient -U 'user%two words'
+	regexp.MustCompile(`(secret[ \t]+set[ \t]+\S+[ \t]+(?:--body|-b)[ \t=]+)` + secretValue),       // gh secret set
+	regexp.MustCompile(`(://[^\s:/@]*:)\S*(@)`),                                                    // scheme://user:pass@host; a password can hold / and @
+	regexp.MustCompile(`(://)[^\s:/@]+(@)`),                                                        // scheme://token@host
 }
 
 // maskLong is a word long enough to be a token. [Mask] hides it only if it has a digit.

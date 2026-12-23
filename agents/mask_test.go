@@ -69,6 +69,8 @@ func TestMaskTable(t *testing.T) {
 		"curl -H 'Cookie: session=" + s + "' h", "curl 'https://h/x?apikey=" + s + "&a=1'", "docker login -u me -p " + s,
 		"set -x API_TOKEN " + s, "API_KEY=$(echo " + s + ")", "gh secret set NAME --body " + s, `{"password": "` + s + `"}`,
 		"curl -H 'Authorization: Bearer " + s + "' h", "curl -H 'X-Api-Key: " + s + "' h",
+		"mariadb -u root -p" + s + " db", "mariadb-dump -p" + s + " db", "zip -r -P " + s + " a.zip d", "unzip -P" + s + " a.zip",
+		"smbclient //h/s -U me%" + s, "smbclient //h/s --user=me%" + s, "smbclient //h/s -U 'me%two " + s + "'",
 	}
 	for _, in := range hide {
 		if got := Mask(in); strings.Contains(got, s) {
@@ -79,6 +81,7 @@ func TestMaskTable(t *testing.T) {
 		"pass the tests", "token count", "author: Sam", "git log --author sam", "cd /home/x/src/stillboard", "git push origin release-1.2",
 		"mkdir -p a/b && git log -u", "see https://example.com/a:b@c", "tests passed", "open the keyboard map",
 		"compass: north", "bypass=1", "MAX_RETRIES=3", "ssh -p 22 host", "docker run -p 8080:80 web",
+		"mariadb -u root -P 3306 db", "zip -r a.zip docs", "grep -P a+ a.zip", "unzip a.zip -d out", "smbclient //h/s -U me",
 	} {
 		if got := Mask(in); got != in {
 			t.Errorf("false mask %q -> %q", in, got)

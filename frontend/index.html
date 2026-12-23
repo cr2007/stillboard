@@ -202,7 +202,7 @@
         <label for="fetch-at" data-keys="time morning daily download">Fetch time each day</label>
         <div class="adder">
           <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
-          <button class="btn btn--small" type="button" id="stocks-fetch" aria-describedby="fetch-help"><svg class="ico" aria-hidden="true"><use href="#i-fetch"/></svg><span class="btn__label">Fetch now</span></button>
+          <button class="btn btn--small" type="button" id="stocks-fetch" aria-describedby="fetch-help"><svg class="ico" aria-hidden="true"><use href="#i-fetch"/></svg><span class="btn__label" data-wide="Asked, wait 1 min">Fetch now</span></button>
         </div>
         <p class="field__help ticker-err" id="fetch-at-err" role="alert"></p>
         <p class="field__help" id="fetch-help">One request for each ticker. The free key allows 25 a day and gives one close a day. A US ticker asks only after a new New York close.</p>

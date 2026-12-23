@@ -400,14 +400,15 @@ keyClear.addEventListener("click", () => {
 });
 
 // Each press asks once per ticker, so the button rests for a minute and says so.
-const fetchBtn = $<HTMLButtonElement>("#stocks-fetch"), fetchLabel = fetchBtn.querySelector(".btn__label")!;
+const fetchBtn = $<HTMLButtonElement>("#stocks-fetch"), fetchLabel = fetchBtn.querySelector<HTMLElement>(".btn__label")!;
+const fetchText = fetchLabel.textContent!, waitText = fetchLabel.dataset.wide!; // both from the markup
 let fetchLock = 0;
 fetchBtn.addEventListener("click", () => {
   fetchLock = Date.now() + 60_000;
   fetchBtn.disabled = true;
-  fetchLabel.textContent = "Asked, wait 1 min";
+  fetchLabel.textContent = waitText;
   setTimeout(() => {
-    fetchLabel.textContent = "Fetch now";
+    fetchLabel.textContent = fetchText;
     fetchBtn.disabled = !keySet;
   }, 60_000);
   Service.fetchStocks().catch((e) => mark(fetchBtn, msg(e), true));

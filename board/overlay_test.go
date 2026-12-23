@@ -244,3 +244,11 @@ func TestOverlayQuestionNoGlyph(t *testing.T) {
 		t.Errorf("ink: Hindi %d, Thai %d", h, th)
 	}
 }
+
+// An age must not push out the whole name: a bare "..." names nobody.
+func TestHeadKeepsName(t *testing.T) {
+	room := textWidth(bold21, "  1h") + textWidth(bold21, "...") + 1
+	if _, name, _ := headText("review 119", "1h", room); name == "..." {
+		t.Errorf("the head names nobody: %q", name)
+	}
+}

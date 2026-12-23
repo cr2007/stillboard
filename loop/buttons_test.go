@@ -229,9 +229,13 @@ func TestGreenPages(t *testing.T) {
 		for i := range 14 {
 			r.tu.list = append(r.tu.list, ag(fmt.Sprint("w", i), "idle", time.Duration(i+1)*time.Minute))
 		}
+		r.hooked()
 		r.run(t)
 		r.at(10 * time.Second)
 		r.press(0)
+		if p := r.last(t).Page; p != 1 {
+			t.Fatalf("status page %d, want 1", p)
+		}
 		r.at(20 * time.Second)
 		r.press(0)
 		r.logs(t, "button: page 2 of 2", 1)

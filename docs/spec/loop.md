@@ -63,26 +63,23 @@ The panel sleeps when its config has `power_mode` 1 and `deep_sleep_time_seconds
 | No scan stop and no connect for a panel that is not awake. | `Link.connect` |
 | A link that was open a moment ago counts as awake: a chirp on a held link, a lost link in an upload, ErrSize, and the button baseline read. | `Link.fresh`, `Link.Send`, `Link.connect`, `Link.Poll` |
 | The poll counts no baseline read on ErrAsleep. | `Link.Poll` |
-| The silent limit is the larger of 3 min and 2 x (sleep + `sleep_timeout_ms`) + 1 min. It also runs from the start of a run. | `Link.silentAfter`, `NewLink` |
-| The stop frame goes only to an awake panel. Else the log says so, Run returns nil, and the watchdog tries once. | `loop.stopTry`, `loop.stopAt`, `watchdog.Watch` |
+| The silent limit is the larger of 3 min and 2 x (sleep + `sleep_timeout_ms`) + 1 min. It also runs from the start of a run. | `display.SilentAfter`, `NewLink` |
+| The stop frame goes only to an awake panel. Else the log says so and Run returns nil. The watchdog stops at its first try on an asleep panel. | `loop.stopTry`, `loop.stopAt`, `watchdog.Watch` |
 | Held mode with a sleeping panel gets one warning. | `loop.warnHeld` |
 
-## A sleeping panel
+`Loop.tla` has `sleeps`, `awake` and `wakeWait`. A send in flight keeps the panel awake.
 
-A panel with `power_mode` 1 and a `deep_sleep_time_seconds` over 0 takes a connect only while it is awake: over an open
-link, or less than 5 s after a fresh advert (`Link.Awake`). `Loop.tla` has `sleeps`, `awake` and `wakeWait`, and the
-actions `Sleep`, `PanelWake`, `WakePass` and `StopAsleep`. A send in flight keeps the panel awake.
-
-| Event | Effect | TLA+ |
-|---|---|---|
-| a send to an asleep panel | `display.ErrAsleep` before a scan or a dial: the frame waits, no try counts, and `l.last` stays | `Loop` `PassWith` |
-| the 1 s poll sees the panel awake while a send waits | a pass | `Loop` WakePass |
-| quit while the panel sleeps | no stop frame and no wait for a wake | `Loop` StopAsleep |
-| watchdog try while the panel sleeps | a try that sends nothing | `Loop` WatchdogTry |
+| Event | TLA+ |
+|---|---|
+| the panel falls asleep, or wakes | `Loop` Sleep, PanelWake |
+| a send to an asleep panel: the frame waits, no try counts, and `l.last` stays | `Loop` PassWith |
+| the 1 s poll sees the panel awake while a send waits: a pass | `Loop` WakePass |
+| quit while the panel sleeps: no stop frame and no wait for a wake | `Loop` StopAsleep |
+| watchdog try while the panel sleeps: nothing goes out, and no more tries | `Loop` WatchdogTry |
 
 Liveness needs that the panel wakes again, and that the 1 s poll and the scan miss not every awake window: the model
-has strong fairness on WakePass and TakeReboot. The silent limit is max(3 min, 2 sleeps + 1 min)
-(`Link.silentAfter`); the loop model has no silent limit, `spec/lean/Sleep.lean` proves it.
+has strong fairness on WakePass and TakeReboot. The loop model has no silent limit: `spec/lean/Sleep.lean` proves it,
+and `internal/specdiff` compares `display.SilentAfter` with it.
 
 ## Invariants
 
@@ -93,15 +90,15 @@ has strong fairness on WakePass and TakeReboot. The silent limit is max(3 min, 2
 | The panel shows only frames painted at its size. | `Link.Send`, `loop.resend` | `Loop` SizeOK |
 | No send and no stop frame starts to an asleep panel. | `Link.connect` | `Loop` NoSendAsleep |
 | An asleep panel costs no try. | `loop.send` | `Loop` NoTryAsleep; Lean no_try_asleep, retry_bound |
-| The silent limit is over one sleep and one awake window, and over 2 cycles when the window is at most 30 s. | `Link.silentAfter` | Lean silent_covers, missed_window |
+| The silent limit is over one sleep and one awake window, and over 2 cycles of a sleeping panel, by 1 min or more. | `display.SilentAfter` | Lean silent_covers, missed_window |
 | A round has at most 3 tries, 10 s apart. A new round waits the refresh gap, an urgent frame at most 30 s. | `display.Retry`, `loop.pass` | `Loop` RetryBound, TriesApart |
 | Two good sends are the refresh gap apart. Only a new waiting agent and a new overlay go out before that. | `Policy.SendAt` | `Loop` GapKept |
 | No send of a frame that the panel shows already. | `loop.pass` | `Loop` NoWaste |
 | After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
 | Time passes only while the panel is right or asleep, while a gap or a retry time runs, or until the next read of the list after a change with no event. | `loop.wake` | `Loop` Prompt |
 | A quit tries the stop frame each 3 s for 45 s (ErrSize resend in a try). After a good one nothing more goes out. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
-| A quit with no good stop frame ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
-| A crash gives tries of the stop frame, 5 s apart, for 60 s. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |
+| A quit whose stop frame fails ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
+| A crash gives tries of the stop frame, 5 s apart, for 60 s, until the panel is found asleep. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |
 | No button action without a press of that button that waits for its action. | `Tracker.Feed` | `Buttons` NoPhantom |
 | A press that the tracker sees down gives its action (not the first report after the start). | `Tracker.Feed` | `Buttons` PressActs |
 | A press seen in both sources, or in many adverts, gives one action. | `Tracker.Feed` | `Buttons` NoPhantom |

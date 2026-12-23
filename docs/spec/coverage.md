@@ -98,10 +98,10 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Battery reading stale or in a voltage sag | Battery.Take, loop.advertBattery | TestTake, TestAdvertBattery, TestSendWithNoBatteryReading, TestChemistryNeedsAdvert | none | test |
 | Command runs after a quit | loop.command | TestHookNoCommandAfterQuit | none | test |
 | Panic on the loop goroutine or a view runner | loop.Run, views run.loop | TestCrashSendsOnceWithCrashTime (watchdog side) | Loop Crash, Ends | both |
-| Send or stop frame to an asleep panel | Link.connect | none | Loop NoSendAsleep | model |
-| Asleep panel costs a try or ends a round | loop.send | none | Loop NoTryAsleep, RetryBound; Lean no_try_asleep, retry_bound | model |
-| Frame waits for ever on a sleeping panel | loop.Run | none | Loop Converge (WakePass) | model |
-| False "not_found" for a sleeping panel | Link.silentAfter | none | Lean silent_covers, missed_window | model |
+| Send or stop frame to an asleep panel | Link.connect | TestSleepGate, TestSendStopAsleep | Loop NoSendAsleep | both |
+| Asleep panel costs a try or ends a round | loop.send | TestSleepCountsNoTry, TestSpecWalks | Loop NoTryAsleep, RetryBound; Lean no_try_asleep, retry_bound | both |
+| Frame waits for ever on a sleeping panel | loop.Run | TestSleepFrameWaits, TestSpecWalks | Loop Converge (WakePass) | both |
+| False "not_found" for a sleeping panel | display.SilentAfter | TestSleepSilentLimit, TestSilentRule | Lean silent_covers, missed_window | both |
 
 ## Buttons
 
@@ -330,4 +330,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-196 rows. 172 rows have a check: 35 both, 129 test, 8 model. 24 rows are gaps.
+196 rows. 172 rows have a check: 39 both, 129 test, 4 model. 24 rows are gaps.

@@ -1,0 +1,10 @@
+# Faults that the theorems of Sleep.lean must catch (scripts/lean.sh). Each line has three parts with a tab between
+# them: the theorem, the text in Sleep.lean, and the text with the fault.
+silent_covers	max 180 (2 * sleep + 60)	max 180 (sleep + 60)
+missed_window	max 180 (2 * sleep + 60)	max 180 (2 * sleep)
+no_try_asleep	if !awake ∨ 3 ≤ f	if 3 ≤ f
+retry_bound	if !awake ∨ 3 ≤ f	if !awake
+wake_click	(8 < p ∧ n ≠ 1)	8 < p
+wake_release	(8 < p ∧ n ≠ 1)	8 < p
+drop_to_zero	 ∨ (n = 0 ∧ down = false ∧ 1 < p)	
+actions_are_presses	else if p < 2 ∨ 4 < p then 1 else p	else 1

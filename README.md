@@ -89,7 +89,7 @@ After a crash or a kill, the display shows "stillboard stopped at HH:MM", as it 
 A kill of the whole session or scope (for example by systemd-oomd) also stops the part that draws this line. Then the display keeps its last frame.
 Only one stillboard drives the display at a time.
 Another program cannot use the display while stillboard holds a link to it.
-The app and its crash watchdog log to `stillboard.log` in the log folder of the app, and a file over 1 MB starts again at the next start of stillboard, not while it runs.
+The app and its crash watchdog log to `stillboard.log` in the log folder of the app, and a file over 1 MB starts again, also while stillboard runs.
 
 At the first connect, stillboard takes the only display in range. When your display has a key file, a display with no
 key file is refused. With no key file, stillboard cannot tell your display from another one.

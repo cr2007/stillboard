@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 )
@@ -106,5 +107,16 @@ func TestRunGHHang(t *testing.T) {
 	t0 := time.Now()
 	if _, err := RunGH(ctx); err == nil || time.Since(t0) > 3*time.Second {
 		t.Errorf("err %v after %v", err, time.Since(t0))
+	}
+}
+
+// Windows gets no Homebrew folder: a path with no drive is under the current drive root, where another local user
+// may plant a gh.exe.
+func TestBrewDirs(t *testing.T) {
+	brew := []string{"/opt/homebrew/bin", "/usr/local/bin"}
+	for goos, want := range map[string][]string{"darwin": brew, "linux": brew, "windows": nil} {
+		if got := brewDirs(goos); !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", goos, got, want)
+		}
 	}
 }

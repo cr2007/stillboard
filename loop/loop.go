@@ -635,6 +635,9 @@ func (l *loop) resend(ctx context.Context, draw func(*screen.Canvas, time.Time),
 	}
 	o.Full = true
 	sent, err = l.d.Send(ctx, f, o)
+	if errors.Is(err, display.ErrAsleep) {
+		l.last = nil // the panel shows a frame of the old size: the next one goes, also with the same canvas
+	}
 	return f, sent, err
 }
 

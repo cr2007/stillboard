@@ -384,3 +384,34 @@ func (d *silentDisplay) Poll() error {
 	}
 	return nil
 }
+
+// The panel can fall asleep between an ErrSize and the resend. The frame waits with no failed try and goes in full,
+// also when the board went back to the last sent frame and the new size paints the same canvas.
+func TestSleepAfterErrSize(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}
+		before := r.tu.list[0]
+		r.run(t)
+		r.at(time.Minute)
+		r.d.mu.Lock()
+		turned := r.d.size
+		turned.Rotation = 180
+		r.d.nap = &turned
+		r.d.mu.Unlock()
+		r.tu.edit(func([]agents.Agent) []agents.Agent { return []agents.Agent{ag("a", "done", 0)} })
+		r.fire()
+		r.tu.edit(func([]agents.Agent) []agents.Agent { return []agents.Agent{before} })
+		r.fire()
+		r.at(5 * time.Minute)
+		r.d.setAsleep(false)
+		r.at(5*time.Minute + 2*time.Second)
+		if s := r.sends(); len(s) != 2 || !s[1].o.Full {
+			t.Fatalf("sends %+v, want the frame at the new size in full", s)
+		}
+		if log := r.log.String(); strings.Contains(log, "send failed") {
+			t.Fatalf("log:\n%s", log)
+		}
+	})
+}

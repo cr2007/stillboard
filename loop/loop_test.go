@@ -44,6 +44,7 @@ type fakeDisplay struct {
 	actErr error // Chirp and SetVolume fail with actErr
 
 	asleep  bool          // Send, Chirp and SetVolume give ErrAsleep
+	nap     *display.Size // the next Send changes the size to this, returns ErrSize and falls asleep
 	sleep   time.Duration // SleepTime
 	refused int           // Sends that found the panel asleep
 }
@@ -99,6 +100,11 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 		d.refused++
 		d.mu.Unlock()
 		return display.Sent{}, display.ErrAsleep
+	}
+	if d.nap != nil {
+		d.size, d.nap, d.asleep = *d.nap, nil, true
+		d.mu.Unlock()
+		return display.Sent{}, display.ErrSize
 	}
 	first := len(d.sends) == 0
 	d.sends = append(d.sends, fakeSend{time.Since(d.t0), o, f.Idx.Bounds().Size()})

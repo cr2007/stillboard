@@ -95,13 +95,23 @@ func TestSleepGate(t *testing.T) {
 	})
 }
 
+// The age of a fresh advert counts a suspend: the monotonic clock stops in one, so the stored time must carry no
+// monotonic reading. No synctest: its clock cannot show the difference.
+func TestSleepAwakeCountsSuspend(t *testing.T) {
+	l := &Link{sleep: time.Minute}
+	l.sawAwake()
+	if at := *l.seen.Load(); at != at.Round(0) {
+		t.Fatalf("seen %v has a monotonic reading: an advert stays fresh after a suspend", at)
+	}
+}
+
 // Only a battery panel with a deep sleep time sleeps.
 func TestSleepTime(t *testing.T) {
 	for _, c := range []struct {
 		mode uint8
 		secs uint16
 		want time.Duration
-	}{{1, 120, 2 * time.Minute}, {1, 0, 0}, {2, 120, 0}, {3, 120, 0}} {
+	}{{1, 120, 2 * time.Minute}, {0, 120, 0}, {1, 0, 0}, {2, 120, 0}, {3, 120, 0}} {
 		l, d, _ := linkNew(t)
 		d.cfg = sleepConfig(t, c.mode, c.secs)
 		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {

@@ -47,6 +47,13 @@ type fakeDisplay struct {
 	nap     *display.Size // the next Send changes the size to this, returns ErrSize and falls asleep
 	sleep   time.Duration // SleepTime
 	refused int           // Sends that found the panel asleep
+	gate    []bool        // each SetSleepGate
+}
+
+func (d *fakeDisplay) SetSleepGate(on bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.gate = append(d.gate, on)
 }
 
 func (d *fakeDisplay) Awake() bool {

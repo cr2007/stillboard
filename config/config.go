@@ -60,6 +60,7 @@ type Display struct {
 	FullAfter   int     `json:"full_after"`    // a full refresh after this many partial ones, 0 to 100 (0: never)
 	FullShare   float64 `json:"full_share"`    // a change of more than this share of pixels gets a full refresh
 	TickMin     int     `json:"tick_min"`      // the minutes between two updates of the times, 5 to 60
+	SleepGate   bool    `json:"sleep_gate"`    // wait for a sleeping panel to wake before a send; false is the kill switch
 }
 
 // App holds the settings of the desktop app.
@@ -78,7 +79,7 @@ func Default() Config {
 		Version: Version,
 		Views:   defaultViews(),
 		Alerts:  Alerts{Chirp: true, GapMin: 5, Volume: 10},
-		Display: Display{Mode: "per_update", RefreshGapS: 30, FullAfter: 5, FullShare: 0.2, TickMin: 5},
+		Display: Display{Mode: "per_update", RefreshGapS: 30, FullAfter: 5, FullShare: 0.2, TickMin: 5, SleepGate: true},
 		Board:   Board{MaskSecrets: true},
 		App:     App{Theme: "system"},
 	}

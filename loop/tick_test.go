@@ -31,3 +31,24 @@ func TestTickMin(t *testing.T) {
 		r.wantTimes(t, 0, 10*s, 20*s, 20*s+15*time.Minute)
 	})
 }
+
+// display.sleep_gate reaches the display on each pass: on by default, off as the kill switch.
+func TestSleepGateSetting(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		cfg  string
+		want bool
+	}{{`{}`, true}, {`{"display":{"sleep_gate":false}}`, false}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.writeCfg(t, tc.cfg)
+			r.run(t)
+			r.at(time.Minute)
+			r.d.mu.Lock()
+			defer r.d.mu.Unlock()
+			if len(r.d.gate) == 0 || r.d.gate[len(r.d.gate)-1] != tc.want {
+				t.Fatalf("config %s: SetSleepGate calls %v, want the last %v", tc.cfg, r.d.gate, tc.want)
+			}
+		})
+	}
+}

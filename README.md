@@ -202,6 +202,7 @@ The stock key is not in `config.json`. It is in `stocks.key` (see "The stock key
 | `display.full_after` | `5` | 0 to 100 | Partial refreshes in a row before a full refresh. |
 | `display.full_share` | `0.2` | 0 to 1 | Share of changed pixels above which stillboard does a full refresh. |
 | `display.tick_min` | `5` | 5 to 60 | Minutes between two updates of the times on the board, while an agent works or waits. A change does not wait for it. |
+| `display.sleep_gate` | `true` | `true` or `false` | For a panel that sleeps: send only while it is awake. `false` turns this off, so each send connects at once, as for a panel that does not sleep. |
 | `board.mask_secrets` | `true` | `true` or `false` | Hide secrets in commands on the board. |
 | `app.theme` | `"system"` | `"light"`, `"dark"` or `"system"` | The theme of the app window. `system` follows the desktop. |
 

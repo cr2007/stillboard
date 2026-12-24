@@ -47,6 +47,8 @@ export interface Display {
   full_share: number;
   /** the minutes between two updates of the times, 5 to 60 */
   tick_min: number;
+  /** wait for a sleeping panel to wake before a send; false is the kill switch */
+  sleep_gate: boolean;
 }
 
 /** Frame is one board frame for the preview. */

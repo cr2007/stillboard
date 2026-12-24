@@ -327,6 +327,9 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.log.Printf("config: %s; the last good config stays", strings.TrimPrefix(err.Error(), "config: "))
 	}
 	l.c = c
+	if g, gated := l.d.(interface{ SetSleepGate(on bool) }); gated {
+		g.SetSleepGate(c.Display.SleepGate)
+	}
 	l.nextTick = l.start.Add((now.Sub(l.start)/l.tickEvery() + 1) * l.tickEvery())
 	l.warnHeld()
 	l.views.Sync(ctx, c.Views)

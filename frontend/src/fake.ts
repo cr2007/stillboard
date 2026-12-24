@@ -76,7 +76,7 @@ let cfg: Config = complete(scene.config ?? {
   views: [{ name: "agents", on: true }],
   version: 1,
   alerts: { chirp: true, gap_min: 5, volume: 10 },
-  display: { mode: "per_update", refresh_gap_s: 30, full_after: 5, full_share: 0.2, tick_min: 5 },
+  display: { mode: "per_update", refresh_gap_s: 30, full_after: 5, full_share: 0.2, tick_min: 5, sleep_gate: true },
   board: { mask_secrets: true },
   app: { theme: "system" },
 });

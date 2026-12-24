@@ -1,0 +1,32 @@
+# Decisions of the failure-first pass
+
+One row for each change made and each change not made, with the number or the source that decided it.
+The measurements ran on 24 Dec 2026 on the PR #38 tree.
+
+## Yes
+
+| Decision | Why | Proof | Commit |
+| --- | --- | --- | --- |
+| A stored daily counter for the Alpha Vantage key, 25 requests a day, reset at New York midnight | 10 presses of Fetch now in a minute cost 60 requests. The page lock of 60 s does not stop the 4th press. A token bucket in memory loses its state at a restart; the limit is per day. | The spree test ends at 25 requests. | f11f096 |
+| Exponential backoff after a failed price pass, up to `fetch_at`, no jitter | An answer that is not JSON cost 288 requests a day; a repeated per-second limit cost 720. Jitter spreads a herd of clients; one client uses one key. | 288 to 25 and 720 to 10 requests a day. | f875e43 |
+| Exponential backoff of send rounds while the panel is not found, from 1 min up to the tick time, no jitter | A silent panel got about 30 rounds an hour, each with a scan. One client talks to one panel. | `Loop.tla` models the rule, with a fault line. The walk replay passes. About 12 rounds an hour (estimate). | 96f3c8d |
+| A `version` field in `config.json`; a file of a higher version loads its known fields and is read only | A `main` build refused the PR #38 file (`tick_min`) and ran on defaults. | Golden files of `main` and of PR #38 load with their values. | 92be9be |
+| `display.sleep_gate`, a config field, on by default | The person chose a config field over a build flag. It turns off the wait for a sleeping panel without a new build. | A test of the link and a test of the loop fail without the change. | 3836075 |
+
+## No
+
+| Decision | Why |
+| --- | --- |
+| No jitter anywhere | Jitter is for many clients that retry against one server at the same time. stillboard has one client for each key and each panel. |
+| No version in `display.json` | It is a cache of the panel size and sleep times. It loads without the strict unknown-field rule, and a bad file gives zero values, which a connect reads again from the panel. |
+| No idempotency key for queued commands | Two `send` or `full` commands in the queue give one send. A second command during a send gives a second send: one extra refresh, no data loss. A second `volume` sets the same value. |
+| No data-oriented rewrite of the render path | A pass costs about 30 ms of CPU. A send waits 10.0 s at p50 and 15.3 s at p95 (141 live sends). |
+| No change to the partial bytes | A partial send carries the old and the new plane because the firmware needs both. Half the bytes saves about 0.7 s, about 5% of p95. |
+| No change to the connect in this pass | The connect sets the tail: 4.8 s median, up to 9.8 s (go-opendisplay btmon run). The fixes live in go-opendisplay, or cost panel battery (`display.mode: "held"` already keeps one link). |
+| No 50% cut of the code | Dead-code tools found no dead code. The safe cuts are about 60 lines, under 1% (branch `refactor/lean-cuts`). |
+| No canary or staged rollout | There is one panel for each install. A soak run on the real panel takes its place. |
+
+## Open
+
+- A config file of a higher version with a value that this build refuses falls back to defaults at start. No version 2 exists yet, so the rule waits for the first version bump.
+- `SilentAfter` as an API of go-opendisplay waits for the person's answer through that project.

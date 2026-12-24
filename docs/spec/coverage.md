@@ -84,6 +84,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Urgent frame waits for the refresh gap | display.Urgent, loop.pass | TestUrgent, TestNeedsYouSkipsGap | Loop GapKept; Lean urgent_bound | both |
 | Retry round, 3 tries, 10 s apart | display.Retry | TestRetry, TestRetrySpent, TestRetryAfterSlowSend, TestSpecWalks | Loop RetryBound, TriesApart | both |
 | Failed round, then an urgent frame | loop.pass | TestUrgentAfterFailedRound, TestFailedTriesKeepGap | Loop TriesApart; Lean urgent_bound | both |
+| Panel not found for many rounds: the wait grows to the tick time | loop.roundWait | TestNotFoundBacksOff, TestSpecWalks | Loop TriesApart (Round, Missed) | both |
 | Spent round on a quiet board | loop.pass | TestSpecQuietBoardRetriesAfterRound | Loop Converge (Loop_noround shows the fault) | both |
 | Waiting frame has no timer | loop.wake | TestSpecQuietBoardRetriesAfterRound, TestSpecWalks | Loop Prompt; Lean waits_has_wake | both |
 | Same frame goes again | loop.pass, display.Same | TestSame, TestSameFrameLog, TestRevertInGap | Loop NoWaste | both |

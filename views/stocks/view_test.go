@@ -846,7 +846,7 @@ func TestLoadKeyLimit(t *testing.T) {
 // A price that does not fit loses its decimals, then its sign: a cut price reads as another price.
 func TestShortPrice(t *testing.T) {
 	tk := tick{sym: "TSCO.LON", series: series{closes: []float64{1412.5}}}
-	st := text16
+	st := views.Text16
 	for _, want := range []string{"GBX 1,412.50", "GBX 1,413", "1,413"} {
 		if got := tk.short(st, st.Width(want)); got != want {
 			t.Errorf("%d px: %q, want %q", st.Width(want), got, want)

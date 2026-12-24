@@ -9,6 +9,7 @@ PROPERTY GapKept	sinceSend = None THEN 0 ELSE gapLeft	~everSent THEN 0 ELSE gapL
 PROPERTY TriesApart	THEN tl ELSE sa0	THEN sa0 ELSE sa0
 INVARIANT Prompt	tl  == IF urgent	tl  == IF FALSE
 PROPERTY TriesApart	(f1 < RetryTries /\ r1 = 0)	f1 < RetryTries
+PROPERTY TriesApart	tryLeft' = Round(missed', Gap) 	tryLeft' = Gap 
 PROPERTY NoWaste	go == ~same /\ sa = 0	go == sa = 0
 PROPERTY HoldKept	Paint == Frame(Body, Wait, Eligible, lsize)	Paint == Frame(Body, Wait, waits, lsize)
 INVARIANT Prompt	(f.ov /\ ~shownOv) \/ (f.wt	(f.wt

@@ -14,6 +14,7 @@ CONSTANTS
   RetryGap = 1
   Gap = 3
   UrgentGap = 3
+  Cap = 30
   Hold = 2
   MaxChanges = 12
   MaxDrops = 3
@@ -23,10 +24,10 @@ CONSTANTS
   LostAck = TRUE
 SPECIFICATION WalkSpec
 CFG
-(cd "$tmp" && java -cp "$jar" tlc2.TLC -simulate file=w,num=120 -depth 60 -seed 2 -workers 1 -deadlock Walk.tla >out)
-[ -f "$tmp/w_0_119" ] || { cat "$tmp/out" >&2; exit 1; }
+(cd "$tmp" && java -cp "$jar" tlc2.TLC -simulate file=w,num=160 -depth 60 -seed 2 -workers 1 -deadlock Walk.tla >out)
+[ -f "$tmp/w_0_159" ] || { cat "$tmp/out" >&2; exit 1; }
 {
 	cat "$root/spec/tla/Loop.tla" "$root/spec/tla/Walk.tla" | tr -d '\r' | sha256sum | cut -d' ' -f1
-	for i in $(seq 0 119); do sed -n 's/^.* line = "<<\(.*\)>>"$/\1/p' "$tmp/w_0_$i"; done |
+	for i in $(seq 0 159); do sed -n 's/^.* line = "<<\(.*\)>>"$/\1/p' "$tmp/w_0_$i"; done |
 		tr -d '<>"\\,' | sed 's/TRUE/1/g; s/FALSE/0/g'
 } | gzip -9n >"$root/loop/testdata/walks.txt.gz"

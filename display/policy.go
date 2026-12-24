@@ -81,8 +81,9 @@ const (
 
 // Retry counts failed sends: 3 tries, 10 s apart, then wait for the next trigger.
 type Retry struct {
-	Fails int
-	At    time.Time
+	Fails  int
+	At     time.Time
+	Missed int // the rounds in a row that ended with no panel found; the loop waits longer before each new one
 }
 
 // Failed records a failed send.
@@ -98,7 +99,7 @@ func (r *Retry) Failed(now time.Time) {
 // Trigger lets a new trigger restart the tries after the last one failed.
 func (r *Retry) Trigger() {
 	if r.Fails >= retryTries {
-		*r = Retry{}
+		*r = Retry{Missed: r.Missed}
 	}
 }
 

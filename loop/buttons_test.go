@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -376,5 +377,38 @@ func TestButtonPollErrorAgain(t *testing.T) {
 			r.at(time.Duration(20*i+20) * time.Second)
 		}
 		r.logs(t, "buttons: "+ble.ErrNotFound.Error(), 2)
+	})
+}
+
+// A panel that is not found gets less and less rounds: the wait before a new one doubles from the refresh gap up to
+// the tick time, also with a trigger each 10 s. An advert ends the wait.
+func TestNotFoundBacksOff(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const s = time.Second
+		r := newBtnRig(t)
+		r.d.err = ble.ErrNotFound
+		r.start(t, r.fo.Focus, r.b)
+		until := func(end time.Duration) (starts []time.Duration) { // the start of each round
+			for d := time.Since(r.d.t0) + 10*s; d <= end; d += 10 * s {
+				r.at(d)
+				r.fire()
+			}
+			sends := r.sends()
+			for i := 0; i < len(sends); i += 3 {
+				starts = append(starts, sends[i].at)
+			}
+			return starts
+		}
+		want := []time.Duration{0, 50 * s, 130 * s, 270 * s, 530 * s, 850 * s, 1170 * s}
+		if got := until(1200 * s); !slices.Equal(got, want) {
+			t.Fatalf("rounds start at %v, want %v", got, want)
+		}
+		r.b.ch <- buttons.Report{Source: buttons.Advert, At: time.Now()}
+		synctest.Wait()
+		want = append(want, 1220*s, 1270*s, 1350*s)
+		if got := until(1400 * s); !slices.Equal(got, want) {
+			t.Fatalf("after an advert the rounds start at %v, want %v", got, want)
+		}
 	})
 }

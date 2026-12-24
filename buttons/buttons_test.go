@@ -159,6 +159,40 @@ func TestStepLimit(t *testing.T) {
 	})
 }
 
+// A dropped old report starts no debounce: a real press just after it acts.
+func TestDroppedReportNoDebounce(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Link, b(1, 5, false), 0, nil},
+		{Advert, b(1, 0, false), 5000, nil}, // the release of a button held through a boot
+		{Advert, b(1, 1, true), 5100, []Action{NextView}},
+	})
+}
+
+// New binary inputs start again with no baseline: the adverts, which BlueZ can replay, give none.
+func TestNewInputsNeedReadMSD(t *testing.T) {
+	tr := &Tracker{}
+	run(t, tr, []step{{Link, b(1, 1, false), 0, nil}})
+	tr.Inputs = []config.BinaryInputs{{}}
+	run := func(count, ms int) []Action {
+		return feedData(tr, Advert, 0, false, []byte{b(1, count, false), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, ms)
+	}
+	run(1, 1000)
+	run(1, 1100)
+	if got := run(2, 2000); got != nil {
+		t.Fatalf("an advert before the baseline gave %v", got)
+	}
+}
+
+// Each press is judged on its own button byte: byte 0 holds no press while the wake click is on byte 1.
+func TestInputsSecondByteWake(t *testing.T) {
+	tr := &Tracker{Inputs: []config.BinaryInputs{{ButtonDataByteIndex: 0}, {InstanceNumber: 1, ButtonDataByteIndex: 1}}}
+	data := func(y byte) []byte { return []byte{0, y, 0, 0, 0, 0, 0, 0, 0, 0, 0} }
+	feedData(tr, Link, 0, false, data(b(1, 12, false)), 0) // the baseline
+	if got := feedData(tr, Advert, 1, false, data(b(1, 1, true)), 1000); !slices.Equal(got, []Action{NextView}) {
+		t.Fatalf("got %v, want [NextView]", got)
+	}
+}
+
 // A baseline report with the press bit set gives no action; the next count step does.
 func TestNoActionOnFirstReport(t *testing.T) {
 	run(t, &Tracker{}, []step{{Advert, b(2, 5, true), 0, nil}, {Advert, b(2, 6, true), 1000, []Action{PrevView}}})

@@ -26,6 +26,8 @@ export interface Board {
 
 /** Config is the content of config.json. */
 export interface Config {
+  /** the form of the file: [Version]; missing means 1 */
+  version: number;
   views: View[];
   alerts: Alerts;
   display: Display;

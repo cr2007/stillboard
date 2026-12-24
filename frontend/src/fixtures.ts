@@ -53,6 +53,7 @@ export const scenes: Record<string, Scene> = {
         { name: "contributions", on: true },
         { name: "agents", on: false },
       ],
+      version: 1,
       alerts: { chirp: true, gap_min: 10, volume: 50 },
       display: { mode: "held", refresh_gap_s: 3600, full_after: 100, full_share: 1, tick_min: 5 },
       board: { mask_secrets: false },
@@ -81,6 +82,7 @@ export const scenes: Record<string, Scene> = {
         { name: "contributions", on: true },
         { name: "mashup", on: false, show: ["agents", "contributions", "repos", "stocks"] },
       ],
+      version: 1,
       alerts: { chirp: true, gap_min: 5, volume: 10 },
       display: { mode: "per_update", refresh_gap_s: 0, full_after: 20, full_share: 0.25, tick_min: 5 },
       board: { mask_secrets: true },
@@ -108,6 +110,7 @@ export const scenes: Record<string, Scene> = {
     preview: [296, 128],
     config: {
       views: [{ name: "agents", on: true }],
+      version: 1,
       alerts: { chirp: false, gap_min: 1, volume: 1 },
       display: { mode: "per_update", refresh_gap_s: 0, full_after: 0, full_share: 0, tick_min: 5 },
       board: { mask_secrets: true },

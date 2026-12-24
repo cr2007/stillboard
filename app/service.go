@@ -107,8 +107,12 @@ func (s *Service) ConfigError() string {
 	if err != nil { // the file can hold good settings: a save must not replace it
 		return err.Error()
 	}
-	if _, err := config.Parse(b); err != nil {
+	c, err := config.Parse(b)
+	if err != nil {
 		return strings.TrimPrefix(err.Error(), "config: ")
+	}
+	if c.Newer() {
+		return config.NewerText
 	}
 	return ""
 }
@@ -167,10 +171,15 @@ func setTheme(v string) {
 
 // save checks c and writes it to the config file. The caller holds s.mu.
 func (s *Service) save(c config.Config) error {
-	if msg := s.ConfigError(); msg != "" { // a save would overwrite a file that the person must fix
+	msg := s.ConfigError()
+	if msg == config.NewerText { // a save would drop the fields of the newer program
+		return errors.New(msg)
+	}
+	if msg != "" { // a save would overwrite a file that the person must fix
 		//lint:ignore ST1005 the window shows this error to the person as a whole sentence
 		return fmt.Errorf("The settings file has an error: %s. Fix the file, then try again.", msg)
 	}
+	c.Version = config.Version
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err

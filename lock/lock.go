@@ -1,22 +1,20 @@
-// Package lock holds the instance lock. The device lock is [devicelock].
+// Package lock holds the instance lock: a [devicelock] file with the name of its holder.
 package lock
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/cr2007/go-opendisplay/devicelock"
 )
 
 // ErrBusy means another holder has the lock.
-var ErrBusy = errors.New("another process holds the lock")
+var ErrBusy = devicelock.ErrBusy
 
 // Try takes an exclusive lock on path with no wait and makes the folder. The file stays on disk.
 // It writes the holder name for [Holder]. release unlocks and closes; it is safe to call twice.
 func Try(path string) (release func(), err error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
-	}
-	release, err = tryLock(path)
+	release, err = devicelock.Try(path)
 	if err == nil {
 		name := ""
 		if len(os.Args) > 1 {

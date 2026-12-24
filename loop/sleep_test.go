@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -65,10 +66,11 @@ func TestSleepWakeNoChange(t *testing.T) {
 	})
 }
 
-// A full refresh, a forced send of the same frame and a chirp all survive the wait, and only once.
+// A full refresh, a forced send of the same frame and a chirp all survive the wait, and only once. A full refresh
+// also survives a send command after or before it.
 func TestSleepKeepsForce(t *testing.T) {
 	t.Parallel()
-	for _, do := range []string{"full", "send"} {
+	for _, do := range [][]string{{"full"}, {"send"}, {"full", "send"}, {"send", "full"}} {
 		synctest.Test(t, func(t *testing.T) {
 			r := newRig(t)
 			r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}
@@ -76,20 +78,22 @@ func TestSleepKeepsForce(t *testing.T) {
 			r.run(t)
 			r.at(time.Minute)
 			r.d.setAsleep(true)
-			r.do(Command{Do: do})
+			for _, d := range do {
+				r.do(Command{Do: d})
+			}
 			r.at(5 * time.Minute)
 			r.d.setAsleep(false)
 			r.at(5*time.Minute + 2*time.Second)
 			s := r.sends()
-			if len(s) != 2 || s[1].o.Full != (do == "full") {
-				t.Fatalf("%s: sends %+v", do, s)
+			if len(s) != 2 || s[1].o.Full != slices.Contains(do, "full") {
+				t.Fatalf("%v: sends %+v", do, s)
 			}
 			r.d.setAsleep(true)
 			r.at(6 * time.Minute)
 			r.d.setAsleep(false)
 			r.at(time.Hour)
 			if len(r.sends()) != 2 {
-				t.Fatalf("%s: the force stays after its send: %+v", do, r.sends())
+				t.Fatalf("%v: the force stays after its send: %+v", do, r.sends())
 			}
 		})
 	}
@@ -123,6 +127,27 @@ func TestSleepWaitReadsNoMore(t *testing.T) {
 		defer r.tu.mu.Unlock()
 		if r.tu.reads > 20 { // one each 60 s, and the start, the event and the hold
 			t.Fatalf("%d list reads in 10 min", r.tu.reads)
+		}
+	})
+}
+
+// A spent retry round with a panel that is awake costs no list reads each second, and a wake does not start it again.
+func TestSleepSpentRound(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.err = errors.New("the link is lost")
+		r.run(t)
+		r.at(2 * time.Minute)
+		r.d.setAsleep(true)
+		r.at(3 * time.Minute)
+		r.d.setAsleep(false)
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0, 10*time.Second, 20*time.Second)
+		r.tu.mu.Lock()
+		defer r.tu.mu.Unlock()
+		if r.tu.reads > 10 { // one each 60 s, the start and the retries
+			t.Fatalf("%d list reads in 4 min", r.tu.reads)
 		}
 	})
 }
@@ -226,6 +251,23 @@ func TestSleepHeldWarning(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The held warning also comes when the first connect of a run finds that the panel sleeps.
+func TestSleepHeldWarningLater(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.writeCfg(t, `{"display":{"mode":"held"}}`)
+		r.run(t)
+		r.d.mu.Lock()
+		r.d.sleep = time.Minute
+		r.d.mu.Unlock()
+		r.at(20 * time.Minute)
+		if got := strings.Count(r.log.String(), "held mode keeps the panel awake"); got != 1 {
+			t.Fatalf("%d warnings, want 1", got)
+		}
+	})
 }
 
 // A try that fails and then succeeds ends as a first try that succeeds: the same frame and status, and the next

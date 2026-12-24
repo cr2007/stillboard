@@ -186,6 +186,7 @@ The stock key is not in `config.json`. It is in `stocks.key` (see "The stock key
 
 | Field | Default | Limits | Meaning |
 |---|---|---|---|
+| `version` | `1` | a whole number | The form of the file. A missing value means 1. A file of a higher version, from a newer stillboard, loads its known fields and is read only: this build does not write it. |
 | `views` | all 5 views, `agents` on, the others off | see below | The views, in display order. Each name once. A missing view goes to the end, off. At least one is on, else `agents` is on. |
 | `views[].name` | none | `agents`, `contributions`, `repos`, `stocks` or `mashup` | The view. |
 | `views[].on` | see `views` | `true` or `false` | Show the view. |

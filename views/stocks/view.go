@@ -157,7 +157,10 @@ func (v *View) ask(ctx context.Context, key string, now time.Time) (map[int]tick
 			case <-time.After(callGap):
 			}
 		}
-		body, err := v.get(ctx, key, t.sym)
+		body, err := v.get(ctx, key, t.sym, now)
+		if errors.Is(err, errQuota) {
+			return got, stLimit, err
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return got, stOK, ctx.Err()

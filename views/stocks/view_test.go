@@ -804,9 +804,9 @@ func TestRedirectKeepsKeyHome(t *testing.T) {
 	t.Cleanup(other.Close)
 	home := httptest.NewTLSServer(http.RedirectHandler(other.URL, http.StatusFound))
 	t.Cleanup(home.Close)
-	v := New(Config{Tickers: []string{"AAPL"}}, "", nil)
+	v := New(Config{Tickers: []string{"AAPL"}}, t.TempDir(), nil)
 	v.client.Transport, v.base = home.Client().Transport, home.URL // the test certificate, and the client of New
-	if _, err := v.get(t.Context(), "secretkey", "AAPL"); err == nil {
+	if _, err := v.get(t.Context(), "secretkey", "AAPL", fri); err == nil {
 		t.Error("a redirect answer counts as data")
 	}
 	if len(seen) > 0 {
@@ -851,5 +851,41 @@ func TestShortPrice(t *testing.T) {
 		if got := tk.short(st, st.Width(want)); got != want {
 			t.Errorf("%d px: %q, want %q", st.Width(want), got, want)
 		}
+	}
+}
+
+// The free key allows 25 requests a day. "Fetch now" again and again, also with a restart, stops there, and the next
+// New York day starts a new count.
+func TestDayQuota(t *testing.T) {
+	calls := 0
+	v, dir := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		okHandler(w, r)
+	}, "A.BSE", "B.BSE", "C.BSE", "D.BSE", "E.BSE", "F.BSE")
+	var err error
+	for i := range 10 {
+		v.Stale()
+		err = v.Fetch(context.Background(), fri.Add(time.Duration(i)*time.Second))
+	}
+	if calls != 25 || !errors.Is(err, errQuota) {
+		t.Fatalf("10 fetches: %d calls, %v", calls, err)
+	}
+	if _, state := v.Bar(fri); !strings.HasPrefix(state, "limit") {
+		t.Errorf("the title bar says %q", state)
+	}
+	again := New(v.cfg, dir, v.client) // a restart of the app
+	again.base = v.base
+	_ = again.Fetch(context.Background(), fri.Add(time.Minute))
+	if calls != 25 {
+		t.Fatalf("after a restart: %d calls", calls)
+	}
+	// 04:59 UTC on 5 Dec is still 4 Dec in New York.
+	_ = again.Fetch(context.Background(), time.Date(2026, 12, 5, 4, 59, 0, 0, utc))
+	if calls != 25 {
+		t.Fatalf("before New York midnight: %d calls", calls)
+	}
+	again.Stale()
+	if err := again.Fetch(context.Background(), time.Date(2026, 12, 5, 5, 1, 0, 0, utc)); err != nil || calls != 31 {
+		t.Fatalf("on the next day: %d calls, %v", calls, err)
 	}
 }

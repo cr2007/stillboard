@@ -121,6 +121,7 @@ They show a notice when `gh` is missing or not logged in.
 ### The stock key
 
 1. Get a free key from Alpha Vantage (alphavantage.co). The free key allows 25 requests a day.
+   stillboard counts its requests in `stocks.calls` and stops at 25 until the next day in New York.
 2. In the app, open Views, then Stocks. Type the key in the Stocks key field. Click Save key.
 
 stillboard saves the key in `stocks.key`, in the folder of `config.json`, with mode 0600.

@@ -432,6 +432,27 @@ func TestSleepSilentStatus(t *testing.T) {
 	})
 }
 
+// A command on a silent sleeping panel is no try: the panel is still connected once its adverts are back.
+func TestSleepSilentChirp(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.hooked()
+		d := &silentDisplay{fakeDisplay: r.d}
+		r.start(t, nil, d)
+		r.d.setAsleep(true)
+		d.silent.Store(true)
+		r.at(2 * time.Second)
+		r.do(Command{Do: "chirp"})
+		d.silent.Store(false)
+		r.d.setAsleep(false)
+		r.at(4 * time.Second)
+		if s := r.last(t); s.Link != "connected" || s.Err != "" {
+			t.Fatalf("status after the wake %+v", s)
+		}
+	})
+}
+
 // silentDisplay is a fakeDisplay whose Poll gives ErrNotFound while silent.
 type silentDisplay struct {
 	*fakeDisplay

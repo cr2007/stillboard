@@ -238,13 +238,15 @@ func (l *loop) connecting() {
 
 // result records the link state after a try.
 func (l *loop) result(ctx context.Context, err error) {
+	if errors.Is(err, display.ErrAsleep) && ctx.Err() == nil { // no try ran: a silent panel stays silent for poll
+		l.st.Err = err.Error()
+		return
+	}
 	l.silent = false
 	switch {
 	case err == nil:
 		l.st.Link, l.st.Err = "connected", ""
 	case ctx.Err() != nil: // a quit, not a failure
-	case errors.Is(err, display.ErrAsleep): // no try ran
-		l.st.Err = err.Error()
 	case errors.Is(err, ble.ErrNotFound):
 		l.st.Link, l.st.Err = "not_found", err.Error()
 	default:

@@ -108,7 +108,8 @@ A battery panel can deep sleep between frames. The panel config sets this: `powe
 
 ## Privacy
 
-- stillboard never reads or stores the device key.
+- stillboard never stores, logs or shows the device key. The go-opendisplay library reads the key file of a claimed
+  display only to open the link.
 - stillboard never logs or stores the display address, name or board model.
   They show only in the app window.
 - "Hide secrets in commands" (`board.mask_secrets`) replaces secrets on the board with `***`. It hides:

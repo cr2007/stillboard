@@ -19,8 +19,8 @@ The stock key is not in `config.json`. It is in `stocks.key` (see [The stock key
 
 ## Fields
 
-A test (`config.TestDocTable`) checks this table against the code: each field has one row, and each default is the
-default of the code.
+A test (`config.TestDocTable`) checks this table against the code: each field has one row, and each default in
+backticks is the default of the code. A `views` default in words is not checked.
 
 | Field | Default | Limits | Meaning |
 |---|---|---|---|

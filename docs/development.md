@@ -2,7 +2,8 @@
 
 Back to the [README](../README.md).
 
-Read [AGENTS.md](../AGENTS.md) before a change. It has the code rules, the test rules and the checks that CI runs.
+Read [AGENTS.md](../AGENTS.md) before a change. It has the code rules and the test rules.
+`.github/workflows/ci.yml` has the checks that CI runs.
 
 ## Build
 
@@ -21,7 +22,7 @@ GoDoc. After a change to them, commit that file too. CI checks it.
 - `go test ./...`: all Go tests. They include `internal/codelint` (the doc rules) and `config.TestDocTable`
   (the field table of [Settings](config.md) against the defaults of the code).
 - The window tests, in `frontend`: run `bunx --bun playwright install chromium` once, then `bun run e2e`.
-  `E2E_BROWSER=webkit bun run e2e` runs them in WebKit.
+  For WebKit, run `bunx --bun playwright install webkit` once, then `E2E_BROWSER=webkit bun run e2e`.
 - The window with a fake backend, in `frontend`: `bun run fake`, then open `http://localhost:5174`.
 - The goldens: `UPDATE=1 go test ./views/stocks`. The other packages use the `-update` flag, for example
   `go test ./cmd/stillboard -update` after a wanted change of the board.

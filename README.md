@@ -30,7 +30,7 @@ For the packages (`.dmg`, setup `.exe`, `.deb`, `.rpm`, AppImage), a download ch
 ## Start
 
 1. Keep the display in Bluetooth range.
-2. Start stillboard: run `stillboard`, or open it from Applications or the app menu.
+2. Start stillboard: run `stillboard`, or open it from Applications, the Start menu or the app menu.
    A window opens with a preview of the board and the settings. A tray icon shows.
 3. stillboard finds the display and sends the board. At the first connect, it takes the only display in range.
 
@@ -53,8 +53,9 @@ For each field, its default and its limits, see [Settings](docs/config.md).
 
 ## Privacy
 
-- stillboard never reads the device key or the token of `gh`.
-- It never logs or stores the display address, name or board model.
+- stillboard never stores, logs or shows the device key. The go-opendisplay library reads the key file of a claimed
+  display only to open the link.
+- stillboard never reads the token of `gh`. It never logs or stores the display address, name or board model.
 - On the board, secrets in commands show as `***`, and a folder shows only the last part of its name.
 - The stock key is in its own file with mode 0600. It is never in `config.json` or a log.
 

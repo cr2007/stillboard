@@ -15,6 +15,7 @@ It installs for your user only, with no sudo and no admin rights.
   `curl -fsSL https://github.com/cr2007/stillboard/releases/latest/download/install.sh | sh -s -- --system`
 - To remove stillboard on Linux and macOS:
   `curl -fsSL https://github.com/cr2007/stillboard/releases/latest/download/install.sh | sh -s -- --uninstall`
+  On macOS, after an install with `--system`, use `sh -s -- --uninstall --system`.
 - To remove stillboard on Windows, open Settings, then Apps.
 
 ## The files of a release

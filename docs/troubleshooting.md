@@ -6,8 +6,13 @@ The app and its crash watchdog log to `stillboard.log` in the log folder of the 
 
 ## "stillboard is already running"
 
-Only one stillboard drives the display at a time. Quit the other copy: use Quit in its tray menu or its window.
-After a crash, the crash watchdog holds the lock for a short time. A new start waits up to 60 s for it.
+Only one stillboard drives the display at a time. A second start of the app only shows the window of the running app.
+This message shows when another copy holds the display, for example `stillboard run`. Stop that copy:
+
+- The app: use Quit in its tray menu or its window.
+- `stillboard run`: press Ctrl-C in its terminal, or send it SIGTERM.
+
+After a crash, the crash watchdog holds the lock for a short time. A new start of the app waits up to 60 s for it.
 
 ## The display is not found
 
@@ -23,8 +28,7 @@ GNOME needs the AppIndicator extension to show the tray icon. Without it, use th
 ## The window does not open on Ubuntu 24.04
 
 Ubuntu 24.04 blocks the WebKitGTK sandbox for a program without an AppArmor profile. The `.deb` installs that
-profile. The tarball and the AppImage print the fixes when the sandbox cannot start: start stillboard from a
-terminal to see them.
+profile. When the sandbox cannot start, the tarball and the AppImage show the fixes in a dialog and in the log.
 
 ## macOS or Windows blocks the app
 
@@ -44,7 +48,8 @@ The GitHub views need `gh` on your computer, logged in with `gh auth login`.
 ## A hand edit of config.json has no effect
 
 An invalid file is not used: stillboard keeps the last good settings and logs the error. An unknown field, or a field
-on the wrong view, is an error. A file of a higher version, from a newer stillboard, is read only.
+on the wrong view, is an error. In a file of a higher version, from a newer stillboard, this build ignores the
+fields it does not know, and the app does not save the file.
 See [Settings](config.md) for each field and its limits.
 
 ## The display keeps an old frame after a quit or a crash

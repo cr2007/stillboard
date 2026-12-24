@@ -22,6 +22,16 @@ const (
 	GHRateLimit                // the answer or the error text names a rate limit
 )
 
+// Bar gives the title bar text of a failed fetch, with the time at of the last good data when there is one. It is ""
+// for a state with no such text.
+func (s GHState) Bar(at, now time.Time) string {
+	text := map[GHState]string{GHOffline: "offline", GHRateLimit: "rate limit"}[s]
+	if text != "" && !at.IsZero() {
+		text += ", data " + Stamp(at, now)
+	}
+	return text
+}
+
 // GHRunner runs gh with args and gives its standard output. Tests give a fake one.
 type GHRunner func(ctx context.Context, args ...string) ([]byte, error)
 

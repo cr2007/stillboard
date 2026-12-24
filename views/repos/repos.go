@@ -213,15 +213,8 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	if v.st == views.GHMissing || v.st == views.GHNoLogin {
 		return title, ""
 	}
-	if !v.have { // a failed first fetch shows its sign with no data time
-		return title, map[views.GHState]string{views.GHOffline: "offline", views.GHRateLimit: "rate limit"}[v.st]
-	}
-	when := views.Stamp(v.dataAt, now)
-	switch v.st {
-	case views.GHOffline:
-		return title, "offline, data " + when
-	case views.GHRateLimit:
-		return title, "rate limit, data " + when
+	if text := v.st.Bar(v.dataAt, now); text != "" || !v.have { // a failed first fetch shows its sign with no data time
+		return title, text
 	}
 	return title, fmt.Sprintf("pushed in %d days  |  updated %s", v.cfg.ActiveDays, views.Stamp(v.changed, now)) // board.Layout keeps the last part on a narrow bar
 }

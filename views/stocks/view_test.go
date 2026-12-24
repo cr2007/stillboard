@@ -889,3 +889,38 @@ func TestDayQuota(t *testing.T) {
 		t.Fatalf("on the next day: %d calls, %v", calls, err)
 	}
 }
+
+// A source that answers no JSON is asked less and less often: the wait doubles from 30 min up to fetch_at. A good
+// answer and a new day start again.
+func TestFailedPassBacksOff(t *testing.T) {
+	bad := true
+	v, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if bad {
+			fmt.Fprint(w, "<html>maintenance</html>")
+			return
+		}
+		okHandler(w, r)
+	}, "A.BSE")
+	now := time.Date(2026, 12, 2, 6, 0, 0, 0, utc)
+	step := func(want time.Duration) {
+		t.Helper()
+		_ = v.Fetch(context.Background(), now)
+		next := v.Next(now)
+		if got := next.Sub(now); got != want {
+			t.Fatalf("at %v the wait is %v, want %v", now, got, want)
+		}
+		now = next
+	}
+	for _, m := range []int{30, 60, 120, 240, 480} {
+		step(time.Duration(m) * time.Minute)
+	}
+	step(8*time.Hour + 30*time.Minute) // 21:30: a wait of 16 h would pass fetch_at
+	step(30 * time.Minute)             // 06:00: a new day
+	step(time.Hour)
+	bad = false
+	v.Stale()
+	step(24*time.Hour - now.Sub(time.Date(2026, 12, 3, 6, 0, 0, 0, utc)))
+	bad = true
+	v.Stale()
+	step(30 * time.Minute)
+}

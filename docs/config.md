@@ -19,6 +19,9 @@ The stock key is not in `config.json`. It is in `stocks.key` (see [The stock key
 
 ## Fields
 
+A test (`config.TestDocTable`) checks this table against the code: each field has one row, and each default is the
+default of the code.
+
 | Field | Default | Limits | Meaning |
 |---|---|---|---|
 | `version` | `1` | a whole number | The form of the file. A missing value means 1. A file of a higher version, from a newer stillboard, loads its known fields and is read only: this build does not write it. |

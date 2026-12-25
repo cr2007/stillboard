@@ -23,7 +23,7 @@ Details in the window shows the error text. The log has it too.
 | "Bluetooth is off on this computer." | Turn it on. |
 | "Bluetooth is blocked on this computer." | Turn on its switch, or run `rfkill unblock bluetooth`. |
 | "This computer has no working Bluetooth adapter." | Connect one, or check its driver. |
-| "stillboard may not use Bluetooth." | On macOS, allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again. |
+| "stillboard may not use Bluetooth on this computer." | On macOS, allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again. |
 | "Waits for the panel to wake." | Nothing to do. |
 | "The display does not answer." | Make sure that it is on, charged and near this computer. |
 | "The Bluetooth link broke." | If this continues, turn Bluetooth off and on. |

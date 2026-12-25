@@ -15,7 +15,7 @@ func TestPlain(t *testing.T) {
 		off     = "Bluetooth is off on this computer. Turn it on. stillboard then connects by itself."
 		blocked = "Bluetooth is blocked on this computer. Turn on its switch, or run: rfkill unblock bluetooth"
 		adapter = "This computer has no working Bluetooth adapter. Connect one, or check its driver."
-		denied  = "stillboard may not use Bluetooth. Allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again."
+		denied  = "stillboard may not use Bluetooth on this computer. On macOS, allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again."
 		asleep  = "Waits for the panel to wake."
 		silent  = "The display does not answer. Make sure that it is on, charged and near this computer. stillboard tries again by itself."
 		broke   = "The Bluetooth link broke. stillboard tries again by itself. If this continues, turn Bluetooth off and on."

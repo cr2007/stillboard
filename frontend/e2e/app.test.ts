@@ -634,7 +634,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   await details.focus();
   await page.keyboard.press("Enter");
   await raw.waitFor();
-  expect(await messageHeight()).toBe(shut);
+  expect(await messageHeight()).toBeCloseTo(shut, 0); // within half a pixel: a wrap adds a whole line
   const less = alert.getByRole("button", { name: "Less" });
   expect(await less.getAttribute("aria-expanded")).toBe("true");
   await page.keyboard.press("Enter");

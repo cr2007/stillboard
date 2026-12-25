@@ -527,7 +527,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
   await setVolume(page, 20);
   await apply.click();
-  await alerts.locator('.saved[data-tone="error"]').getByText("display not found").waitFor();
+  await alerts.locator('.saved[data-tone="error"]').getByText("The display does not answer.").waitFor();
   expect(await apply.isVisible()).toBe(true);
   // A8: the file holds the volume that the display has, so the next status keeps Apply and the new value shown
   await eventually(async () => expect(await fileVolume(page)).toBe(10));
@@ -549,7 +549,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   const was = await fileVolume(page);
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
   await alerts.getByRole("button", { name: "Turn on and apply" }).click();
-  await alerts.locator('.saved[data-tone="error"]').getByText("display not found").waitFor();
+  await alerts.locator('.saved[data-tone="error"]').getByText("The display does not answer.").waitFor();
   await eventually(async () => expect(await fileVolume(page)).toBe(was));
   expect(await alerts.getByRole("button", { name: "Apply and restart" }).isEnabled()).toBe(true); // after the restore
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
@@ -616,8 +616,21 @@ test("find a setting: the bar filters by words and keywords, and the jump links 
 // The Try again button hides when the send starts: the focus must go to a shown control, not to BODY.
 test("the alert: a display that is not found locks Send now, and a keyboard Try again keeps the focus", async () => {
   const { ctx, page } = await open(browser, site.url, "nobar&link=not_found");
-  const alert = page.getByRole("alert").filter({ hasText: "Display not found" });
+  // Step 1: the alert shows the plain message; Details shows the error text, and Less hides it again.
+  const alert = page.getByRole("alert").filter({ hasText: "The display does not answer." });
   await alert.waitFor();
+  const raw = alert.getByText("ble: display not found: no advert for 3 min");
+  expect(await raw.count()).toBe(0);
+  const details = alert.getByRole("button", { name: "Details" });
+  await details.focus();
+  await page.keyboard.press("Enter");
+  await raw.waitFor();
+  const less = alert.getByRole("button", { name: "Less" });
+  expect(await less.getAttribute("aria-expanded")).toBe("true");
+  await page.keyboard.press("Enter");
+  await eventually(async () => expect(await raw.count()).toBe(0));
+  expect(await details.getAttribute("aria-expanded")).toBe("false");
+  // Step 2: the actions that need the display are locked, and Try again keeps the focus on the page.
   const retry = alert.getByRole("button", { name: "Try again" });
   expect(await retry.isVisible()).toBe(true);
   expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);

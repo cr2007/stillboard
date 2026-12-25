@@ -77,24 +77,28 @@ document.addEventListener("visibilitychange", () => document.hidden && hideAddr(
 
 let callErr = ""; // a call that failed in this window, until the next status
 
-/** alertBox shows the call error or the link error, with Details for a long text and Try again for a link error. */
+let alertText = ""; // the message in the alert, without the detail
+
+/** alertBox shows the call error or the link error, with Details for a long text or an error text, and Try again for a link error. */
 function alertBox() {
   // the ResizeObserver can call this before the first status; onStatus calls it again
   if (!st) return;
   const text =
     callErr ||
-    (st.Link === "not_found" ? "Display not found. Put it in range and wake it."
-      : st.Link === "connecting" ? "" // a try runs: the error of the last try is old
-      : st.Error || (st.Link === "failed" ? "The display failed." : ""));
+    (st.Link === "connecting" ? "" : st.Error); // a try runs: the error of the last try is old
   const box = $("#alert-text"), more = $("#details");
   $("#alert").hidden = !text;
-  if (box.textContent !== text) {
-    box.textContent = text;
+  if (alertText !== text) {
+    alertText = text;
     more.setAttribute("aria-expanded", "false");
     more.textContent = "Details";
   }
-  // a long error (a reply dump) shows 2 lines; Details shows the rest
-  more.hidden = more.getAttribute("aria-expanded") === "false" && box.scrollHeight <= box.clientHeight;
+  const open = more.getAttribute("aria-expanded") === "true";
+  const detail = callErr ? "" : st.Detail;
+  const full = open && detail ? `${text}\n${detail}` : text;
+  if (box.textContent !== full) box.textContent = full;
+  // a long message shows 2 lines; Details shows the rest and the error text
+  more.hidden = !open && !detail && box.scrollHeight <= box.clientHeight;
   const retry = $("#retry");
   const had = document.activeElement === retry; // a hidden control loses the focus, so read it first
   retry.hidden = !!callErr || !!running;
@@ -105,6 +109,7 @@ $("#details").addEventListener("click", (e) => {
   const b = e.currentTarget as HTMLButtonElement, open = b.getAttribute("aria-expanded") !== "true";
   b.setAttribute("aria-expanded", String(open));
   b.textContent = open ? "Less" : "Details";
+  alertBox();
 });
 $("#retry").addEventListener("click", () => act("send"));
 // the clamp is measured again when the text gets a size: on resize and when the window first shows

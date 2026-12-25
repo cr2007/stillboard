@@ -76,6 +76,7 @@ type Service struct {
 	frame *image.Paletted // the frame of st.Frame
 	views *views.Set      // the data views of the loop; nil before its first status
 	page  int             // the board page on the display
+	lost  *lostAlarm      // nil in the tests that do not need it
 }
 
 // newService makes the service of the config file path. list gives the agents for the preview.
@@ -361,6 +362,9 @@ func (s *Service) update(ls loop.Status) {
 	}
 	s.st, s.size, s.addr, s.views, s.page = st, ls.Size, ls.Address, ls.Views, ls.Page
 	s.mu.Unlock()
+	if s.lost != nil {
+		s.lost.link(st.Link)
+	}
 	s.publish()
 }
 

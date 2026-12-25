@@ -29,6 +29,9 @@ Details in the window shows the error text. The log has it too.
 | "The Bluetooth link broke." | If this continues, turn Bluetooth off and on. |
 | "The display link failed." | Close other programs that connect to the display. Read the error text in Details. |
 
+The window is often closed. When the display is not found for 10 minutes, the app shows one desktop notification.
+It closes when the display answers again. The next loss gives a new one.
+
 A panel that sleeps is not found only after 2 sleeps and 1 minute with no advert, and not before 3 minutes.
 See [A panel that sleeps](usage.md#a-panel-that-sleeps).
 

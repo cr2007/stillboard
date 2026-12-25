@@ -1,0 +1,50 @@
+package display
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/cr2007/go-opendisplay/transport/ble"
+)
+
+// ownWords are the errors of stillboard that already tell the person what happened: [Plain] keeps their text.
+var ownWords = []error{ErrNotMono, ErrSize, errUnclaimed, errNoKey, errInUse, errOtherDisplay, errNoBuzzer, errBadSize}
+
+// plainRules give the message of a link error: by the error is, else by a lower-case part of its text in has.
+var plainRules = []struct {
+	is   error
+	has  []string
+	text string
+}{
+	{has: []string{"not powered", "powered off", "resource not ready", "notready"},
+		text: "Bluetooth is off on this computer. Turn it on. stillboard then connects by itself."},
+	{has: []string{"blocked", "rfkill"},
+		text: "Bluetooth is blocked on this computer. Turn on its switch, or run: rfkill unblock bluetooth"},
+	{has: []string{"no default controller", "no bluetooth adapter", "adapter not found"},
+		text: "This computer has no working Bluetooth adapter. Connect one, or check its driver."},
+	{has: []string{"unauthorized", "not authorized", "permission"},
+		text: "stillboard may not use Bluetooth. Allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again."},
+	{is: ErrAsleep, text: "Waits for the panel to wake."},
+	{is: ble.ErrNotFound,
+		text: "The display does not answer. Make sure that it is on, charged and near this computer. stillboard tries again by itself."},
+	{has: []string{"no answer from bluez", "doesn't exist", "in progress", "connection abort", "le-connection-abort"},
+		text: "The Bluetooth link broke. stillboard tries again by itself. If this continues, turn Bluetooth off and on."},
+}
+
+// Plain gives the message of the link error err for the person: what happened, then what to do. The first rule that
+// matches wins. An error in [ownWords] keeps its text.
+func Plain(err error) string {
+	is := func(target error) bool { return errors.Is(err, target) }
+	if slices.ContainsFunc(ownWords, is) {
+		return err.Error()
+	}
+	s := strings.ToLower(err.Error())
+	in := func(part string) bool { return strings.Contains(s, part) }
+	for _, r := range plainRules {
+		if r.is != nil && is(r.is) || slices.ContainsFunc(r.has, in) {
+			return r.text
+		}
+	}
+	return "The display link failed. stillboard tries again by itself."
+}

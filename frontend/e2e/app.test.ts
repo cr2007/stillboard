@@ -619,18 +619,29 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   // Step 1: the alert shows the plain message; Details shows the error text, and Less hides it again.
   const alert = page.getByRole("alert").filter({ hasText: "The display does not answer." });
   await alert.waitFor();
+  await page.setViewportSize({ width: 900, height: 800 }); // the alert spans the page; at 1280 px it sits in the narrow rail
   const raw = alert.getByText("ble: display not found: no advert for 3 min");
   expect(await raw.count()).toBe(0);
+  // the height of the message line of the alert text: the error text below it must not wrap it again
+  const messageHeight = () => page.locator("#alert-text").evaluate((el) => {
+    const r = document.createRange();
+    r.setStart(el.firstChild!, 0);
+    r.setEnd(el.firstChild!, el.textContent!.split("\n")[0]!.length);
+    return r.getBoundingClientRect().height;
+  });
+  const shut = await messageHeight();
   const details = alert.getByRole("button", { name: "Details" });
   await details.focus();
   await page.keyboard.press("Enter");
   await raw.waitFor();
+  expect(await messageHeight()).toBe(shut);
   const less = alert.getByRole("button", { name: "Less" });
   expect(await less.getAttribute("aria-expanded")).toBe("true");
   await page.keyboard.press("Enter");
   await eventually(async () => expect(await raw.count()).toBe(0));
   expect(await details.getAttribute("aria-expanded")).toBe("false");
   // Step 2: the actions that need the display are locked, and Try again keeps the focus on the page.
+  await page.setViewportSize({ width: 1280, height: 800 });
   const retry = alert.getByRole("button", { name: "Try again" });
   expect(await retry.isVisible()).toBe(true);
   expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);

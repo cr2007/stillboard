@@ -34,7 +34,8 @@ import (
 type Status struct {
 	Link       string // "idle" (no try yet), "connecting", "connected", "not_found", "failed"
 	Busy       string // "", "send", "full", "chirp", "volume": the action that runs now
-	Error      string // the last failure, scrubbed; "" after a good try
+	Error      string // the last failure in plain words; "" after a good try
+	Detail     string // the scrubbed error text behind Error; "" when Error has no other text
 	Name       string // display name; "" before the first connect
 	Mode       string // config display.mode
 	BatteryMV  int    // 0 for no reading
@@ -349,7 +350,7 @@ func (s *Service) queue(c loop.Command) error {
 func (s *Service) update(ls loop.Status) {
 	rev := fileRev(s.path) // before s.mu: no file read under the lock
 	s.mu.Lock()
-	st := Status{Link: ls.Link, Busy: ls.Busy, Error: ls.Err, Name: ls.Name, Mode: ls.Mode,
+	st := Status{Link: ls.Link, Busy: ls.Busy, Error: ls.Err, Detail: ls.Detail, Name: ls.Name, Mode: ls.Mode,
 		BatteryMV: ls.Battery.MV, BatteryPct: ls.BatteryPct, Frame: s.st.Frame, View: ls.View, ConfigRev: rev}
 	if !ls.Battery.At.IsZero() {
 		st.BatteryAt = ls.Battery.At.UnixMilli()
@@ -400,7 +401,7 @@ func (s *Service) publish() {
 // fail shows an error that ended the loop.
 func (s *Service) fail(err error) {
 	s.mu.Lock()
-	s.st.Link, s.st.Busy, s.st.Error = "failed", "", err.Error()
+	s.st.Link, s.st.Busy, s.st.Error, s.st.Detail = "failed", "", err.Error(), ""
 	s.mu.Unlock()
 	s.publish()
 }

@@ -51,7 +51,7 @@ const listeners = new Set<(s: Status) => void>();
 const first = scene.frame || size ? await frame(0, "partial", 12.9) : { PNG: "", W: 0, H: 0, At: 0, Refresh: "", Secs: 0 };
 if (scene.frameAgeH) first.At -= scene.frameAgeH * 3_600_000;
 let st: Status = {
-  Link: "connected", Busy: "", Error: "", Name: "OD-desk", Mode: "per_update",
+  Link: "connected", Busy: "", Error: "", Detail: "", Name: "OD-desk", Mode: "per_update",
   BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, View: "agents", ConfigRev: "0", ...scene.status,
   ...(q.get("link") ? { Link: q.get("link")! } : {}), // ?link=not_found starts in that state
 };

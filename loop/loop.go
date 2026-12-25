@@ -58,7 +58,7 @@ type Display interface {
 }
 
 // waitsForWake is the status text of a frame that waits for a sleeping panel.
-const waitsForWake = "Waits for the panel to wake."
+var waitsForWake = display.Plain(display.ErrAsleep)
 
 // Hook connects the app to the loop. Run with a nil Hook works as for "stillboard run".
 type Hook struct {
@@ -80,7 +80,8 @@ type Command struct {
 type Status struct {
 	Link          string // "idle" (no try yet), "connecting", "connected", "not_found", "failed"
 	Busy          string // the command that runs now: "", "send", "full", "chirp", "volume"
-	Err           string // the last failure, scrubbed; "" after a good try
+	Err           string // the last failure in plain words (see [display.Plain]); "" after a good try
+	Detail        string // the scrubbed error text behind Err; "" when Err has no other text
 	Name, Address string // of the last connect: show them only in the app window
 	Mode          string // display.mode in use
 	Size          display.Size
@@ -191,7 +192,10 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		l.cfg.Stale()
 		return ""
 	case "send", "full":
-		l.st.Busy, l.st.Err = c.Do, "" // a view with no data sets Err again
+		l.st.Busy = c.Do
+		if l.st.Link != "not_found" { // no try can run on a sleeping panel: its message stays
+			l.st.Err, l.st.Detail = "", "" // a view with no data sets Err again
+		}
 		return c.Do
 	case "next", "prev", "show":
 		if !l.switchView(c) {
@@ -239,18 +243,35 @@ func (l *loop) connecting() {
 // result records the link state after a try.
 func (l *loop) result(ctx context.Context, err error) {
 	if errors.Is(err, display.ErrAsleep) && ctx.Err() == nil { // no try ran: a silent panel stays silent for poll
-		l.st.Err = err.Error()
+		l.sleeps()
 		return
 	}
 	l.silent = false
 	switch {
 	case err == nil:
-		l.st.Link, l.st.Err = "connected", ""
+		l.st.Link, l.st.Err, l.st.Detail = "connected", "", ""
 	case ctx.Err() != nil: // a quit, not a failure
 	case errors.Is(err, ble.ErrNotFound):
-		l.st.Link, l.st.Err = "not_found", err.Error()
+		l.st.Link = "not_found"
+		l.failure(err)
 	default:
-		l.st.Link, l.st.Err = "failed", err.Error()
+		l.st.Link = "failed"
+		l.failure(err)
+	}
+}
+
+// failure puts err in the status: the plain message, and the error text when it says more.
+func (l *loop) failure(err error) {
+	l.st.Err, l.st.Detail = display.Plain(err), ""
+	if raw := err.Error(); raw != l.st.Err {
+		l.st.Detail = raw
+	}
+}
+
+// sleeps records a try that a sleeping panel refused. A panel that is not found stays so, with its message.
+func (l *loop) sleeps() {
+	if l.st.Link != "not_found" {
+		l.st.Err, l.st.Detail = waitsForWake, "" // no try ran: there is no error text
 	}
 }
 
@@ -382,7 +403,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.logSkip(view+" view has no data yet", time.Time{})
 		if force != "" {
 			// Run clears Busy after this pass: report it first, so the window sees the press end with this error
-			l.st.Err = "The " + view + " view has no data yet. Try again after its first fetch."
+			l.st.Err, l.st.Detail = "The "+view+" view has no data yet. Try again after its first fetch.", ""
 			l.report()
 		}
 		return nil
@@ -585,7 +606,8 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 		Chirp: l.chirp || l.rechirp && l.m.Overlay != nil}
 	f, sent, err := l.resend(ctx, draw, t, f, o)
 	if errors.Is(err, display.ErrAsleep) && ctx.Err() == nil {
-		l.owed, l.st.Err = force, waitsForWake
+		l.owed = force
+		l.sleeps()
 		l.logSkip("send waits for the panel to wake", time.Time{})
 		return nil
 	}

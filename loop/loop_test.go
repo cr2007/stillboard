@@ -1010,7 +1010,7 @@ func TestHookSendNowAfterTries(t *testing.T) {
 		r.hooked()
 		r.run(t)
 		r.at(time.Minute)
-		if s := r.last(t); s.Link != "not_found" || s.Err != "ble: display not found" {
+		if s := r.last(t); s.Link != "not_found" || s.Err != display.Plain(ble.ErrNotFound) || s.Detail != "ble: display not found" {
 			t.Fatalf("status %+v", s)
 		}
 		r.d.mu.Lock()
@@ -1018,7 +1018,7 @@ func TestHookSendNowAfterTries(t *testing.T) {
 		r.d.mu.Unlock()
 		r.do(Command{Do: "send"})
 		r.wantTimes(t, 0, 10*time.Second, 20*time.Second, time.Minute)
-		if s := r.last(t); s.Link != "failed" || s.Err != "the link is lost" {
+		if s := r.last(t); s.Link != "failed" || s.Err != display.Plain(errors.New("")) || s.Detail != "the link is lost" {
 			t.Fatalf("status %+v", s)
 		}
 	})
@@ -1041,7 +1041,7 @@ func TestHookChirpVolume(t *testing.T) {
 			t.Fatalf("%d chirps, volume %v, statuses %+v", chirps, volume, r.statuses())
 		}
 		r.do(Command{Do: "chirp"})
-		if s := r.last(t); s.Busy != "" || s.Link != "failed" || s.Err != "this display has no buzzer" {
+		if s := r.last(t); s.Busy != "" || s.Link != "failed" || s.Err != display.Plain(r.d.actErr) || s.Detail != "this display has no buzzer" {
 			t.Fatalf("status %+v", s)
 		}
 		if l := r.log.String(); strings.Count(l, "chirp played") != 1 || !strings.Contains(l, "chirp failed: this display has no buzzer") {

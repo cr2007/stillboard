@@ -88,13 +88,13 @@ func TestUpdate(t *testing.T) {
 	if q := decodeFrame(t, f); q.Bounds() != p.Bounds() || q.Pix[3] != 1 || len(q.Palette) != 2 {
 		t.Errorf("frame PNG %v, %d colors", q.Bounds(), len(q.Palette))
 	}
-	s.update(loop.Status{Link: "failed", Err: "the link is lost", Frame: p, BatteryPct: -1})
-	if st := s.Status(); st.Frame != f || st.Error != "the link is lost" || st.BatteryAt != 0 {
+	s.update(loop.Status{Link: "failed", Err: "the link is lost", Detail: "write: EOF", Frame: p, BatteryPct: -1})
+	if st := s.Status(); st.Frame != f || st.Error != "the link is lost" || st.Detail != "write: EOF" || st.BatteryAt != 0 {
 		t.Errorf("status %+v, want the same frame", st)
 	}
-	s.update(loop.Status{Link: "connected", Busy: "send", Name: "Board1A2B", BatteryPct: -1})
+	s.update(loop.Status{Link: "connected", Busy: "send", Name: "Board1A2B", Detail: "old", BatteryPct: -1})
 	s.fail(errors.New("the display is not monochrome"))
-	if st := s.Status(); st.Link != "failed" || st.Busy != "" || st.Error != "the display is not monochrome" || st.Name != "Board1A2B" {
+	if st := s.Status(); st.Link != "failed" || st.Busy != "" || st.Error != "the display is not monochrome" || st.Detail != "" || st.Name != "Board1A2B" {
 		t.Fatalf("after fail: status %+v", st)
 	}
 }

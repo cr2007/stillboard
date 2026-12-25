@@ -193,7 +193,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		return ""
 	case "send", "full":
 		l.st.Busy = c.Do
-		if l.st.Link != "not_found" { // no try can run on a sleeping panel: its message stays
+		if l.st.Link != "not_found" { // the window shows Err for a lost panel: it stays until a try ends
 			l.st.Err, l.st.Detail = "", "" // a view with no data sets Err again
 		}
 		return c.Do

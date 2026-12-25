@@ -39,6 +39,7 @@ func TestPlain(t *testing.T) {
 		{text("connect <display>: org.bluez.Error.NotAuthorized: Not Authorized"), denied},
 		{text("dial unix /run/dbus/system_bus_socket: permission denied"), denied},
 		{fmt.Errorf("connect: %w", ErrAsleep), asleep},
+		{ble.ErrNotFound, silent},
 		{fmt.Errorf("%w: <display> did not answer the scan", ble.ErrNotFound), silent},
 		{fmt.Errorf("%w: %w", ble.ErrNotFound, text("no advert for 3 min")), silent},
 		{fmt.Errorf("%w: %w", ble.ErrNotFound, text("bluetooth adapter is powered off")), off}, // the first rule wins

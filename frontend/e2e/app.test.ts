@@ -1077,7 +1077,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
 });
 
 /** stop reads the control that has the focus, once: its name, whether a focus ring shows, whether the point at its
- * centre shows it (on the screen, not under another part), and its top. Null when the focus left the page or went round. */
+ * centre shows it (on the screen, not under another part), its top and its size. Null when the focus left the page or went round. */
 const stop = (page: Page) =>
   page.evaluate(async () => {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // WebKit scrolls to the focus a frame later
@@ -1093,7 +1093,7 @@ const stop = (page: Page) =>
     });
     const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     const shown = !!hit && [el, ...rings].some((e) => e.contains(hit)); // WCAG 2.4.11
-    return { id: el.id || el.dataset.key || el.getAttribute("aria-label") || el.textContent!.trim(), ring: rings.length > 0, shown, top: r.top + scrollY, h: r.height };
+    return { id: el.id || el.dataset.key || el.getAttribute("aria-label") || el.textContent!.trim(), ring: rings.length > 0, shown, top: r.top + scrollY, h: r.height, w: r.width };
   });
 
 // Tab and Shift+Tab reach each control with a focus ring, shown on the screen: in one column, in a wide window, and at
@@ -1120,6 +1120,8 @@ test("Tab moves down each pane and Shift+Tab back up, each control in view with 
         const at = await stop(page);
         if (!at) break;
         expect({ where, id: at.id, ring: at.ring, shown: at.shown }).toEqual({ where, id: at.id, ring: true, shown: true });
+        // the eye and each grip keep the 32 px floor of a control
+        if (at.id === "eye" || at.id.endsWith("-move")) expect({ where, id: at.id, small: at.w < 32 || at.h < 32 }).toEqual({ where, id: at.id, small: false });
         // in one column a control on the same row may sit a little higher than the one before it, never a row higher
         if (width < 500) expect({ where, id: at.id, up: at.top + at.h / 2 < top }).toEqual({ where, id: at.id, up: false });
         top = Math.max(top, at.top);
@@ -1130,6 +1132,7 @@ test("Tab moves down each pane and Shift+Tab back up, each control in view with 
     expect(seen.indexOf("ov")).toBeLessThan(seen.indexOf("find")); // the preview comes before the settings
     // the time field gets no :focus-visible in WebKit (3c58ade): CI runs this test on WebKit, so it must be reached
     expect(seen).toContain("fetch-at");
+    for (const id of ["eye", "agents-move"]) expect(seen).toContain(id);
     // Step 2: back up the page from the end of the App pane
     await page.evaluate(() => ((window as unknown as { seen?: WeakSet<Element> }).seen = new WeakSet()));
     let back = 0;

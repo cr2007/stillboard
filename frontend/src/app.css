@@ -50,12 +50,12 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .facts .sub { color: var(--color-muted); font-weight: 400; }
 .facts .addr { flex-basis: 100%; font-size: var(--text-sm); }
 /* a long name stays on one line; the title and the accessible name keep all of it */
-#st-name { min-width: 0; max-width: calc(100% - 28px - var(--space-xs)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#st-name { min-width: 0; max-width: calc(100% - var(--control-h-s) - var(--space-xs)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a low battery is marked in ink, like the board marks a state */
 .low { font: 600 var(--text-xs)/1 var(--font-body); padding: var(--space-3xs) var(--space-2xs); background: var(--color-ink); color: var(--color-paper); }
 
 /* eye button: the address shows only on request */
-.eye { align-self: center; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: calc(-1 * var(--space-2xs)) 0; padding: 0; border: var(--rule-hair) solid transparent; background: none; color: var(--color-muted); cursor: pointer; transition: transform 160ms var(--ease-out); }
+.eye { align-self: center; display: inline-grid; place-items: center; width: var(--control-h-s); height: var(--control-h-s); margin: calc(-1 * var(--space-2xs)) 0; padding: 0; border: var(--rule-hair) solid transparent; background: none; color: var(--color-muted); cursor: pointer; transition: transform 160ms var(--ease-out); }
 .eye:active { transform: scale(0.97); }
 .eye[aria-pressed="true"] { color: var(--color-ink); }
 .eye[aria-pressed="true"] .eye__slash { opacity: 0; }
@@ -175,7 +175,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .move-menu [aria-disabled="true"] { color: var(--color-muted); cursor: default; }
 .move-menu [aria-disabled="true"]:focus-visible { background: var(--color-paper-3); color: var(--color-muted); }
 @media (hover: hover) and (pointer: fine) { .move-menu [role="menuitem"]:not([aria-disabled]):hover { background: var(--color-paper-3); } }
-.grip { display: inline-grid; place-items: center; width: 24px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--color-muted); cursor: grab; touch-action: none; }
+.grip { display: inline-grid; place-items: center; width: var(--control-h-s); min-height: var(--control-h-s); padding: 0; border: 0; background: none; color: var(--color-muted); cursor: grab; touch-action: none; }
 .grip .ico { stroke-width: 2.5; }
 .grip:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 0; color: var(--color-ink); }
 .find { min-width: 0; display: flex; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-sm); padding: 0 var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper); }

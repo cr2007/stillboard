@@ -194,6 +194,10 @@ html { scroll-padding-top: calc(var(--bar-h, calc(2 * var(--control-h-s) + var(-
 .apply:has(.cost) { flex-wrap: wrap; row-gap: var(--space-xs); }
 .ask { display: inline-flex; align-items: center; gap: var(--space-sm); }
 .unit--pick select { border: 0; border-left: var(--rule-hair) solid var(--color-rule); background: transparent; color: var(--color-ink); font: 500 var(--text-xs)/1 var(--font-body); padding: 0 var(--space-sm); cursor: pointer; }
+/* a select draws its own chevron: a native fill follows the system scheme, not the page */
+.quads select, .unit--pick select { appearance: none; padding-right: calc(2 * var(--space-sm)); }
+.quads label, .unit--pick { position: relative; }
+.quads label::after, .unit--pick::after { content: ""; position: absolute; right: var(--space-sm); bottom: calc(var(--control-h-s) / 2 - 2px); width: 6px; height: 6px; border: solid var(--color-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
 .unit--pick select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
 /* An icon-only action: the icon is the label, the name is in aria-label and the tooltip. */
 .icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--color-ink); cursor: pointer; transition: transform 120ms var(--ease-out); }

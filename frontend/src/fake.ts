@@ -7,6 +7,7 @@
 // a rotation or size change of the display does while the window is open.
 // ?startms=800 delays the first status, as the slower calls of the real app do at start.
 // ?nostart makes the first status call fail, as when the Go side cannot start.
+// The theme is not shown: the real app sets the window theme, which a page cannot. Emulate the scheme in the browser.
 import type { Config, Frame, Status } from "./mygo";
 import { scenes } from "./fixtures";
 import board from "../../board/testdata/board-800x480.png?url";
@@ -91,9 +92,6 @@ let rev = 0; // the revision of the config file: a save, a volume or a hand edit
 let afterConfig: (() => void) | undefined; // runs once after the next Config call, as a hand edit in between does
 let failNext = ""; // the next SaveConfig fails with this text
 let login = false;
-// scheme shows the theme choice: the real app sets the window theme.
-const scheme = () => (document.documentElement.style.colorScheme = cfg.app.theme === "system" ? "light dark" : cfg.app.theme);
-scheme();
 let shown = 0;
 
 /** set changes the status and sends it to the listeners, as a status event does. Like Go (Service.update), each status carries the file rev. */
@@ -196,7 +194,6 @@ const service: Record<string, (...a: never[]) => unknown> = {
     if (scene.fail?.save) throw new Error(scene.fail.save);
     cfg = complete(c);
     rev++;
-    scheme();
     setTimeout(() => set({ Mode: c.display.mode })); // like the loop of Go: the status comes after the call returns
   },
   "Service.Quit": () => wait(scene.slowMs ?? 0),

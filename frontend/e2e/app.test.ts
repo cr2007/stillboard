@@ -16,7 +16,7 @@ afterAll(async () => {
 });
 
 /** The part of config.json that the tests read. */
-type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean }; alerts: { chirp: boolean; gap_min: number; volume: number }; views: { name: string; tickers?: string[] }[] };
+type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean }; alerts: { chirp: boolean; gap_min: number; volume: number }; app: { theme: string }; views: { name: string; tickers?: string[] }[] };
 /** The console handle of the fake page (src/fake.ts). */
 type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean } };
 
@@ -216,12 +216,11 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   expect(await at.getAttribute("aria-invalid")).toBe("true");
   expect(await at.getAttribute("aria-describedby")).toBe("fetch-at-err");
   expect(await axe(page)).toEqual([]);
-  // Step 3: the theme sets the color scheme of the page.
-  const scheme = () => page.evaluate(() => document.documentElement.style.colorScheme);
+  // Step 3: the theme saves; the real app sets the window theme from the file.
   const theme = page.getByRole("group", { name: "Theme" });
-  for (const [name, want] of [["Light", "light"], ["Dark", "dark"], ["System", "light dark"]]) {
+  for (const name of ["Light", "Dark", "System"]) {
     await theme.getByRole("radio", { name }).check({ force: true });
-    await eventually(async () => expect(await scheme()).toBe(want!));
+    await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().app.theme)).toBe(name.toLowerCase()));
   }
   // Step 4: hand edits of the file. The form waits while the focus is in a control.
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
@@ -881,6 +880,12 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   const faces = await page.locator("h2, h3, legend, label, .file > span").evaluateAll((els) =>
     els.map((e) => `${e.textContent!.trim().slice(0, 20)}: ${getComputedStyle(e).fontFamily} ${getComputedStyle(e).textTransform}`));
   expect(faces.filter((f) => /Silkscreen|uppercase/.test(f))).toEqual([]);
+  // a select draws its own chevron, so the system scheme gives it no native fill; axe passes in both schemes
+  expect(await page.locator("#mashup select, #gap-unit").evaluateAll((s) => s.map((x) => getComputedStyle(x).appearance))).toEqual(Array(5).fill("none"));
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect({ colorScheme, faults: await axe(page) }).toEqual({ colorScheme, faults: [] });
+  }
   // a contrast theme (forced colors) keeps the selected cell and the thumb of a switch apart from their ground.
   // Only Chromium emulates it.
   if ((process.env.E2E_BROWSER ?? "chromium") === "chromium") {

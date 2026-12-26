@@ -285,6 +285,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Packaged binary differs or does not start | release.yml, scripts/verify | release verify jobs; TestRenderFixtureGolden | none | test |
 | Packaged binary cannot send to real hardware | scripts/hil-check.sh | release.yml hardware job (tag push only) | none | test |
 | Bindings mygo.ts out of date | ci.yml | CI bindings check | none | test |
+| Icon files older than their generator | icons/gen_app.go | TestFilesFresh | none | test |
 | render: bad flags or bad agents file | render (cmd/stillboard) | TestRenderArgs, TestRenderBadFixture, TestRenderNoTuios | none | test |
 
 ## Gaps
@@ -335,4 +336,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-197 rows. 173 rows have a check: 39 both, 130 test, 4 model. 24 rows are gaps.
+198 rows. 174 rows have a check: 39 both, 131 test, 4 model. 24 rows are gaps.

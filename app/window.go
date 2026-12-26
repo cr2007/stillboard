@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-//go:embed tray.png
+//go:embed tray/done.png
 var trayIcon []byte
 
 // openWindow opens the app window, keeps it on its page and loads a dead page again. A close only hides the window

@@ -463,12 +463,13 @@ test("a failed save: the control goes back, the error stays, and the next change
   await page.locator("#gap-s").blur();
   await eventually(async () => expect(await fileGap(page)).toBe(45));
   expect(await views.locator('.saved[data-tone="error"]').count()).toBe(1);
-  // Step 4: a Retry that works gives the focus to its control, drawn again, not to the page
+  // Step 4: a Retry that works gives the focus to its control, drawn again, not to the page. The error has its own
+  // text: the mask error of Step 3 is still in this group, and a press before the new error retries the mask.
   const own = await pane(page, "Views");
-  await page.evaluate(() => (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device"));
+  await page.evaluate(() => (window as unknown as Fake).fake.failNextSave("write config.json: disk quota exceeded"));
   await own.getByRole("checkbox", { name: "Stocks" }).click();
   const retryOwn = own.getByRole("button", { name: "Retry" });
-  await eventually(async () => expect((await markOf(page, "view-list")).text).toContain("no space left on device"));
+  await eventually(async () => expect((await markOf(page, "view-list")).text).toContain("disk quota exceeded"));
   await retryOwn.focus();
   await page.keyboard.press("Enter");
   await own.locator(".tag").getByText("Saved", { exact: true }).waitFor();

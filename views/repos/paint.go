@@ -259,14 +259,11 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, capped bool, now tim
 			c.Text(ciX, y+2, ls, r.ci.String())
 			end = starX - 10
 		}
-		if cs := counts(r, false); countsWidth(st, 18, cs) > end-openX {
-			cs = cs[:1] // the PRs go first
-			if countsWidth(st, 18, cs) <= end-openX {
-				drawCounts(c, openX, y, st, 18, cs)
-			}
-		} else {
-			drawCounts(c, openX, y, st, 18, cs)
+		cs := counts(r, false)
+		for len(cs) > 0 && countsWidth(st, 18, cs) > end-openX {
+			cs = cs[:len(cs)-1] // the issues drop first
 		}
+		drawCounts(c, openX, y, st, 18, cs)
 		c.Text(box.Min.X+34, y, st, board.Fit(st, r.name, nameEnd-box.Min.X-34))
 		c.Divider(box.Min.X, y+29, box.Dx())
 		y += 36

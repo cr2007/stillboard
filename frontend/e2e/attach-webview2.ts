@@ -42,7 +42,7 @@ if (!app) fail(`no page has the app root after 20 s (pages: ${pages.map((p) => p
 const page = app!;
 await page.locator("main.stage").waitFor({ timeout: 10_000 }).catch(() => fail("the app root did not show"));
 // an empty window has no frame element and no heading
-if (!(await page.getByRole("heading", { name: "On the display" }).isVisible())) fail("the app heading is not visible: the window is empty");
+if (!(await page.locator("#panel-head").isVisible())) fail("the app heading is not visible: the window is empty");
 await page.waitForTimeout(5000);
 await page.screenshot({ path: out });
 await browser.close(); // detaches from the app; it does not close the app window

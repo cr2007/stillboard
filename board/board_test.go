@@ -91,6 +91,9 @@ func TestInstance(t *testing.T) {
 		// the day of the last event when it is not from today
 		{"3 days", done(71 * time.Hour), "web", " done Fri 15:32  |  updated Mon 14:32"},
 		{"10 days", done(10 * 24 * time.Hour), "web", " done 27 Nov  |  updated Mon 14:32"},
+		// a quiet pane with running subagents: the word of its row
+		{"subagents", agents.Build([]agents.Agent{{Window: "w", Name: "web", State: "idle", Subagents: 1,
+			StateAt: now.Add(-time.Minute).UnixNano()}}, now), "web", " working 14:31  |  updated Mon 14:32"},
 	} {
 		if l, r := instance(tc.m, now); l != tc.label || r != tc.rest {
 			t.Errorf("%s: %q, %q, want %q, %q", tc.name, l, r, tc.label, tc.rest)

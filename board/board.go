@@ -289,7 +289,7 @@ func instance(m agents.Model, now time.Time) (label, rest string) {
 		return "", updated
 	}
 	at := eventTime(time.Unix(0, m.Last.StateAt), now)
-	return labelOf(m, *m.Last, titleBarText), fmt.Sprintf(" %s %s  |  %s", agents.WordOf(*m.Last), at, updated)
+	return labelOf(m, *m.Last, titleBarText), fmt.Sprintf(" %s %s  |  %s", agents.BoardWord(*m.Last), at, updated)
 }
 
 // rowGeom holds the sizes of a row: the regular board and the compact one. moreX and moreSt place the "N more

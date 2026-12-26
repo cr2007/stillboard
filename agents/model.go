@@ -35,10 +35,10 @@ type Model struct {
 	Page        int       // the board page to show, 0 for page 1; the painter wraps it round (see Page)
 }
 
-// less orders agents for the board: by [word], then needs_input before other urgent states, then the oldest
+// less orders agents for the board: by [BoardWord], then needs_input before other urgent states, then the oldest
 // known StateAt first (an unknown time last), then by window.
 func less(a, b Agent) bool {
-	wa, wb := word(a), word(b)
+	wa, wb := BoardWord(a), BoardWord(b)
 	if wa != wb {
 		return wa < wb
 	}
@@ -73,8 +73,9 @@ func (t tree) best() Agent {
 	return b
 }
 
-// word is the board word of a pane: WordOf, but a quiet pane with running subagents is working.
-func word(a Agent) Word {
+// BoardWord is the word of a pane on the board, in its row and in the title bar: [WordOf], but a quiet pane with
+// running subagents is working.
+func BoardWord(a Agent) Word {
 	if w := WordOf(a); w != Idle || running(a) == 0 {
 		return w
 	}
@@ -95,7 +96,7 @@ func running(a Agent) int {
 // rowOf gives the row of a pane. A lead row keeps its subagents for fit. A working child pane row shows their
 // count as its state word; an urgent child pane keeps its word. So a subagent shows only under its own pane.
 func rowOf(a Agent, child bool) Row {
-	r := Row{Agent: a, Word: word(a), Child: child}
+	r := Row{Agent: a, Word: BoardWord(a), Child: child}
 	n := running(a)
 	if n == 0 {
 		return r
@@ -181,7 +182,7 @@ func Build(list []Agent, now time.Time) Model {
 	var unknown *Agent // an eligible needs_input agent with no time, used only when no known one passes
 	for i := range list {
 		a := &list[i]
-		if w := word(*a); w != Idle {
+		if w := BoardWord(*a); w != Idle {
 			m.Active++
 			if w < Unknown {
 				m.Counts[w]++

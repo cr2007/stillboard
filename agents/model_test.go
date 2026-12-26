@@ -221,7 +221,7 @@ func FuzzBuild(f *testing.F) {
 		m := Build(list, now)
 		unknown := 0
 		for _, a := range list {
-			if WordOf(a) == Unknown || word(a) == Unknown {
+			if WordOf(a) == Unknown || BoardWord(a) == Unknown {
 				unknown++
 			}
 		}

@@ -171,7 +171,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* the move menu: a real menu on its row, under the grip, so the row keeps its place while the person picks */
 .move-menu { position: absolute; right: 0; top: calc(100% - var(--space-2xs)); z-index: calc(var(--z-sticky) - 1); display: grid; min-width: 12rem; padding: var(--space-2xs) 0; background: var(--color-paper); border: var(--rule-bar) solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); }
 .move-menu [role="menuitem"] { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--control-h-s); padding: 0 var(--space-sm); border: 0; background: none; color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); text-align: left; cursor: pointer; }
-.move-menu [role="menuitem"]:focus-visible { outline: 0; background: var(--color-ink); color: var(--color-paper); }
+.move-menu [role="menuitem"]:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; background: var(--color-ink); color: var(--color-paper); }
 .move-menu [aria-disabled="true"] { color: var(--color-muted); cursor: default; }
 .move-menu [aria-disabled="true"]:focus-visible { background: var(--color-paper-3); color: var(--color-muted); }
 @media (hover: hover) and (pointer: fine) { .move-menu [role="menuitem"]:not([aria-disabled]):hover { background: var(--color-paper-3); } }

@@ -539,6 +539,15 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   const name = (await page.locator('[data-key="agents-on"] ~ span').boundingBox())!, grab = (await page.getByRole("button", { name: "Move Agents" }).boundingBox())!;
   expect(grab.x).toBeGreaterThanOrEqual(name.x + name.width);
   expect(await page.locator(".views__note[data-on]").evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  // a locked item of the move menu shows the focus too (WCAG 2.4.7)
+  await page.getByRole("button", { name: "Move Agents" }).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  expect(await page.evaluate(() => {
+    const e = document.activeElement!, s = getComputedStyle(e);
+    return [e.textContent, e.getAttribute("aria-disabled"), s.outlineStyle, s.outlineWidth];
+  })).toEqual(["Move up", "true", "solid", "2px"]);
+  await page.keyboard.press("Escape");
   const on = page.getByRole("checkbox", { name: "Stocks" });
   expect(await on.isChecked()).toBe(false);
   await on.check();
@@ -1234,6 +1243,15 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
       return { cell: bg(cell(true)) !== bg(cell(false)), on: thumb("chirp-on"), off: thumb("mask"), tab: bg(tab(true)) !== bg(tab(false)) };
     });
     expect(looks).toEqual({ cell: true, on: true, off: true, tab: true });
+    // each item of the move menu, locked or not, looks different with the focus
+    await pane(page, "Views");
+    await page.locator("#view-list .grip").first().focus();
+    await page.keyboard.press("Enter"); // the first row: the focus goes to Move down, and Move up is locked
+    const item = async (name: string) => (await page.getByRole("menuitem", { name }).screenshot()).toString("base64");
+    const [downOn, upOff] = [await item("Move down"), await item("Move up")];
+    await page.keyboard.press("ArrowUp");
+    expect({ down: downOn !== (await item("Move down")), up: upOff !== (await item("Move up")) }).toEqual({ down: true, up: true });
+    await page.keyboard.press("Escape");
     await page.emulateMedia({ forcedColors: "none" });
   }
   // a low battery has its mark, and an old reading its age

@@ -40,7 +40,11 @@ func Plain(err error) string {
 	if slices.ContainsFunc(ownWords, is) {
 		return err.Error()
 	}
-	s := strings.ToLower(err.Error())
+	var b strings.Builder // each text of the chain: an inner text keeps a word that the scrub of a name hid
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		b.WriteString(strings.ToLower(e.Error()) + "\n")
+	}
+	s := b.String()
 	in := func(part string) bool { return strings.Contains(s, part) }
 	for _, r := range plainRules {
 		if r.is != nil && is(r.is) || slices.ContainsFunc(r.has, in) {

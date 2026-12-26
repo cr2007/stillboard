@@ -860,6 +860,7 @@ func TestQuitTriesOnce(t *testing.T) {
 		"blocked":       {nil, errors.New("org.bluez.Error.Blocked: Blocked through rfkill")},
 		"no adapter":    {nil, errors.New("No default controller available")},
 		"no permission": {nil, errors.New("bluetooth: unauthorized")},
+		"off, scrubbed": {nil, ble.Redact(errors.New("bluetooth adapter is powered off"), ble.Found{Name: "Powered"})},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

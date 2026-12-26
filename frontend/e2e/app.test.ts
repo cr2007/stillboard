@@ -169,6 +169,14 @@ test("send now: the button is busy until the result, and a press that the loop n
   await lost.page.getByRole("alert").filter({ hasText: "The display did not start the command. Try again." }).waitFor();
   expect(await press.getAttribute("aria-disabled")).toBeNull();
   await lost.ctx.close();
+
+  // Quit waits for the stop frame
+  const quit = await open(browser, site.url, "nobar&data=slow");
+  const q = quit.page.locator("#quit");
+  await q.click();
+  expect([await q.isDisabled(), await q.textContent()]).toEqual([true, "Quitting"]);
+  expect(await quit.page.locator(".hint").textContent()).toBe("Sending the stop frame");
+  await quit.ctx.close();
 });
 
 // A hand edit of the file shows in the open form (A9), and a hand edit between the read and the save stays (A6).

@@ -237,7 +237,7 @@ func TestRunSecondStartShowsWindow(t *testing.T) {
 // A second start while the app stops starts it again after the stop frame, also when the stop frame hangs (A29, A30).
 func TestRunSecondStartWhileStopping(t *testing.T) {
 	t.Parallel()
-	for _, c := range []string{"slowstop", "stopwait"} {
+	for c, pipe := range map[string]string{"slowstop": `"ok"`, "stopwait": `""`} { // a hung stop frame goes to the watchdog
 		t.Run(c, func(t *testing.T) {
 			t.Parallel()
 			gen := filepath.Join(t.TempDir(), "gen")
@@ -246,7 +246,7 @@ func TestRunSecondStartWhileStopping(t *testing.T) {
 			second := p.again(t, "second", "SB_GEN=")
 			_, _ = second.wait(t)
 			_, out := p.wait(t)
-			want(t, out, []string{"RELAUNCHED"})
+			want(t, out, []string{"RELAUNCHED", "WATCHDOG pipe ended with " + pipe})
 		})
 	}
 }

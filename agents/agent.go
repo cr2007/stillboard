@@ -8,8 +8,7 @@ import (
 
 // Ref names a window inside a tuios session.
 type Ref struct {
-	Session string `json:"session"`
-	Window  string `json:"window"`
+	Window string `json:"window"`
 }
 
 // Agent is one tuios window that runs an AI agent.

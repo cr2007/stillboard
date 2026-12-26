@@ -803,6 +803,10 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   expect(cut).toBeLessThanOrEqual(0);
   const panel = (await page.locator(".panel").boundingBox())!, side = (await page.locator(".side").boundingBox())!;
   expect(side.x + side.width <= panel.x || side.x >= panel.x + panel.width).toBe(true); // the settings beside the preview, not under it
+  // heads and labels are the body face in sentence case; only the wordmark and the state show the pixel face of the panel
+  const faces = await page.locator("h2, h3, legend, label, .file > span").evaluateAll((els) =>
+    els.map((e) => `${e.textContent!.trim().slice(0, 20)}: ${getComputedStyle(e).fontFamily} ${getComputedStyle(e).textTransform}`));
+  expect(faces.filter((f) => /Silkscreen|uppercase/.test(f))).toEqual([]);
   // a low battery has its mark, and an old reading its age
   expect(await page.locator("#st-batt").textContent()).toBe("4% Low 3.31 V, 7 h ago");
   await page.setViewportSize({ width: 320, height: 844 });

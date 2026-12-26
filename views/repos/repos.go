@@ -141,9 +141,29 @@ func ciOf(s string) ci {
 	return ciNone
 }
 
+// parse reads the gh output. A GraphQL error and an answer with no repositories part are errors.
+func parse(out []byte) (reply, error) {
+	var r reply
+	if err := json.Unmarshal(out, &r); err != nil {
+		return r, err
+	}
+	if len(r.Errors) > 0 {
+		return r, errors.New(r.Errors[0].Message)
+	}
+	if r.Data.Viewer == nil || r.Data.Viewer.Repositories == nil {
+		return r, errors.New("repos: the answer has no repositories part")
+	}
+	return r, nil
+}
+
+// since gives the oldest push time that the view shows at now.
+func (c Config) since(now time.Time) time.Time {
+	return now.Add(-time.Duration(c.ActiveDays) * 24 * time.Hour)
+}
+
 // build filters the nodes and sorts them: failing CI first, then the newest push.
 func build(nodes []node, cfg Config, now time.Time) []repo {
-	limit := now.Add(-time.Duration(cfg.ActiveDays) * 24 * time.Hour)
+	limit := cfg.since(now)
 	var out []repo
 	for _, n := range nodes {
 		if n.IsFork || n.IsArchived || (n.IsPrivate && !cfg.Private) || n.PushedAt.Before(limit) {
@@ -177,11 +197,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	v.retryAt = time.Time{}
 	var r reply
 	if err == nil {
-		if err = json.Unmarshal(out, &r); err == nil && len(r.Errors) > 0 {
-			err = errors.New(r.Errors[0].Message)
-		} else if err == nil && (r.Data.Viewer == nil || r.Data.Viewer.Repositories == nil) {
-			err = errors.New("repos: the answer has no repositories part")
-		}
+		r, err = parse(out)
 	}
 	// Step 2: on an error, keep the data and set the state.
 	if err != nil {
@@ -194,7 +210,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	// Step 3: keep the new data. A spent rate limit waits for its reset.
 	nodes := r.Data.Viewer.Repositories.Nodes
 	rs := build(nodes, v.cfg, now)
-	v.capped = len(nodes) >= pageSize && !nodes[len(nodes)-1].PushedAt.Before(now.Add(-time.Duration(v.cfg.ActiveDays)*24*time.Hour))
+	v.capped = len(nodes) >= pageSize && !nodes[len(nodes)-1].PushedAt.Before(v.cfg.since(now))
 	if !v.have || !slices.Equal(rs, v.repos) {
 		v.changed = now
 	}

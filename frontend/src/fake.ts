@@ -100,15 +100,18 @@ function set(p: Partial<Status>) {
   listeners.forEach((l) => l(st));
 }
 
-/** action queues one action. The call answers at once, like the Go queue: a full queue rejects, a stopped loop never answers. */
-function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>) {
+/**
+ * action queues one action. The call answers at once, like the Go queue: a full queue rejects, a stopped loop never
+ * answers. `at` is what the loop sets when it takes the action, before the send: it stays when the send fails.
+ */
+function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>, at: Partial<Status> = {}) {
   if (scene.fail?.send) throw new Error(scene.fail.send);
-  if (!scene.hang) void run(Busy, ms, done);
+  if (!scene.hang) void run(Busy, ms, done, at);
 }
 /** run does one queued action the way the loop does: Busy, a try, then the result. */
-async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>>) {
+async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>>, at: Partial<Status>) {
   await wait(150);
-  set({ Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
+  set({ ...at, Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
   await wait(ms);
   if (st.Link === "not_found" || fake.lost) {
     set({ Busy: "", ...NOT_FOUND });
@@ -211,10 +214,10 @@ const service: Record<string, (...a: never[]) => unknown> = {
   "Service.NextView": () => {
     const on = cfg.views.filter((v) => v.on && (scene.built ?? VIEWS).includes(v.name)).map((v) => v.name);
     const next = on[(on.indexOf(st.View) + 1) % on.length]!;
-    if (next !== st.View) action("full", 3400, async () => ({ View: next, Frame: await frame((shown ^= 1), "full", 4.8) }));
+    if (next !== st.View) action("full", 3400, async () => ({ Frame: await frame((shown ^= 1), "full", 4.8) }), { View: next });
   },
   "Service.ShowView": (name: string) => {
-    if (name !== st.View) action("full", 3400, async () => ({ View: name, Frame: await frame((shown ^= 1), "full", 4.8) }));
+    if (name !== st.View) action("full", 3400, async () => ({ Frame: await frame((shown ^= 1), "full", 4.8) }), { View: name });
   },
   "Service.StockKeySet": () => keySet,
   "Service.FetchStocks": () => {},

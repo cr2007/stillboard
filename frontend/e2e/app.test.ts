@@ -528,13 +528,13 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   // Step 1: the views list has all views; a view that is on can be shown now.
   const list = page.getByRole("list").filter({ has: page.getByRole("checkbox", { name: "Agents" }) });
   expect(await list.getByRole("listitem").count()).toBe(5);
-  // the box of the view on the display says so, for a person who moves with Tab
-  expect(await page.getByRole("checkbox", { name: "Agents", description: "On the display" }).count()).toBe(1);
+  // the box of the current view says so, for a person who moves with Tab
+  expect(await page.getByRole("checkbox", { name: "Agents", description: "Current view" }).count()).toBe(1);
   // the list says what a tick and the order do; a row is box, icon and name, then its state or Show, then its grip
   const rowTree = await page.locator("#view-list").ariaSnapshot();
   expect(rowTree.split("\n")[0]).toBe('- list "The display buttons, and Next view and Previous view in the tray menu, go through the views that are on, in this order.":');
   expect(await page.getByRole("list", { name: /tray menu/ }).count()).toBe(1); // says where Next view is
-  const [tick, state, move] = ['checkbox "Agents"', "On the display", 'button "Move Agents"'].map((x) => rowTree.indexOf(x));
+  const [tick, state, move] = ['checkbox "Agents"', "Current view", 'button "Move Agents"'].map((x) => rowTree.indexOf(x));
   expect(0 <= tick! && tick! < state! && state! < move!).toBe(true);
   const name = (await page.locator('[data-key="agents-on"] ~ span').boundingBox())!, grab = (await page.getByRole("button", { name: "Move Agents" }).boundingBox())!;
   expect(grab.x).toBeGreaterThanOrEqual(name.x + name.width);
@@ -556,18 +556,29 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   // a press shows at once that it was heard, as the display takes seconds; the focus stays on the button
   const heights = () => list.getByRole("listitem").evaluateAll((ls) => ls.map((l) => l.getBoundingClientRect().height));
   const rest = await heights();
-  await show.click();
-  expect(await show.textContent()).toBe("Showing");
-  expect(await show.getAttribute("aria-disabled")).toBe("true");
-  await eventually(async () => expect(await page.locator('[data-key="stocks-on"]').locator("xpath=ancestor::li").textContent()).toContain("On the display"), 5000);
-  expect(await page.getByRole("checkbox", { name: "Stocks", description: "On the display" }).count()).toBe(1);
-  // Show hides in the row on the display: the focus goes to the box of that row, not to the page
+  await show.focus();
+  // read in the turn of the press: the loop names the new view a moment later, and the row is drawn again
+  expect(await show.evaluate((b) => ((b as HTMLButtonElement).click(), [b.textContent, b.getAttribute("aria-disabled")]))).toEqual(["Showing", "true"]);
+  await eventually(async () => expect(await page.getByRole("checkbox", { name: "Stocks", description: "Current view" }).count()).toBe(1));
+  // Show hides in the row of the current view: the focus goes to the box of that row, not to the page
   expect(await page.evaluate(() => document.activeElement?.getAttribute("data-key"))).toBe("stocks-on");
   expect(await heights()).toEqual(rest); // the note takes the place of Show: no row below it moves
   await page.getByRole("button", { name: "Show Agents now" }).click();
   await eventually(async () => expect(await show.isVisible()).toBe(true), 5000);
   await on.uncheck();
   await show.waitFor({ state: "hidden" });
+  // a lost display: Show makes the view current at the press, but the display keeps its old frame. The list does not
+  // say what the display shows.
+  const gone = await open(browser, site.url, "nobar&link=not_found");
+  await gone.page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
+  await gone.page.getByRole("checkbox", { name: "Stocks" }).check();
+  await gone.page.getByRole("button", { name: "Show Stocks now" }).click();
+  await gone.page.getByRole("button", { name: "Show Agents now" }).waitFor(); // the loop took the press
+  await eventually(async () => expect(await gone.page.locator("#st-conn").textContent()).toBe("Not found"), 10_000); // and the send failed
+  expect(await gone.page.locator("#panel-head").textContent()).toBe("Last sent frame");
+  expect(await gone.page.locator("#view-list").textContent()).not.toMatch(/on the display/i);
+  expect(await gone.page.getByRole("checkbox", { name: "Stocks", description: "Current view" }).count()).toBe(1);
+  await gone.ctx.close();
   // the mashup quadrants are a 2 x 2 board; a pick that swaps two says where the other view went
   await page.setViewportSize({ width: 1440, height: 900 });
   const corner = (name: string) => page.getByRole("combobox", { name });

@@ -20,8 +20,8 @@ let cfg: Config;
 let cfgErr = ""; // the error of the settings file at start, until a good save
 let built: string[] = []; // the views that this program can show
 let keySet = false;
-let onDisplay = ""; // the view on the display
-let viewKnown = false; // a status named the view on the display
+let current = ""; // the current view of the loop: the display can still show the one before it, or none
+let viewKnown = false; // a status named the current view
 
 // ---- save ----
 
@@ -268,7 +268,7 @@ function renderViews(own = false) {
   viewList.replaceChildren(
     ...cfg.views.map((v) => {
       const li = document.createElement("li");
-      const name = NAMES[v.name] ?? v.name, has = built.includes(v.name), shown = onDisplay === v.name;
+      const name = NAMES[v.name] ?? v.name, has = built.includes(v.name), shown = current === v.name;
       // static markup only: names go in through dataset and textContent, never through HTML
       li.innerHTML = `<label class="check"><input type="checkbox"><svg class="ico" aria-hidden="true"><use></use></svg><span></span></label>
         <span class="views__acts"><button class="link" type="button">Show</button><span class="views__note"></span></span>`;
@@ -279,7 +279,7 @@ function renderViews(own = false) {
       li.querySelector(".check span")!.textContent = name;
       li.querySelector(".check use")!.setAttribute("href", `#${ICONS[v.name] ?? "i-views"}`);
       const note = li.querySelector<HTMLElement>(".views__note")!;
-      note.textContent = !has ? "Not built yet" : shown ? "On the display" : "";
+      note.textContent = !has ? "Not built yet" : shown ? "Current view" : ""; // set at the press of Show, before a send
       note.toggleAttribute("data-on", has && shown); // a state with a shape, as the board marks one
       note.id = `${v.name}-note`;
       box.setAttribute("aria-describedby", note.id); // Tab to the box says the state; an empty note says nothing
@@ -647,16 +647,16 @@ $("#copy").addEventListener("click", async (e) => {
 export function startSettings(first: { cfg: Config; path: string; login: boolean; cfgErr: string; built: string[]; keySet: boolean; rev: string }) {
   ({ cfg, cfgErr, built, keySet, rev } = first);
   $(".settings").inert = false;
-  if (!viewKnown) onDisplay = "";
+  if (!viewKnown) current = "";
   $("#path").textContent = first.path;
   login.checked = first.login;
   fill();
   if (cfgErr) mark(viewList, `The settings file has an error: ${cfgErr}. The last good settings show.`, true);
 }
 
-/** viewMoved marks view `name` as the view on the display in the views list. */
+/** viewMoved marks view `name` as the current view in the views list. */
 export function viewMoved(name: string) {
-  onDisplay = name;
+  current = name;
   viewKnown = true;
   if (cfg) renderViews(true);
 }
@@ -665,5 +665,5 @@ export function viewMoved(name: string) {
 // when the real config comes. The form is inert until then: no save can use these rows.
 cfg = { views: Object.keys(NAMES).map((name) => ({ name, on: name === "agents" })) } as Config;
 built = Object.keys(NAMES);
-onDisplay = "agents";
+current = "agents";
 renderViews();

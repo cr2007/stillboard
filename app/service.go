@@ -266,7 +266,7 @@ func (s *Service) Preview(overlay bool) Frame {
 		views.Frame(cv, v, now)
 		board.PaintOverlay(cv, m, now, mask, size.Buttons)
 	case err != nil:
-		board.Notice(cv, "tuios is not running", now)
+		board.Notice(cv, loop.DownNotice, now)
 	default:
 		board.Frame(cv, m, now, mask, size.Buttons)
 	}

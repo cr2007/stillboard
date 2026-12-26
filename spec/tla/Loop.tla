@@ -30,7 +30,7 @@ CONSTANTS
     Cap,         \* the tick time (display.tick_min): the most wait that rounds with no panel add
     MaxChanges,  \* the most tuios changes in one behaviour
     MaxDrops,    \* the most times the display goes out of reach
-    StopTries,   \* the most tries of the stop frame of the loop, and of the watchdog. A quit has 15 tries in 45 s and
+    StopTries,   \* the most tries of the stop frame of the loop, and of the watchdog. A quit has 14 tries in 40 s and
                  \* the watchdog 12 in 60 s: a smaller number keeps the model small and changes no order
     Panels,      \* the values of sleeps: {FALSE} a panel that stays awake, {TRUE} one that deep sleeps
     Fix,         \* TRUE: after the last try of a round, a new round starts after the tick time (the code now)
@@ -290,8 +290,10 @@ SendEnd ==
     /\ UNCHANGED <<holdLeft, stops, wdTries>>
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, psize, phase, trigQ, stale, panel>>
 
-(* loop.stopAt: tries until one is good or the time ends, each with an ErrSize resend. Then Run gives its error, the app
-   tells the watchdog no "ok", and its end starts the watchdog as a crash does. *)
+(* loop.stopAt: tries until one is good or the time ends, each with an ErrSize resend. loop.retryStop gives no new try
+   in a run with no good send. The link state and the adapter are not in the model: after a good send, any failed try
+   can be the last too. Then Run gives its error, the app tells the watchdog no "ok", and its end starts the watchdog
+   as a crash does. *)
 StopSend ==
     /\ phase = "quit" /\ inflight = "none" /\ Up
     /\ inflight' = "stop" /\ fly' = Stop(lsize) /\ resent' = FALSE
@@ -315,7 +317,8 @@ StopEnd ==
           /\ shown' = fly /\ phase' = "done" /\ inflight' = "none"
           /\ UNCHANGED <<lsize, fly, resent, stops>>
        \/ /\ ~reach \/ (fly.sz # psize /\ resent)
-          /\ stops' = stops + 1 /\ phase' = IF stops + 1 >= StopTries THEN "crashed" ELSE "quit"
+          /\ stops' = stops + 1
+          /\ phase' \in IF stops + 1 >= StopTries \/ sinceSend = None THEN {"crashed"} ELSE {"quit", "crashed"}
           /\ inflight' = "none"
           /\ UNCHANGED <<shown, lsize, fly, resent>>
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, trigQ, stale, belief,
@@ -379,6 +382,9 @@ NothingAfterStop == Stopped => phase # "run"
 (* The app or the watchdog ends with no stop frame only after all its tries failed, or on an
    asleep panel. *)
 StopShown == phase = "done" => Stopped \/ wdTries = StopTries \/ stops = None
+
+(* A quit in a run with no good send tries the stop frame once: no wait for a panel that this run never reached. *)
+StopQuick == phase = "quit" /\ sinceSend = None => stops = 0
 
 (* A failed round has at most RetryTries tries. *)
 RetryBound == fails <= RetryTries

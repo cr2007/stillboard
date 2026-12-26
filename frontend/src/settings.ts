@@ -281,6 +281,8 @@ function renderViews(own = false) {
       const note = li.querySelector<HTMLElement>(".views__note")!;
       note.textContent = !has ? "Not built yet" : shown ? "On the display" : "";
       note.toggleAttribute("data-on", has && shown); // a state with a shape, as the board marks one
+      note.id = `${v.name}-note`;
+      box.setAttribute("aria-describedby", note.id); // Tab to the box says the state; an empty note says nothing
       box.checked = v.on && has;
       box.disabled = !has;
       box.addEventListener("change", () => {

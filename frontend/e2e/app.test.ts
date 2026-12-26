@@ -525,6 +525,8 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   // Step 1: the views list has all views; a view that is on can be shown now.
   const list = page.getByRole("list").filter({ has: page.getByRole("checkbox", { name: "Agents" }) });
   expect(await list.getByRole("listitem").count()).toBe(5);
+  // the box of the view on the display says so, for a person who moves with Tab
+  expect(await page.getByRole("checkbox", { name: "Agents", description: "On the display" }).count()).toBe(1);
   // the list says what a tick and the order do; a row is box, icon and name, then its state or Show, then its grip
   const rowTree = await page.locator("#view-list").ariaSnapshot();
   expect(rowTree.split("\n")[0]).toBe('- list "The display buttons, and Next view and Previous view in the tray menu, go through the views that are on, in this order.":');
@@ -546,6 +548,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   expect(await show.textContent()).toBe("Showing");
   expect(await show.getAttribute("aria-disabled")).toBe("true");
   await eventually(async () => expect(await page.locator('[data-key="stocks-on"]').locator("xpath=ancestor::li").textContent()).toContain("On the display"), 5000);
+  expect(await page.getByRole("checkbox", { name: "Stocks", description: "On the display" }).count()).toBe(1);
   // Show hides in the row on the display: the focus goes to the box of that row, not to the page
   expect(await page.evaluate(() => document.activeElement?.getAttribute("data-key"))).toBe("stocks-on");
   expect(await heights()).toEqual(rest); // the note takes the place of Show: no row below it moves

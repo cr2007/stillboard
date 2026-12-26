@@ -313,6 +313,14 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
   .panel__glass canvas, .panel__empty { filter: brightness(0.88); }
 }
 
+/* a contrast theme (forced colors) drops the ink fills: the selected cell, the on switch and the current link
+   keep their state in system colours */
+@media (forced-colors: active) {
+  .cells input:checked + span, .jump > a[aria-current], .switch input:checked + .switch__track { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .switch__track::after { forced-color-adjust: none; background: CanvasText; }
+  .switch input:checked + .switch__track::after { background: HighlightText; }
+}
+
 /* text for a screen reader only */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

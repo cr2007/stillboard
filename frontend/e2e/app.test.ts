@@ -859,6 +859,19 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   const faces = await page.locator("h2, h3, legend, label, .file > span").evaluateAll((els) =>
     els.map((e) => `${e.textContent!.trim().slice(0, 20)}: ${getComputedStyle(e).fontFamily} ${getComputedStyle(e).textTransform}`));
   expect(faces.filter((f) => /Silkscreen|uppercase/.test(f))).toEqual([]);
+  // a contrast theme (forced colors) keeps the selected cell and the thumb of a switch apart from their ground.
+  // Only Chromium emulates it.
+  if ((process.env.E2E_BROWSER ?? "chromium") === "chromium") {
+    await page.emulateMedia({ forcedColors: "active" });
+    const looks = await page.evaluate(() => {
+      const bg = (e: Element, p?: string) => getComputedStyle(e, p).backgroundColor;
+      const cell = (on: boolean) => document.querySelector(`input[name="gap"]${on ? ":checked" : ":not(:checked)"} + span`)!;
+      const thumb = (id: string) => { const t = document.querySelector(`#${id} + .switch__track`)!; return bg(t, "::after") !== bg(t); };
+      return { cell: bg(cell(true)) !== bg(cell(false)), on: thumb("chirp-on"), off: thumb("mask") };
+    });
+    expect(looks).toEqual({ cell: true, on: true, off: true });
+    await page.emulateMedia({ forcedColors: "none" });
+  }
   // a low battery has its mark, and an old reading its age
   expect(await page.locator("#st-batt").textContent()).toBe("4% Low 3.31 V, 7 h ago");
   await page.setViewportSize({ width: 320, height: 844 });

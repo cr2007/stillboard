@@ -72,7 +72,6 @@ func gapRun(t *testing.T, evs []gapEvent) string {
 	var mu sync.Mutex
 	var tries []tryRec
 	r.start(t, nil, recDisplay{r.d, &mu, &tries})
-	setErr := func(err error) { r.d.mu.Lock(); r.d.err = err; r.d.mu.Unlock() }
 	// Step 2: the timeline.
 	elapsed := time.Duration(0)
 	for i, e := range evs {
@@ -84,14 +83,14 @@ func gapRun(t *testing.T, evs []gapEvent) string {
 		case "focus":
 			r.tu.edit(func(l []agents.Agent) []agents.Agent { l[0].Focused = !l[0].Focused; return l })
 		case "lose":
-			setErr(errors.New("the link is lost"))
+			r.fail(errors.New("the link is lost"))
 		case "work":
-			setErr(nil)
+			r.fail(nil)
 		}
 		r.fire()
 	}
 	// Step 3: a last change on a working link.
-	setErr(nil)
+	r.fail(nil)
 	elapsed += 30 * time.Second
 	r.at(elapsed)
 	r.tu.add(ag("last", "working", 0))

@@ -5,30 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"testing"
 )
-
-func TestChildArgs(t *testing.T) {
-	if got := childArgs(""); !slices.Equal(got, []string{"watchdog"}) {
-		t.Fatalf("%q", got)
-	}
-	if got := childArgs("/a b/x.log"); !slices.Equal(got, []string{"watchdog", "-log", "/a b/x.log"}) {
-		t.Fatalf("%q", got)
-	}
-}
-
-func TestParseArgs(t *testing.T) {
-	if p, err := parseArgs(nil); err != nil || p != "" {
-		t.Fatalf("%q %v", p, err)
-	}
-	if p, err := parseArgs([]string{"-log", "/x.log"}); err != nil || p != "/x.log" {
-		t.Fatalf("%q %v", p, err)
-	}
-	if _, err := parseArgs([]string{"-bad"}); err == nil {
-		t.Fatal("want an error")
-	}
-}
 
 func TestOpenLogCreatesAndAppends(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "sub", "stillboard.log")

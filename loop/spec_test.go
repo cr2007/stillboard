@@ -19,16 +19,12 @@ func TestSpecQuietBoardRetriesAfterRound(t *testing.T) {
 		r := newRig(t)
 		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}
 		r.run(t)
-		r.d.mu.Lock()
-		r.d.err = errors.New("the link is lost")
-		r.d.mu.Unlock()
+		r.fail(errors.New("the link is lost"))
 		r.at(time.Minute) // the agent is done: a new frame, and still no tick
 		r.tu.edit(func([]agents.Agent) []agents.Agent { return []agents.Agent{ag("a", "done", 0)} })
 		r.fire()
 		r.at(2 * time.Minute)
-		r.d.mu.Lock()
-		r.d.err = nil // the display is back
-		r.d.mu.Unlock()
+		r.fail(nil) // the display is back
 		r.at(time.Hour)
 		r.wantTimes(t, 0, 60*s, 70*s, 80*s, 80*s+5*time.Minute)
 	})
@@ -45,16 +41,12 @@ func TestSpecFailedTryThenRevert(t *testing.T) {
 		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}
 		before := r.tu.list[0]
 		r.run(t)
-		r.d.mu.Lock()
-		r.d.err = errors.New("the link is lost") // here: after the refresh started
-		r.d.mu.Unlock()
+		r.fail(errors.New("the link is lost")) // here: after the refresh started
 		r.at(time.Minute)
 		r.tu.edit(func([]agents.Agent) []agents.Agent { return []agents.Agent{ag("a", "done", 0)} })
 		r.fire()
 		r.at(2 * time.Minute)
-		r.d.mu.Lock()
-		r.d.err = nil
-		r.d.mu.Unlock()
+		r.fail(nil)
 		r.tu.edit(func([]agents.Agent) []agents.Agent { return []agents.Agent{before} })
 		r.fire()
 		r.at(time.Hour)

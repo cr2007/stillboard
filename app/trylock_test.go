@@ -12,7 +12,7 @@ import (
 	"github.com/cr2007/stillboard/lock"
 )
 
-// A busy instance lock gets the wait only while the crash watchdog holds it (A31).
+// A busy instance lock gets the wait only while the crash watchdog holds it.
 func TestTryLock(t *testing.T) {
 	old := lockWait
 	lockWait = time.Second

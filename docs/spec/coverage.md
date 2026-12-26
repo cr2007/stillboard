@@ -57,7 +57,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Device config bad or has no display | Link.connect | TestConfigErrorFreesLock | none | test |
 | Reported size out of range | Link.connect, Size.valid | TestSizeBad, FuzzLoadSize | none | test |
 | Display size changes (ErrSize, resend) | loop.resend | TestSizeChange, TestSizeChanged, TestSizeChangedHeld | Loop SizeOK, SizeKnown | both |
-| Display is not monochrome | display.Prepare | TestNotMono, TestNotMonoInRun, TestColourNotCached | none | test |
+| Display is not monochrome | display.Prepare | TestNotMonoStopsTheViews, TestNotMonoInRun, TestColourNotCached | none | test |
 | display.json missing or bad | display.LoadSize | TestSizeFile, FuzzLoadSize | none | test |
 | display.json cannot be saved (error ignored) | Link.connect, display.SaveSize | none | none | gap |
 | BLE scan does not stop | Link.stopScan | TestStopScanHung | none | test |
@@ -130,8 +130,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| tuios does not run | agents.dial, loop.pass | TestNoDaemon, TestTuiosDown | none | test |
-| tuios stops during a data view or the mashup | loop.pass | TestDataViewTuiosDown, TestDataViewLosesTuiosInOverlay, TestMashupTuiosDown | none | test |
+| tuios does not run | agents.dial, loop.pass, loop.content | TestNoDaemon, TestTuiosDown | none | test |
+| tuios stops during a data view or the mashup | loop.pass, loop.content | TestDataViewTuiosDown, TestDataViewLosesTuiosInOverlay, TestMashupTuiosDown | none | test |
 | Silent daemon | agents.call | TestSilentDaemonTimesOut | none | test |
 | Error reply, bad JSON, line over 4 MiB, no agents field | agents.call, agents.readLine, agents.List | TestListRefuses, TestWatchBadReply | none | test |
 | Event stream ends, resume, gap, refused resume | agents.Watch, agents.Triggers | TestWatchResume, TestWatchGap, TestWatchRefused, TestTriggers | none | test |
@@ -141,7 +141,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Root cycle or orphan child | agents.Build, agents.rootOf | TestOrphanChildIsTopLevel, TestBuildLongChain, FuzzBuild, TestBuildProp | none | test |
 | Unknown state or unknown start time | agents.WordOf, agents.Build | TestUnknownState, TestUnknownTime, TestChirpUnknownStart | none | test |
 | More agents than the board holds | agents.fit, agents.Page | TestFitProp, TestFitPanes, TestFoldCounts | none | test |
-| Secret or home path in a pane name or command | agents.Mask | TestMaskTable, FuzzMaskSecret, TestNameMasked | none | test |
+| Secret or home path in a pane name or command | agents.Mask, loop.logOverlay | TestMaskTable, FuzzMaskSecret, TestNameMasked, TestEventLog | none | test |
 
 ## Board frame
 
@@ -162,7 +162,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Rate reset time far in the future | views.ResetBy | TestResetBy | none | test |
 | Bad or partial GraphQL body | contrib parse, repos View.Fetch | TestBadBodyKeepsData, TestGraphQLError, TestBadAnswerKeepsData | none | test |
 | First fetch fails | View.Bar (contrib, repos) | TestFirstFetchFails | none | test |
-| No data yet for the view | loop.pass | TestDataViewWaitsForFetch, TestOverlayBeforeFirstFetch, TestSendNowViewNotReady | none | test |
+| No data yet for the view | loop.content | TestDataViewWaitsForFetch, TestOverlayBeforeFirstFetch, TestSendNowViewNotReady | none | test |
 | Fetch loop spins | views run.loop | TestRunNoSpin, TestScheduleProp | none | test |
 | Config edit restarts a fetch or loses data | Set.Sync, View.Carry | TestSyncStopsAndRemakes, TestSyncProp, TestEditFetchesOnlyNewSymbols, TestRemadeViewDoesNotHoldFrames, TestRemakeWaitsForOldFetch, TestEditKeepsRetry | none | test |
 | Restart, Sync and View race between goroutines | views.Set | TestRestart, TestRunStopsWithContext (CI runs go test -race) | none | test |

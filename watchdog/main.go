@@ -2,6 +2,7 @@ package watchdog
 
 import (
 	"context"
+	"flag"
 	"io"
 	"log"
 	"os"
@@ -17,7 +18,7 @@ import (
 	"github.com/cr2007/stillboard/loop"
 )
 
-// Main is the hidden command "stillboard watchdog". It returns the exit code.
+// Main is the hidden command "stillboard watchdog": it runs [Watch] on stdin. It returns the exit code.
 func Main(args []string) int {
 	// A terminal close or Ctrl-C goes to the process group of the terminal: the parent quits alone.
 	signal.Ignore(syscall.SIGHUP, os.Interrupt)
@@ -47,6 +48,15 @@ func Main(args []string) int {
 	}
 	// Step 3: watch stdin with the real lock and display.
 	return Watch(os.Stdin, realDeps(logger, path, cfgPath))
+}
+
+// parseArgs reads the arguments after "watchdog" and gives the log file path, or "".
+func parseArgs(args []string) (string, error) {
+	fs := flag.NewFlagSet("watchdog", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	p := fs.String("log", "", "log file")
+	err := fs.Parse(args)
+	return *p, err
 }
 
 // exit ends the child. A test replaces it.

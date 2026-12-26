@@ -39,8 +39,8 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 ## Transitions of a pass
 
 1. A trigger, a tick, a hold end, or a spent round after the tick time restarts a spent retry round (`loop.pass`).
-2. tuios down: no frame for 5 min, then the notice (`loop.pass`). A data view goes on, but not when it showed an overlay
-   as tuios went down: a closed overlay would say that no agent waits. A view switch shows the data again.
+2. tuios down: no frame for 5 min, then the notice (`loop.content`). A data view goes on, but not when it showed an
+   overlay as tuios went down: a closed overlay would say that no agent waits. A view switch shows the data again.
 3. Same painted frame as the panel: settle, nothing waits (`loop.pass`).
 4. Else the frame waits: `sendAt` is now when urgent or never sent, else `lastSent` + gap (`Policy.SendAt`).
 5. A new round after a failed try also waits the gap from `lastTry`, an urgent frame at most 30 s (`loop.pass`).

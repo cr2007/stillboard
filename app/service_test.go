@@ -422,7 +422,7 @@ func TestPreviewNoTuios(t *testing.T) {
 	})
 }
 
-// A save from an old read of the file must not overwrite a hand edit, or a volume, that came in between (A6, A7).
+// A save from an old read of the file must not overwrite a hand edit, or a volume, that came in between.
 func TestSaveConfigRefusesOldRead(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	s := newService(path, nil, display.DefaultSize)

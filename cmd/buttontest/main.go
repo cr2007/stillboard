@@ -1,4 +1,4 @@
-// Command buttontest is the live test of phase 5 (docs/superpowers/specs/2026-12-08-stillboard-buttons.md).
+// Command buttontest is a manual test of the display buttons (docs/superpowers/specs/2026-12-08-stillboard-buttons.md).
 // It takes the device lock, scans the adverts of the display, can hold a link at the same time, and prints
 // each change of the button data with a time. It never prints the address or the name of the display.
 // Run it by hand only, with stillboard stopped: it uses the display.

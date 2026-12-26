@@ -58,8 +58,7 @@ func pullRequest(c *screen.Canvas, x, y, n int) {
 
 // issue paints a ring with a small dot, as the Octicon.
 func issue(c *screen.Canvas, x, y, n int) {
-	// f/2-0.25 gives a top and bottom run of 4 px at 14 to 18 px: the full f/2 gave flat sides of 6 px. The dot is
-	// about a tenth of the box, a 4 x 4 disc with no corners at 16 and 18 px.
+	// f/2-0.25 gives a round ring; the dot has no corners at 16 and 18 px.
 	f := float64(n)
 	w := 2.0
 	if n < 14 {

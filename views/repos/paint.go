@@ -13,12 +13,6 @@ import (
 	"github.com/cr2007/stillboard/views"
 )
 
-// bold21 is the name style of a failing row; text16 is the row style of the compact layout.
-var (
-	bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
-	text16 = screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}
-)
-
 // word gives the agent state whose icon shows the CI state.
 func (c ci) word() agents.Word {
 	switch c {
@@ -172,7 +166,7 @@ func compact(c *screen.Canvas, box image.Rectangle, rs []repo, capped bool, now 
 			break
 		}
 		icons.Draw(c, box.Min.X, y+1, 14, r.ci.word())
-		st := text16
+		st := views.Text16
 		if r.ci == ciFail {
 			st = screen.TitleBarText
 		}
@@ -248,7 +242,7 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, capped bool, now tim
 		icons.Draw(c, box.Min.X+4, y, 20, r.ci.word())
 		st, ls := screen.TitleBase, screen.LabelBase
 		if r.ci == ciFail {
-			st, ls = bold21, screen.TitleBarText
+			st, ls = views.Bold21, screen.TitleBarText
 		}
 		a := age(r.pushed, now)
 		ax := box.Max.X - st.Width(a)

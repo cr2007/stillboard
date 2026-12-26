@@ -4,10 +4,10 @@
 
 :root {
   color-scheme: light;
-  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px;
-  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --dur-micro: 120ms; --dur-short: 220ms;
+  --dur-short: 220ms;
   --z-base: 1; --z-sticky: 200;
   --rule-hair: 1px; --rule-bar: 2px;
   --control-h: 40px; --control-h-s: 32px;
@@ -19,14 +19,12 @@
   --epaper-ink: oklch(25% 0.008 260);
 
   --color-paper: oklch(93.5% 0.008 95);
-  --color-paper-2: oklch(88% 0.012 95);
   --color-paper-3: oklch(96.5% 0.006 95);
   --color-ink: var(--epaper-ink);
   --color-muted: oklch(45% 0.008 260);
   --color-rule: oklch(70% 0.01 95);
 
   /* 1-bit tones: ink coverage in whole 2 px cells */
-  --dither-25: radial-gradient(var(--color-ink) 0.9px, transparent 1px) 0 0 / 4px 4px;
   --hatch: repeating-linear-gradient(45deg, var(--color-ink) 0 2px, transparent 0 6px);
 }
 
@@ -35,7 +33,6 @@
   :root {
     color-scheme: dark;
     --color-paper: oklch(22% 0.008 260);
-    --color-paper-2: oklch(30% 0.01 260);
     --color-paper-3: oklch(26% 0.008 260);
     --color-ink: oklch(90% 0.01 95);
     --color-muted: oklch(74% 0.008 95);

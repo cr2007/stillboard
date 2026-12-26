@@ -152,15 +152,8 @@ func (v *View) Bar(now time.Time) (title, instance string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	title = "Contributions"
-	if v.got.IsZero() { // a failed first fetch shows its sign with no data time
-		return title, map[views.GHState]string{views.GHOffline: "offline", views.GHRateLimit: "rate limit"}[v.fail]
-	}
-	stamp := views.Stamp(v.got, now)
-	switch v.fail {
-	case views.GHOffline:
-		return title, "offline, data " + stamp
-	case views.GHRateLimit:
-		return title, "rate limit, data " + stamp
+	if text := v.fail.Bar(v.got, now); text != "" || v.got.IsZero() { // a failed first fetch shows its sign with no data time
+		return title, text
 	}
 	return title, "updated " + views.Stamp(v.upd, now)
 }

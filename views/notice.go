@@ -8,6 +8,12 @@ import (
 	"github.com/cr2007/stillboard/board"
 )
 
+// Bold21 and Text16 are the data text styles of the repos and stocks views.
+var (
+	Bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
+	Text16 = screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}
+)
+
 // Notice paints s in the center of box, on two lines when it is too wide. Both gh views use it.
 func Notice(c *screen.Canvas, box image.Rectangle, s string) {
 	st := screen.TitleBase

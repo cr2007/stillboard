@@ -277,7 +277,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Folder and crash log modes | app.private | TestPrivate, TestPrivateProp, TestRunFolders | none | test |
 | XDG_RUNTIME_DIR not set | app.runtimeDir | TestRuntimeDir | none | test |
 | AppImage child path | watchdog.childPath | TestChildPath | none | test |
-| Windows lock and file modes | lock.tryLock, stocks.wideMode | CI Windows run of the lock and stocks tests | none | test |
+| Windows lock and file modes | lock.Try, stocks.wideMode | CI Windows run of the lock and stocks tests | none | test |
 | Short PATH for gh on macOS | views.GHPath | TestLookGH | none | test |
 | Packaged binary differs or does not start | release.yml, scripts/verify | release verify jobs; TestRenderFixtureGolden | none | test |
 | Packaged binary cannot send to real hardware | scripts/hil-check.sh | release.yml hardware job (tag push only) | none | test |

@@ -12,12 +12,6 @@ import (
 	"github.com/cr2007/stillboard/views"
 )
 
-// bold21 is the notice and fallback price style; text16 is the price style of the compact cells.
-var (
-	bold21 = screen.Style{Font: screen.TRMNL21Bold, Size: 21, LineHeight: 21}
-	text16 = screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}
-)
-
 // ink sets the pixel at (x, y) to black.
 func ink(c *screen.Canvas, x, y int) { c.SetColorIndex(x, y, 1) }
 
@@ -199,7 +193,7 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 
 // paintNotice paints s in the center of box, in a smaller style when it is too wide.
 func paintNotice(c *screen.Canvas, box image.Rectangle, s string) {
-	st := bold21
+	st := views.Bold21
 	if st.Width(s) > box.Dx() {
 		st = screen.TitleBarText
 	}
@@ -231,8 +225,8 @@ func paintTiles(c *screen.Canvas, box image.Rectangle, ts []tick) {
 	colR := screen.Columns(box, cols, gap)
 	th := (box.Dy() - (rows-1)*gap) / rows
 	n := min(len(ts), cols*rows)
-	vs := bold21
-	for _, st := range []screen.Style{screen.ValueLarge, screen.ValueBase, screen.ValueSmall, bold21} {
+	vs := views.Bold21
+	for _, st := range []screen.Style{screen.ValueLarge, screen.ValueBase, screen.ValueSmall, views.Bold21} {
 		vs = st
 		fits := true
 		for _, t := range ts[:n] {
@@ -287,7 +281,7 @@ func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
 		y := box.Min.Y + i/cols*(ch+gap)
 		r := image.Rect(col.Min.X, y, col.Max.X, y+ch)
 		if ch > r.Dx()/2 {
-			tile(c, r, 6, 6, screen.TitleBarText, text16, t)
+			tile(c, r, 6, 6, screen.TitleBarText, views.Text16, t)
 			continue
 		}
 		c.StrokeRounded(r, 6)
@@ -295,11 +289,11 @@ func paintCells(c *screen.Canvas, box image.Rectangle, ts []tick) {
 		x := in.Min.X
 		c.Text(x, in.Min.Y, screen.TitleBarText, symbol(screen.TitleBarText, t.sym, leftW))
 		if !t.hasData() {
-			c.Text(x, in.Min.Y+17, text16, "no data")
+			c.Text(x, in.Min.Y+17, views.Text16, "no data")
 			continue
 		}
 		chg, _ := t.change()
-		c.Text(x, in.Min.Y+16, text16, t.short(text16, leftW))
+		c.Text(x, in.Min.Y+16, views.Text16, t.short(views.Text16, leftW))
 		lab := screen.LabelSmall
 		tn := lab.Size * 3 / 4
 		c.Text(x+tn+4, in.Min.Y+32, lab, pctText(t))
@@ -318,11 +312,11 @@ func paintStrip(c *screen.Canvas, box image.Rectangle, ts []tick) {
 		in := r.Inset(6)
 		c.Text(in.Min.X, in.Min.Y, screen.TitleBarText, symbol(screen.TitleBarText, t.sym, in.Dx()))
 		if !t.hasData() {
-			c.Text(in.Min.X, in.Min.Y+17, text16, "no data")
+			c.Text(in.Min.X, in.Min.Y+17, views.Text16, "no data")
 			continue
 		}
 		chg, _ := t.change()
-		c.Text(in.Min.X, in.Min.Y+17, text16, t.short(text16, in.Dx()))
+		c.Text(in.Min.X, in.Min.Y+17, views.Text16, t.short(views.Text16, in.Dx()))
 		lab := screen.LabelSmall
 		tn := lab.Size * 3 / 4
 		tri(c, in.Min.X, in.Min.Y+34+(lab.LineHeight-tn)/2, tn, chg >= 0)

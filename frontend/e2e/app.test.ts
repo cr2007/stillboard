@@ -115,11 +115,10 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
       let dark = 0;
       for (let i = 0; i < img.data.length; i += 4) if (img.data[i]! < 128) dark++;
       if (this.canvas.id === "frame") w.shares.push(dark / (img.data.length / 4));
-      put.call(this, img, x, y);
+      Reflect.apply(put, this, [img, x, y]); // call() takes only the 7-argument overload
     };
   });
   const shares = () => flash.page.evaluate(() => (window as unknown as { shares: number[] }).shares);
-  await flash.page.evaluate(() => (window as unknown as Fake).fake.set({}) );
   await flash.page.evaluate(() => (window as unknown as { fake: { frame(w: number, h: number, r: string): Promise<void> } }).fake.frame(800, 480, "full"));
   await eventually(async () => expect((await shares()).length).toBe(4)); // three steps of the replay, then the frame
   const all = await shares();

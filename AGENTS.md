@@ -10,6 +10,7 @@
 
 ## Machine
 - Free RAM is often under 4 GiB. Run builds and tests through `~/.local/bin/capped -m 2G -f 4` (a 4 GiB floor since the 2026-12-08 memory crash).
+- A kernel "Memory cgroup out of memory" kill in a `run-*.scope` is a capped command at its own cap, not a machine OOM. Read `journalctl -k` before you blame memory for a test fault.
 
 ## Run and stop
 - A start of the app waits up to 60 s for the instance lock only while the crash watchdog holds it. `lock.Try` writes the first argument of the holder to `instance.lock.holder`; any other holder gives "already running" at once.
@@ -67,6 +68,7 @@
 - A test that sets `time.Local` cannot call `t.Parallel()`: it races with the other tests.
 - Strip the monotonic clock with `Round(0)` from a time whose age must include a suspend. The monotonic clock stops while the machine sleeps.
 - The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved".
+- A step that waits for an error text must wait for a text that no earlier step shows. Else the wait passes at once (the Chromium "a failed save" race).
 - `bun run e2e` runs the window tests in Chromium only. `E2E_BROWSER=webkit bun run e2e` runs them in WebKit.
   The fake page sends the status of a save after the call returns, as the Go loop does.
 - `agents.Mask` is one table of rules: add a secret form there, with a case in `TestMaskTable` and a word that must
@@ -112,6 +114,7 @@
 ## Icons
 - Centre an icon on whole pixels: even widths on an even size. `icons.TestMarksCentred` keeps each mark within half a pixel; a change to an icon shape must pass it, then update the goldens.
 - MyGo makes the Windows `.ico` (16 to 256 px) itself from `resources/icon.png` (1024 px) with a box average. The master must read well after that shrink.
+- That box average takes whole-pixel blocks. An edge on a multiple of 64 px stays whole at 16, 32, 48 and 64 px. At 24 px (blocks of 42 or 43 px) only multiples of 128 do. Check with the mygo-icon-shrink-check skill.
 - Hand-fitted small sizes ship only through `macos.icon` (an `.icns`) and by adding PNGs to the Linux packages. The `.deb` gets only 256 and 512 px from MyGo.
 - `Tray.SetIcon(png, template)` changes the tray icon at run time, so the tray can show the state.
 - The icon concept lab is outside the repo: `~/.local/share/stillboard-design/icon-lab`.

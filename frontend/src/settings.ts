@@ -502,7 +502,7 @@ async function applyVolume(chirp: boolean) {
     volume(v);
     mark(vol, "Saved, display restarts");
   } catch (e) {
-    // Step 3 (A8): Go wrote the volume to the file before the display refused it. The file gets back the volume that
+    // Step 3: Go wrote the volume to the file before the display refused it. The file gets back the volume that
     // the display has, in the save queue, so no status shows the new value as applied. Apply stays.
     if (refused) {
       restored = counted(() => write((c) => (c.alerts.volume = old)));

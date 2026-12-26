@@ -179,7 +179,7 @@ test("send now: the button is busy until the result, and a press that the loop n
   await quit.ctx.close();
 });
 
-// A hand edit of the file shows in the open form (A9), and a hand edit between the read and the save stays (A6).
+// A hand edit of the file shows in the open form, and a hand edit between the read and the save stays.
 // The fake cannot keep a theme over a reload, so the theme check reads the scheme that the page asks for.
 test("change a setting: it saves, refuses a bad value by its field, sets the theme and keeps hand edits", async () => {
   const { ctx, page } = await open(browser, site.url);
@@ -323,7 +323,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
 });
 
 // A failed save puts the control back and shows the error as Go sends it, with "Not saved:" once in front. A later
-// change is the one the person wants (A4): it reaches the file and does not hide the error of another control. The
+// change is the one the person wants: it reaches the file and does not hide the error of another control. The
 // field that the person types in keeps its text, and a good save of the control that failed shows Saved.
 test("a failed save: the control goes back, the error stays, and the next change still saves", async () => {
   // Step 1: a read-only file refuses each save; a view row drawn again still shows its error.
@@ -599,7 +599,7 @@ test("the eye button shows and hides the display address", async () => {
 });
 
 // A volume change restarts the display, so it waits for Apply. A volume that the display did not take is not saved:
-// the error shows, and Apply works again (A8).
+// the error shows, and Apply works again.
 test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets it apply again", async () => {
   const { ctx, page } = await open(browser, site.url);
   const alerts = page.getByRole("region", { name: "Alerts" });
@@ -617,7 +617,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await apply.click();
   await alerts.locator('.saved[data-tone="error"]').getByText("The display does not answer.").waitFor();
   expect(await apply.isVisible()).toBe(true);
-  // A8: the file holds the volume that the display has, so the next status keeps Apply and the new value shown
+  // the file holds the volume that the display has, so the next status keeps Apply and the new value shown
   await eventually(async () => expect(await fileVolume(page)).toBe(10));
   await page.evaluate(() => (window as unknown as Fake).fake.set({}));
   await page.waitForTimeout(300);

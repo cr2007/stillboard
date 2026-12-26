@@ -3,7 +3,7 @@
 import { $, still } from "./dom";
 
 const GRIP = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5h1M9.5 3.5h1M5.5 8h1M9.5 8h1M5.5 12.5h1M9.5 12.5h1"/></svg>';
-const MARK_MS = 1400; // the ring on a landed row holds, then settles: a ghost that is read, not a blink
+const MARK_MS = 1400; // the time of the ring on a landed row
 
 /** grip makes the move button of the row with key `key` and name `name`: a menu button (APG menu button pattern). */
 export function grip(key: string, name: string): HTMLButtonElement {
@@ -66,8 +66,8 @@ function box(x: HTMLElement) {
 }
 
 /**
- * flash marks row `r` where it landed: an ink ring holds for a moment, then fades, like an e-paper ghost that
- * settles. No fill: a filled row reads as selected. Colour only, so it stays with reduced motion.
+ * flash marks row `r` where it landed: an ink ring holds for a moment, then fades. No fill: a filled row reads as
+ * selected. Colour only, so it stays with reduced motion.
  */
 const flash = (r: HTMLElement) =>
   r.animate(

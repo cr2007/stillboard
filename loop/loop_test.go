@@ -42,6 +42,7 @@ type fakeDisplay struct {
 	deaf   bool // a chirp with a frame fails
 	volume []int
 	actErr error // Chirp and SetVolume fail with actErr
+	chem   int   // the battery chemistry of each good Send
 
 	asleep  bool          // Send, Chirp and SetVolume give ErrAsleep
 	nap     *display.Size // the next Send changes the size to this, returns ErrSize and falls asleep
@@ -115,7 +116,7 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 	}
 	first := len(d.sends) == 0
 	d.sends = append(d.sends, fakeSend{time.Since(d.t0), o, f.Idx.Bounds().Size()})
-	block, err := d.block, d.err
+	block, err, chem := d.block, d.err, d.chem
 	if first && d.resize != nil {
 		d.size, err = *d.resize, display.ErrSize
 	}
@@ -126,7 +127,7 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 	if err = cmp.Or(ctx.Err(), err); err != nil {
 		return display.Sent{}, err
 	}
-	sent := display.Sent{MV: 3730, Seen: time.Now()}
+	sent := display.Sent{MV: 3730, Seen: time.Now(), Chemistry: chem}
 	if d.deaf && o.Chirp {
 		sent.ChirpErr = errors.New("no response in time")
 	}

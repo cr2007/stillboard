@@ -10,7 +10,8 @@ import (
 	"github.com/cr2007/stillboard/icons"
 )
 
-// Frame paints the board, then the NEEDS YOU overlay when m has one (see [PaintOverlay]).
+// Frame paints the board with [Paint], then the NEEDS YOU overlay when m has one (see [PaintOverlay]). mask masks
+// secrets in the overlay text; buttons names the green button in its last line.
 func Frame(c *screen.Canvas, m agents.Model, now time.Time, mask, buttons bool) {
 	Paint(c, m, now)
 	PaintOverlay(c, m, now, mask, buttons)
@@ -68,7 +69,8 @@ func overlayBox(c *screen.Canvas, a agents.Agent, label string, more int, now ti
 	icons.Draw(c, r.Min.X+p-2, r.Min.Y+14, 24, agents.NeedsYou)
 	age := ageText(a, now)
 	room := r.Max.X - p - hx
-	// The label and the text after it draw apart: a right-to-left label must not reorder the age and the words.
+	// Step 2.1: a small box has one line. The label and the text after it draw apart: a right-to-left label must
+	// not reorder the age and the words.
 	if small {
 		name, rest := lineText(label, age, room)
 		x := hx + drawText(c, hx, r.Min.Y+17, bold21, name)

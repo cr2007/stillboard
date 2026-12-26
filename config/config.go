@@ -231,7 +231,7 @@ func Path() (string, error) {
 	return filepath.Join(d, "stillboard", "config.json"), nil
 }
 
-// Parse decodes b over Default(). Unknown fields and bad values are errors. A file of a newer [Version] keeps its
+// Parse decodes b over [Default]. Unknown fields and bad values are errors. A file of a newer [Version] keeps its
 // known fields: its unknown fields and views are dropped.
 func Parse(b []byte) (Config, error) {
 	// Step 1: decode one JSON value over the defaults.
@@ -282,7 +282,7 @@ func Parse(b []byte) (Config, error) {
 	return c, nil
 }
 
-// File holds the last good config of one file. It is not safe for concurrent use. It reads the file again
+// File holds the last good config of one file. It is not safe for concurrent use. [File.Get] reads the file again
 // when its size or mod time changes.
 type File struct {
 	Path string
@@ -298,6 +298,7 @@ type File struct {
 // Get gives the last good config. A file that is missing for one read keeps it; a second read in a row gives Default().
 // When the file changed and is invalid, Get gives the last good config (Default() at first) and the error, once.
 func (f *File) Get() (Config, error) {
+	// Step 1: a failed stat. A missing file keeps the last good config for one read.
 	st, err := os.Stat(f.Path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -314,11 +315,13 @@ func (f *File) Get() (Config, error) {
 		f.statErr = true
 		return f.lastGood(), err
 	}
+	// Step 2: an unchanged file gives the last good config.
 	f.statErr, f.gone = false, false
 	// shortcut: a hand edit with the same size in the same mod time tick is missed; the app calls Stale after its writes.
 	if f.onDisk && st.Size() == f.size && st.ModTime().Equal(f.mod) {
 		return f.good, nil
 	}
+	// Step 3: read and parse the changed file.
 	b, err := os.ReadFile(f.Path)
 	if err != nil { // the stat state stays old, so the next Get reads again
 		return f.lastGood(), err

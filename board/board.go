@@ -13,6 +13,7 @@ import (
 )
 
 // Paint draws page m.Page of the agent board on c and gives the page count. now.Location() sets the HH:MM zone.
+// A [Compact] panel gets the rows of [PaintRows] under a short title bar, and no tiles.
 func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
 	if Compact(c) {
 		return paintCompact(c, m, now)

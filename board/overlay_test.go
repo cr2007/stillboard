@@ -131,16 +131,18 @@ func TestOverlayOneLine(t *testing.T) {
 
 func TestOverlayNoFolder(t *testing.T) {
 	m := fixture(t)
-	// the folder line top: 208 under a one-line question, 256 in the command box
+	// the folder line: x 110 and top 208 under a one-line question, top 250 under two; x 122 and top 256 in the
+	// command box, right of its border
 	for _, tc := range []struct {
-		msg string
-		top int
-	}{{"", 208}, {"", 250}, {"approve Bash: git push origin main", 256}} {
+		msg    string
+		x, top int
+	}{{"", 110, 208}, {"should I delete the old table and rebuild the index from the backup, or keep both?", 110, 250},
+		{"approve Bash: git push origin main", 122, 256}} {
 		a := *m.Overlay
 		a.Message, a.BlockedBy, a.Cwd = tc.msg, "approval", ""
 		c := screen.NewSize(800, 480, false)
 		overlayBox(c, a, labelOf(m, a, bold21), 0, now, true, false)
-		if !shows(c, 125, tc.top, 680, screen.LabelBase, "") {
+		if !shows(c, tc.x, tc.top, 680, screen.LabelBase, "") {
 			t.Errorf("message %q: a folder line shows at top %d with no folder", tc.msg, tc.top)
 		}
 	}
@@ -248,7 +250,7 @@ func TestOverlayQuestionNoGlyph(t *testing.T) {
 // An age must not push out the whole name: a bare "..." names nobody.
 func TestHeadKeepsName(t *testing.T) {
 	room := textWidth(bold21, "  1h") + textWidth(bold21, "...") + 1
-	if _, name, _ := headText("review 119", "1h", room); name == "..." {
+	if _, name, _ := headText("review 119", "1h", room); name == "..." || name == "" {
 		t.Errorf("the head names nobody: %q", name)
 	}
 }

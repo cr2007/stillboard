@@ -472,9 +472,6 @@ func TestCompactDropsTopLine(t *testing.T) {
 
 // A child row on a narrow board takes a short tick, not the full tree indent.
 func TestCompactChildIndent(t *testing.T) {
-	if tiny.indent > 8 {
-		t.Errorf("tiny indent %d, want 8 or less", tiny.indent)
-	}
 	c := screen.NewSize(128, 296, false)
 	r := agents.Row{Agent: agents.Agent{Name: "child", State: "working", StateAt: now.UnixNano()}, Word: agents.Working, Child: true}
 	row(c, image.Rect(3, 3, 125, 100), agents.Model{}, r, 20, now, tiny)

@@ -622,15 +622,15 @@ login.addEventListener("change", async () => {
 
 let copyT = 0;
 $("#copy").addEventListener("click", async (e) => {
-  const b = e.currentTarget as HTMLButtonElement;
+  const text = (e.currentTarget as HTMLButtonElement).querySelector(".btn__label")!; // the icon stays
   try {
     await navigator.clipboard.writeText($("#path").textContent ?? "");
-    b.textContent = "Copied";
+    text.textContent = "Copied";
   } catch {
-    b.textContent = "Could not copy";
+    text.textContent = "Could not copy";
   }
   clearTimeout(copyT);
-  copyT = window.setTimeout(() => (b.textContent = "Copy path"), 2500);
+  copyT = window.setTimeout(() => (text.textContent = "Copy path"), 2500);
 });
 
 // ---- start ----

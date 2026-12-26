@@ -193,6 +193,17 @@ test("send now: the button is busy until the result, and a press that the loop n
   expect(await axe(lost.page)).toEqual([]);
   await lost.ctx.close();
 
+  // Copy path keeps its icon and its word after a press: only its label changes, as on Quit
+  const copied = await open(browser, site.url);
+  await copied.page.clock.install();
+  await pane(copied.page, "App");
+  const copy = copied.page.locator("#copy");
+  await copy.click();
+  await eventually(async () => expect(await copy.textContent()).not.toBe("Copy path"));
+  await copied.page.clock.runFor(2600);
+  expect([await copy.locator("svg").count(), await copy.textContent()]).toEqual([1, "Copy path"]);
+  await copied.ctx.close();
+
   // Quit waits for the stop frame
   const quit = await open(browser, site.url, "nobar&data=slow");
   const q = quit.page.locator("#quit");

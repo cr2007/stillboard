@@ -94,7 +94,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Wall clock step in the send loop (gap, tick, hold) | loop.pass, loop.wake | none | none | gap |
 | Burst of events during a send | loop.Run | TestBurst, TestCommandsJoin, TestButtonsJoin | none | test |
 | Overlay hold, open and close | agents.needsInput, loop.wake | TestNextHold, TestAnswerInHold, TestOverlay | Loop HoldKept, OverlayFollows | both |
-| Chirp once for each wait, with a gap | Chirps.Decide | TestChirpOnce, TestChirpGap, TestChirpProp, TestChirpUnknownStart | none | test |
+| Chirp once for each wait, with a gap | Chirps.Decide | TestChirpGap, TestChirpProp, TestChirpUnknownStart | none | test |
 | Full or partial refresh rule | Policy.Full, display.Changed | TestFull, TestChanged, TestFullInvalidates | none | test |
 | Battery reading stale or in a voltage sag | Battery.Take, loop.advertBattery | TestTake, TestAdvertBattery, TestSendWithNoBatteryReading, TestChemistryNeedsAdvert | none | test |
 | Command runs after a quit | loop.command | TestHookNoCommandAfterQuit | none | test |

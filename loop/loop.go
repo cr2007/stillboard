@@ -169,9 +169,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 func (l *loop) commandsFrom(ctx context.Context, c Command, cmds <-chan Command) string {
 	force := ""
 	for {
-		if f := l.command(ctx, c); f != "" && force != "full" {
-			force = f
-		}
+		force = joinForce(force, l.command(ctx, c))
 		select {
 		case c = <-cmds:
 		default:
@@ -179,6 +177,14 @@ func (l *loop) commandsFrom(ctx context.Context, c Command, cmds <-chan Command)
 			return force
 		}
 	}
+}
+
+// joinForce gives the force of one pass for two sends that join: "full" wins, then f when it is not "", else old.
+func joinForce(old, f string) string {
+	if old == "full" || f == "" {
+		return old
+	}
+	return f
 }
 
 // command runs c. It gives "send" or "full" for the next pass to send at once, else "".
@@ -337,9 +343,7 @@ type loop struct {
 // past the gap and the change checks. Its only error is from display.Prepare.
 func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force string) error {
 	// Step 1: find the triggers and read the config, the view and the agents.
-	if l.owed == "full" || force == "" {
-		force = l.owed
-	}
+	force = joinForce(force, l.owed)
 	agentTick := l.ticks() && !now.Before(l.nextTick)
 	tick := agentTick || shown // a fetch of the shown view: its new data or time values do not wait for the agent tick
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)

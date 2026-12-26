@@ -47,9 +47,7 @@ func (l *loop) buttons(ctx context.Context, r buttons.Report) (force string, pas
 		}
 		l.btn.track.Inputs = l.d.ButtonInputs()
 		for _, a := range l.btn.track.Feed(r) {
-			if f := l.press(ctx, a); f != "" && force != "full" {
-				force = f
-			}
+			force = joinForce(force, l.press(ctx, a))
 		}
 		select {
 		case r = <-l.d.Buttons():

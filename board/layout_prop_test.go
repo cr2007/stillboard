@@ -100,7 +100,7 @@ func TestPaintPropMargin(t *testing.T) {
 		m, c := genModel(t), genCanvas(t)
 		Paint(c, m, now)
 		margin := screen.Gap
-		if compact(c) {
+		if Compact(c) {
 			margin = 3
 		}
 		// the top margin may hold an accent over a capital at the top line: it is part of the glyph

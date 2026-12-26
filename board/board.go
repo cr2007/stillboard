@@ -14,7 +14,7 @@ import (
 
 // Paint draws page m.Page of the agent board on c and gives the page count. now.Location() sets the HH:MM zone.
 func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
-	if compact(c) {
+	if Compact(c) {
 		return paintCompact(c, m, now)
 	}
 	// Step 1: clear c and paint the top line.
@@ -307,8 +307,9 @@ var (
 	text16 = withFallback(screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}, 12, 16)
 )
 
-// compact reports whether c is a strip or a tiny panel: under 200 px high or under 320 px wide.
-func compact(c *screen.Canvas) bool { return c.Bounds().Dy() < 200 || c.Bounds().Dx() < 320 }
+// Compact reports whether c is a strip or a tiny panel, which gets the compact layout: under 200 px high or under
+// 320 px wide.
+func Compact(c *screen.Canvas) bool { return c.Bounds().Dy() < 200 || c.Bounds().Dx() < 320 }
 
 // paintCompact paints the board for a small panel: a short title bar, one short top line and the rows. No tiles.
 // It gives the page count.

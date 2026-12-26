@@ -472,11 +472,11 @@ func TestMoreNeedText(t *testing.T) {
 func TestCompactRows(t *testing.T) {
 	m := fixture(t)
 	for _, s := range []image.Point{{296, 128}, {250, 122}, {128, 296}} {
-		if !compact(screen.NewSize(s.X, s.Y, false)) {
+		if !Compact(screen.NewSize(s.X, s.Y, false)) {
 			t.Errorf("%v is not compact", s)
 		}
 	}
-	if compact(screen.NewSize(400, 300, false)) || compact(screen.NewSize(800, 480, false)) {
+	if Compact(screen.NewSize(400, 300, false)) || Compact(screen.NewSize(800, 480, false)) {
 		t.Error("400x300 or 800x480 is compact")
 	}
 	if got := compactLine(m, 280); got != "3 need you, 6 of 11 working" {

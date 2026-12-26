@@ -27,7 +27,7 @@ var (
 // Layout clears c and paints the title bar of a view with title and instance: the full 40 px bar, or the compact
 // 22 px bar on a small panel (under 200 px high or under 320 px wide). It gives the layout box above the bar.
 func Layout(c *screen.Canvas, title, instance string) image.Rectangle {
-	if compact(c) {
+	if Compact(c) {
 		return Cell(c, c.Bounds(), title, instance)
 	}
 	bar, lay := fullFrame(c)

@@ -33,7 +33,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
 | poll (1 s) | reads the buttons over a held link, or keeps the scan on. A pass only when the panel woke and a frame waits. With no advert and no connect for the silent limit the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
-| quit (ctx ends) | the stop frame, with new tries for 45 s, then Run returns | `Run`, `loop.stopAt` |
+| quit (ctx ends) | the stop frame, with new tries for 40 s only after a good send in this run, then Run returns | `Run`, `loop.stopAt` |
 | send result | ok, failed try, ErrAsleep, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
 
 ## Transitions of a pass
@@ -98,9 +98,10 @@ and `internal/specdiff` compares `display.SilentAfter` with it.
 | No send of a frame that the panel shows already. | `loop.pass` | `Loop` NoWaste |
 | After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
 | Time passes only while the panel is right or asleep, while a gap or a retry time runs, or until the next read of the list after a change with no event. | `loop.wake` | `Loop` Prompt |
-| A quit tries the stop frame each 3 s for 45 s (ErrSize resend in a try). After a good one nothing more goes out. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
-| A quit whose stop frame fails ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
-| A crash gives tries of the stop frame, 5 s apart, for 60 s, until the panel is found asleep. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |
+| A quit tries the stop frame each 3 s for 40 s (ErrSize resend in a try). After a good one nothing more goes out. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
+| A quit tries the stop frame once when this run sent no frame, the status is "not_found" or this computer has no Bluetooth (off, blocked, no adapter, no permission). | `loop.retryStop`, `display.NoBluetooth` | `Loop` StopQuick (not the link state or the adapter) |
+| A quit whose stop frame fails ends with no stop frame: Run gives the error, and the app still tells the watchdog "ok". | `app.Run`, `Guard.Done` | `Loop` action StopEnd, StopShown |
+| A crash, also in the quit, or a quit that hangs past `StopWait` gives tries of the stop frame, 5 s apart, for 60 s, until the panel is found asleep. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |
 | No button action without a press of that button that waits for its action. | `Tracker.Feed` | `Buttons` NoPhantom |
 | A press that the tracker sees down gives its action (not the first report after the start). | `Tracker.Feed` | `Buttons` PressActs |
 | A press seen in both sources, or in many adverts, gives one action. | `Tracker.Feed` | `Buttons` NoPhantom |

@@ -13,17 +13,18 @@ var ownWords = []error{ErrNotMono, ErrSize, errUnclaimed, errNoKey, errInUse, er
 
 // plainRules give the message of a link error: by the error is, else by a lower-case part of its text in has.
 var plainRules = []struct {
-	is   error
-	has  []string
-	text string
+	is       error
+	has      []string
+	text     string
+	computer bool // a fault of the Bluetooth of this computer: a new try fails until the person acts
 }{
-	{has: []string{"not powered", "powered off", "resource not ready", "notready"},
+	{has: []string{"not powered", "powered off", "resource not ready", "notready"}, computer: true,
 		text: "Bluetooth is off on this computer. Turn it on. stillboard then connects by itself."},
-	{has: []string{"blocked", "rfkill"},
+	{has: []string{"blocked", "rfkill"}, computer: true,
 		text: "Bluetooth is blocked on this computer. Turn on its switch, or run: rfkill unblock bluetooth"},
-	{has: []string{"no default controller", "no bluetooth adapter", "adapter not found"},
+	{has: []string{"no default controller", "no bluetooth adapter", "adapter not found"}, computer: true,
 		text: "This computer has no working Bluetooth adapter. Connect one, or check its driver."},
-	{has: []string{"unauthorized", "not authorized", "permission denied"},
+	{has: []string{"unauthorized", "not authorized", "permission denied"}, computer: true,
 		text: "stillboard may not use Bluetooth on this computer. On macOS, allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again."},
 	{is: ErrAsleep, text: "Waits for the panel to wake."},
 	{is: ble.ErrNotFound,
@@ -39,7 +40,11 @@ func Plain(err error) string {
 	if slices.ContainsFunc(ownWords, is) {
 		return err.Error()
 	}
-	s := strings.ToLower(err.Error())
+	var b strings.Builder // each text of the chain: an inner text keeps a word that the scrub of a name hid
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		b.WriteString(strings.ToLower(e.Error()) + "\n")
+	}
+	s := b.String()
 	in := func(part string) bool { return strings.Contains(s, part) }
 	for _, r := range plainRules {
 		if r.is != nil && is(r.is) || slices.ContainsFunc(r.has, in) {
@@ -47,4 +52,19 @@ func Plain(err error) string {
 		}
 	}
 	return "The display link failed. stillboard tries again by itself."
+}
+
+// NoBluetooth reports whether [Plain] gives err a rule of the Bluetooth of this computer: off, blocked, no adapter or
+// no permission. A new try fails until the person acts.
+func NoBluetooth(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := Plain(err)
+	for _, r := range plainRules {
+		if r.computer && r.text == text {
+			return true
+		}
+	}
+	return false
 }

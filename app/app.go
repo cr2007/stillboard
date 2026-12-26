@@ -183,7 +183,7 @@ func Run(stderr io.Writer) int {
 			mygo.RunOnMain(func() {
 				running = false
 				if ctx.Err() != nil { // a quit waits for this
-					guard.Done() // the stop frame is out: MyGo can end the process before Run returns
+					guard.Done() // the stop frame tries ended, good or not: MyGo can end the process before Run returns
 					if again {
 						mygo.App.Relaunch()
 					} else {

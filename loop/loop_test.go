@@ -663,14 +663,15 @@ func TestTick(t *testing.T) {
 }
 
 // The log tells when the overlay opens and closes, when the chirp plays and when the stop frame goes. It never
-// names the display.
+// names the display, and it masks a secret in the pane name.
 func TestEventLog(t *testing.T) {
 	t.Parallel()
+	const secret = "ghp0123456789abcdefghijkl"
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
 		r.at(5 * time.Second)
-		r.tu.add(ag("x", "needs_input", 0))
+		r.tu.add(ag(secret, "needs_input", 0))
 		r.fire()
 		r.at(time.Minute)
 		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
@@ -680,13 +681,16 @@ func TestEventLog(t *testing.T) {
 			t.Fatal(err)
 		}
 		l := r.log.String()
-		for _, want := range []string{"overlay open x\n", "chirp played\n", "overlay closed\n", "stop frame sent\n"} {
+		for _, want := range []string{"overlay open ***\n", "chirp played\n", "overlay closed\n", "stop frame sent\n"} {
 			if n := strings.Count(l, want); n != 1 {
 				t.Errorf("%d lines %q, want 1", n, want)
 			}
 		}
 		if strings.Contains(l, r.d.Name()) || strings.Contains(l, r.d.Address()) {
 			t.Error("the log names the display")
+		}
+		if strings.Contains(l, secret) {
+			t.Error("the log names the secret")
 		}
 		if t.Failed() {
 			t.Logf("log:\n%s", l)

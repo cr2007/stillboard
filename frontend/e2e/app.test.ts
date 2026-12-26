@@ -690,6 +690,26 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   const stocks = await pane(page, "Stocks");
   const fetch = stocks.getByRole("button", { name: "Fetch now" });
   const key = page.locator("#stock-key");
+  // WCAG 1.4.3: the example in the ticker field, its darkest pixel, has 4.5:1 or more on the most common pixel. The
+  // shot stays 2 px inside the field: its edge can hold a row of the ink border.
+  const field = (await page.locator("#ticker-new").boundingBox())!;
+  const example = await page.evaluate(async (s) => {
+    const i = new Image();
+    await new Promise((ok) => ((i.onload = ok), (i.src = `data:image/png;base64,${s}`)));
+    const x = Object.assign(document.createElement("canvas"), { width: i.width, height: i.height }).getContext("2d")!;
+    x.drawImage(i, 0, 0);
+    const d = x.getImageData(0, 0, i.width, i.height).data, seen = new Map<number, number>();
+    const f = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    let dark = 1, ground = 0, most = 0;
+    for (let k = 0; k < d.length; k += 4) {
+      const l = 0.2126 * f(d[k]!) + 0.7152 * f(d[k + 1]!) + 0.0722 * f(d[k + 2]!), n = (seen.get(l) ?? 0) + 1;
+      seen.set(l, n);
+      dark = Math.min(dark, l);
+      if (n > most) [most, ground] = [n, l];
+    }
+    return Math.round(((ground + 0.05) / (dark + 0.05)) * 10) / 10;
+  }, (await page.screenshot({ clip: { x: field.x + 2, y: field.y + 2, width: field.width - 4, height: field.height - 4 } })).toString("base64"));
+  expect(example).toBeGreaterThanOrEqual(4.5);
   expect(await fetch.isDisabled()).toBe(true);
   // a locked Fetch now says why
   const why = stocks.getByRole("button", { name: "Fetch now", description: /Add a stock key to fetch/ });

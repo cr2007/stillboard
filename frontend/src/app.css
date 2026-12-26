@@ -181,7 +181,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .find:focus-within { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
 .find input { flex: 1; min-width: 0; min-height: var(--control-h-s); border: 0; background: transparent; color: inherit; font: 500 var(--text-sm)/1 var(--font-body); }
 .find input:focus-visible { outline: 0; }
-.find input::placeholder { color: var(--color-muted); }
+::placeholder { color: var(--color-muted); } /* the UA grey of WebKit is 2.1:1 on the field */
 .find input::-webkit-search-cancel-button { filter: grayscale(1) contrast(3); cursor: pointer; }
 .vol:has(#vol-apply:not([hidden])) #vol-help { display: none; } /* the cost line says it */
 .find__none:empty { display: none; }

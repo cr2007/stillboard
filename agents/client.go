@@ -113,9 +113,17 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 		return err
 	}
 	defer conn.Close()
-	if dl, ok := ctx.Deadline(); ok {
-		conn.SetDeadline(dl)
+	dl, _ := ctx.Deadline()
+	conn.SetDeadline(dl)
+	if err := writeRequest(conn, verb, params); err != nil {
+		return err
 	}
+	// Step 2: read the reply and decode its result or error.
+	return readReply(bufio.NewReader(conn), res)
+}
+
+// writeRequest sends one request line with verb and params.
+func writeRequest(conn net.Conn, verb string, params any) error {
 	req, err := json.Marshal(map[string]any{"id": 1, "verb": verb, "params": params})
 	if err != nil {
 		return err
@@ -123,8 +131,12 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 	if _, err := conn.Write(append(req, '\n')); err != nil {
 		return fmt.Errorf("tuios request: %w", err)
 	}
-	// Step 2: read the reply and decode its result or error.
-	line, err := readLine(bufio.NewReader(conn))
+	return nil
+}
+
+// readReply reads one reply line and decodes its result into res (nil: no result). A tuios error is an [*rpcError].
+func readReply(r *bufio.Reader, res any) error {
+	line, err := readLine(r)
 	if err != nil {
 		return fmt.Errorf("tuios reply: %w", err)
 	}

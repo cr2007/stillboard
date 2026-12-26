@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -18,7 +19,7 @@ type Cursor struct {
 var retry = 10 * time.Second
 
 // subscribeTypes are the event types that can change the board.
-const subscribeTypes = `["agent-state","window-closed","agent-seen","window-focused","window-retitled","agent-activity"]`
+var subscribeTypes = []string{"agent-state", "window-closed", "agent-seen", "window-focused", "window-retitled", "agent-activity"}
 
 // Watch subscribes at path to the tuios events that can change the board and calls fn when the stream is live and
 // for each such event or gap marker. It returns at the end of the stream (an error) or of ctx (nil), with the
@@ -40,37 +41,29 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	// Step 2: subscribe, from the cursor when there is one.
-	req := `{"id":1,"verb":"subscribe","params":{"types":` + subscribeTypes
+	params := map[string]any{"types": subscribeTypes}
 	if from != (Cursor{}) {
-		b, _ := json.Marshal(from.BootID)
-		req += fmt.Sprintf(`,"after_seq":%d,"boot_id":%s`, from.Seq, b)
+		params["after_seq"], params["boot_id"] = from.Seq, from.BootID
 	}
-	req += "}}\n"
 	conn.SetDeadline(time.Now().Add(callWait))
-	if _, err := conn.Write([]byte(req)); err != nil {
-		return end(from, fmt.Errorf("tuios request: %w", err))
+	if err := writeRequest(conn, "subscribe", params); err != nil {
+		return end(from, err)
 	}
 	// Step 3: read the reply. A refused resume starts again from no cursor.
 	r := bufio.NewReader(conn)
-	line, err := readLine(r)
-	if err != nil {
-		return end(from, fmt.Errorf("tuios reply: %w", err))
+	var res struct {
+		Seq    uint64 `json:"seq"`
+		BootID string `json:"boot_id"`
 	}
-	var rep struct {
-		Result struct {
-			Seq    uint64 `json:"seq"`
-			BootID string `json:"boot_id"`
-		} `json:"result"`
-		Error *rpcError `json:"error"`
-	}
-	if err := json.Unmarshal(line, &rep); err != nil {
-		return from, fmt.Errorf("tuios reply: %w", err)
-	}
-	if rep.Error != nil {
-		return Cursor{}, rep.Error
+	if err := readReply(r, &res); err != nil {
+		var refused *rpcError
+		if errors.As(err, &refused) {
+			return Cursor{}, err
+		}
+		return end(from, err)
 	}
 	// Step 4: read the events until the stream ends. Each event moves the cursor.
-	cur := Cursor{rep.Result.Seq, rep.Result.BootID}
+	cur := Cursor{res.Seq, res.BootID}
 	conn.SetDeadline(time.Time{})
 	fn()
 	for {

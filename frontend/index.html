@@ -197,7 +197,13 @@
       </fieldset>
       <div class="field">
         <label for="gap-s" data-keys="refresh gap rate interval rest pause between updates minutes seconds slow">Wait between updates</label>
-        <div class="unit unit--pick"><input id="gap-s" type="number" min="0" max="3600" step="1" required inputmode="numeric" aria-describedby="gap-help"><select id="gap-unit" aria-label="Unit of the wait between updates"><option value="1">seconds</option><option value="60">minutes</option></select></div>
+        <div class="pair">
+          <div class="unit"><input id="gap-s" type="number" min="0" max="3600" step="1" required inputmode="numeric" aria-describedby="gap-help"></div>
+          <div class="cells" role="radiogroup" aria-label="Unit of the wait between updates">
+            <label><input type="radio" name="gap-unit" value="1"><span>seconds</span></label>
+            <label><input type="radio" name="gap-unit" value="60"><span>minutes</span></label>
+          </div>
+        </div>
         <p class="field__help ticker-err" id="gap-s-err" role="alert"></p>
         <p class="field__help" id="gap-help">The shortest time between two updates of the display. <span id="gap-range">From 0 to 3600 seconds.</span></p>
       </div>

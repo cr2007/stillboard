@@ -56,7 +56,7 @@ function spotOf(el: Element): Spot {
   const r = document.createRange();
   r.selectNodeContents(line);
   const a = r.getBoundingClientRect(), b = g.getBoundingClientRect();
-  const row = el.closest(".unit, .switch, .cells, .quads, .views, .adder, .vol, .row") ?? el;
+  const row = el.closest(".pair") ?? el.closest(".unit, .switch, .cells, .quads, .views, .adder, .vol, .row") ?? el;
   return { live, tag, row, x: a.right - b.left, y: a.top - b.top + a.height / 2 };
 }
 
@@ -469,25 +469,27 @@ on('input[name="gap"]', (c, el) => (c.alerts.gap_min = Number(el.value)));
 on('input[name="mode"]', (c, el) => (c.display.mode = el.value));
 
 // The refresh gap shows in seconds or minutes. The config keeps seconds; minutes start when the gap is whole minutes.
-const gapIn = $in("#gap-s"), gapSel = $<HTMLSelectElement>("#gap-unit");
+const gapIn = $in("#gap-s"), gapUnits = [...document.querySelectorAll<HTMLInputElement>('input[name="gap-unit"]')];
 let gapPicked = false;
 /** gapUnit gives the seconds in one step of the picked unit: 1 or 60. */
-const gapUnit = () => Number(gapSel.value);
+const gapUnit = () => Number(gapUnits.find((r) => r.checked)?.value ?? 1);
 /** gapShow shows `secs` in the picked unit, with the range of that unit. */
 function gapShow(secs: number) {
-  if (!gapPicked) gapSel.value = secs >= 60 && secs % 60 === 0 ? "60" : "1";
+  const whole = secs >= 60 && secs % 60 === 0 ? "60" : "1";
+  if (!gapPicked) for (const r of gapUnits) r.checked = r.value === whole;
   const u = gapUnit(), max = 3600 / u, word = u === 1 ? "seconds" : "minutes";
   Object.assign(gapIn, { max: String(max), step: u === 1 ? "1" : "any" });
   gapIn.dataset.invalid = `Use a number from 0 to ${max} ${word}.`;
   $("#gap-range").textContent = `From 0 to ${max} ${word}.`;
   gapIn.value = String(+(secs / u).toFixed(2));
 }
-gapSel.addEventListener("change", () => {
-  const oldUnit = gapSel.value === "1" ? 60 : 1;
-  const secs = gapIn.checkValidity() ? Math.round(gapIn.valueAsNumber * oldUnit) : cfg.display.refresh_gap_s;
-  gapPicked = true;
-  gapShow(secs); // the same time in the new unit: nothing to save
-});
+for (const r of gapUnits)
+  r.addEventListener("change", () => {
+    const oldUnit = r.value === "1" ? 60 : 1;
+    const secs = gapIn.checkValidity() ? Math.round(gapIn.valueAsNumber * oldUnit) : cfg.display.refresh_gap_s;
+    gapPicked = true;
+    gapShow(secs); // the same time in the new unit: nothing to save
+  });
 on("#gap-s", (c, el) => {
   gapPicked = true; // the typed number is in this unit: no later draw changes the unit
   c.display.refresh_gap_s = Math.round(el.valueAsNumber * gapUnit());

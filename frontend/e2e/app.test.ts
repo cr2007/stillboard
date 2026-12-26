@@ -238,7 +238,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.display.refresh_gap_s = 120)));
   await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("2")); // whole minutes show as minutes
-  expect(await page.locator("#gap-unit").inputValue()).toBe("60");
+  expect(await page.locator('input[name="gap-unit"]:checked').inputValue()).toBe("60");
   await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => (c.display.refresh_gap_s = 180)));
   await (await pane(page, "Views")).getByText("Hide secrets in commands").click();
   await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().board.mask_secrets)).toBe(false));
@@ -249,9 +249,9 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   // Step 5: the unit picker shows the same wait in seconds or minutes; a value in minutes saves as seconds.
   await pane(page, "Display");
   const shownMin = Number(await gap.inputValue());
-  await page.locator("#gap-unit").selectOption("1");
+  await display.getByRole("radio", { name: "seconds" }).check({ force: true });
   expect(Number(await gap.inputValue())).toBe(shownMin * 60);
-  await page.locator("#gap-unit").selectOption("60");
+  await display.getByRole("radio", { name: "minutes" }).check({ force: true });
   await gap.fill("4");
   await gap.press("Tab");
   await eventually(async () => expect(await fileGap(page)).toBe(240));
@@ -280,7 +280,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   // Step 7: the draw after a save keeps what the person has not saved: a volume not applied, a refused value, and
   // the text and unit of a field. The controls are in three panes; a hidden control keeps its value.
   const own = await open(browser, site.url);
-  const wait = own.page.getByLabel("Wait between updates", { exact: true }), unit = own.page.locator("#gap-unit");
+  const wait = own.page.getByLabel("Wait between updates", { exact: true }), unit = own.page.locator('input[name="gap-unit"]:checked');
   const mask = own.page.getByRole("tabpanel", { name: "Views" }).getByText("Hide secrets in commands");
   const apply = own.page.getByRole("button", { name: "Apply and restart" });
   const full = own.page.locator("#full-after");
@@ -371,6 +371,17 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await kept.page.getByRole("button", { name: "Show Agents now" }).waitFor();
   await refused();
   await kept.ctx.close();
+
+  // Step 10: the unit of the wait is a choice of two in view. The arrow keys pick it; a change of unit saves nothing.
+  const units = await open(browser, site.url);
+  const wide = await pane(units.page, "Display");
+  const tree = await wide.ariaSnapshot();
+  for (const line of ['- radiogroup "Unit of the wait between updates":', '- radio "seconds" [checked]', '- radio "minutes"']) expect(tree).toContain(line);
+  await wide.getByRole("radio", { name: "seconds" }).focus();
+  await units.page.keyboard.press("ArrowRight");
+  expect([await wide.getByRole("radio", { name: "minutes" }).isChecked(), await units.page.locator("#gap-s").inputValue()]).toEqual([true, "0.5"]);
+  expect(await fileGap(units.page)).toBe(30);
+  await units.ctx.close();
 });
 
 // A failed save puts the control back and shows the error as Go sends it, with "Not saved:" once in front. A later
@@ -532,7 +543,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   // Step 3: after a press on a control that leaves the page, the next saves still go out.
   const gap = async (n: number) => {
     await pane(page, "Display");
-    await page.locator("#gap-unit").selectOption("1");
+    await page.getByRole("radio", { name: "seconds" }).check({ force: true });
     await page.getByLabel("Wait between updates", { exact: true }).fill(String(n));
     await page.getByLabel("Wait between updates", { exact: true }).press("Tab");
     await eventually(async () => expect(await fileGap(page)).toBe(n), 1500);
@@ -967,7 +978,7 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
     els.map((e) => `${e.textContent!.trim().slice(0, 20)}: ${getComputedStyle(e).fontFamily} ${getComputedStyle(e).textTransform}`));
   expect(faces.filter((f) => /Silkscreen|uppercase/.test(f))).toEqual([]);
   // a select draws its own chevron, so the system scheme gives it no native fill; axe passes in both schemes
-  expect(await page.locator("#mashup select, #gap-unit").evaluateAll((s) => s.map((x) => getComputedStyle(x).appearance))).toEqual(Array(5).fill("none"));
+  expect(await page.locator("#mashup select").evaluateAll((s) => s.map((x) => getComputedStyle(x).appearance))).toEqual(Array(4).fill("none"));
   // one look for each kind of control: the primary action is key green, a tab is text with a bar, a choice is a
   // thumb in a track, and a button is raised by a 1-bit shadow
   await pane(page, "Alerts");

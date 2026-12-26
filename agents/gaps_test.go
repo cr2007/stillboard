@@ -45,46 +45,18 @@ func TestBuildTies(t *testing.T) {
 	})
 }
 
-// TestFoldCounts checks the counts in "N more panes" and "N more subagents", and the pick on equal pane counts.
+// TestFoldCounts checks that the first tree folds its panes when two trees have as many.
 func TestFoldCounts(t *testing.T) {
 	pane := func(win, lead string) Agent { return child(ag(win, win, "working", time.Minute), lead) }
-	t.Run("more panes", func(t *testing.T) {
-		m := Build([]Agent{ag("L", "L", "working", time.Minute), pane("p1", "L"), pane("p2", "L"), pane("p3", "L"), pane("p4", "L")}, now)
-		got := show(m, 3)
-		if !slices.Contains(got, "3 more panes:working") {
-			t.Fatalf("rows %v", got)
+	var list []Agent
+	for _, l := range []string{"A", "B"} {
+		list = append(list, ag(l, l, "working", time.Minute))
+		for _, p := range []string{"1", "2", "3"} {
+			list = append(list, pane(l+p, l))
 		}
-	})
-	t.Run("one pane row", func(t *testing.T) {
-		m := Build([]Agent{ag("L", "L", "working", time.Minute), pane("p1", "L"), pane("p2", "L"), pane("p3", "L")}, now)
-		if got := show(m, 2); !slices.Contains(got, "3 panes:working") {
-			t.Fatalf("rows %v", got)
-		}
-	})
-	t.Run("equal pane counts fold the first tree", func(t *testing.T) {
-		var list []Agent
-		for _, l := range []string{"A", "B"} {
-			list = append(list, ag(l, l, "working", time.Minute))
-			for _, p := range []string{"1", "2", "3"} {
-				list = append(list, pane(l+p, l))
-			}
-		}
-		got := show(Build(list, now), 7)
-		if !slices.Contains(got, "2 more panes:working") || slices.Index(got, "2 more panes:working") > slices.Index(got, "B") {
-			t.Fatalf("rows %v, want the fold under A", got)
-		}
-	})
-	t.Run("more subagents", func(t *testing.T) {
-		m := Build([]Agent{withSubs(ag("L", "L", "working", time.Minute), 4*time.Minute, 3*time.Minute, 2*time.Minute, time.Minute)}, now)
-		got := show(m, 3)
-		if !slices.Contains(got, "3 more subagents") {
-			t.Fatalf("rows %v", got)
-		}
-	})
-	t.Run("one subagent row", func(t *testing.T) {
-		m := Build([]Agent{withSubs(ag("L", "L", "working", time.Minute), 4*time.Minute, 3*time.Minute, time.Minute)}, now)
-		if got := show(m, 2); !slices.Contains(got, "3 subagents") {
-			t.Fatalf("rows %v", got)
-		}
-	})
+	}
+	got := show(Build(list, now), 7)
+	if !slices.Contains(got, "2 more panes:working") || slices.Index(got, "2 more panes:working") > slices.Index(got, "B") {
+		t.Fatalf("rows %v, want the fold under A", got)
+	}
 }

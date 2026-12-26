@@ -543,7 +543,9 @@ test("a failed save: the control goes back, the error stays, and the next change
   await eventually(async () => expect(await said()).toBeGreaterThanOrEqual(2)); // emptied, then said again
   expect(await failed.textContent()).toMatch(/^Not saved: /);
   expect([await retry.count(), await retry.evaluate((b) => b === document.activeElement)]).toEqual([1, true]);
+  const before = await said();
   await ro.page.locator('[data-key="stocks-on"] ~ span').click();
+  await eventually(async () => expect(await said()).toBeGreaterThanOrEqual(before + 2)); // its own error: the one before has the same text
   await roViews.locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
   // Retry of a row that a draw put back saves the row as it is now: the error comes again, with no page error
   const tries = await said();

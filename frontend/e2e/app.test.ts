@@ -893,6 +893,12 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   const retry = alert.getByRole("button", { name: "Try again" });
   expect(await retry.isVisible()).toBe(true);
   expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);
+  // a locked action has one look: a dashed rule edge, muted text and no fill
+  const locked = await page.locator("#send, #full").evaluateAll((bs) => bs.map((b) => {
+    const s = getComputedStyle(b);
+    return `${s.borderTopColor} ${s.borderTopStyle} ${s.color} ${s.backgroundColor}`;
+  }));
+  expect([locked[0] === locked[1], locked[0]!.includes("dashed"), locked[0]!.endsWith("rgba(0, 0, 0, 0)")]).toEqual([true, true, true]);
   expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
   expect(await page.getByRole("button", { name: "Full refresh", description: "The display is not reachable. Try again asks it now." }).count()).toBe(1);
   expect(await page.locator("#chirp").isEnabled()).toBe(true); // in the Alerts pane, which is hidden

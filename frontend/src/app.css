@@ -106,7 +106,6 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .btn:disabled { cursor: not-allowed; color: var(--color-muted); border-color: var(--color-rule); border-style: dashed; background: transparent; transform: none; box-shadow: none; }
 /* the one primary action has the one signal colour, key green, always with its word */
 .btn--primary { background: var(--color-key); color: var(--color-on-key); }
-.btn--primary:disabled { background: var(--color-paper); border-color: var(--color-ink); color: var(--color-muted); }
 .btn--small { min-height: var(--control-h-s); padding: 0 var(--space-md); }
 /* a running action keeps its look; the label counts */
 .btn[data-state] { cursor: progress; box-shadow: none; }

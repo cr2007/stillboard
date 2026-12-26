@@ -490,7 +490,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		return errOtherDisplay
 	}
 	if err != nil {
-		return ble.Redact(err, found) // scrub does not know this display
+		return Scrub(err, found.Address, found.Name) // l.scrub does not know this display
 	}
 	// ble.Open skips this rule for an empty target; a target that is not the address applies it
 	firstDisplay := pin == "" && found.Address != ""
@@ -508,7 +508,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	// Step 4: read the device config and set the upload options from it. Config also sets the session timeout.
 	cfg, err := dev.Config()
 	if err != nil {
-		return ble.Redact(err, found) // scrub does not know this display
+		return Scrub(err, found.Address, found.Name) // l.scrub does not know this display
 	}
 	// only now: a display that refuses us can be the display of another person, and with no key the config read is the
 	// first call that it can refuse
@@ -582,9 +582,7 @@ func (l *Link) release() error {
 	return err
 }
 
-// scrub gives err with the address of the last connect (also in its key file form), the name (4 or more
-// characters) and every MAC address as "<display>", by [ble.Redact]. The result wraps err.
+// scrub is [Scrub] with the address and the name of the last connect.
 func (l *Link) scrub(err error) error {
-	// Redact matches the name as runes and also as raw bytes, so a name with invalid UTF-8 goes raw
-	return ble.Redact(err, ble.Found{Address: l.Address(), Name: l.name})
+	return Scrub(err, l.Address(), l.name)
 }

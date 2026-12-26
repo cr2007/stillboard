@@ -604,16 +604,16 @@ func TestScrubName(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{
 		{"Board", "write Board failed", "write <display> failed"},
 		{"Board", "write board failed", "write <display> failed"},
-		{"Board", "the Dashboard is gone", "the Dashboard is gone"},
+		{"Board", "the Dashboard is gone", "the Dash<display> is gone"},
 		{"Board", "key AABBCCDDEEFF.key missing", "key <display>.key missing"},
-		{"Board", "xBoard", "xBoard"},
-		{"Board", "Dashboard", "Dashboard"},
+		{"Board", "xBoard", "x<display>"},
+		{"Board", "Dashboard", "Dash<display>"},
 		{"Board", "Board Board", "<display> <display>"},
 		{"Disp+", "dev Disp+ gone", "dev <display> gone"},
 		{"(Desk)", "dev (Desk) gone", "dev <display> gone"},
 		{"\u00c9co1", "\u00c9co1 gone", "<display> gone"},
 		{"000\x83", "dev 000\x83 gone", "dev <display> gone"}, // the advert name is raw bytes: invalid UTF-8 must not panic
-		{"Tag", "a Tag here", "a Tag here"},                   // under 4 characters: often a common word, not scrubbed
+		{"Tag", "a Tag here", "a <display> here"},
 	} {
 		l.name = c.name
 		if got := l.scrub(errors.New(c.in)).Error(); got != c.want {

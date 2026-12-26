@@ -73,7 +73,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Volume config write or restart fails | Link.SetVolume | none | none | gap |
 | Upload hangs at a quit (the library ignores ctx) | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Upload or connect hangs while the app runs | loop.send, Link.Send | none | none | gap |
-| Address or name leaks in an error | Link.scrub | TestScrub, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
+| Address or name leaks in an error | display.Scrub | TestScrub, TestScrubForms, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
 
 ## Send loop and timing
 

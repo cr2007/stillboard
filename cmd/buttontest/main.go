@@ -12,11 +12,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"regexp"
-	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/advert"
@@ -280,20 +277,7 @@ func (p *printer) line(at time.Time, src, s string) {
 	fmt.Fprintf(p.w, "%s  %-6s  %s\n", at.Format("15:04:05.000"), src, p.scrub(s))
 }
 
-// macLike is a MAC address with separators, or 12 hex digits in a row (the key file name).
-var macLike = regexp.MustCompile(`(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}|[0-9a-f]{12}`)
-
 // scrub gives s with the name, the address of the display and every MAC address as "<display>". Hold p.mu.
 func (p *printer) scrub(s string) string {
-	// ble.Redact hides the address in a form that is no MAC, as the UUID of macOS; the rules below hide more
-	s = ble.Redact(errors.New(s), ble.Found{Address: p.addr}).Error()
-	if p.name != "" {
-		// invalid bytes of the name can join a byte next to them into one rune, which the pattern misses: a raw copy first
-		if !utf8.ValidString(p.name) {
-			s = strings.ReplaceAll(s, p.name, "<display>")
-		}
-		// the advert name is raw bytes: each invalid byte goes as U+FFFD, which matches that byte in s
-		s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(string([]rune(p.name)))).ReplaceAllLiteralString(s, "<display>")
-	}
-	return macLike.ReplaceAllLiteralString(s, "<display>")
+	return display.Scrub(errors.New(s), p.addr, p.name).Error()
 }

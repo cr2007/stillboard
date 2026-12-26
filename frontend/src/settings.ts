@@ -555,22 +555,26 @@ function volume(v: number) {
   $("#vol-apply").hidden = true;
 }
 const volOk = $<HTMLButtonElement>("#vol-ok"), volOnly = $<HTMLButtonElement>("#vol-only"), chirpOn = $in("#chirp-on");
+const volBtns = document.querySelectorAll("#vol-apply button"); // Apply, Apply only and Cancel lock together
 /** volCost says what Apply does before the press: it restarts the display, and with the chirp off it can turn it on. */
 function volCost() {
   const off = !chirpOn.checked;
-  $("#vol-cost").textContent = off
-    ? `The chirp is off. "Turn on and apply" turns it on at ${vol.value}. The display restarts.`
-    : `The display restarts with volume ${vol.value}.`;
+  $("#vol-cost").textContent = "Not applied yet. " + (off
+    ? `The chirp is off. "Turn on and apply" turns it on at ${vol.value} and restarts the display.`
+    : `Apply restarts the display with volume ${vol.value}.`);
   volOk.querySelector(".btn__label")!.textContent = off ? "Turn on and apply" : "Apply and restart";
   volOnly.hidden = !off;
 }
 vol.addEventListener("input", () => {
+  const row = $("#vol-apply"), hid = row.hidden;
   $("#vol-out").textContent = vol.value;
-  $("#vol-apply").hidden = vol.valueAsNumber === cfg.alerts.volume;
+  row.hidden = vol.valueAsNumber === cfg.alerts.volume;
   volCost();
+  if (hid && !row.hidden) say($("#vol-cost").textContent!); // once: the slider says each later value by itself
 });
 chirpOn.addEventListener("change", volCost);
 $("#vol-cancel").addEventListener("click", () => {
+  if (volOk.hasAttribute("aria-disabled")) return; // the display can still take the volume
   volume(cfg.alerts.volume);
   // the error of an Apply goes with its change: no Retry is left that restarts the display for nothing
   if (spotOf(vol).live.dataset.by === "vol") mark(vol, "Cancelled");
@@ -582,7 +586,7 @@ async function applyVolume(chirp: boolean) {
   // Step 1: one press, one restart; the chirp save goes first in the queue. The buttons stay focusable while it runs.
   if (volOk.hasAttribute("aria-disabled")) return;
   const v = vol.valueAsNumber, old = cfg.alerts.volume; // before the chirp save: it reads the file, which Go may change
-  for (const b of [volOk, volOnly]) b.setAttribute("aria-disabled", "true");
+  for (const b of volBtns) b.setAttribute("aria-disabled", "true");
   volOk.dataset.state = ""; // the running look of main.ts
   if (chirp && !chirpOn.checked) {
     chirpOn.checked = true; // no change event: the cost line and the button label follow by hand
@@ -614,7 +618,7 @@ async function applyVolume(chirp: boolean) {
   } finally {
     applying = null;
     await restored; // Apply waits for the restore: a new press must not race it
-    for (const b of [volOk, volOnly]) b.removeAttribute("aria-disabled");
+    for (const b of volBtns) b.removeAttribute("aria-disabled");
     delete volOk.dataset.state;
   }
 }

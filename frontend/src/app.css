@@ -216,7 +216,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* a row: box, icon and name, then its state or Show, then its grip; the board's own dotted row divider */
 .views li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-xs); min-height: var(--control-h); border-bottom: var(--rule-hair) dotted var(--color-rule); }
 .views__acts { display: flex; align-items: center; gap: var(--space-sm); min-height: 32px; }
-.views__acts .link[aria-disabled] { color: var(--color-muted); text-decoration: none; cursor: progress; }
+.link[aria-disabled] { color: var(--color-muted); text-decoration: none; cursor: progress; }
 .views__note:empty { display: none; }
 /* the note takes the place of Show: a row keeps its height when the view on the display changes */
 .views__note { font-size: var(--text-xs); color: var(--color-muted); }

@@ -1032,10 +1032,25 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   expect(await page.locator("#vol").inputValue()).toBe("10");
   await eventually(async () => expect(await focused()).toBe("vol"));
   expect(await apply.isHidden()).toBe(true);
-  // Step 2: a display that is not found refuses it; the next Apply saves it.
+  // the first step says once what Apply does and that nothing is applied; the next steps say only the slider value
+  await page.evaluate(() => {
+    const live = document.querySelector("#live")!, w = window as unknown as { heard: string[] };
+    w.heard = [];
+    new MutationObserver(() => live.textContent && w.heard.push(live.textContent)).observe(live, { childList: true });
+  });
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(100); // the status line gets its text after 30 ms
+  }
+  expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(["Not applied yet. Apply restarts the display with volume 11."]);
+  expect(await page.locator("#vol-cost").evaluate((e) => [e.textContent, e.getAttribute("role")])).toEqual(["Not applied yet. Apply restarts the display with volume 13.", null]);
+  // Step 2: a display that is not found refuses it; the next Apply saves it. Cancel waits with Apply: the display can
+  // still take the volume.
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
   await setVolume(page, 20);
   await apply.click();
+  await page.locator("#vol-cancel").click({ force: true });
+  expect([await page.locator("#vol").inputValue(), await page.locator("#vol-cancel").getAttribute("aria-disabled")]).toEqual(["20", "true"]);
   await alerts.locator('.saved[data-tone="error"]').getByText("The display does not answer.").waitFor();
   expect(await apply.isVisible()).toBe(true);
   expect(await page.locator("#t-alerts").getAttribute("data-error")).not.toBeNull();
@@ -1056,7 +1071,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await alerts.getByText("Chirp when an AI agent needs you").click();
   await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().alerts.chirp)).toBe(false));
   await setVolume(page, 30);
-  await alerts.getByText('The chirp is off. "Turn on and apply" turns it on at 30. The display restarts.').waitFor();
+  await alerts.getByText('Not applied yet. The chirp is off. "Turn on and apply" turns it on at 30 and restarts the display.').waitFor();
   expect(await alerts.getByRole("button", { name: "Apply only" }).isVisible()).toBe(true);
   expect(await axe(page)).toEqual([]);
   // a display that refuses Turn on and apply: the file gets back the volume of before the press, not the refused one

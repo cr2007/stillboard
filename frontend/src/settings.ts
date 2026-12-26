@@ -128,14 +128,15 @@ async function write(change: (c: Config) => void) {
  * so a hand edit and an earlier save are kept. A failure puts the controls back and says what broke.
  */
 function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void) {
-  // Step 1: check the field, and show the error by the field when it has a help line for it
-  const help = el.dataset.help;
+  // Step 1: check the field, and show the error by the field when it has an error line for it. The help ids of the
+  // markup stay in the description, so a screen reader still hears the unit and the range.
+  const help = (el.dataset.help ??= el.getAttribute("aria-describedby") ?? "");
   const err = document.getElementById(`${el.id}-err`);
   if (err) err.textContent = "";
   if (!el.checkValidity()) {
     const i = el as HTMLInputElement, text = i.dataset.invalid ?? `Use a whole number from ${i.min} to ${i.max}.`;
     el.setAttribute("aria-invalid", "true");
-    el.setAttribute("aria-describedby", err?.id ?? savedOf(el).id);
+    el.setAttribute("aria-describedby", `${err?.id ?? savedOf(el).id} ${help}`.trim());
     if (err) return void (err.textContent = text);
     return mark(el, text, true);
   }

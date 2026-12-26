@@ -204,6 +204,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await gap.blur();
   await page.locator("#gap-s-err").getByText("Use a number from 0 to 3600 seconds.").waitFor();
   expect(await gap.inputValue()).toBe("9999");
+  expect(await gap.getAttribute("aria-describedby")).toBe("gap-s-err gap-help"); // the error, and the range still
   const at = page.locator("#fetch-at");
   await at.fill("");
   await at.blur();
@@ -236,6 +237,9 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await gap.fill("4");
   await gap.press("Tab");
   await eventually(async () => expect(await fileGap(page)).toBe(240));
+  // a good save keeps the help of a field in its description: what a switch does, and the range
+  expect(await page.getByRole("switch", { name: "Hide secrets in commands", description: /tokens and keys/ }).count()).toBe(1);
+  expect(await page.getByRole("spinbutton", { name: "Wait between updates", description: /From 0 to 60 minutes/ }).count()).toBe(1);
   // Step 6: a hand edit shows while the focus is on a checkbox, and after it leaves a slider (5324b94).
   await page.locator("#chirp-on").focus();
   await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.alerts.gap_min = 10)));

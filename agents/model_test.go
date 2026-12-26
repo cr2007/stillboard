@@ -485,10 +485,6 @@ func TestSubagentAgent(t *testing.T) {
 	if got := rows[1].Agent; !reflect.DeepEqual(got, want) || rows[1].Word != Working || !rows[1].Child {
 		t.Errorf("row %+v, want agent %+v", rows[1], want)
 	}
-	l.SubagentList[0].Description = " "
-	if rows, _, _ := Page(Build([]Agent{l}, now).Rows, 5, 0); rows[1].Agent.Name != "subagent" {
-		t.Errorf("empty description: name %q, want %q", rows[1].Agent.Name, "subagent")
-	}
 }
 
 func TestFitPanes(t *testing.T) {

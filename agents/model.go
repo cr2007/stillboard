@@ -3,7 +3,6 @@ package agents
 import (
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -220,19 +219,16 @@ func Build(list []Agent, now time.Time) Model {
 	return m
 }
 
-// subs gives a child row agent for each running subagent of a, oldest first. These agents are display only:
-// Build does not count them, and they give no overlay and no Last.
+// subs gives a child row agent for each running subagent of a, oldest first, named by its masked description
+// (the board names a blank one). These agents are display only: Build does not count them, and they give no
+// overlay and no Last.
 func subs(a Agent) []Agent {
 	var out []Agent
 	for _, s := range a.SubagentList {
 		if s.State != "running" {
 			continue
 		}
-		name := Mask(s.Description)
-		if strings.TrimSpace(name) == "" {
-			name = "subagent"
-		}
-		out = append(out, Agent{Window: a.Window + "/" + s.ID, Name: name, State: "working", StateAt: s.StartedAt,
+		out = append(out, Agent{Window: a.Window + "/" + s.ID, Name: Mask(s.Description), State: "working", StateAt: s.StartedAt,
 			Root: &Ref{Window: a.Window}, Sub: true})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return less(out[i], out[j]) })

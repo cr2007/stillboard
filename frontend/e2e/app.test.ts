@@ -642,6 +642,17 @@ test("a failed save: the control goes back, the error stays, and the next change
   await agents.click();
   await only.page.getByRole("button", { name: "Retry" }).click();
   await eventually(async () => expect([(await markOf(only.page, "view-list")).text, await agents.isChecked()]).toEqual(["Saved. Agents is on: one view must be on.", true]));
+  // Step 6: Retry saves the number in the unit in which the person typed it, also when the unit is another one now.
+  const wait = await pane(only.page, "Display");
+  await wait.getByRole("radio", { name: "minutes" }).click({ force: true });
+  await only.page.locator("#gap-s").fill("2");
+  await only.page.evaluate(() => (window as unknown as Fake).fake.failNextSave("write config.json: disk quota exceeded"));
+  await only.page.keyboard.press("Tab");
+  await wait.getByRole("button", { name: "Retry" }).waitFor();
+  await wait.getByRole("radio", { name: "seconds" }).click({ force: true });
+  await wait.getByRole("button", { name: "Retry" }).click();
+  await wait.locator(".tag").getByText("Saved", { exact: true }).waitFor();
+  expect(await fileGap(only.page)).toBe(120);
   await only.ctx.close();
 });
 

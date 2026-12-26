@@ -534,9 +534,12 @@ for (const r of gapUnits)
     gapShow(secs); // the same time in the new unit: nothing to save, but the number in the field is another one
     say(`The wait is ${gapIn.value} ${r.labels![0]!.textContent}`);
   });
-on("#gap-s", (c, el) => {
-  gapPicked = true; // the typed number is in this unit: no later draw changes the unit
-  c.display.refresh_gap_s = Math.round(el.valueAsNumber * gapUnit());
+gapIn.addEventListener("change", () => {
+  const secs = Math.round(gapIn.valueAsNumber * gapUnit()); // the unit of now: a Retry can come after a new unit
+  save(gapIn, (c) => {
+    gapPicked = true; // the typed number is in this unit: no later draw changes the unit
+    c.display.refresh_gap_s = secs;
+  });
 });
 on("#full-after", (c, el) => (c.display.full_after = el.valueAsNumber));
 on("#mask", (c, el) => (c.board.mask_secrets = el.checked));

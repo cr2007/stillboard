@@ -788,6 +788,8 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   expect(cut).toBeLessThanOrEqual(0);
   const panel = (await page.locator(".panel").boundingBox())!, side = (await page.locator(".side").boundingBox())!;
   expect(side.x + side.width <= panel.x || side.x >= panel.x + panel.width).toBe(true); // the settings beside the preview, not under it
+  // a low battery has its mark, and an old reading its age
+  expect(await page.locator("#st-batt").textContent()).toBe("4% Low 3.31 V, 7 h ago");
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   expect(await page.getByRole("button", { name: /^Send/ }).isVisible()).toBe(true);

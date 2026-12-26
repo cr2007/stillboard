@@ -45,9 +45,10 @@ func LoadSize(path string) Size {
 
 // valid reports a width and height of 1 to 4000 px, a rotation of 0, 90, 180 or 270, and a known scheme.
 func (s Size) valid() bool {
-	return s.Width >= 1 && s.Width <= 4000 && s.Height >= 1 && s.Height <= 4000 &&
-		s.Rotation >= 0 && s.Rotation < 360 && s.Rotation%90 == 0 &&
-		s.Scheme >= 0 && s.Scheme <= 255 && config.ColorScheme(s.Scheme).Valid()
+	sizeFits := s.Width >= 1 && s.Width <= 4000 && s.Height >= 1 && s.Height <= 4000
+	rightAngle := s.Rotation >= 0 && s.Rotation < 360 && s.Rotation%90 == 0
+	knownScheme := s.Scheme >= 0 && s.Scheme <= 255 && config.ColorScheme(s.Scheme).Valid()
+	return sizeFits && rightAngle && knownScheme
 }
 
 // cache is display.json: the size and the sleep times of the panel.
@@ -82,7 +83,7 @@ func SaveSize(path string, s Size, sleep, hold time.Duration) error {
 
 // Frame is one board frame, ready for the panel.
 type Frame struct {
-	Data   []byte
+	Data   []byte          // Idx in the byte format of the panel
 	Idx    *image.Paletted // in panel orientation; compare frames by Idx
 	Canvas *image.Paletted // as painted: the orientation that the person sees on the desk
 }
@@ -106,12 +107,12 @@ func Prepare(img image.Image, s Size) (Frame, error) {
 	return Frame{Data: data, Idx: idx}, nil
 }
 
-// SendOptions are the arguments of Link.Send.
+// SendOptions are the arguments of [Link.Send].
 type SendOptions struct {
 	Mode      string // "per_update" or "held"
-	Full      bool
-	Chirp     bool
-	FullAfter int
+	Full      bool   // a full refresh, not a partial one
+	Chirp     bool   // play the chirp after the frame
+	FullAfter int    // the most partial refreshes in a row before a full one; 0: no limit
 }
 
 // Sent is the result of Link.Send.

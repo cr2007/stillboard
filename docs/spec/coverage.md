@@ -50,7 +50,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Failed try can still show its frame (lost ack) | loop.send | TestSpecFailedTryThenRevert | Loop_lostack Converge | both |
 | Another program holds the device lock | Link.connect | TestBusy, TestBusyKeepsState | none | test |
 | Device lock folder fails | Link.connect | TestLockFolderFails | none | test |
-| Another display answers | Link.connect | TestOtherDisplayClosed, TestReconnectKeepsTheDisplay | none | test |
+| Another display answers | Link.connect | TestReconnectKeepsTheDisplay | none | test |
 | Display says unclaimed but a key file exists | display.refused | TestRefused | none | test |
 | Failed connect pins an address (open or config read) | Link.connect | TestNoPinOnFailedConnect | none | test |
 | First connect finds a display with no key file while other keys exist | Link.connect | TestFirstConnectKeyRule | none | test |
@@ -73,7 +73,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Volume config write or restart fails | Link.SetVolume | none | none | gap |
 | Upload hangs at a quit (the library ignores ctx) | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Upload or connect hangs while the app runs | loop.send, Link.Send | none | none | gap |
-| Address or name leaks in an error | Link.scrub | TestScrub, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
+| Address or name leaks in an error | display.Scrub | TestScrub, TestScrubForms, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
 
 ## Send loop and timing
 
@@ -94,7 +94,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Wall clock step in the send loop (gap, tick, hold) | loop.pass, loop.wake | none | none | gap |
 | Burst of events during a send | loop.Run | TestBurst, TestCommandsJoin, TestButtonsJoin | none | test |
 | Overlay hold, open and close | agents.needsInput, loop.wake | TestNextHold, TestAnswerInHold, TestOverlay | Loop HoldKept, OverlayFollows | both |
-| Chirp once for each wait, with a gap | Chirps.Decide | TestChirpOnce, TestChirpGap, TestChirpProp, TestChirpUnknownStart | none | test |
+| Chirp once for each wait, with a gap | Chirps.Decide | TestChirpGap, TestChirpProp, TestChirpUnknownStart | none | test |
 | Full or partial refresh rule | Policy.Full, display.Changed | TestFull, TestChanged, TestFullInvalidates | none | test |
 | Battery reading stale or in a voltage sag | Battery.Take, loop.advertBattery | TestTake, TestAdvertBattery, TestSendWithNoBatteryReading, TestChemistryNeedsAdvert | none | test |
 | Command runs after a quit | loop.command | TestHookNoCommandAfterQuit | none | test |
@@ -108,13 +108,13 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| Phantom action from an old advert | Tracker.Feed | TestOldByteIsIgnored, TestStaleReplayAtScanStart, TestTwoStaleAdvertsInARow, TestProtocolOldPressByte, TestProtocolOldBaseline, TestProtocolOldRelease | Buttons NoPhantom | both |
-| Advert 5 or more publishes old (known limit) | Tracker.Feed | none (TestProtocolAdvertFivePublishesOld skips) | Buttons_pt2mr_old NoPhantom (shows the fault) | model |
+| Phantom action from an old advert | Tracker.Feed | TestOldByteIsIgnored, TestStaleReplayAtScanStart, TestTwoStaleAdvertsInARow, TestProtocolOldPressByte, TestProtocolOldRelease | Buttons NoPhantom | both |
+| Advert 5 or more publishes old (known limit) | Tracker.Feed | none (known limit) | Buttons_pt2mr_old NoPhantom (shows the fault) | model |
 | Lost press | Tracker.Feed | TestCountJumpGivesEachPress, TestLiveScanReleasesOnly, TestProtocolFirstRelease | Buttons PressActs, ReleaseActs | both |
 | Press before the start acts | Tracker.Feed | TestNoActionOnFirstReport, TestCachedAdvertIsNoBaseline | Buttons_pt2mr NoPhantom (Buttons_pt2m shows the fault) | both |
-| Count wrap at 16 | Tracker.Feed | TestCountWrapsAround | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
+| Count wrap at 16 | Tracker.Feed | TestWakeGuardKeepsWrap | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
 | Count step of 5 to 15 | Tracker.Feed | TestStepLimit, TestCountJumpOverMaxGivesOne, TestUnknownButtonHighCount | Lean Buttons press_each, press_burst, press_old | both |
-| Panel restart gives a duplicate action | Tracker.Feed | TestRestartGivesNoFalseAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
+| Panel restart gives a duplicate action | Tracker.Feed | TestWakeZeroGivesNoAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
 | Deep sleep restarts the press counts | Tracker.Feed | TestWakeClickAfterHigherCount, TestWakeClickSeenByRelease, TestWakeZeroGivesNoAction, TestPropertyPressesAcrossSleeps, FuzzPressesAcrossSleeps | none | test |
 | Contact bounce | Tracker.Feed | TestDebounceIsPerButton, TestDebounceEdge | none | test |
 | Button bytes of the device config (two blocks, ladder) | Link.connect, Tracker.Feed | TestInputsTwoBytes, TestInputsLadder, TestButtonInputs | none | test |

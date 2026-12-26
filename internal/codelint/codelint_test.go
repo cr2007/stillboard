@@ -16,9 +16,8 @@ import (
 )
 
 const (
-	docLines  = 3  // the most lines of a function doc
-	shortFunc = 6  // a function of more lines needs a doc
-	longFunc  = 40 // a function of more lines needs step labels
+	docLines = 3  // the most lines of a function doc
+	longFunc = 40 // a function of more lines needs step labels
 )
 
 var (
@@ -43,9 +42,9 @@ func tracked(t *testing.T) (string, []string) {
 	return dir, strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
 }
 
-// TestFuncDocs checks each function of the app code: a doc on each exported function and on each function of more
-// than shortFunc lines, a doc that starts with the name and has at most docLines lines, and step labels in order.
-func TestFuncDocs(t *testing.T) {
+// TestDocs checks the app code: a doc on each function but init and on each exported type, const and var, a function
+// doc that starts with the name and has at most docLines lines, and step labels in order.
+func TestDocs(t *testing.T) {
 	dir, files := tracked(t)
 	for _, f := range files {
 		if !strings.HasSuffix(f, ".go") || strings.HasSuffix(f, "_test.go") || strings.Contains(f, "testdata/") {
@@ -60,24 +59,52 @@ func TestFuncDocs(t *testing.T) {
 			continue
 		}
 		for _, d := range file.Decls {
+			if gd, ok := d.(*ast.GenDecl); ok {
+				checkDeclDocs(t, fmt.Sprintf("%s:%d", f, fset.Position(gd.Pos()).Line), gd)
+				continue
+			}
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok || fd.Body == nil {
 				continue
 			}
 			at := fmt.Sprintf("%s:%d %s", f, fset.Position(fd.Pos()).Line, fd.Name.Name)
 			lines := fset.Position(fd.End()).Line - fset.Position(fd.Pos()).Line + 1
-			checkDoc(t, at, fd, lines)
+			checkDoc(t, at, fd)
 			checkSteps(t, at, file, fd, lines)
 		}
 	}
 }
 
+// checkDeclDocs reports an exported type, const or var of gd with no comment. The doc of a block counts.
+func checkDeclDocs(t *testing.T, at string, gd *ast.GenDecl) {
+	t.Helper()
+	if gd.Doc != nil {
+		return
+	}
+	for _, spec := range gd.Specs {
+		var names []*ast.Ident
+		var doc, line *ast.CommentGroup
+		switch s := spec.(type) {
+		case *ast.TypeSpec:
+			names, doc, line = []*ast.Ident{s.Name}, s.Doc, s.Comment
+		case *ast.ValueSpec:
+			names, doc, line = s.Names, s.Doc, s.Comment
+		}
+		for _, n := range names {
+			undocumented := doc == nil && line == nil
+			if n.IsExported() && undocumented {
+				t.Errorf("%s %s: no doc", at, n.Name)
+			}
+		}
+	}
+}
+
 // checkDoc reports a missing, misnamed or long doc of fd.
-func checkDoc(t *testing.T, at string, fd *ast.FuncDecl, lines int) {
+func checkDoc(t *testing.T, at string, fd *ast.FuncDecl) {
 	t.Helper()
 	switch {
 	case fd.Doc == nil:
-		if fd.Name.IsExported() || lines > shortFunc {
+		if fd.Name.Name != "init" {
 			t.Errorf("%s: no doc; write 1 to %d lines that start with %q", at, docLines, fd.Name.Name)
 		}
 	case !strings.HasPrefix(fd.Doc.Text(), fd.Name.Name+" "):

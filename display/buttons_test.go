@@ -129,7 +129,7 @@ func TestConnectFromScan(t *testing.T) {
 }
 
 // After the first connect, a connect with a stale report asks ble.Open for the saved display only, and refuses another
-// display that answers: it gets no frame and does not replace the saved address.
+// display that answers: it gets no frame, is closed and does not replace the saved address.
 func TestReconnectKeepsTheDisplay(t *testing.T) {
 	l, d, _ := linkKnown(t)
 	l.stopScan()
@@ -143,13 +143,15 @@ func TestReconnectKeepsTheDisplay(t *testing.T) {
 	l.stopScan()
 	l.foundAt = time.Time{}
 	d.found.Address = "11:22:33:44:55:66"
-	updates := slices.Index(d.calls, "update")
 	before := len(d.calls)
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil || !strings.Contains(err.Error(), "another display") {
 		t.Fatalf("send to another display: %v", err)
 	}
-	if slices.Contains(d.calls[before:], "update") || updates < 0 {
+	if slices.Contains(d.calls[before:], "update") {
 		t.Fatalf("the other display got a frame: %v", d.calls[before:])
+	}
+	if !slices.Contains(d.calls[before:], "close") {
+		t.Fatalf("calls %v, want a close of the other display", d.calls[before:])
 	}
 	if l.Address() != linkAddr {
 		t.Fatalf("address %q, want the saved one", l.Address())

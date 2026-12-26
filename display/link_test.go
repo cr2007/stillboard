@@ -30,6 +30,7 @@ type linkFake struct {
 	cfgErr     error
 	updateErrs []error // returned by Update in order; nil means success
 	buzzErr    error
+	closeErr   error
 
 	opens   int
 	targets []string // the target of each open
@@ -75,7 +76,7 @@ func (d *linkFake) Config() (*config.Config, error) {
 	return config.Parse(d.cfg, false)
 }
 func (d *linkFake) BytesSent() uint64 { return d.bytes }
-func (d *linkFake) Close() error      { d.calls = append(d.calls, "close"); return nil }
+func (d *linkFake) Close() error      { d.calls = append(d.calls, "close"); return d.closeErr }
 
 // SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
 func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
@@ -389,16 +390,21 @@ func TestScrub(t *testing.T) {
 		t.Errorf("update error = %v, want the address and the name as <display>", err)
 	}
 
-	for _, s := range []string{
-		"read /org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF/service0010: not connected",
-		"device aa-bb-cc-dd-ee-ff lost",
-	} {
-		if got := l.scrub(errors.New(s)).Error(); strings.Contains(strings.ToUpper(got), "AA") || !strings.Contains(got, "<display>") {
-			t.Errorf("scrub(%q) = %q", s, got)
-		}
-	}
 	if l.scrub(nil) != nil {
 		t.Error("scrub(nil) is not nil")
+	}
+}
+
+// The error of the close of a held link holds the D-Bus path, so Close scrubs it.
+func TestCloseErrorScrubbed(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.found.Address = linkAddr
+	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != nil {
+		t.Fatal(err)
+	}
+	d.closeErr = errors.New("disconnect " + linkAddr + ": failed")
+	if err := l.Close(); err == nil || strings.Contains(err.Error(), "AA:BB") || !strings.Contains(err.Error(), "<display>") {
+		t.Fatalf("Close = %v, want the address as <display>", err)
 	}
 }
 
@@ -598,16 +604,16 @@ func TestScrubName(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{
 		{"Board", "write Board failed", "write <display> failed"},
 		{"Board", "write board failed", "write <display> failed"},
-		{"Board", "the Dashboard is gone", "the Dashboard is gone"},
+		{"Board", "the Dashboard is gone", "the Dash<display> is gone"},
 		{"Board", "key AABBCCDDEEFF.key missing", "key <display>.key missing"},
-		{"Board", "xBoard", "xBoard"},
-		{"Board", "Dashboard", "Dashboard"},
+		{"Board", "xBoard", "x<display>"},
+		{"Board", "Dashboard", "Dash<display>"},
 		{"Board", "Board Board", "<display> <display>"},
 		{"Disp+", "dev Disp+ gone", "dev <display> gone"},
 		{"(Desk)", "dev (Desk) gone", "dev <display> gone"},
 		{"\u00c9co1", "\u00c9co1 gone", "<display> gone"},
 		{"000\x83", "dev 000\x83 gone", "dev <display> gone"}, // the advert name is raw bytes: invalid UTF-8 must not panic
-		{"Tag", "a Tag here", "a Tag here"},                   // under 4 characters: often a common word, not scrubbed
+		{"Tag", "a Tag here", "a <display> here"},
 	} {
 		l.name = c.name
 		if got := l.scrub(errors.New(c.in)).Error(); got != c.want {
@@ -779,4 +785,44 @@ func TestRefused(t *testing.T) {
 	if err := refused(other); err != other {
 		t.Errorf("other: %v", err)
 	}
+}
+
+// A link that is lost twice gets one retry only: Send gives the error after two updates.
+func TestLostLinkTwice(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	d.updateErrs = []error{opendisplay.ErrDisconnected, opendisplay.ErrSessionLost}
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil {
+		t.Fatal("Send = nil, want the error of the retry")
+	}
+	if n := d.count("update"); n != 2 || d.opens != 2 {
+		t.Fatalf("%d updates, %d opens, want 2 and 2; calls %v", n, d.opens, d.calls)
+	}
+	linkLockFree(t, lockPath)
+}
+
+// A chirp with no display gives the connect error and plays nothing.
+func TestChirpNoDisplay(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.openErr = errors.New("no display")
+	if err := l.Chirp(t.Context()); err == nil || d.count("buzzer") != 0 {
+		t.Fatalf("Chirp = %v, calls %v; want the error and no buzzer", err, d.calls)
+	}
+}
+
+// One rule for the device lock, also for cmd/buttontest: a held lock is ErrInUse, and no path is no lock (Windows).
+func TestTryLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device.lock")
+	unlock, err := TryLock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	if _, err := TryLock(path); !errors.Is(err, ErrInUse) {
+		t.Fatalf("held lock: %v, want ErrInUse", err)
+	}
+	none, err := TryLock("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	none()
 }

@@ -1,4 +1,4 @@
-// Command buttontest is the live test of phase 5 (docs/superpowers/specs/2026-12-08-stillboard-buttons.md).
+// Command buttontest is a manual test of the display buttons (docs/superpowers/specs/2026-12-08-stillboard-buttons.md).
 // It takes the device lock, scans the adverts of the display, can hold a link at the same time, and prints
 // each change of the button data with a time. It never prints the address or the name of the display.
 // Run it by hand only, with stillboard stopped: it uses the display.
@@ -12,16 +12,14 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"regexp"
-	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	opendisplay "github.com/cr2007/go-opendisplay"
 	"github.com/cr2007/go-opendisplay/advert"
 	"github.com/cr2007/go-opendisplay/devicelock"
 	"github.com/cr2007/go-opendisplay/transport/ble"
+	"github.com/cr2007/stillboard/display"
 )
 
 // linkFor is the link time of one per-update cycle: about one send (connect 14 to 26 s, refresh 5 to 22 s).
@@ -47,16 +45,14 @@ func run(dur time.Duration, hold bool, cycle, poll time.Duration) error {
 	if hold && cycle > 0 {
 		return errors.New("give -hold or -cycle, not both")
 	}
-	if path := devicelock.Path(); path != "" {
-		unlock, err := devicelock.Try(path)
-		if errors.Is(err, devicelock.ErrBusy) {
-			return errors.New("the display is in use by another program: quit stillboard first")
-		}
-		if err != nil {
-			return err
-		}
-		defer unlock()
+	unlock, err := display.TryLock(devicelock.Path())
+	if errors.Is(err, display.ErrInUse) {
+		return fmt.Errorf("%w: quit stillboard first", err)
 	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	// Step 2: run the test until dur ends or Ctrl-C.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -66,7 +62,7 @@ func run(dur time.Duration, hold bool, cycle, poll time.Duration) error {
 	p := newPrinter(os.Stdout)
 	p.note(fmt.Sprintf("start: %s, hold %t, cycle %s, link read every %s. Ctrl-C stops.", dur, hold, cycle, poll))
 	go p.status(ctx, 10*time.Second)
-	err := p.run(ctx, hold, cycle, poll)
+	err = p.run(ctx, hold, cycle, poll)
 	if ctx.Err() != nil {
 		err = nil // the end of the run, not a failure
 	}
@@ -129,9 +125,12 @@ func (p *printer) run(ctx context.Context, hold bool, cycle, poll time.Duration)
 		}
 		p.note("link: open")
 		// Step 2: read over the link until it ends. A held link scans at the same time.
-		lctx, lcancel := context.WithTimeout(ctx, linkFor)
+		var lctx context.Context
+		var lcancel context.CancelFunc
 		if hold {
 			lctx, lcancel = context.WithCancel(ctx)
+		} else {
+			lctx, lcancel = context.WithTimeout(ctx, linkFor)
 		}
 		done := make(chan struct{})
 		go func() { p.poll(lctx, dev, poll); close(done) }()
@@ -278,20 +277,7 @@ func (p *printer) line(at time.Time, src, s string) {
 	fmt.Fprintf(p.w, "%s  %-6s  %s\n", at.Format("15:04:05.000"), src, p.scrub(s))
 }
 
-// macLike is a MAC address with separators, or 12 hex digits in a row (the key file name).
-var macLike = regexp.MustCompile(`(?i)([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}|[0-9a-f]{12}`)
-
 // scrub gives s with the name, the address of the display and every MAC address as "<display>". Hold p.mu.
 func (p *printer) scrub(s string) string {
-	// ble.Redact hides the address in a form that is no MAC, as the UUID of macOS; the rules below hide more
-	s = ble.Redact(errors.New(s), ble.Found{Address: p.addr}).Error()
-	if p.name != "" {
-		// invalid bytes of the name can join a byte next to them into one rune, which the pattern misses: a raw copy first
-		if !utf8.ValidString(p.name) {
-			s = strings.ReplaceAll(s, p.name, "<display>")
-		}
-		// the advert name is raw bytes: each invalid byte goes as U+FFFD, which matches that byte in s
-		s = regexp.MustCompile("(?i)"+regexp.QuoteMeta(string([]rune(p.name)))).ReplaceAllLiteralString(s, "<display>")
-	}
-	return macLike.ReplaceAllLiteralString(s, "<display>")
+	return display.Scrub(errors.New(s), p.addr, p.name).Error()
 }

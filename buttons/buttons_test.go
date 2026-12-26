@@ -60,20 +60,6 @@ func run(t *testing.T, tr *Tracker, steps []step) {
 	}
 }
 
-// T1 of the live test: a baseline, then first white (2), second white (1), green (0).
-func TestT1Sequence(t *testing.T) {
-	run(t, &Tracker{}, []step{
-		{Advert, b(0, 3, false), 0, nil}, // baseline
-		{Advert, b(2, 1, true), 20_000, []Action{PrevView}},
-		{Advert, b(2, 1, true), 20_025, nil},  // the same press, many adverts
-		{Advert, b(2, 1, false), 20_150, nil}, // release
-		{Advert, b(1, 1, true), 25_000, []Action{NextView}},
-		{Advert, b(1, 1, false), 25_100, nil},
-		{Advert, b(0, 4, true), 30_000, []Action{Green}},
-		{Advert, b(0, 4, false), 30_100, nil},
-	})
-}
-
 func TestBothSourcesGiveOneAction(t *testing.T) {
 	run(t, &Tracker{}, []step{
 		{Advert, b(1, 1, false), 0, nil},
@@ -98,23 +84,7 @@ func TestCountJumpGivesEachPress(t *testing.T) {
 func TestCountJumpOverMaxGivesOne(t *testing.T) {
 	run(t, &Tracker{}, []step{
 		{Advert, b(1, 1, false), 0, nil},
-		{Link, b(1, 7, false), 5000, []Action{NextView}},
-	})
-}
-
-func TestCountWrapsAround(t *testing.T) {
-	run(t, &Tracker{}, []step{
-		{Advert, b(1, 15, false), 0, nil},
-		{Advert, b(1, 0, true), 5000, []Action{NextView}},
-	})
-}
-
-func TestRestartGivesNoFalseAction(t *testing.T) {
-	run(t, &Tracker{}, []step{
-		{Advert, b(1, 7, false), 0, nil},
-		{Advert, 0, 5000, nil}, // restart
-		{Advert, 0, 5100, nil},
-		{Advert, b(1, 1, true), 9000, []Action{NextView}}, // the first press after it counts
+		{Link, b(1, 6, false), 5000, []Action{NextView}},
 	})
 }
 

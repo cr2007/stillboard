@@ -81,7 +81,7 @@ func (g *Guard) Done() {
 	}
 }
 
-// Deps are the parts that tests replace.
+// Deps are the lock, the send, the clock and the times that [Watch] uses. Tests replace them.
 type Deps struct {
 	Lock    func() (release func(), err error) // the instance lock, with no wait
 	Send    func(at time.Time) error           // the stop frame with the time at

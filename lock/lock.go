@@ -32,7 +32,7 @@ func Holder(path string) string {
 	return string(b)
 }
 
-// InstancePath is the lock that lets one of run and app drive the display.
+// InstancePath gives the path of the lock that lets one of run and app drive the display.
 func InstancePath() (string, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {

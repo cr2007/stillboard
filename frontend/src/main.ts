@@ -287,7 +287,7 @@ function onStatus(s: Status) {
   buttons();
   if (back) say("Display connected");
   if (moved) viewMoved(s.View);
-  showFrame(s.Frame, fault);
+  showFrame(s.Frame, lost);
   void settingsStatus(s);
 }
 

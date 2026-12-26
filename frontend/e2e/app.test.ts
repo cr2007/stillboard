@@ -1095,6 +1095,8 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
   await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "connecting" }));
   await eventually(async () => expect(await retry.isHidden()).toBe(true));
+  // the try does not know yet what the display shows: the head and the image stay those of a lost display
+  expect([await page.locator("#panel-head").textContent(), await page.locator("#frame").getAttribute("aria-label")]).toEqual(["Last sent frame", "The last sent frame"]);
   await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "not_found" }));
   await retry.waitFor();
   expect(await heard()).toEqual([]);

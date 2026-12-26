@@ -175,6 +175,9 @@ test("send now: the button is busy until the result, and a press that the loop n
   await send.click();
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBe("true"));
   expect({ atRest, full: await says("Full refresh", /wait until this ends/), chirp: await says("Test chirp", /wait until this ends/) }).toEqual({ atRest: 1, full: 1, chirp: 1 });
+  // the seconds show, but they are not in the name: a screen reader would read the focused button again each second
+  await eventually(async () => expect(await send.textContent()).toBe("Sending 1 s"));
+  expect(await page.getByRole("button", { name: "Sending", exact: true }).count()).toBe(1);
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBeNull(), 10_000);
   // each action button asks for its own service: the refresh kind and the time tell them apart
   const how = page.locator("#meta-how");

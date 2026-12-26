@@ -123,11 +123,11 @@ new ResizeObserver(alertBox).observe($("#alert-text"));
 type Press = "send" | "full" | "chirp"; // an action with a button
 type Act = Press | "volume";
 /** Btn is the button of an action, its label, its label while it runs, and its call. */
-type Btn = [HTMLButtonElement, string, (s: number) => string, () => Promise<unknown>];
+type Btn = [HTMLButtonElement, string, string, () => Promise<unknown>];
 const BTN: Record<Press, Btn> & { volume?: Btn } = {
-  send: [$("#send"), "Send now", (s) => `Sending ${s} s`, Service.sendNow],
-  full: [$("#full"), "Full refresh", () => "Refreshing", Service.fullRefresh],
-  chirp: [$("#chirp"), "Test chirp", () => "Chirping", Service.testChirp],
+  send: [$("#send"), "Send now", "Sending", Service.sendNow],
+  full: [$("#full"), "Full refresh", "Refreshing", Service.fullRefresh],
+  chirp: [$("#chirp"), "Test chirp", "Chirping", Service.testChirp],
 };
 let running: Act | "" = ""; // the action that runs, from Status.Busy or a press in this window
 let taken = false; // the loop took the action
@@ -141,7 +141,7 @@ function label(a: Act, text: string) {
   BTN[a]?.[0].querySelector(".btn__label")!.replaceChildren(text);
 }
 
-/** start marks action `a` as running: its button counts the seconds and the other buttons lock. */
+/** start marks action `a` as running: Send now counts the seconds and the other buttons lock. */
 function start(a: Act) {
   const old = running && running !== a ? BTN[running] : undefined; // an action from the tray replaces the old one
   if (old) {
@@ -154,9 +154,16 @@ function start(a: Act) {
   const b = BTN[a];
   if (b) {
     b[0].dataset.state = "";
-    const show = () => label(a, b[2](Math.floor((performance.now() - t0) / 1000)));
-    show();
-    tick = window.setInterval(show, 250);
+    label(a, b[2]);
+    if (a === "send") {
+      // the seconds are not in the name: a screen reader would read the focused button again each second
+      const secs = document.createElement("span");
+      secs.setAttribute("aria-hidden", "true");
+      const show = () => (secs.textContent = ` ${Math.floor((performance.now() - t0) / 1000)} s`);
+      show();
+      b[0].querySelector(".btn__label")!.append(secs);
+      tick = window.setInterval(show, 250);
+    }
   }
   buttons();
 }

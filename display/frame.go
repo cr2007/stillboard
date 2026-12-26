@@ -45,9 +45,10 @@ func LoadSize(path string) Size {
 
 // valid reports a width and height of 1 to 4000 px, a rotation of 0, 90, 180 or 270, and a known scheme.
 func (s Size) valid() bool {
-	return s.Width >= 1 && s.Width <= 4000 && s.Height >= 1 && s.Height <= 4000 &&
-		s.Rotation >= 0 && s.Rotation < 360 && s.Rotation%90 == 0 &&
-		s.Scheme >= 0 && s.Scheme <= 255 && config.ColorScheme(s.Scheme).Valid()
+	sizeFits := s.Width >= 1 && s.Width <= 4000 && s.Height >= 1 && s.Height <= 4000
+	rightAngle := s.Rotation >= 0 && s.Rotation < 360 && s.Rotation%90 == 0
+	knownScheme := s.Scheme >= 0 && s.Scheme <= 255 && config.ColorScheme(s.Scheme).Valid()
+	return sizeFits && rightAngle && knownScheme
 }
 
 // cache is display.json: the size and the sleep times of the panel.

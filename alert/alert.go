@@ -26,7 +26,8 @@ func (c *Chirps) Decide(r Rule, overlay *agents.Agent, open map[string]bool, now
 	// Step 1: drop the unknown-start entries of waits that ended.
 	// An unknown-start entry lives while its window is the overlay or still needs input.
 	for w, at := range c.seen {
-		if at == 0 && !open[w] && (overlay == nil || w != overlay.Window) {
+		waitEnded := !open[w] && (overlay == nil || w != overlay.Window)
+		if at == 0 && waitEnded {
 			delete(c.seen, w)
 		}
 	}
@@ -47,7 +48,8 @@ func (c *Chirps) Decide(r Rule, overlay *agents.Agent, open map[string]bool, now
 	}
 	c.seen[overlay.Window] = overlay.StateAt
 	// Step 3: chirp when the rule is on and the gap since the last chirp passed.
-	if !r.On || (!c.last.IsZero() && now.Sub(c.last) < r.Gap) {
+	tooSoon := !c.last.IsZero() && now.Sub(c.last) < r.Gap
+	if !r.On || tooSoon {
 		return false
 	}
 	c.last = now

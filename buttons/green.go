@@ -13,7 +13,8 @@ func GreenTarget(m agents.Model, last string) (agents.Agent, bool) {
 	// Real panes in NEEDS YOU that are not limit_reached need the person. The search starts after last and wraps round.
 	var c []agents.Agent
 	for _, r := range m.Rows {
-		if r.Word == agents.NeedsYou && !r.Agent.Sub && r.Agent.State != "limit_reached" {
+		needsPerson := r.Word == agents.NeedsYou && !r.Agent.Sub && r.Agent.State != "limit_reached"
+		if needsPerson {
 			c = append(c, r.Agent)
 		}
 	}

@@ -98,7 +98,9 @@ func (t *Tracker) Feed(r Report) []Action {
 			continue
 		}
 		a, ok := m[p.ButtonID]
-		if at, seen := t.acted[key]; !ok || seen && r.At.Sub(at) < Debounce {
+		at, seen := t.acted[key]
+		bounce := seen && r.At.Sub(at) < Debounce
+		if !ok || bounce {
 			continue
 		}
 		t.acted[key] = r.At

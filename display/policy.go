@@ -71,7 +71,10 @@ func Urgent(shown, next agents.Model) bool {
 	if next.Counts[agents.NeedsYou] > shown.Counts[agents.NeedsYou] {
 		return true
 	}
-	return next.Overlay != nil && (shown.Overlay == nil || shown.Overlay.Window != next.Overlay.Window)
+	if next.Overlay == nil {
+		return false
+	}
+	return shown.Overlay == nil || shown.Overlay.Window != next.Overlay.Window
 }
 
 const (
@@ -111,5 +114,6 @@ func (r *Retry) Sent() { *r = Retry{} }
 
 // Ready reports whether a send may start now.
 func (r Retry) Ready(now time.Time) bool {
-	return r.Fails == 0 || (r.Fails < retryTries && !now.Before(r.At))
+	retryDue := r.Fails < retryTries && !now.Before(r.At)
+	return r.Fails == 0 || retryDue
 }

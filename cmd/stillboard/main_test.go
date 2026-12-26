@@ -28,6 +28,7 @@ func TestRenderArgs(t *testing.T) {
 	}{
 		{nil, "-o FILE.png is needed"},
 		{[]string{"-o", "x.png", "-w", "50"}, "100 to 4000"},
+		{[]string{"-o", "x.png", "-h", "4001"}, "100 to 4000"},
 		{[]string{"-o", "x.png", "junk"}, "render: unexpected argument junk"},
 	} {
 		var buf bytes.Buffer

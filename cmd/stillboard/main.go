@@ -74,7 +74,8 @@ func render(args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "-o FILE.png is needed")
 		return 2
 	}
-	if *w < 100 || *w > 4000 || *h < 100 || *h > 4000 {
+	outside := func(v int) bool { return v < 100 || v > 4000 }
+	if outside(*w) || outside(*h) {
 		fmt.Fprintln(stderr, "-w and -h must be 100 to 4000")
 		return 2
 	}

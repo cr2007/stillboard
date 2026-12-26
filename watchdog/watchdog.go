@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/lock"
 )
 
@@ -122,7 +123,7 @@ func Watch(in io.Reader, d Deps) int {
 	}
 	// Step 3: send the stop frame, with new tries until Wait ends.
 	err := d.Send(at)
-	for ; err != nil && time.Until(end) > sendEvery; err = d.Send(at) {
+	for ; err != nil && !errors.Is(err, display.ErrAsleep) && time.Until(end) > sendEvery; err = d.Send(at) {
 		time.Sleep(sendEvery)
 	}
 	if err == nil {

@@ -30,7 +30,7 @@ func TestSpecQuietBoardRetriesAfterRound(t *testing.T) {
 		r.d.err = nil // the display is back
 		r.d.mu.Unlock()
 		r.at(time.Hour)
-		r.wantTimes(t, 0, 60*s, 70*s, 80*s, 80*s+tickEvery)
+		r.wantTimes(t, 0, 60*s, 70*s, 80*s, 80*s+5*time.Minute)
 	})
 }
 

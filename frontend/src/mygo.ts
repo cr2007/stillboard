@@ -43,6 +43,8 @@ export interface Display {
   full_after: number;
   /** a change of more than this share of pixels gets a full refresh */
   full_share: number;
+  /** the minutes between two updates of the times, 5 to 60 */
+  tick_min: number;
 }
 
 /** Frame is one board frame for the preview. */

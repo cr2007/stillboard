@@ -50,9 +50,30 @@ func (s Size) valid() bool {
 		s.Scheme >= 0 && s.Scheme <= 255 && config.ColorScheme(s.Scheme).Valid()
 }
 
-// SaveSize writes s to path.
-func SaveSize(path string, s Size) error {
-	b, err := json.Marshal(s)
+// cache is display.json: the size and the sleep times of the panel.
+type cache struct {
+	Size
+	SleepS int `json:"sleep_s,omitempty"` // power.deep_sleep_time_seconds
+	HoldMs int `json:"hold_ms,omitempty"` // power.sleep_timeout_ms
+}
+
+// LoadSleep reads the deep sleep time and the awake hold in path. A missing or bad file gives 0, 0, and so does each
+// value outside the 16 bits of the device config.
+func LoadSleep(path string) (sleep, hold time.Duration) {
+	var c struct {
+		SleepS uint16 `json:"sleep_s"`
+		HoldMs uint16 `json:"hold_ms"`
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(b, &c) != nil {
+		return 0, 0
+	}
+	return time.Duration(c.SleepS) * time.Second, time.Duration(c.HoldMs) * time.Millisecond
+}
+
+// SaveSize writes s and the sleep times of the panel, 0 for none, to path.
+func SaveSize(path string, s Size, sleep, hold time.Duration) error {
+	b, err := json.Marshal(cache{s, int(sleep / time.Second), int(hold / time.Millisecond)})
 	if err != nil {
 		return err
 	}
@@ -70,6 +91,7 @@ type Frame struct {
 var (
 	ErrNotMono = errors.New("the display is not monochrome; stillboard v1 supports only monochrome displays")
 	ErrSize    = errors.New("the display size changed")
+	ErrAsleep  = errors.New("the panel sleeps; try again after it wakes")
 )
 
 // Prepare checks that img is pure black and white at the canvas size of s and encodes it for the panel.

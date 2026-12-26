@@ -75,7 +75,7 @@ let keySet = scene.keySet ?? false;
 let cfg: Config = complete(scene.config ?? {
   views: [{ name: "agents", on: true }],
   alerts: { chirp: true, gap_min: 5, volume: 10 },
-  display: { mode: "per_update", refresh_gap_s: 30, full_after: 5, full_share: 0.2 },
+  display: { mode: "per_update", refresh_gap_s: 30, full_after: 5, full_share: 0.2, tick_min: 5 },
   board: { mask_secrets: true },
   app: { theme: "system" },
 });
@@ -148,6 +148,7 @@ function parse(c: Config) {
   });
   if (c.display.refresh_gap_s < 0 || c.display.refresh_gap_s > 3600) throw new Error("config: display.refresh_gap_s must be 0 to 3600");
   if (c.display.full_after < 0 || c.display.full_after > 100) throw new Error("config: display.full_after must be 0 to 100");
+  if (c.display.tick_min < 5 || c.display.tick_min > 60) throw new Error("config: display.tick_min must be 5 to 60");
   if (![1, 5, 10].includes(c.alerts.gap_min)) throw new Error("config: alerts.gap_min must be 1, 5 or 10");
   if (!["light", "dark", "system"].includes(c.app.theme)) throw new Error("config: app.theme must be light, dark or system, got \"" + c.app.theme + "\"");
 }

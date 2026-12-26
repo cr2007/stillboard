@@ -121,19 +121,24 @@ func (l *loop) advertBattery(r buttons.Report) {
 }
 
 // poll reads the buttons over a held link, or keeps the scan on. It logs each new error once. A display that went silent
-// must not look connected: its status is "not_found" until it is there again.
-func (l *loop) poll() {
+// must not look connected: its status is "not_found" until it is there again. It reports whether a sleeping panel woke
+// while a frame waits.
+func (l *loop) poll() (woke bool) {
 	err := l.d.Poll()
 	if err != nil && err.Error() != l.btn.pollErr {
 		l.btn.pollErr = err.Error()
 		l.log.Printf("buttons: %v", err)
 	}
 	switch {
-	case errors.Is(err, ble.ErrNotFound) && l.st.Link == "connected":
+	case errors.Is(err, ble.ErrNotFound) && (l.st.Link == "connected" || l.st.Link == "idle"):
 		l.silent, l.st.Link, l.st.Err = true, "not_found", err.Error()
 	case err == nil && l.silent:
 		l.silent, l.st.Link, l.st.Err = false, "connected", ""
 		l.btn.pollErr = "" // the same error can come again: it gets a new log line
 	}
 	l.report()
+	awake := l.d.Awake()
+	woke = awake && !l.awake && l.waiting
+	l.awake = awake
+	return woke
 }

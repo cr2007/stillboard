@@ -18,6 +18,7 @@ CONSTANTS
   MaxChanges = 12
   MaxDrops = 3
   StopTries = 3
+  Panels = {FALSE, TRUE}
   Fix = FALSE
   LostAck = TRUE
 SPECIFICATION WalkSpec

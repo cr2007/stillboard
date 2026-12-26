@@ -37,6 +37,14 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
+| Send to a sleeping panel | Link.connect, Link.Awake | TestSleepGate, TestSleepTime, TestSleepRadioProp | none | test |
+| Sleeping panel costs a try or loses a frame, a chirp or a full refresh | loop.send, loop.poll | TestSleepFrameWaits, TestSleepCountsNoTry, TestSleepKeepsForce, TestSleepWakeNoChange, TestSleepProp | none | test |
+| Start of a run with a sleeping panel | Link.connect, Link.listen, display.LoadSleep | TestSleepFirstConnect, TestSleepCache, TestLoadSleep | none | test |
+| False or missing "not found" for a sleeping panel | Link.silentAfter, loop.poll | TestSleepSilentLimit, TestSilentLimitMissedWake, TestSleepHoldCache, TestSleepRadioProp, TestSleepSilentStatus | none | test |
+| Panel falls asleep between ErrSize and the resend | loop.resend | TestSleepAfterErrSize | none | test |
+| Reconnect or baseline read on a panel that just answered | Link.Send, Link.fresh, Link.Poll | TestSleepReconnects, TestSleepPollReads | none | test |
+| Stop frame for a sleeping panel | loop.stopAt, watchdog.Watch | TestSleepQuit, TestSendStopAsleep, TestCrashAsleepTriesOnce | none | test |
+| Held mode keeps a sleeping panel awake | loop.warnHeld | TestSleepHeldWarning | none | test |
 | Display not found or out of reach | Link.connect, loop.result | TestNotFoundKept, TestRetry; e2e alert | Loop Drop, Converge | both |
 | Link lost during an upload, one reconnect | Link.Send | TestLostLink, TestLostLinkTwice | none | test |
 | Failed try can still show its frame (lost ack) | loop.send | TestSpecFailedTryThenRevert | Loop_lostack Converge | both |
@@ -90,6 +98,10 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Battery reading stale or in a voltage sag | Battery.Take, loop.advertBattery | TestTake, TestAdvertBattery, TestSendWithNoBatteryReading, TestChemistryNeedsAdvert | none | test |
 | Command runs after a quit | loop.command | TestHookNoCommandAfterQuit | none | test |
 | Panic on the loop goroutine or a view runner | loop.Run, views run.loop | TestCrashSendsOnceWithCrashTime (watchdog side) | Loop Crash, Ends | both |
+| Send or stop frame to an asleep panel | Link.connect | TestSleepGate, TestSendStopAsleep | Loop NoSendAsleep | both |
+| Asleep panel costs a try or ends a round | loop.send | TestSleepCountsNoTry, TestSpecWalks | Loop NoTryAsleep, RetryBound; Lean no_try_asleep, retry_bound | both |
+| Frame waits for ever on a sleeping panel | loop.Run | TestSleepFrameWaits, TestSpecWalks | Loop Converge (WakePass) | both |
+| False "not_found" for a sleeping panel | display.SilentAfter | TestSleepSilentLimit, TestSilentRule | Lean silent_covers, missed_window | both |
 
 ## Buttons
 
@@ -102,6 +114,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Count wrap at 16 | Tracker.Feed | TestCountWrapsAround | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
 | Count step of 5 to 15 | Tracker.Feed | TestStepLimit, TestCountJumpOverMaxGivesOne, TestUnknownButtonHighCount | Lean Buttons press_each, press_burst, press_old | both |
 | Panel restart gives a duplicate action | Tracker.Feed | TestRestartGivesNoFalseAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
+| Deep sleep restarts the press counts | Tracker.Feed | TestWakeClickAfterHigherCount, TestWakeClickSeenByRelease, TestWakeZeroGivesNoAction, TestPropertyPressesAcrossSleeps, FuzzPressesAcrossSleeps | none | test |
 | Contact bounce | Tracker.Feed | TestDebounceIsPerButton, TestDebounceEdge | none | test |
 | Button bytes of the device config (two blocks, ladder) | Link.connect, Tracker.Feed | TestInputsTwoBytes, TestInputsLadder, TestButtonInputs | none | test |
 | Tracker keeps the old baseline after an input change | Tracker.Feed | none | none | gap |
@@ -317,4 +330,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-183 rows. 159 rows have a check: 35 both, 120 test, 4 model. 24 rows are gaps.
+196 rows. 172 rows have a check: 39 both, 129 test, 4 model. 24 rows are gaps.

@@ -30,7 +30,7 @@ func FuzzLoadSize(f *testing.F) {
 			t.Fatalf("LoadSize(%q) = %+v", b, s)
 		}
 		q := filepath.Join(dir, "again.json")
-		if err := SaveSize(q, s); err != nil || LoadSize(q) != s {
+		if err := SaveSize(q, s, 0, 0); err != nil || LoadSize(q) != s {
 			t.Fatalf("LoadSize(%q) = %+v; saved and loaded: %+v, %v", b, s, LoadSize(q), err)
 		}
 	})

@@ -35,8 +35,11 @@ const (
 	readTries = 3
 )
 
-// silentFor is how long the display can be silent: it sends a new advert each 60 s.
+// silentFor is how long the display can be silent: it sends a new advert each 60 s. See [SilentAfter].
 const silentFor = 3 * time.Minute
+
+// awakeFor is how long after a fresh advert a sleeping panel still takes a connect.
+const awakeFor = 5 * time.Second
 
 // device is what Link uses of *opendisplay.Device.
 type device interface {
@@ -74,6 +77,9 @@ type Link struct {
 	readAt time.Time // the last of them
 
 	heard atomic.Pointer[time.Time] // the last sign of the display: a connect, an advert or ReadMSD
+	seen  atomic.Pointer[time.Time] // the last proof that a sleeping panel is awake: see Awake
+	sleep time.Duration             // the deep sleep time of the panel, 0 for none; from the config or display.json
+	hold  time.Duration             // how long it stays awake with no link before each sleep
 
 	// The scan goroutine writes these. The other methods read them only after the scan ends (scanDone).
 	scanStop context.CancelFunc
@@ -85,8 +91,12 @@ type Link struct {
 
 // NewLink reads dir/display.json. lockPath "" means no device lock (Windows).
 func NewLink(dir, lockPath string) *Link {
-	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(filepath.Join(dir, "display.json")),
-		scan: ble.Scan, reports: make(chan buttons.Report, 64)}
+	path := filepath.Join(dir, "display.json")
+	l := &Link{dir: dir, lockPath: lockPath, size: LoadSize(path), scan: ble.Scan, reports: make(chan buttons.Report, 64)}
+	l.sleep, l.hold = LoadSleep(path)
+	if l.sleep > 0 {
+		l.hear() // the silent limit runs from the start: a sleeping panel that never wakes must show
+	}
 	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
 		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
 		if err != nil {
@@ -128,20 +138,58 @@ func (l *Link) Buttons() <-chan buttons.Report { return l.reports }
 // button bytes.
 func (l *Link) ButtonInputs() []config.BinaryInputs { return l.inputs }
 
+// Awake reports whether the panel takes a connect now. A panel that does not sleep always does. A sleeping panel
+// does over an open link, or less than [awakeFor] after a fresh advert.
+func (l *Link) Awake() bool {
+	if l.sleep == 0 || l.dev != nil {
+		return true
+	}
+	t := l.seen.Load()
+	return t != nil && time.Since(*t) < awakeFor
+}
+
+// SleepTime is the deep sleep time of the panel, 0 when it does not sleep.
+func (l *Link) SleepTime() time.Duration { return l.sleep }
+
+// sawAwake records that the panel is awake now.
+func (l *Link) sawAwake() {
+	now := time.Now().Round(0) // wall clock: the age must count a suspend
+	l.seen.Store(&now)
+}
+
+// SilentAfter is how long a display can be silent before it is not found: 3 min, but a sleeping panel can miss one
+// wake, so at least 2 x (sleep + hold) and 1 min. spec/lean/Sleep.lean proves this rule.
+func SilentAfter(sleep, hold time.Duration) time.Duration {
+	if sleep == 0 {
+		return silentFor
+	}
+	return max(silentFor, 2*(sleep+hold)+time.Minute)
+}
+
+// silentAfter is [SilentAfter] of the sleep times of the panel.
+func (l *Link) silentAfter() time.Duration { return SilentAfter(l.sleep, l.hold) }
+
 // Poll keeps the buttons read between sends. Call it every 1 s. A held link: it reads the advert data over the
 // link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it keeps the scan
-// on. It gives the scrubbed error of a scan that ended, and [ble.ErrNotFound] after [silentFor] with no advert.
+// on. It gives the scrubbed error of a scan that ended, and [ble.ErrNotFound] after [Link.silentAfter] with no advert.
 func (l *Link) Poll() error {
 	if l.dev == nil {
 		err := l.listen()
-		if t := l.heard.Load(); t != nil && time.Since(*t) > silentFor {
-			err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, errSilent))
+		if t, limit := l.heard.Load(), l.silentAfter(); t != nil && time.Since(*t) > limit {
+			err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, fmt.Errorf("no advert for %d min", limit/time.Minute)))
 		}
 		if err == nil && l.size.Buttons && !l.based && l.addr != "" && l.reads < readTries && time.Since(l.readAt) >= readEvery {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			err = l.fresh(ctx, l.readMSD)
-			l.reads, l.readAt = l.reads+1, time.Now()
+			switch err = l.fresh(ctx, l.readMSD); {
+			case errors.Is(err, ErrAsleep): // no connect ran, so it is not one of the reads
+				err = nil
+			case err == nil:
+				l.sawAwake() // the read took a while: a frame that waits can still follow
+				fallthrough
+			default:
+				l.reads, l.readAt = l.reads+1, time.Now()
+			}
 		}
 		return l.scrub(err)
 	}
@@ -152,8 +200,6 @@ func (l *Link) Poll() error {
 	}
 	return nil
 }
-
-var errSilent = errors.New("no advert for 3 min")
 
 // hear records a sign of the display. The monotonic clock stops in a suspend, so a wake does not look like a silence.
 func (l *Link) hear() {
@@ -188,9 +234,10 @@ func (l *Link) report(src buttons.Source, msd []byte) bool {
 // listen starts the scan when no link is open, a connect found the display and no scan runs. It gives the error
 // of a scan that ended by itself.
 func (l *Link) listen() error {
-	// Step 1: stop when a link is open, no display is known or a scan runs. Take the error of a scan that ended.
+	// Step 1: stop when a link is open, a scan runs, or no display is known and it does not sleep: a sleeping panel
+	// is found by its advert. Take the error of a scan that ended.
 	addr := l.Address()
-	if l.dev != nil || addr == "" {
+	if l.dev != nil || addr == "" && l.sleep == 0 {
 		return nil
 	}
 	var err error
@@ -211,7 +258,9 @@ func (l *Link) listen() error {
 		var last []byte
 		again := false
 		l.scanErr = l.scan(ctx, func(f ble.Found) {
-			if f.Address != addr { // another display
+			otherDisplay := addr != "" && f.Address != addr
+			staleStranger := addr == "" && f.Cached // it must not replace a fresh report of another display
+			if otherDisplay || staleStranger {
 				return
 			}
 			l.found, l.foundAt = f, time.Now().Round(0) // wall clock: the age must count a suspend
@@ -219,6 +268,7 @@ func (l *Link) listen() error {
 				return // BlueZ data from before this scan, of any age: a press tracker must not see it
 			}
 			l.hear()
+			l.sawAwake()
 			// the same data comes again with each RSSI change: give new data twice, because the press tracker
 			// takes its baseline from a report that comes twice (a single report can be a BlueZ cache replay)
 			if !bytes.Equal(f.MSD, last) {
@@ -291,6 +341,9 @@ func (l *Link) SetVolume(ctx context.Context, v int) error {
 
 // fresh runs fn on a new link, then closes it. A held link can be stale, and these actions are rare.
 func (l *Link) fresh(ctx context.Context, fn func() error) (err error) {
+	if l.dev != nil {
+		l.sawAwake() // a held link keeps the panel awake
+	}
 	_ = l.release()
 	defer func() {
 		_ = l.release()
@@ -344,6 +397,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 			break
 		}
 		_ = l.release()
+		l.sawAwake() // it was awake a moment ago: connect again at once
 	}
 	if err != nil {
 		return sent, err
@@ -357,8 +411,12 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 }
 
 // connect takes the device lock, opens the display and reads its config. It fills the battery fields of sent.
-// It connects from the last scan report when that is less than 1 min old, else with ble.Open.
+// It connects from the last scan report when that is less than 1 min old, else with ble.Open. A panel that is not
+// [Link.Awake] gives [ErrAsleep] before the scan stops.
 func (l *Link) connect(ctx context.Context, sent *Sent) error {
+	if !l.Awake() {
+		return ErrAsleep
+	}
 	// Step 1: stop the scan and take the device lock.
 	if err := l.stopScan(); err != nil {
 		return err
@@ -424,6 +482,8 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		sent.Chemistry = int(cfg.Power.CapacityEstimator)
 	}
 	l.inputs = cfg.BinaryInputs
+	oldSleep, oldHold := l.sleep, l.hold
+	l.sleep, l.hold = sleepTimes(cfg.Power)
 	d := cfg.Displays[0] // Capabilities checked that there is one
 	l.upload = opendisplay.UploadOptionsFor(d)
 	l.compress = d.SupportsZlib()
@@ -433,14 +493,26 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if !s.valid() {
 		return fmt.Errorf("the display reports a size of %d x %d px; stillboard supports 1 to 4000 px", s.Width, s.Height)
 	}
-	if s != l.size {
-		l.size = s
-		if s.Scheme == 0 { // a cached colour size would refuse every later start before a connect
-			_ = SaveSize(filepath.Join(l.dir, "display.json"), s) // only a cache: the size in memory is correct
-		}
+	resized := s != l.size
+	l.size = s
+	stale := resized || l.sleep != oldSleep || l.hold != oldHold
+	if stale && s.Scheme == 0 { // a cached colour size would refuse every later start before a connect
+		_ = SaveSize(filepath.Join(l.dir, "display.json"), s, l.sleep, l.hold) // only a cache: the values in memory are correct
+	}
+	if resized {
+		l.sawAwake() // the panel just answered: the frame at the new size follows at once
 		return ErrSize
 	}
 	return nil
+}
+
+// sleepTimes gives the deep sleep time of p and the awake hold before each sleep, 0 and 0 for a panel that does not
+// sleep. The firmware sleeps only on battery power (power_mode 1).
+func sleepTimes(p *config.PowerOption) (sleep, hold time.Duration) {
+	if p == nil || p.PowerMode != 1 || p.DeepSleepTimeSeconds == 0 {
+		return 0, 0
+	}
+	return time.Duration(p.DeepSleepTimeSeconds) * time.Second, time.Duration(p.SleepTimeoutMs) * time.Millisecond
 }
 
 // Close closes a held link, unlocks and stops the scan.

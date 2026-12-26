@@ -40,6 +40,7 @@ type walkState struct {
 	retryLeft, gapLeft, tryLeft, tryAfter, sendLeft, wakeAt int
 	inflight                                                string
 	shownOv, shownWt                                        int
+	sleeps, awake, wakeWait                                 int
 }
 
 // walkDisplay holds each Send until the test gives its result, so an event can come while a frame is in flight.
@@ -50,11 +51,16 @@ type walkDisplay struct {
 	frame    walkFrame // the frame in flight
 	shown    walkFrame // the frame on the panel
 	result   chan string
+	wakeWait bool // the last pass got ErrAsleep
 }
 
-// Send waits for "ok", "size" (the display has another size), "fail" or "lost" (the panel shows the frame, but the
-// answer is lost). It ends with the context too.
+// Send to an asleep panel gives [display.ErrAsleep] at once. Else it waits for "ok", "size" (the display has another
+// size), "fail" or "lost" (the panel shows the frame, but the answer is lost). It ends with the context too.
 func (d *walkDisplay) Send(ctx context.Context, f display.Frame, _ display.SendOptions) (display.Sent, error) {
+	if !d.Awake() {
+		d.wakeWait = true
+		return display.Sent{}, display.ErrAsleep
+	}
 	d.frame = d.label(ctx, f)
 	d.inflight = true
 	defer func() { d.inflight = false }()
@@ -112,7 +118,7 @@ func TestSpecWalks(t *testing.T) {
 		}
 	}
 	for _, k := range []string{"change", "drop", "back", "silent", "poll", "advance", "trigger", "timer", "quit", "stop", "stopped ok",
-		"stopped size", "stopped fail", "end ok", "end size", "end fail", "end lost"} {
+		"stopped size", "stopped fail", "end ok", "end size", "end fail", "end lost", "sleep", "wake", "wakepass", "stopasleep"} {
 		if seen[k] < 5 {
 			t.Errorf("the walks do %q %d times, want 5 or more", k, seen[k])
 		}
@@ -127,6 +133,10 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 	t0, n := time.Now(), 0
 	d := &walkDisplay{result: make(chan string), shown: walkFrame{walkNone, 0, 1, 0}}
 	d.size = walkSizes[steps[0].lsize]
+	d.asleep = steps[0].awake == 0
+	if steps[0].sleeps == 1 {
+		d.sleep = time.Minute
+	}
 	old := t0.Add(-time.Hour).UnixNano()
 	var waitAt int64
 	prev := steps[0]
@@ -139,11 +149,13 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 	}
 	quiet := log.New(io.Discard, "", 0)
 	l := &loop{cfg: &config.File{Path: filepath.Join(t.TempDir(), "config.json")}, list: list, d: d,
-		log: quiet, views: views.NewSet(t.TempDir(), make(chan string, 8), quiet), start: t0}
+		log: quiet, views: views.NewSet(t.TempDir(), make(chan string, 8), quiet), start: t0, awake: d.Awake()}
 	d.l = l
 	var wake time.Time // the timer of Run
 	queued := true     // a trigger waits: it goes before the timer, so the timer has no meaning then
+	woke := false      // the 1 s poll found a wake that no pass used yet
 	pass := func(trig bool) {
+		d.wakeWait = false
 		go func() {
 			now := time.Now()
 			l.start, l.nextTick = now, now.Add(time.Hour) // no 5 min tick in the walks
@@ -173,6 +185,20 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 			}
 			queued = false
 			pass(s.act == "trigger")
+		case "sleep", "wake":
+			d.setAsleep(s.awake == 0)
+		case "wakepass":
+			if !woke {
+				t.Fatalf("walk %d step %d: the model wakes a send, but the poll of the loop found no wake", walk, i+1)
+			}
+			woke = false
+			pass(false)
+		case "stopasleep":
+			stopCtx, end := context.WithTimeout(context.WithoutCancel(ctx), StopWait)
+			defer end()
+			if err := l.stopTry(stopCtx, time.Now()); !errors.Is(err, display.ErrAsleep) {
+				t.Fatalf("walk %d step %d: stop frame to an asleep panel: %v", walk, i+1, err)
+			}
 		case "quit":
 			cancel()
 		case "stop":
@@ -194,6 +220,9 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 			time.Sleep(2) // longer than the sleep in Send
 		}
 		synctest.Wait()
+		if !d.inflight && ctx.Err() == nil { // the 1 s poll of Run goes between the steps of 10 s
+			woke = l.poll() || woke
+		}
 		prev = s
 		seen[kind]++
 		// Step 3: compare the state. After a quit only the panel counts.
@@ -228,7 +257,8 @@ func walkGot(d *walkDisplay, wake time.Time) walkState {
 	s := walkState{shown: d.shown, lsize: 2, everSent: b2i(l.last != nil), waiting: b2i(l.waiting), fails: l.retry.Fails,
 		retryLeft: left(l.retry.At), gapLeft: left(l.lastSent.Add(gap)), tryLeft: left(l.lastTry.Add(gap)),
 		tryAfter: b2i(l.lastTry.After(l.lastSent)), sendLeft: left(l.sendAt), wakeAt: left(wake), inflight: "none",
-		shownOv: b2i(l.shown.Overlay != nil), shownWt: b2i(l.shown.Counts[agents.NeedsYou] > 0)}
+		shownOv: b2i(l.shown.Overlay != nil), shownWt: b2i(l.shown.Counts[agents.NeedsYou] > 0),
+		sleeps: b2i(d.SleepTime() > 0), awake: b2i(d.Awake()), wakeWait: b2i(d.wakeWait)}
 	if d.size == walkSizes[1] {
 		s.lsize = 1
 	}
@@ -288,7 +318,7 @@ func readWalks(t *testing.T) [][]walkState {
 		var s walkState
 		if _, err := fmt.Sscan(sc.Text(), &s.act, &s.ver, &s.waits, &s.waitN, &s.shown[0], &s.shown[1], &s.shown[2],
 			&s.shown[3], &s.lsize, &s.everSent, &s.waiting, &s.fails, &s.retryLeft, &s.gapLeft, &s.tryLeft, &s.tryAfter,
-			&s.sendLeft, &s.wakeAt, &s.inflight, &s.shownOv, &s.shownWt); err != nil {
+			&s.sendLeft, &s.wakeAt, &s.inflight, &s.shownOv, &s.shownWt, &s.sleeps, &s.awake, &s.wakeWait); err != nil {
 			t.Fatalf("%q: %v", sc.Text(), err)
 		}
 		if s.act == "start" {

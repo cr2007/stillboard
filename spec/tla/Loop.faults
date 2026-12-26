@@ -3,7 +3,7 @@
 # RetryBound has no line: after the third try only a trigger makes a pass, and Retry.Ready refuses too, so no single
 # fault gives a fourth try.
 # Fix = FALSE has no line: Loop_noround.cfg checks that fault. A fault that two rules catch has one line: each line
-# costs a whole search. The faults use the constants of Loop_lostack.cfg (scripts/tlc.sh).
+# costs a whole search. The faults use the constants of Loop_asleep.cfg (scripts/tlc.sh): a sleeping panel.
 PROPERTY GapKept	gapLeft' = Gap /\ tryAfter'	gapLeft' = 0 /\ tryAfter'
 PROPERTY GapKept	sinceSend = None THEN 0 ELSE gapLeft	~everSent THEN 0 ELSE gapLeft
 PROPERTY TriesApart	THEN tl ELSE sa0	THEN sa0 ELSE sa0
@@ -26,3 +26,8 @@ PROPERTY StopOnce	shown' = fly /\ phase' = "done"	shown' = fly /\ phase' = phase
 INVARIANT StopShown	inflight' = "stop" /\ fly' = Stop(lsize)	inflight' = "stop" /\ fly' = Paint
 INVARIANT NothingAfterStop	shown' = fly /\ phase' = "done"	shown' = fly /\ phase' = "run"
 PROPERTY Ends	phase = "crashed" /\ inflight = "none"	phase = "crashed" /\ reach /\ inflight = "none"
+PROPERTY Converge	Woken == wakeWait /\ Up	Woken == FALSE /\ wakeWait
+PROPERTY NoSendAsleep	start == go /\ Up	start == go
+PROPERTY NoSendAsleep	inflight = "none" /\ Up	inflight = "none"
+PROPERTY NoSendAsleep	IF ~Up 	IF ~Up /\ ~reach 
+PROPERTY NoTryAsleep	fails' = f1 /\ retryLeft' = r1	fails' = (IF go /\ ~Up THEN f1 + 1 ELSE f1) /\ retryLeft' = r1

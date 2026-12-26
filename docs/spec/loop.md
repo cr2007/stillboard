@@ -17,6 +17,7 @@ type names, so they stay right when lines move.
 | Model | the last built model `m`, the model of the shown frame `shown` | `loop` struct |
 | Buttons | tracker counts, last focus press, board page | `presses`, `buttons.Tracker` |
 | Link | closed (scan runs), or open (held mode, or during a send) | `display.Link` |
+| Sleep | the panel sleeps or not; awake or not; `owed` (the force of a send that waits for the wake) | `Link.Awake`, `loop` struct |
 
 ## Events
 
@@ -31,9 +32,9 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass; commands that wait join in one pass | `Run`, `loop.commandsFrom` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
-| poll (1 s) | reads the buttons over a held link, or keeps the scan on; no pass. With no advert and no connect for 3 min the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
+| poll (1 s) | reads the buttons over a held link, or keeps the scan on. A pass only when the panel woke and a frame waits. With no advert and no connect for the silent limit the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
 | quit (ctx ends) | the stop frame, with new tries for 45 s, then Run returns | `Run`, `loop.stopAt` |
-| send result | ok, failed try, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
+| send result | ok, failed try, ErrAsleep, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
 
 ## Transitions of a pass
 
@@ -46,7 +47,39 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 6. Send when `sendAt` passed and the retry is ready, or at once on force (`loop.pass`).
 7. Send ok: record the frame, clear the retry, settle (`loop.send`).
 8. Send failed: `Fails`+1; tries 1 and 2 retry 10 s after the end of the try; the 3rd ends the round (`Retry.Failed`).
-9. ErrSize: paint again at the new size, send again with Full, in the same try (`loop.resend`).
+9. ErrSize: paint again at the new size, send again with Full, in the same try (`loop.resend`). When that send gives
+   ErrAsleep, the last frame is not the panel frame any more: the next one goes in full.
+10. ErrAsleep: no try counts and `lastTry` stays. The frame and its chirp wait, and a forced "send" or "full" stays
+    in `owed`. The wake runs a pass (`loop.send`, `loop.poll`).
+
+## A sleeping panel
+
+The panel sleeps when its config has `power_mode` 1 and `deep_sleep_time_seconds` above 0 (`display.sleepTime`).
+`display.json` keeps the sleep time and the awake hold, so the first connect of a run also waits (`SaveSize`, `LoadSleep`).
+
+| Rule | Code |
+|---|---|
+| Awake: the panel does not sleep, a link is open, or a fresh (not cached) advert is less than 5 s old. | `Link.Awake` |
+| No scan stop and no connect for a panel that is not awake. | `Link.connect` |
+| A link that was open a moment ago counts as awake: a chirp on a held link, a lost link in an upload, ErrSize, and the button baseline read. | `Link.fresh`, `Link.Send`, `Link.connect`, `Link.Poll` |
+| The poll counts no baseline read on ErrAsleep. | `Link.Poll` |
+| The silent limit is the larger of 3 min and 2 x (sleep + `sleep_timeout_ms`) + 1 min. It also runs from the start of a run. | `display.SilentAfter`, `NewLink` |
+| The stop frame goes only to an awake panel. Else the log says so and Run returns nil. The watchdog stops at its first try on an asleep panel. | `loop.stopTry`, `loop.stopAt`, `watchdog.Watch` |
+| Held mode with a sleeping panel gets one warning. | `loop.warnHeld` |
+
+`Loop.tla` has `sleeps`, `awake` and `wakeWait`. A send in flight keeps the panel awake.
+
+| Event | TLA+ |
+|---|---|
+| the panel falls asleep, or wakes | `Loop` Sleep, PanelWake |
+| a send to an asleep panel: the frame waits, no try counts, and `l.last` stays | `Loop` PassWith |
+| the 1 s poll sees the panel awake while a send waits: a pass | `Loop` WakePass |
+| quit while the panel sleeps: no stop frame and no wait for a wake | `Loop` StopAsleep |
+| watchdog try while the panel sleeps: nothing goes out, and no more tries | `Loop` WatchdogTry |
+
+Liveness needs that the panel wakes again, and that the 1 s poll and the scan miss not every awake window: the model
+has strong fairness on WakePass and TakeReboot. The loop model has no silent limit: `spec/lean/Sleep.lean` proves it,
+and `internal/specdiff` compares `display.SilentAfter` with it.
 
 ## Invariants
 
@@ -55,14 +88,17 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | At most one send is in flight; the watchdog sends only after the app died. | `Run`, `watchdog.Watch` | `Loop` OneSender |
 | `l.st.Frame` is the last frame that a send finished. | `loop.send` | `Loop` BeliefIsShown |
 | The panel shows only frames painted at its size. | `Link.Send`, `loop.resend` | `Loop` SizeOK |
+| No send and no stop frame starts to an asleep panel. | `Link.connect` | `Loop` NoSendAsleep |
+| An asleep panel costs no try. | `loop.send` | `Loop` NoTryAsleep; Lean no_try_asleep, retry_bound |
+| The silent limit is over one sleep and one awake window, and over 2 cycles of a sleeping panel, by 1 min or more. | `display.SilentAfter` | Lean silent_covers, missed_window |
 | A round has at most 3 tries, 10 s apart. A new round waits the refresh gap, an urgent frame at most 30 s. | `display.Retry`, `loop.pass` | `Loop` RetryBound, TriesApart |
 | Two good sends are the refresh gap apart. Only a new waiting agent and a new overlay go out before that. | `Policy.SendAt` | `Loop` GapKept |
 | No send of a frame that the panel shows already. | `loop.pass` | `Loop` NoWaste |
 | After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
-| Time passes only while the panel is right, while a gap or a retry time runs, or until the next read of the list after a change with no event. | `loop.wake` | `Loop` Prompt |
+| Time passes only while the panel is right or asleep, while a gap or a retry time runs, or until the next read of the list after a change with no event. | `loop.wake` | `Loop` Prompt |
 | A quit tries the stop frame each 3 s for 45 s (ErrSize resend in a try). After a good one nothing more goes out. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
-| A quit with no good stop frame ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
-| A crash gives tries of the stop frame, 5 s apart, for 60 s. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |
+| A quit whose stop frame fails ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
+| A crash gives tries of the stop frame, 5 s apart, for 60 s, until the panel is found asleep. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |
 | No button action without a press of that button that waits for its action. | `Tracker.Feed` | `Buttons` NoPhantom |
 | A press that the tracker sees down gives its action (not the first report after the start). | `Tracker.Feed` | `Buttons` PressActs |
 | A press seen in both sources, or in many adverts, gives one action. | `Tracker.Feed` | `Buttons` NoPhantom |
@@ -136,13 +172,24 @@ What stillboard adds to the library tracker (`pt2mr`):
 - A: take the baseline from the first ReadMSD. An advert before it does nothing (it can be a BlueZ replay).
 - Keep the 300 ms debounce: the live test saw a bounce 189 ms after a press, and the firmware counts it.
 - A count step of 2 to 4 gives one action per press, 5 to 8 gives one action (an old advert), 9 to 15 gives none
-  (`maxStep`).
+  (`maxStep`), except to count 1: a deep sleep starts the counts again, so that is the first press after a wake.
+- A release with count 0 and a step over 4 gives none: a button held through a boot publishes it.
 
 ## Known limits
 
 - A 4-bit loop counter cannot tell an advert 5 or more publishes old from a new one. A link of 14 to 26 s with
   presses can pass 5 publishes, so `pt2mr` still needs a firmware fact: an advert never older than 4 publishes, or a
   wider counter.
+- After a wake that the scan did not see, two presses give nothing: a click that repeats the bytes of the last
+  report, and a press with count 1 of a button last seen at count 1 when another button changed the byte since.
+- The 4-bit loop counter goes on through a sleep. After unseen wakes the library can drop the reports of a press as a
+  replay, or as 1 to 4 steps behind the last report. A later report can then give the action of that press.
+- When the scan misses the click of a wake, the next press (count 2 or more) gives none if its count is 1 to 7 below
+  the last count seen for that button.
+- A count of 13 to 15 before a wake that the scan did not see gives 2 to 4 actions for one click (a wrap has the
+  same bytes).
+- A button held through a boot after 12 to 15 presses gives 4 to 1 actions at its release: the bytes of 1 to 4 real
+  presses that end at count 0, which the rule keeps.
 - A restart that only ReadMSD sees (the connect clears the reboot flag) gives raw 0. The library reads it as a
   first green report and acts. Raw 0 as a restart (the retired rule `code`) instead loses the 16th green press when the scan
   sees only its release: byte 0x00 is also id 0, count 0, up.

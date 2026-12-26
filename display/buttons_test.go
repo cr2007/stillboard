@@ -247,6 +247,29 @@ func TestHeldPoll(t *testing.T) {
 	linkLockFree(t, lockPath)
 }
 
+// Each read over a held link is a sign of the display: after a dropped link it is not "not found" at once.
+func TestHeldReadIsHeard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, d, _ := linkNew(t)
+		defer l.Close()
+		d.found.Address, d.msd = linkAddr, pressAdvert(0x0a)
+		if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(silentFor + time.Second)
+		if err := l.Poll(); err != nil {
+			t.Fatal(err)
+		}
+		d.msdErr = errors.New("no answer")
+		if err := l.Poll(); err == nil {
+			t.Fatal("Poll = nil, want the read error")
+		}
+		if err := l.Poll(); err != nil {
+			t.Fatalf("Poll just after the drop = %v", err)
+		}
+	})
+}
+
 // A scan that ends by itself gives its error to the next Poll, which starts it again.
 func TestScanEnds(t *testing.T) {
 	l, d, _ := linkNew(t)

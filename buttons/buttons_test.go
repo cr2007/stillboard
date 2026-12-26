@@ -153,10 +153,44 @@ func TestNoPressReports(t *testing.T) {
 // A step of 8 is the last one that acts (once: it comes from an old advert); a step of 9 is a step back and gives none.
 func TestStepLimit(t *testing.T) {
 	run(t, &Tracker{}, []step{
-		{Advert, b(2, 0, false), 0, nil},
-		{Advert, b(2, 8, true), 1000, []Action{PrevView}},
-		{Advert, b(2, 1, true), 2000, nil}, // 8 to 1 in 4 bits is a step of 9
+		{Advert, b(2, 1, false), 0, nil},
+		{Advert, b(2, 9, true), 1000, []Action{PrevView}},
+		{Advert, b(2, 2, true), 2000, nil}, // 9 to 2 in 4 bits is a step of 9
 	})
+}
+
+// A dropped old report starts no debounce: a real press just after it acts.
+func TestDroppedReportNoDebounce(t *testing.T) {
+	run(t, &Tracker{}, []step{
+		{Link, b(1, 5, false), 0, nil},
+		{Advert, b(1, 0, false), 5000, nil}, // the release of a button held through a boot
+		{Advert, b(1, 1, true), 5100, []Action{NextView}},
+	})
+}
+
+// New binary inputs start again with no baseline: the adverts, which BlueZ can replay, give none.
+func TestNewInputsNeedReadMSD(t *testing.T) {
+	tr := &Tracker{}
+	run(t, tr, []step{{Link, b(1, 1, false), 0, nil}})
+	tr.Inputs = []config.BinaryInputs{{}}
+	run := func(count, ms int) []Action {
+		return feedData(tr, Advert, 0, false, []byte{b(1, count, false), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, ms)
+	}
+	run(1, 1000)
+	run(1, 1100)
+	if got := run(2, 2000); got != nil {
+		t.Fatalf("an advert before the baseline gave %v", got)
+	}
+}
+
+// Each press is judged on its own button byte: byte 0 holds no press while the wake click is on byte 1.
+func TestInputsSecondByteWake(t *testing.T) {
+	tr := &Tracker{Inputs: []config.BinaryInputs{{ButtonDataByteIndex: 0}, {InstanceNumber: 1, ButtonDataByteIndex: 1}}}
+	data := func(y byte) []byte { return []byte{0, y, 0, 0, 0, 0, 0, 0, 0, 0, 0} }
+	feedData(tr, Link, 0, false, data(b(1, 12, false)), 0) // the baseline
+	if got := feedData(tr, Advert, 1, false, data(b(1, 1, true)), 1000); !slices.Equal(got, []Action{NextView}) {
+		t.Fatalf("got %v, want [NextView]", got)
+	}
 }
 
 // A baseline report with the press bit set gives no action; the next count step does.

@@ -147,6 +147,18 @@ test("send now: the button is busy until the result, and a press that the loop n
   await eventually(async () => expect(await chirp.textContent()).toBe("Test chirp"));
   await ctx.close();
 
+  // an action that only the status reports, as from the tray, locks its button; a refused call frees it again
+  const tray = await open(browser, site.url, "nobar&data=small");
+  const full = tray.page.locator("#full"), again = tray.page.locator("#send");
+  await eventually(async () => expect([await full.getAttribute("aria-disabled"), await full.textContent()]).toEqual(["true", "Refreshing"]));
+  await tray.page.evaluate(() => (window as unknown as Fake).fake.set({ Busy: "", Link: "connected" }));
+  await eventually(async () => expect(await full.getAttribute("aria-disabled")).toBeNull());
+  await again.click();
+  await tray.page.getByRole("alert").filter({ hasText: "too many actions wait; try again later" }).waitFor();
+  expect(await tray.page.locator("#retry").isHidden()).toBe(true);
+  expect([await again.isEnabled(), await again.getAttribute("aria-disabled")]).toEqual([true, null]);
+  await tray.ctx.close();
+
   const lost = await open(browser, site.url, "nobar&data=worst");
   await lost.page.clock.install();
   const press = lost.page.getByRole("button", { name: /^Send/ });

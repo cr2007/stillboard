@@ -18,7 +18,7 @@ afterAll(async () => {
 /** The part of config.json that the tests read. */
 type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean }; alerts: { chirp: boolean; gap_min: number; volume: number }; app: { theme: string }; views: { name: string; tickers?: string[] }[] };
 /** The console handle of the fake page (src/fake.ts). */
-type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number } };
+type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number; full: string } };
 
 /** fileGap gives refresh_gap_s from the file of the fake. */
 const fileGap = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s);
@@ -425,15 +425,42 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   expect(await apply.isVisible()).toBe(true);
   await own.ctx.close();
 
-  // Step 8: the error of a bad settings file shows at the start and goes after a good save.
-  const bad = await open(browser, site.url, "nobar&data=slow");
-  const badViews = bad.page.getByRole("tabpanel", { name: "Views" });
-  const note = bad.page.locator(".tag").getByText("The settings file has an error");
-  await note.waitFor();
-  await badViews.getByText("Hide secrets in commands").click();
-  await badViews.locator(".tag").getByText("Saved", { exact: true }).waitFor();
-  await eventually(async () => expect(await note.count()).toBe(0));
-  await bad.ctx.close();
+  // Step 8: the error of a bad settings file shows at the start, and says that the file takes no change. It goes when
+  // a hand edit corrects the file, with no save, also when a save finds the good file before its status comes.
+  for (const how of ["edit", "save"]) {
+    const bad = await open(browser, site.url, "nobar&data=slow");
+    const views = bad.page.getByRole("tabpanel", { name: "Views" }), note = views.locator('.tag[data-on][data-tone="error"]');
+    await note.getByText(/^The settings file has an error: .*\. The file takes no change until it is good\.$/).waitFor();
+    expect(await bad.page.locator("#t-views").getAttribute("data-error")).not.toBeNull();
+    if (how === "edit") await bad.page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.alerts.gap_min = 10)));
+    else {
+      await bad.page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => (c.alerts.gap_min = 10)));
+      await views.getByText("Hide secrets in commands").click();
+      await views.locator(".tag").getByText("Saved", { exact: true }).waitFor();
+    }
+    await eventually(async () => expect({ how, notes: await note.count(), tab: await bad.page.locator("#t-views").getAttribute("data-error") }).toEqual({ how, notes: 0, tab: null }));
+    expect((await markOf(bad.page, "mask")).tone).toBe("");
+    await bad.ctx.close();
+  }
+  // the error of a full queue goes with the next press of the same button, which the loop takes
+  const queue = await open(browser, site.url);
+  await queue.page.clock.install();
+  await queue.page.evaluate(() => ((window as unknown as Fake).fake.edit((c) => c.views.forEach((v) => ((v as { on?: boolean }).on = true)))));
+  await pane(queue.page, "Stocks");
+  await queue.page.locator("#stock-key").fill("demo-key");
+  await queue.page.getByRole("button", { name: "Save key" }).click();
+  for (const [name, button, id] of [["Views", "Show Stocks now", "view-list"], ["Stocks", "Fetch now", "stocks-fetch"]] as const) {
+    await pane(queue.page, name);
+    const errors = queue.page.getByRole("tabpanel", { name }).locator('.tag[data-on][data-tone="error"]');
+    await queue.page.evaluate(() => ((window as unknown as Fake).fake.full = "too many actions wait; try again later"));
+    await queue.page.getByRole("button", { name: button }).click();
+    await errors.waitFor();
+    await queue.page.evaluate(() => ((window as unknown as Fake).fake.full = ""));
+    await queue.page.clock.runFor(61_000); // Fetch now rests for a minute
+    await queue.page.getByRole("button", { name: button }).click();
+    await eventually(async () => expect({ button, errors: await errors.count(), tone: (await markOf(queue.page, id)).tone }).toEqual({ button, errors: 0, tone: "" }));
+  }
+  await queue.ctx.close();
 
   // Step 9: a redraw of the views keeps a refused value with its error: a saved view, a saved key, a new view on the display.
   const kept = await open(browser, site.url);

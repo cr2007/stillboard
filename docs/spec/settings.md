@@ -25,7 +25,7 @@ The model is the wanted behaviour. A green run does not prove that the code is r
 | Event | Effect | Code |
 |---|---|---|
 | hand edit | the file changes, then a status goes to the window | `Service.update`, `Service.watch` |
-| status with a new rev | read the config and draw it; it waits while a save or an apply runs, or a field has the focus | `settingsStatus` |
+| status with a new rev | read the config and draw it; it waits while a save or an apply runs, or a field has the focus. The error of the file goes when the file is good | `settingsStatus`, `clear` |
 | focus leaves a control | the status that waits is taken again | the `focusout` listener |
 | value change | one save job | `save` |
 | drop at a new place | the list draws at once, then a save job and a new read | `tickerEdit`, `viewSave` |
@@ -41,7 +41,7 @@ The model is the wanted behaviour. A green run does not prove that the code is r
 | When the events stop and the focus leaves, the window shows the file. A volume that is not saved shows with Apply. | `settingsStatus`, the `focusout` listener, `save`, `write` | `Settings` SettingsConverge | 5324b94 |
 | A list item that a hand edit added stays in the file. | `Service.SaveConfig`, `write`, `tickerEdit`, `byKeys` | `Settings` NoLostItem | 4301ede |
 | With no apply and no save that waits, the file has the volume of the display. A failed restore is the exception. | `applyVolume`, `Service.ApplyVolume` | `Settings` VolumeTruth | ab4f4be, 8d8e6ef |
-| "Saved" shows only after a good write of that control. A mark has the error tone only while it shows an error. | `save`, `mark`, `applyVolume` | `Settings` HonestMark | 1b9b4bb |
+| "Saved" shows only after a good write of that control. A mark has the error tone only while it shows an error. | `save`, `mark`, `clear`, `applyVolume` | `Settings` HonestMark | 1b9b4bb |
 | The row that a drag holds stays in the list until the drop. | `sortable`, `held`, `renderViews`, `renderTickers` | `Settings` DropKept | c06d8c2 |
 
 ## Faults
@@ -68,6 +68,8 @@ Each fault has a line in `Settings.faults`. A fix commit or the code guards agai
 - The display gives no answer in 60 s. The window keeps the new volume in the file, so VolumeTruth cannot hold there.
 - The config watch of `Service.watch`. The model sends a status after each hand edit.
 - A hand edit between `saveConfig` and the next `configRev` in `write`. The window takes its rev and does not draw it.
+- The error of the file that goes with a hand edit, and a refused Show or Fetch now, whose error goes at the next press.
+  The model clears the file error only at a good save.
 - A number field with the focus keeps what the person types (`fill`).
 - The move menu, a remove by the person, and the Retry of a save, which is the same change again.
 

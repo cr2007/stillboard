@@ -122,6 +122,14 @@ export function mark(at: Element | Spot, text: string, error = false, by = at in
   if (!error) tag.dataset.t = String(setTimeout(() => tag.removeAttribute("data-on"), 1800));
 }
 
+/** clear takes the error of control `el` away, when its group shows that error and not the one of another control. */
+function clear(el: Element) {
+  const { live, tag } = spotOf(el);
+  if (live.dataset.by !== idOf(el)) return;
+  live.textContent = live.dataset.tone = live.dataset.by = ""; // a tone that stays would hide each later Saved
+  tag.removeAttribute("data-on");
+}
+
 /** keeps says whether the field `el` keeps its text: it has the focus, or `own` and it holds a refused value. */
 const keeps = (el: HTMLInputElement, own: boolean) => el === document.activeElement || (own && !el.validity.valid);
 
@@ -198,10 +206,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
       await write(change);
       if (cfgErr) { // the file is good now: the old file error is stale
         cfgErr = "";
-        const v = spotOf(viewList);
-        v.live.textContent = "";
-        v.live.dataset.tone = v.live.dataset.by = ""; // else a save of a Views control never shows Saved
-        v.tag.removeAttribute("data-on");
+        clear(viewList);
       }
       if (at.live.dataset.tone !== "error" || at.live.dataset.by === me) mark(at, done); // the error of another control stays
     } catch (e) {
@@ -294,6 +299,7 @@ function renderViews(own = false) {
       // The display takes seconds: the press shows at once that it was heard. aria-disabled keeps the focus on the button.
       show.addEventListener("click", () => {
         if (show.getAttribute("aria-disabled")) return;
+        if (!cfgErr) clear(viewList); // the error of an earlier press
         show.textContent = "Showing";
         show.setAttribute("aria-disabled", "true");
         Service.showView(v.name).catch((e) => {
@@ -468,6 +474,7 @@ const fetchBtn = $<HTMLButtonElement>("#stocks-fetch"), fetchLabel = fetchBtn.qu
 const fetchText = fetchLabel.textContent!, waitText = fetchLabel.dataset.wide!; // both from the markup
 fetchBtn.addEventListener("click", () => {
   if (fetchBtn.hasAttribute("aria-disabled")) return;
+  clear(fetchBtn);
   fetchBtn.setAttribute("aria-disabled", "true");
   fetchLabel.textContent = waitText;
   setTimeout(() => {
@@ -609,6 +616,7 @@ export async function settingsStatus(s: Status) {
   rev = now;
   cfg = await Service.config().catch(() => cfg);
   fill();
+  if (cfgErr && !(await Service.configError())) (cfgErr = "", clear(viewList)); // the hand edit made the file good
 }
 
 const login = $in("#login");
@@ -651,7 +659,7 @@ export function startSettings(first: { cfg: Config; path: string; login: boolean
   $("#path").textContent = first.path;
   login.checked = first.login;
   fill();
-  if (cfgErr) mark(viewList, `The settings file has an error: ${cfgErr}. The last good settings show.`, true);
+  if (cfgErr) mark(viewList, `The settings file has an error: ${cfgErr}. The file takes no change until it is good.`, true);
 }
 
 /** viewMoved marks view `name` as the current view in the views list. */

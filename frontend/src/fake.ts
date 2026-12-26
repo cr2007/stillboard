@@ -90,6 +90,7 @@ let cfg: Config = complete(scene.config ?? {
 });
 let rev = 0; // the revision of the config file: a save, a volume or a hand edit makes the next one
 let afterConfig: (() => void) | undefined; // runs once after the next Config call, as a hand edit in between does
+let cfgError = scene.configError ?? ""; // the error of the file, until a hand edit
 let failNext = ""; // the next SaveConfig fails with this text
 let login = false;
 let shown = 0;
@@ -105,7 +106,7 @@ function set(p: Partial<Status>) {
  * answers. `at` is what the loop sets when it takes the action, before the send: it stays when the send fails.
  */
 function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>, at: Partial<Status> = {}) {
-  if (scene.fail?.send) throw new Error(scene.fail.send);
+  if (fake.full) throw new Error(fake.full);
   if (!scene.hang) void run(Busy, ms, done, at);
 }
 /** run does one queued action the way the loop does: Busy, a try, then the result. */
@@ -125,9 +126,10 @@ const fake = {
   set,
   lost: false,
   previews: 0, // the calls of Service.Preview
+  full: scene.fail?.send ?? "", // the error of a full queue: each action fails with it until it is ""
   /** file gives the config file. */
   file: () => structuredClone(cfg),
-  edit: (f: (c: Config) => void) => (f(cfg), set({ ConfigRev: String(++rev) })),
+  edit: (f: (c: Config) => void) => (f(cfg), (cfgError = ""), set({ ConfigRev: String(++rev) })),
   /** afterNextRead runs `f` right after the next Config call: a hand edit between the read and the save. */
   afterNextRead: (f: (c: Config) => void) => (afterConfig = () => fake.edit(f)),
   /** failNextSave makes the next SaveConfig fail with `text`. */
@@ -186,7 +188,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
     if (scene.fail?.login) throw new Error(scene.fail.login);
     login = on;
   },
-  "Service.ConfigError": () => scene.configError ?? "",
+  "Service.ConfigError": () => cfgError,
   "Service.SaveConfig": async (c: Config, at: string) => {
     await wait(scene.slowMs ?? 0);
     if (failNext) {
@@ -195,6 +197,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
       throw new Error(e);
     }
     if (at !== String(rev)) throw new Error("the settings file changed; try again");
+    if (cfgError) throw new Error(`The settings file has an error: ${cfgError}. Fix the file, then try again.`);
     parse(c);
     if (scene.fail?.save) throw new Error(scene.fail.save);
     cfg = complete(c);
@@ -221,7 +224,9 @@ const service: Record<string, (...a: never[]) => unknown> = {
     if (name !== st.View) action("full", 3400, async () => ({ Frame: await frame((shown ^= 1), "full", 4.8) }), { View: name });
   },
   "Service.StockKeySet": () => keySet,
-  "Service.FetchStocks": () => {},
+  "Service.FetchStocks": () => {
+    if (fake.full) throw new Error(fake.full);
+  },
   "Service.SetStockKey": async (key: string) => {
     await wait(scene.slowMs ?? 0);
     if (/\s/.test(key.trim())) throw new Error("the key has a space or a character that is not in a key");

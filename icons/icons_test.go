@@ -9,7 +9,7 @@ import (
 	"github.com/cr2007/stillboard/agents"
 )
 
-var words = []agents.Word{agents.NeedsYou, agents.Done, agents.Working, agents.Idle}
+var words = []agents.Word{agents.NeedsYou, agents.Done, agents.Working, agents.Idle, agents.Unknown}
 
 // draw paints one icon on a fresh 64 x 64 canvas, at (8, 8), and returns the canvas.
 func draw(n int, w agents.Word) *screen.Canvas {
@@ -51,6 +51,15 @@ func TestNeedsYouIsFilled(t *testing.T) {
 	}
 }
 
+// An unknown state must not look like a working one.
+func TestUnknownDiffersFromWorking(t *testing.T) {
+	for _, n := range []int{14, 20, 24} {
+		if string(draw(n, agents.Unknown).Paletted.Pix) == string(draw(n, agents.Working).Paletted.Pix) {
+			t.Errorf("n %d: Unknown looks like Working", n)
+		}
+	}
+}
+
 var glyphs = []Glyph{PullRequest, Issue, Star}
 
 // Each count icon has ink, stays in its box and differs from the others, at every size the views use.
@@ -80,7 +89,7 @@ func TestGlyphSizes(t *testing.T) {
 // within half a pixel of the icon centre, the closest whole pixels allow. The "!" is measured as the paper it cuts.
 func TestMarksCentred(t *testing.T) {
 	for _, n := range []int{24, 20, 14} {
-		for _, w := range []agents.Word{agents.NeedsYou, agents.Done, agents.Working} {
+		for _, w := range []agents.Word{agents.NeedsYou, agents.Done, agents.Working, agents.Unknown} {
 			c := screen.NewSize(n, n, false)
 			Draw(c, 0, 0, n, w)
 			mid, in := float64(n-1)/2, float64(n)/2-2.3 // inside the ring

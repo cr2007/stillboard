@@ -133,7 +133,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | tuios does not run | agents.dial, loop.pass | TestNoDaemon, TestTuiosDown | none | test |
 | tuios stops during a data view or the mashup | loop.pass | TestDataViewTuiosDown, TestDataViewLosesTuiosInOverlay, TestMashupTuiosDown | none | test |
 | Silent daemon | agents.call | TestSilentDaemonTimesOut | none | test |
-| Error reply, bad JSON, line over 4 MiB, no agents field | agents.call, agents.readLine, agents.List | TestListRefuses, TestWatchBadReply | none | test |
+| Error reply, bad JSON, line over 4 MiB, no agents field | agents.call, agents.readReply, agents.readLine, agents.List | TestListRefuses, TestWatchBadReply | none | test |
 | Event stream ends, resume, gap, refused resume | agents.Watch, agents.Triggers | TestWatchResume, TestWatchGap, TestWatchRefused, TestTriggers | none | test |
 | Cancel during dial or read | agents.Watch | TestWatchCancel, TestWatchCancelDuringDial | none | test |
 | Shared, foreign or missing socket folder | agents.privateDir | TestDialRefusesSharedFolder, TestDialFolderProp, TestPrivateDirMissing | none | test |
@@ -147,8 +147,10 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| Hostile text (emoji, Arabic, long, controls) | board.Fit, board.wrap2, board.shape | FuzzFit, FuzzShape, FuzzWrap2, TestLabelProp, FuzzParseMessage | none | test |
+| Hostile text (emoji, Arabic, long, controls) | board.Fit, board.wrap2, board.shape | FuzzFitCut, FuzzShape, FuzzWrap2, TestLabelProp, FuzzParseMessage | none | test |
 | Cut text loses its start or end | board.Fit, board.fitMiddle | FuzzFitCut | none | test |
+| Two pane rows show one label, or a label shows no ink | board.labelOf | TestLabelCollision, TestLabelDrawsNothing, TestLabelProp | none | test |
+| Title bar word differs from the row of its pane | board.instance, agents.BoardWord | TestInstance | none | test |
 | Part out of its box on some panel size | board.Paint, board.PaintOverlay | TestPaintPropClears, TestPaintPropMargin, TestOverlayPropInBox | none | test |
 
 ## Views and fetches
@@ -178,7 +180,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Weekend, early US answer, fetch time | usClosedSince, View.early, View.slot, View.Next | TestUSWeekendSkip, TestFetchJustAfterClose, TestSlot, TestSchedule | none | test |
 | US exchange holiday, or no zone data | usClosedSince | none | none | gap |
 | Midnight and the contribution date | View.Next (contrib) | TestNextFetchAtMidnight | none | test |
-| Key or URL in a log | View.get, agents.Mask | TestOfflineKeepsDataAndHidesKey, TestRunFetchError | none | test |
+| Key or URL in a log | View.get, agents.Triggers, agents.Mask | TestOfflineKeepsDataAndHidesKey, TestRunFetchError, TestTriggersMasksError | none | test |
 
 ## Config file
 
@@ -186,7 +188,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 |---|---|---|---|---|
 | Bad JSON, unknown field, bad value, trailing data | config.Parse | TestParseInvalid, TestRangeEdges, FuzzConfigParse, TestParseViewsInvalid | none | test |
 | Bad hand edit while the app runs | File.Get | TestFileGetBadKeepsGood, TestConfigInvalid, TestFileProp | none | test |
-| File missing once (editor rename) or deleted | File.Get | TestFileGet, TestFileProp | none | test |
+| File missing once (editor rename) or deleted, also after Stale | File.Get, File.Stale | TestFileGet, TestFileProp | none | test |
 | File unreadable or stat error | File.Get | TestFileGetReadErrorRetried, TestFileGetStatErrorOnce | none | test |
 | Same size edit in one mod time tick (`stillboard run` keeps this limit) | File.Get, Service.watch | TestWatch (app only) | none | test |
 | Write fails or leaves a half file | config.WriteFile | TestWriteFile, TestWriteFileFailedRename | none | test |

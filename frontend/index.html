@@ -70,13 +70,6 @@
     <div><dt>Battery</dt><dd id="st-batt" class="num">No reading</dd></div>
     <div><dt>Mode</dt><dd id="st-mode"></dd></div>
   </dl>
-  <p class="alert" id="alert" role="alert" hidden>
-    <span class="alert__text" id="alert-text"></span>
-    <span class="alert__acts">
-      <button class="link" type="button" id="details" aria-expanded="false" aria-controls="alert-text" hidden>Details</button>
-      <button class="link" type="button" id="retry"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Try again</button>
-    </span>
-  </p>
   <div class="actions">
     <button class="btn btn--primary" type="button" id="send" aria-describedby="hint"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg><span class="btn__label">Send now</span></button>
     <button class="btn" type="button" id="full" aria-describedby="hint"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Full refresh</span></button>
@@ -84,11 +77,39 @@
     <span class="sr" id="grip-help">Drag, press an arrow key, or press to open the move menu.</span>
     <p class="hint" id="hint">The next frame goes out when an agent changes state.</p>
   </div>
+  <p class="alert" id="alert" role="alert" hidden>
+    <span class="alert__text" id="alert-text"></span>
+    <span class="alert__acts">
+      <button class="link" type="button" id="details" aria-expanded="false" aria-controls="alert-text" hidden>Details</button>
+      <button class="link" type="button" id="retry"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Try again</button>
+    </span>
+  </p>
 </header>
 
 <main class="stage">
  <div class="stage__ruler"></div>
  <div class="sheet">
+  <figure class="panel">
+    <div class="panel__tools">
+      <h2 id="panel-head">On the display</h2>
+      <label class="switch">
+        <input type="checkbox" role="switch" id="ov">
+        <span class="switch__track" aria-hidden="true"></span>
+        <span>Preview the needs you overlay</span>
+      </label>
+    </div>
+    <div class="panel__glass">
+      <p class="panel__empty" id="no-frame" hidden>No frame to show</p>
+      <canvas id="frame" role="img" aria-label="The frame on the display" width="800" height="480"></canvas>
+    </div>
+    <figcaption class="panel__meta">
+      <span id="meta-when"></span>
+      <span id="meta-how"></span>
+      <span id="meta-size"></span>
+      <span id="meta-scale"></span>
+      <span id="meta-link"></span>
+    </figcaption>
+  </figure>
   <section class="side" aria-label="Settings"><div class="settings" inert>
     <div class="find" role="search"><label class="sr" for="find">Find a setting</label><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Find a setting" aria-describedby="find-none"></div>
     <div class="tabs" role="tablist" aria-label="Setting groups">
@@ -243,27 +264,6 @@
     </section>
     <p class="field__help find__none" id="find-none" role="status"></p>
   </div></section>
-  <figure class="panel">
-    <div class="panel__tools">
-      <h2 id="panel-head">On the display</h2>
-      <label class="switch">
-        <input type="checkbox" role="switch" id="ov">
-        <span class="switch__track" aria-hidden="true"></span>
-        <span>Preview the needs you overlay</span>
-      </label>
-    </div>
-    <div class="panel__glass">
-      <p class="panel__empty" id="no-frame" hidden>No frame to show</p>
-      <canvas id="frame" role="img" aria-label="The frame on the display" width="800" height="480"></canvas>
-    </div>
-    <figcaption class="panel__meta">
-      <span id="meta-when"></span>
-      <span id="meta-how"></span>
-      <span id="meta-size"></span>
-      <span id="meta-scale"></span>
-      <span id="meta-link"></span>
-    </figcaption>
-  </figure>
  </div>
 </main>
 <script type="module" src="./src/main.ts"></script>

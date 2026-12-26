@@ -63,6 +63,8 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   const tree = await page.locator("body").ariaSnapshot();
   for (const line of ["- banner:", '- heading "stillboard" [level=1]', "- main:", '- region "Settings":', '- switch "Hide secrets in commands"', '- heading "On the display" [level=2]'])
     expect(tree).toContain(line);
+  // the preview comes before the settings: the window opens to check the state and the last frame
+  expect(tree.indexOf('- heading "On the display" [level=2]')).toBeLessThan(tree.indexOf('- region "Settings":'));
   expect(await page.getByRole("spinbutton", { name: "Pushed in the last", description: /days/ }).count()).toBe(1);
   await pane(page, "Display");
   expect(await page.getByRole("spinbutton", { name: "Full frame after", description: /partial refreshes/ }).count()).toBe(1);
@@ -924,6 +926,7 @@ test("Tab moves down each pane and Shift+Tab back up, each control in view with 
       }
     }
     expect(seen.length).toBeGreaterThan(20);
+    expect(seen.indexOf("ov")).toBeLessThan(seen.indexOf("find")); // the preview comes before the settings
     // the time field gets no :focus-visible in WebKit (3c58ade): CI runs this test on WebKit, so it must be reached
     expect(seen).toContain("fetch-at");
     // Step 2: back up the page from the end of the App pane
@@ -951,6 +954,14 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   expect(cut).toBeLessThanOrEqual(0);
   const panel = (await page.locator(".panel").boundingBox())!, side = (await page.locator(".side").boundingBox())!;
   expect(side.x + side.width <= panel.x || side.x >= panel.x + panel.width).toBe(true); // the settings beside the preview, not under it
+  // a wide window: rail, preview, settings, in the markup order; the actions sit under the facts, the alert under them
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const box = async (s: string) => (await page.locator(s).boundingBox())!;
+  const wide = await box(".panel"), facts = await box(".facts"), full = await box("#full");
+  expect(wide.x + wide.width).toBeLessThanOrEqual((await box(".side")).x);
+  expect((await box("#send")).y).toBeLessThanOrEqual(facts.y + facts.height + 48);
+  expect((await box("#alert")).y).toBeGreaterThanOrEqual(full.y + full.height);
+  await page.setViewportSize({ width: 1280, height: 530 });
   // heads and labels are the body face in sentence case; only the wordmark and the state show the pixel face of the panel
   const faces = await page.locator("h2, h3, legend, label, .file > span").evaluateAll((els) =>
     els.map((e) => `${e.textContent!.trim().slice(0, 20)}: ${getComputedStyle(e).fontFamily} ${getComputedStyle(e).textTransform}`));

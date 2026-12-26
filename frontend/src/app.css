@@ -296,7 +296,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var
 @media (max-width: 70rem) {
   body { grid-template-columns: minmax(0, 1fr); }
   .rail { position: static; height: auto; overflow: visible; display: grid; grid-template-columns: 20rem minmax(0, 1fr); align-items: start; border-right: 0; border-bottom: var(--rule-bar) solid var(--color-ink); padding: var(--space-md); gap: var(--space-sm) var(--space-lg); }
-  .rail .mark { display: none; }
+  .rail .mark { position: absolute; clip-path: inset(50%); } /* the h1 of the page: a screen reader still finds it */
   .state { grid-auto-flow: column; justify-content: start; align-items: center; grid-row: span 2; }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm) var(--space-lg); } /* fixed columns: a value that comes late does not move a fact to a new row */
   .facts > div { padding-bottom: 0; border-bottom: 0; } /* in two columns a short rule reads as an input line; the gap separates */

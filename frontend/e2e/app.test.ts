@@ -1597,6 +1597,8 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   expect(await page.locator("#st-batt").textContent()).toBe("4% Low 3.31 V, 7 h ago");
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  // a narrow window does not draw the wordmark, but it stays the h1 of the page
+  expect(await page.getByRole("heading", { level: 1, name: "stillboard" }).count()).toBe(1);
   // the five tabs keep one row in a 320 px window
   expect(new Set(await page.locator('[role="tab"]').evaluateAll((ts) => ts.map((t) => Math.round(t.getBoundingClientRect().top)))).size).toBe(1);
   // WCAG 1.4.10: in a 320 px window Fetch now goes under the time field, so the field shows its whole value

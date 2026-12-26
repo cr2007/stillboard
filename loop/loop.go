@@ -663,11 +663,12 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	l.last, l.lastSent, l.shownAt, l.agentsAt, l.shown = f.Idx, l.lastTry, t, at, l.m
 	l.settle()
 	l.rechirp = sent.ChirpErr != nil && !l.rechirp
-	l.st.Frame, l.st.FrameAt, l.st.Refresh, l.st.Secs = f.Canvas, t, sent.Refresh.String(), time.Since(begin).Seconds()
+	secs := time.Since(begin).Seconds()
+	l.st.Frame, l.st.FrameAt, l.st.Refresh, l.st.Secs = f.Canvas, t, sent.Refresh.String(), secs
 	if sent.Refresh == opendisplay.Unchanged {
 		l.log.Print("frame unchanged on the display")
 	} else {
-		l.log.Printf("sent %s frame in %.1f s, %d bytes", sent.Refresh, time.Since(begin).Seconds(), sent.Bytes)
+		l.log.Printf("sent %s frame in %.1f s, %d bytes", sent.Refresh, secs, sent.Bytes)
 	}
 	switch {
 	case sent.ChirpErr != nil:

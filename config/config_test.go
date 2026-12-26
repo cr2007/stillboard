@@ -100,6 +100,13 @@ func TestFileGet(t *testing.T) {
 	if c, err := f.Get(); err != nil || !reflect.DeepEqual(c, Default()) {
 		t.Fatalf("removed for two reads: %+v %v", c, err)
 	}
+	os.WriteFile(p, []byte(`{"display":{"mode":"held"}}`), 0o644)
+	f.Get()
+	f.Stale() // the app wrote the file
+	os.Remove(p)
+	if c, err := f.Get(); err != nil || c.Display.Mode != "held" {
+		t.Fatalf("removed for one read after Stale: %+v %v", c, err)
+	}
 }
 
 func TestPath(t *testing.T) {

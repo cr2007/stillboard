@@ -99,9 +99,10 @@ func TestFileProp(t *testing.T) {
 			changed = true
 		}
 		t.Repeat(map[string]func(*rapid.T){
-			"good": func(t *rapid.T) { write(rapid.SampledFrom(goods).Draw(t, "good")) },
-			"bad":  func(t *rapid.T) { write(rapid.SampledFrom(bads).Draw(t, "bad")) },
-			"gone": func(t *rapid.T) { os.RemoveAll(p); changed = true },
+			"good":  func(t *rapid.T) { write(rapid.SampledFrom(goods).Draw(t, "good")) },
+			"bad":   func(t *rapid.T) { write(rapid.SampledFrom(bads).Draw(t, "bad")) },
+			"gone":  func(t *rapid.T) { os.RemoveAll(p); changed = true },
+			"stale": func(t *rapid.T) { f.Stale(); changed = true }, // the next Get reads the file again
 			"dir": func(t *rapid.T) { // Stat works, ReadFile fails
 				os.RemoveAll(p)
 				os.Mkdir(p, 0o700)

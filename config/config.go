@@ -284,12 +284,10 @@ func Parse(b []byte) (Config, error) {
 type File struct {
 	Path string
 
-	good    Config
+	good    Config // Version 0: none yet
 	size    int64
 	mod     time.Time
-	read    bool
-	have    bool // good holds a parsed config
-	missing bool
+	onDisk  bool // the last read found a file
 	statErr bool // a stat error was reported and the file has not been seen since
 	gone    bool // one read found the file missing and gave the last good config
 }
@@ -300,11 +298,11 @@ func (f *File) Get() (Config, error) {
 	st, err := os.Stat(f.Path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			if f.read && !f.missing && !f.gone {
+			if f.onDisk && !f.gone {
 				f.gone = true
 				return f.lastGood(), nil
 			}
-			f.good, f.have, f.read, f.missing = Default(), true, true, true
+			f.good, f.onDisk = Default(), false
 			return f.good, nil
 		}
 		if f.statErr {
@@ -315,29 +313,29 @@ func (f *File) Get() (Config, error) {
 	}
 	f.statErr, f.gone = false, false
 	// shortcut: a hand edit with the same size in the same mod time tick is missed; the app calls Stale after its writes.
-	if f.read && !f.missing && st.Size() == f.size && st.ModTime().Equal(f.mod) {
+	if f.onDisk && st.Size() == f.size && st.ModTime().Equal(f.mod) {
 		return f.good, nil
 	}
 	b, err := os.ReadFile(f.Path)
 	if err != nil { // the stat state stays old, so the next Get reads again
 		return f.lastGood(), err
 	}
-	f.size, f.mod, f.read, f.missing = st.Size(), st.ModTime(), true, false
+	f.size, f.mod, f.onDisk = st.Size(), st.ModTime(), true
 	c, err := Parse(b)
 	if err != nil {
 		return f.lastGood(), err
 	}
-	f.good, f.have = c, true
+	f.good = c
 	return c, nil
 }
 
-// Stale makes the next Get read the file again.
-func (f *File) Stale() { f.read = false }
+// Stale makes the next Get read the file again. A file that is then missing for one read keeps the last good config.
+func (f *File) Stale() { f.mod = time.Time{} }
 
 // lastGood gives the last good config, or Default() when there is none.
 func (f *File) lastGood() Config {
-	if !f.have {
-		f.good, f.have = Default(), true
+	if f.good.Version == 0 { // Parse and Default give 1 or more
+		f.good = Default()
 	}
 	return f.good
 }

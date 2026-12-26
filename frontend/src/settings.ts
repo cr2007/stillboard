@@ -35,6 +35,18 @@ const savedOf = (el: Element) => {
   return s;
 };
 
+/** counted queues `job` as a change of the person: a hand edit waits until no such change is left. */
+function counted(job: () => Promise<unknown>) {
+  pending++;
+  return queue(async () => {
+    try {
+      await job();
+    } finally {
+      pending--;
+    }
+  });
+}
+
 /** idOf names the control `el` for the mark: the mark keeps the error of one control until that control saves. */
 const idOf = (el: Element) => el.id || (el as HTMLElement).dataset.key || el.getAttribute("name") || "";
 
@@ -132,8 +144,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   else el.removeAttribute("aria-describedby");
   // Step 2: save after the saves before it. A press can draw its row again, so `el` can be gone when the save ends.
   const at = savedOf(el), me = idOf(el);
-  pending++;
-  queue(async () => {
+  counted(async () => {
     try {
       await write(change);
       if (cfgErr) { // the file is good now: the old file error is stale
@@ -147,8 +158,6 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back
       mark(at, failed(e), true, me, () => save(el, change));
-    } finally {
-      pending--;
     }
   });
 }
@@ -496,14 +505,7 @@ async function applyVolume(chirp: boolean) {
     // Step 3 (A8): Go wrote the volume to the file before the display refused it. The file gets back the volume that
     // the display has, in the save queue, so no status shows the new value as applied. Apply stays.
     if (refused) {
-      pending++;
-      restored = queue(async () => {
-        try {
-          await write((c) => (c.alerts.volume = old));
-        } finally {
-          pending--;
-        }
-      });
+      restored = counted(() => write((c) => (c.alerts.volume = old)));
     }
     mark(vol, failed(e), true, "vol", () => void applyVolume(false));
   } finally {

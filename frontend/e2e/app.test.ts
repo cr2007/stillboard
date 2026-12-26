@@ -797,6 +797,19 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   expect(await lost.page.locator("#t-alerts").getAttribute("data-error")).not.toBeNull();
   await eventually(async () => expect(await lost.page.getByRole("tab", { name: "Alerts", description: /did not answer/ }).count()).toBe(1));
   await lost.ctx.close();
+
+  // Step 5: Cancel after a failed Apply takes the error and its Retry away, also from the tab.
+  const back = await open(browser, site.url);
+  const pane5 = await pane(back.page, "Alerts");
+  await back.page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
+  await setVolume(back.page, 20);
+  await pane5.getByRole("button", { name: "Apply and restart" }).click();
+  await pane5.getByRole("button", { name: "Retry" }).waitFor();
+  await pane5.getByRole("button", { name: "Cancel" }).click();
+  await eventually(async () => expect((await markOf(back.page, "vol")).text).toBe("Cancelled"));
+  expect(await pane5.getByRole("button", { name: "Retry" }).count()).toBe(0);
+  expect(await back.page.locator("#t-alerts").getAttribute("data-error")).toBeNull();
+  await back.ctx.close();
 });
 
 // Find a setting: the bar filters the options of all panes by their words and keywords, and shows each pane with a

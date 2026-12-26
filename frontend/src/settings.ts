@@ -535,7 +535,11 @@ vol.addEventListener("input", () => {
   volCost();
 });
 chirpOn.addEventListener("change", volCost);
-$("#vol-cancel").addEventListener("click", () => volume(cfg.alerts.volume));
+$("#vol-cancel").addEventListener("click", () => {
+  volume(cfg.alerts.volume);
+  // the error of an Apply goes with its change: no Retry is left that restarts the display for nothing
+  if (spotOf(vol).live.dataset.by === "vol") mark(vol, "Cancelled");
+});
 // Apply is done when the display has taken the volume: the status says Busy "volume", then the result.
 let applying: { v: number; busy: boolean; end: (err: string) => void } | null = null;
 /** applyVolume sends the volume to the display and waits until the display took it. With `chirp`, it turns the chirp on first. */

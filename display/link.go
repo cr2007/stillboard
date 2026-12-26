@@ -57,7 +57,7 @@ type device interface {
 type Link struct {
 	dir, lockPath string
 	size          Size
-	open          func(ctx context.Context, target string) (device, ble.Found, error) // ble.Open: a 5 s scan, then a connect
+	open          func(ctx context.Context, target string) (device, ble.Found, error) // ble.Open: a 5 to 20 s scan, then a connect
 	dial          func(f ble.Found) (device, error)                                   // a connect from a scan report
 	scan          func(ctx context.Context, fn func(ble.Found)) error                 // ble.Scan
 
@@ -330,7 +330,7 @@ func (l *Link) listen() error {
 // scanStopLimit is how long [Link.stopScan] waits. The library bounds each D-Bus call of the stop at 30 s.
 var scanStopLimit = 10 * time.Second
 
-// stopScan stops the scan and waits for its end. One process can run one scan, so a connect needs it stopped.
+// stopScan stops the scan and waits for its end. A connect reads what the scan writes, so it needs it stopped.
 // A scan that does not end in [scanStopLimit] gives an error, and the next call waits for it again.
 func (l *Link) stopScan() error {
 	if l.scanDone == nil {
@@ -483,20 +483,23 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		dev, found, err = l.open(ctx, pin)
 	}
 	otherDisplay := pin != "" && found.Address != "" && !strings.EqualFold(found.Address, pin) // ble.Open also matches a name
-	if otherDisplay {
+	// ble.Open applies the key rule for an empty target, but its text has the address; l.dial does not apply it
+	firstDisplay := pin == "" && found.Address != ""
+	var refusal error
+	switch {
+	case otherDisplay:
+		refusal = errOtherDisplay
+	case firstDisplay && opendisplay.CheckNamed("", found.Address) != nil:
+		refusal = errNoKey
+	}
+	if refusal != nil {
 		if err == nil {
 			_ = dev.Close()
 		}
-		return errOtherDisplay
+		return refusal
 	}
 	if err != nil {
 		return Scrub(err, found.Address, found.Name) // l.scrub does not know this display
-	}
-	// ble.Open skips this rule for an empty target; a target that is not the address applies it
-	firstDisplay := pin == "" && found.Address != ""
-	if firstDisplay && opendisplay.CheckNamed("first connect", found.Address) != nil {
-		_ = dev.Close()
-		return errNoKey
 	}
 	l.hear()
 	// Step 3: read the advert of the connect for the reboot flag and the battery.

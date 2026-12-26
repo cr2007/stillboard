@@ -412,6 +412,12 @@ test("a failed save: the control goes back, the error stays, and the next change
   expect([await retry.count(), await retry.evaluate((b) => b === document.activeElement)]).toEqual([1, true]);
   await ro.page.locator('[data-key="stocks-on"] ~ span').click();
   await roViews.locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
+  // Retry of a row that a draw put back saves the row as it is now: the error comes again, with no page error
+  const tries = await said();
+  await retry.click();
+  await eventually(async () => expect(await said()).toBeGreaterThanOrEqual(tries + 2));
+  expect(await failed.textContent()).toMatch(/^Not saved: /);
+  expect(ro.problems).toEqual([]);
   await ro.ctx.close();
   // the login switch goes back, too
   const auto = await open(browser, site.url, "nobar&data=worst");
@@ -446,6 +452,16 @@ test("a failed save: the control goes back, the error stays, and the next change
   await page.locator("#gap-s").blur();
   await eventually(async () => expect(await fileGap(page)).toBe(45));
   expect(await views.locator('.saved[data-tone="error"]').count()).toBe(1);
+  // Step 4: a Retry that works gives the focus to its control, drawn again, not to the page
+  const own = await pane(page, "Views");
+  await page.evaluate(() => (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device"));
+  await own.getByRole("checkbox", { name: "Stocks" }).click();
+  const retryOwn = own.getByRole("button", { name: "Retry" });
+  await eventually(async () => expect((await markOf(page, "view-list")).text).toContain("no space left on device"));
+  await retryOwn.focus();
+  await page.keyboard.press("Enter");
+  await own.locator(".tag").getByText("Saved", { exact: true }).waitFor();
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("data-key"))).toBe("stocks-on");
   await ctx.close();
 });
 
@@ -475,6 +491,8 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   expect(await show.textContent()).toBe("Showing");
   expect(await show.getAttribute("aria-disabled")).toBe("true");
   await eventually(async () => expect(await page.locator('[data-key="stocks-on"]').locator("xpath=ancestor::li").textContent()).toContain("On the display"), 5000);
+  // Show hides in the row on the display: the focus goes to the box of that row, not to the page
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("data-key"))).toBe("stocks-on");
   expect(await heights()).toEqual(rest); // the note takes the place of Show: no row below it moves
   await page.getByRole("button", { name: "Show Agents now" }).click();
   await eventually(async () => expect(await show.isVisible()).toBe(true), 5000);

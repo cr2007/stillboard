@@ -33,7 +33,7 @@ let savedN = 0;
  * Spot is where the result of a change shows: the live region of its group for a screen reader, the visible tag, the
  * row that an error goes under, and the end of the label line (px from the group corner) where a good result shows.
  */
-type Spot = { live: HTMLElement; tag: HTMLElement; row: Element; x: number; y: number };
+type Spot = { live: HTMLElement; tag: HTMLElement; row: Element; x: number; y: number; ctl: HTMLElement };
 
 /**
  * spotOf gives the {@link Spot} of control `el`. Its line is its switch, its row in a list, its legend or its label.
@@ -57,7 +57,7 @@ function spotOf(el: Element): Spot {
   r.selectNodeContents(line);
   const a = r.getBoundingClientRect(), b = g.getBoundingClientRect();
   const row = el.closest(".pair") ?? el.closest(".unit, .switch, .cells, .quads, .views, .adder, .vol, .row") ?? el;
-  return { live, tag, row, x: a.right - b.left, y: a.top - b.top + a.height / 2 };
+  return { live, tag, row, x: a.right - b.left, y: a.top - b.top + a.height / 2, ctl: el as HTMLElement };
 }
 
 /** counted queues `job` as a change of the person: a hand edit waits until no such change is left. */
@@ -83,7 +83,7 @@ const idOf = (el: Element) => el.id || (el as HTMLElement).dataset.key || el.get
  */
 export function mark(at: Element | Spot, text: string, error = false, by = at instanceof Element ? idOf(at) : "", retry?: () => void) {
   // Step 1: the live region; an empty one first, so the same text is read again
-  const { live, tag, row, x, y } = at instanceof Element ? spotOf(at) : at;
+  const { live, tag, row, x, y, ctl } = at instanceof Element ? spotOf(at) : at;
   live.textContent = "";
   live.dataset.tone = tag.dataset.tone = error ? "error" : "";
   live.dataset.by = error ? by : "";
@@ -101,7 +101,10 @@ export function mark(at: Element | Spot, text: string, error = false, by = at in
     b ??= tag.appendChild(Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "Retry" }));
     b.setAttribute("aria-describedby", live.id);
     b.onclick = retry;
-  } else b?.remove();
+  } else {
+    if (b && b === document.activeElement) again(ctl).focus(); // a Retry that worked goes: the focus stays on the page
+    b?.remove();
+  }
   // Step 3: an error goes under its row; a good result lies over the sheet after its label, inside the group. A move
   // in the DOM drops the focus of Retry, so the tag moves only when it is not in place.
   if (error) {
@@ -202,7 +205,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back
-      mark(at, failed(e), true, me, () => save(el, change));
+      mark(at, failed(e), true, me, () => save(again(el) as typeof el, change));
     }
   });
 }
@@ -246,8 +249,11 @@ function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, 
  * The row is the key less its last part: "BRK-B-rm" is in row "BRK-B" (a ticker can hold a hyphen).
  */
 const keyed = (list: HTMLElement, key: string) =>
-  list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:not(:disabled)`) ??
-  list.querySelector<HTMLElement>(`[data-key^="${CSS.escape(key.slice(0, key.lastIndexOf("-")))}-"]:not(:disabled)`);
+  list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:not(:disabled, [hidden])`) ??
+  list.querySelector<HTMLElement>(`[data-key^="${CSS.escape(key.slice(0, key.lastIndexOf("-")))}-"]:not(:disabled, [hidden])`);
+
+/** again gives control `el`, or the control with its data-key in the row that a draw put in its place. */
+const again = (el: HTMLElement) => (el.isConnected || !el.dataset.key ? el : (keyed(document.body, el.dataset.key) ?? el));
 
 /**
  * renderViews shows the views in their config order (grip, on or off, Show) and the settings of each view. It waits

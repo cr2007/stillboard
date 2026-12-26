@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -261,8 +262,15 @@ func TestKeyMissingAndWrong(t *testing.T) {
 	if n := v.Next(fri); !n.Equal(fri.Add(30 * time.Minute)) {
 		t.Fatal("retry", n)
 	}
-	c := screen.NewSize(365, 173, false)
-	v.Paint(c, c.Bounds(), fri) // notice, no panic
+	// with no key the notice replaces the tiles, also when the view holds data
+	full := fixture()
+	full.st = stNoKey
+	bare, data := screen.NewSize(365, 173, false), screen.NewSize(365, 173, false)
+	v.Paint(bare, bare.Bounds(), fri)
+	full.Paint(data, data.Bounds(), fri)
+	if !slices.Equal(bare.Pix, data.Pix) || !slices.Contains(bare.Pix, 1) {
+		t.Error("the no key notice did not replace the tiles")
+	}
 	// the source says the key is wrong
 	v2, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"Error Message": "the parameter apikey is invalid or missing. Please claim your free API key"}`)

@@ -46,6 +46,9 @@ type View struct {
 // ViewNames are the known view names in their default order.
 var ViewNames = []string{"agents", "contributions", "repos", "stocks", "mashup"}
 
+// quadViews are the views that a mashup quadrant can show: all but mashup.
+var quadViews = ViewNames[:4]
+
 // Alerts holds the chirp settings.
 type Alerts struct {
 	Chirp  bool `json:"chirp"`
@@ -107,7 +110,7 @@ func withDefaults(v View) View {
 		}
 	case "mashup":
 		if len(v.Show) == 0 {
-			v.Show = slices.Clone(ViewNames[:4])
+			v.Show = slices.Clone(quadViews)
 		}
 	}
 	return v
@@ -209,7 +212,7 @@ func checkShow(show []string) error {
 		return fmt.Errorf("views: mashup show must name 4 views")
 	}
 	for i, n := range show {
-		if !slices.Contains(ViewNames[:4], n) {
+		if !slices.Contains(quadViews, n) {
 			return fmt.Errorf("views: mashup cannot show %q", n)
 		}
 		if slices.Contains(show[:i], n) {

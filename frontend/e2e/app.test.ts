@@ -88,6 +88,43 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   await idle.page.getByText("OD-desk").waitFor();
   expect(await tops()).toEqual(before);
   await idle.ctx.close();
+
+  // Step 5: the overlay switch shows a preview that is not sent, and off shows the sent frame again.
+  const over = await open(browser, site.url);
+  const sw = over.page.getByText("Needs you overlay");
+  const pixels = () => over.page.locator("#frame").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  await over.page.waitForLoadState("networkidle");
+  const sent = await pixels();
+  await sw.click();
+  await over.page.getByRole("img", { name: "Preview of the needs you overlay" }).waitFor();
+  await over.page.getByText("Preview only, not sent").waitFor();
+  await eventually(async () => expect((await pixels()) === sent).toBe(false)); // the overlay is painted
+  await sw.click();
+  await over.page.getByRole("img", { name: "The frame on the display" }).waitFor();
+  await over.ctx.close();
+
+  // Step 6: the replay of a full refresh never flashes black and white (WCAG 2.3.1): each image put on the panel
+  // canvas keeps some paper and some ink, and one is a half-tone.
+  const flash = await open(browser, site.url);
+  await flash.page.waitForLoadState("networkidle");
+  await flash.page.evaluate(() => {
+    const w = window as unknown as { shares: number[] };
+    w.shares = [];
+    const put = CanvasRenderingContext2D.prototype.putImageData;
+    CanvasRenderingContext2D.prototype.putImageData = function (this: CanvasRenderingContext2D, img: ImageData, x: number, y: number) {
+      let dark = 0;
+      for (let i = 0; i < img.data.length; i += 4) if (img.data[i]! < 128) dark++;
+      if (this.canvas.id === "frame") w.shares.push(dark / (img.data.length / 4));
+      Reflect.apply(put, this, [img, x, y]); // call() takes only the 7-argument overload
+    };
+  });
+  const shares = () => flash.page.evaluate(() => (window as unknown as { shares: number[] }).shares);
+  await flash.page.evaluate(() => (window as unknown as { fake: { frame(w: number, h: number, r: string): Promise<void> } }).fake.frame(800, 480, "full"));
+  await eventually(async () => expect((await shares()).length).toBe(4)); // three steps of the replay, then the frame
+  const all = await shares();
+  expect(all.filter((s) => s < 0.02 || s > 0.85)).toEqual([]);
+  expect(Math.max(...all)).toBeGreaterThan(0.4);
+  await flash.ctx.close();
 });
 
 // The loop reads a press only between passes, so a press waits up to 100 s before the window calls it lost.
@@ -97,7 +134,29 @@ test("send now: the button is busy until the result, and a press that the loop n
   await send.click();
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBe("true"));
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBeNull(), 10_000);
+  // each action button asks for its own service: the refresh kind and the time tell them apart
+  const how = page.locator("#meta-how");
+  await eventually(async () => expect(await how.textContent()).toBe("Partial refresh, 2.6 s"));
+  await page.getByRole("button", { name: "Full refresh" }).click();
+  await eventually(async () => expect(await how.textContent()).toBe("Full refresh, 3.4 s"), 10_000);
+  const chirp = page.locator("#chirp");
+  await eventually(async () => expect(await chirp.getAttribute("aria-disabled")).toBeNull());
+  await chirp.click();
+  await eventually(async () => expect(await chirp.textContent()).toBe("Chirp sent"), 10_000);
+  await eventually(async () => expect(await chirp.textContent()).toBe("Test chirp"));
   await ctx.close();
+
+  // an action that only the status reports, as from the tray, locks its button; a refused call frees it again
+  const tray = await open(browser, site.url, "nobar&data=small");
+  const full = tray.page.locator("#full"), again = tray.page.locator("#send");
+  await eventually(async () => expect([await full.getAttribute("aria-disabled"), await full.textContent()]).toEqual(["true", "Refreshing"]));
+  await tray.page.evaluate(() => (window as unknown as Fake).fake.set({ Busy: "", Link: "connected" }));
+  await eventually(async () => expect(await full.getAttribute("aria-disabled")).toBeNull());
+  await again.click();
+  await tray.page.getByRole("alert").filter({ hasText: "too many actions wait; try again later" }).waitFor();
+  expect(await tray.page.locator("#retry").isHidden()).toBe(true);
+  expect([await again.isEnabled(), await again.getAttribute("aria-disabled")]).toEqual([true, null]);
+  await tray.ctx.close();
 
   const lost = await open(browser, site.url, "nobar&data=worst");
   await lost.page.clock.install();
@@ -109,9 +168,17 @@ test("send now: the button is busy until the result, and a press that the loop n
   await lost.page.getByRole("alert").filter({ hasText: "The display did not start the command. Try again." }).waitFor();
   expect(await press.getAttribute("aria-disabled")).toBeNull();
   await lost.ctx.close();
+
+  // Quit waits for the stop frame
+  const quit = await open(browser, site.url, "nobar&data=slow");
+  const q = quit.page.locator("#quit");
+  await q.click();
+  expect([await q.isDisabled(), await q.textContent()]).toEqual([true, "Quitting"]);
+  expect(await quit.page.locator(".hint").textContent()).toBe("Sending the stop frame");
+  await quit.ctx.close();
 });
 
-// A hand edit of the file shows in the open form (A9), and a hand edit between the read and the save stays (A6).
+// A hand edit of the file shows in the open form, and a hand edit between the read and the save stays.
 // The fake cannot keep a theme over a reload, so the theme check reads the scheme that the page asks for.
 test("change a setting: it saves, refuses a bad value by its field, sets the theme and keeps hand edits", async () => {
   const { ctx, page } = await open(browser, site.url);
@@ -255,7 +322,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
 });
 
 // A failed save puts the control back and shows the error as Go sends it, with "Not saved:" once in front. A later
-// change is the one the person wants (A4): it reaches the file and does not hide the error of another control. The
+// change is the one the person wants: it reaches the file and does not hide the error of another control. The
 // field that the person types in keeps its text, and a good save of the control that failed shows Saved.
 test("a failed save: the control goes back, the error stays, and the next change still saves", async () => {
   // Step 1: a read-only file refuses each save; a view row drawn again still shows its error.
@@ -273,6 +340,12 @@ test("a failed save: the control goes back, the error stays, and the next change
   await ro.page.locator('[data-key="stocks-on"] ~ span').click();
   await ro.page.getByRole("region", { name: "Views" }).locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
   await ro.ctx.close();
+  // the login switch goes back, too
+  const auto = await open(browser, site.url, "nobar&data=worst");
+  await auto.page.getByText("Start at login").click();
+  await eventually(async () => expect((await markOf(auto.page, "login")).text).toMatch(/^Not saved: .*permission denied$/));
+  expect(await auto.page.locator("#login").isChecked()).toBe(false);
+  await auto.ctx.close();
 
   // Step 2: a failed change and a fast second change: the field and the file hold the second value.
   const { ctx, page } = await open(browser, site.url);
@@ -507,11 +580,25 @@ test("the eye button shows and hides the display address", async () => {
   await hide.click();
   await page.getByRole("button", { name: "Show the address" }).waitFor();
   expect(await page.content()).not.toContain(addr);
+  // another display, and a hide of the window to the tray, hide the address
+  const show = page.getByRole("button", { name: "Show the address" });
+  const hidden = async () => (await show.waitFor(), expect(await page.content()).not.toContain(addr));
+  await show.click();
+  await page.getByText(addr).waitFor();
+  await page.evaluate(() => (window as unknown as Fake).fake.set({ Name: "other" }));
+  await hidden();
+  await show.click();
+  await page.getByText(addr).waitFor();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await hidden();
   await ctx.close();
 });
 
 // A volume change restarts the display, so it waits for Apply. A volume that the display did not take is not saved:
-// the error shows, and Apply works again (A8).
+// the error shows, and Apply works again.
 test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets it apply again", async () => {
   const { ctx, page } = await open(browser, site.url);
   const alerts = page.getByRole("region", { name: "Alerts" });
@@ -529,7 +616,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await apply.click();
   await alerts.locator('.saved[data-tone="error"]').getByText("The display does not answer.").waitFor();
   expect(await apply.isVisible()).toBe(true);
-  // A8: the file holds the volume that the display has, so the next status keeps Apply and the new value shown
+  // the file holds the volume that the display has, so the next status keeps Apply and the new value shown
   await eventually(async () => expect(await fileVolume(page)).toBe(10));
   await page.evaluate(() => (window as unknown as Fake).fake.set({}));
   await page.waitForTimeout(300);
@@ -700,6 +787,8 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   expect(cut).toBeLessThanOrEqual(0);
   const panel = (await page.locator(".panel").boundingBox())!, side = (await page.locator(".side").boundingBox())!;
   expect(side.x + side.width <= panel.x || side.x >= panel.x + panel.width).toBe(true); // the settings beside the preview, not under it
+  // a low battery has its mark, and an old reading its age
+  expect(await page.locator("#st-batt").textContent()).toBe("4% Low 3.31 V, 7 h ago");
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   expect(await page.getByRole("button", { name: /^Send/ }).isVisible()).toBe(true);

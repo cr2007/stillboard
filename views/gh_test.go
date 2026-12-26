@@ -120,3 +120,12 @@ func TestBrewDirs(t *testing.T) {
 		}
 	}
 }
+
+// The notice replaces the data only when gh cannot work at all: a passing fault keeps the last data on the display.
+func TestGHNotice(t *testing.T) {
+	for s, want := range map[GHState]bool{GHOK: false, GHOffline: false, GHRateLimit: false, GHMissing: true, GHNoLogin: true} {
+		if got := s.Notice(); (got != "") != want {
+			t.Errorf("state %d: notice %q", s, got)
+		}
+	}
+}

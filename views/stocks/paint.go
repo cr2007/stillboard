@@ -15,7 +15,7 @@ import (
 // ink sets the pixel at (x, y) to black.
 func ink(c *screen.Canvas, x, y int) { c.SetColorIndex(x, y, 1) }
 
-// price rounds once, so 1.999 gives "2.00", not "1.00".
+// price gives v with 2 decimals and digit commas. It rounds once.
 func price(v float64) string {
 	s := strconv.FormatFloat(v, 'f', 2, 64)
 	whole, frac, ok := strings.Cut(s, ".")
@@ -82,16 +82,21 @@ func pctText(t tick) string {
 	return fmt.Sprintf("%+.2f%%", p)
 }
 
-// markOld sets old on each tick whose last close is older than the newest one of ts.
-func markOld(ts []tick) {
-	newest := ""
+// newest gives the date of the newest close of ts, "" with no close.
+func newest(ts []tick) (day string) {
 	for _, t := range ts {
-		if n := len(t.dates); n > 0 && t.dates[n-1] > newest {
-			newest = t.dates[n-1]
+		if n := len(t.dates); n > 0 && t.dates[n-1] > day {
+			day = t.dates[n-1]
 		}
 	}
+	return day
+}
+
+// markOld sets old on each tick whose last close is older than the newest one of ts.
+func markOld(ts []tick) {
+	day := newest(ts)
 	for i, t := range ts {
-		if n := len(t.dates); n > 0 && t.dates[n-1] < newest {
+		if n := len(t.dates); n > 0 && t.dates[n-1] < day {
 			if d, err := time.Parse("2006-01-02", t.dates[n-1]); err == nil {
 				ts[i].old = d.Format("2 Jan")
 			}
@@ -215,7 +220,7 @@ func head(c *screen.Canvas, in image.Rectangle, st screen.Style, t tick) {
 	c.Text(in.Min.X, in.Min.Y, st, symbol(st, t.sym, px-tn-10-in.Min.X))
 }
 
-// paintTiles is layout B at full size: 3 x 2 wide, 2 x 3 tall.
+// paintTiles is the full layout: 3 x 2 wide, 2 x 3 tall.
 func paintTiles(c *screen.Canvas, box image.Rectangle, ts []tick) {
 	cols, rows := 3, 2
 	if box.Dx() < box.Dy() {

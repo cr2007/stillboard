@@ -1,7 +1,8 @@
 // The preview canvas: a 1-bit frame drawn in e-paper colours, with the refresh of the real panel.
+import { still } from "./dom";
+
 type Bits = { w: number; h: number; on: Uint8Array };
 
-const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 // A 4 x 4 ordered (Bayer) dither: the rank of each pixel in a half-tone.
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -34,7 +35,7 @@ export class Panel {
     if (run !== this.run) return;
     const old = this.shown;
     this.shown = next;
-    if (!old || reduce.matches || old.w !== next.w || old.h !== next.h || (refresh !== "full" && refresh !== "partial")) {
+    if (!old || still() || old.w !== next.w || old.h !== next.h || (refresh !== "full" && refresh !== "partial")) {
       this.paint(next);
       return;
     }

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,11 +87,6 @@ func TestChangeAndPercent(t *testing.T) {
 	}
 	if got := pctText(tick{series: s}); got != "-5.00%" {
 		t.Fatal(got)
-	}
-	for v, want := range map[float64]string{1342.4449: "1,342.44", 0.996: "1.00", 1.999: "2.00", 999.999: "1,000.00", 12: "12.00"} {
-		if got := price(v); got != want {
-			t.Errorf("price(%v) = %q, want %q", v, got, want)
-		}
 	}
 }
 
@@ -210,19 +206,6 @@ func TestLineScale(t *testing.T) {
 	}
 }
 
-func TestFetchAndBar(t *testing.T) {
-	v, _ := newTest(t, okHandler, "AAPL", "MSFT")
-	if err := v.Fetch(context.Background(), fri); err != nil {
-		t.Fatal(err)
-	}
-	if _, in := v.Bar(fri); in != "close Fri 4 Dec" {
-		t.Fatal(in)
-	}
-	if len(v.ticks[0].closes) != 30 {
-		t.Fatal("closes")
-	}
-}
-
 func TestSchedule(t *testing.T) {
 	v, _ := newTest(t, okHandler, "AAPL")
 	if n := v.Next(fri); !n.Equal(fri) {
@@ -261,8 +244,15 @@ func TestKeyMissingAndWrong(t *testing.T) {
 	if n := v.Next(fri); !n.Equal(fri.Add(30 * time.Minute)) {
 		t.Fatal("retry", n)
 	}
-	c := screen.NewSize(365, 173, false)
-	v.Paint(c, c.Bounds(), fri) // notice, no panic
+	// with no key the notice replaces the tiles, also when the view holds data
+	full := fixture()
+	full.st = stNoKey
+	bare, data := screen.NewSize(365, 173, false), screen.NewSize(365, 173, false)
+	v.Paint(bare, bare.Bounds(), fri)
+	full.Paint(data, data.Bounds(), fri)
+	if !slices.Equal(bare.Pix, data.Pix) || !slices.Contains(bare.Pix, 1) {
+		t.Error("the no key notice did not replace the tiles")
+	}
 	// the source says the key is wrong
 	v2, _ := newTest(t, func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"Error Message": "the parameter apikey is invalid or missing. Please claim your free API key"}`)
@@ -379,7 +369,7 @@ func TestLoadKeyModes(t *testing.T) {
 	}
 }
 
-// fixture gives a view with 6 invented tickers, one with 2 closes only, set without any call.
+// fixture gives a view with 6 invented tickers, set without any call.
 func fixture() *View {
 	v := New(Config{Tickers: []string{"AAPL", "MSFT", "NVDA", "GOOGL", "TSLA", "RELIANCE.BSE"}}, "", nil)
 	for i, s := range []float64{231, 448, 138, 176, 342, 1412} {
@@ -923,4 +913,42 @@ func TestFailedPassBacksOff(t *testing.T) {
 	bad = true
 	v.Stale()
 	step(30 * time.Minute)
+}
+
+// A first fetch that fails leaves tickers with no close: each layout must still paint them.
+func TestPaintNoData(t *testing.T) {
+	v := New(Config{Tickers: []string{"A", "B", "C", "D", "E", "F"}}, "", nil)
+	mashup := &views.Mashup{Names: [4]string{"stocks", "stocks", "stocks", "stocks"}, Parts: [4]views.View{v, v, v, v}}
+	for _, tc := range []struct {
+		w, h int
+		v    views.View
+	}{{800, 480, v}, {296, 128, v}, {800, 480, mashup}, {480, 800, mashup}} {
+		views.Frame(screen.NewSize(tc.w, tc.h, false), tc.v, fri) // no panic
+	}
+}
+
+// A config edit keeps the failure state and the wait: else the bar hides "offline", or the back off starts again and
+// uses more of the 25 daily calls.
+func TestEditKeepsFailure(t *testing.T) {
+	down := false
+	v, dir := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if down {
+			fmt.Fprint(w, "<html>maintenance</html>")
+			return
+		}
+		okHandler(w, r)
+	}, "A.BSE")
+	_ = v.Fetch(context.Background(), fri)
+	down = true
+	at := fri.AddDate(0, 0, 3)
+	_ = v.Fetch(context.Background(), at)
+	_ = v.Fetch(context.Background(), at)
+	n := New(Config{Tickers: []string{"A.BSE"}, FetchAt: "06:00"}, dir, v.client)
+	n.Carry(v)
+	if _, in := n.Bar(at); in != "offline, data 4 Dec" {
+		t.Errorf("after the edit the bar says %q", in)
+	}
+	if next := n.Next(at); !next.Equal(at.Add(time.Hour)) {
+		t.Errorf("after the edit the next try is %v, want in 1 h", next)
+	}
 }

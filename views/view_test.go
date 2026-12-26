@@ -2,10 +2,12 @@ package views
 
 import (
 	"image"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/board"
 )
 
 func TestComma(t *testing.T) {
@@ -54,17 +56,10 @@ func TestAgentsAt(t *testing.T) {
 	if _, in := (Agents{}).Bar(now); in != "updated Mon 14:32" {
 		t.Errorf("no At: %q", in)
 	}
-	c := screen.NewSize(400, 200, false)
+	c, want := screen.NewSize(400, 200, false), screen.NewSize(400, 200, false)
 	Agents{Down: true}.Paint(c, c.Bounds(), now)
-	ink := 0
-	for y := range 200 {
-		for x := range 400 {
-			if c.ColorIndexAt(x, y) == 1 {
-				ink++
-			}
-		}
-	}
-	if ink == 0 {
-		t.Error("Down painted no notice")
+	board.NoticeIn(want, want.Bounds(), "tuios is not running")
+	if !slices.Equal(c.Pix, want.Pix) {
+		t.Error("Down did not paint the tuios notice alone")
 	}
 }

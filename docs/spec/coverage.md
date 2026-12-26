@@ -187,6 +187,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
 | Bad JSON, unknown field, bad value, trailing data | config.Parse | TestParseInvalid, TestRangeEdges, FuzzConfigParse, TestParseViewsInvalid | none | test |
+| Config file of a newer stillboard, with unknown, changed or refused fields | config.Parse, knownViews | TestNewerVersion, TestNewerFileLosesOnlyTheChangedField, TestNewerConfigReadOnly | none | test |
+| New or renamed field with no higher version | config.Version | TestNewFieldRaisesVersion | none | test |
 | Bad hand edit while the app runs | File.Get | TestFileGetBadKeepsGood, TestConfigInvalid, TestFileProp | none | test |
 | File missing once (editor rename) or deleted, also after Stale | File.Get, File.Stale | TestFileGet, TestFileProp | none | test |
 | File unreadable or stat error | File.Get | TestFileGetReadErrorRetried, TestFileGetStatErrorOnce | none | test |
@@ -335,4 +337,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-197 rows. 173 rows have a check: 39 both, 130 test, 4 model. 24 rows are gaps.
+199 rows. 175 rows have a check: 39 both, 132 test, 4 model. 24 rows are gaps.

@@ -24,7 +24,7 @@ backticks is the default of the code. A `views` default in words is not checked.
 
 | Field | Default | Limits | Meaning |
 |---|---|---|---|
-| `version` | `1` | a whole number | The form of the file. A missing value means 1. A file of a higher version, from a newer stillboard, loads its known fields and is read only: this build does not write it. |
+| `version` | `1` | a whole number | The form of the file. A missing value means 1. A file of a higher version, from a newer stillboard, loads its known fields and is read only: this build does not write it. A field with a value that this build refuses gets its default. A new or renamed field raises the version. |
 | `views` | all 5 views, `agents` on, the others off | see below | The views, in display order. Each name once. A missing view goes to the end, off. At least one is on, else `agents` is on. |
 | `views[].name` | none | `agents`, `contributions`, `repos`, `stocks` or `mashup` | The view. |
 | `views[].on` | see `views` | `true` or `false` | Show the view. |

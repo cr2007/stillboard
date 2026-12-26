@@ -11,6 +11,7 @@ The measurements ran on 24 Dec 2026 on the PR #38 tree.
 | Exponential backoff after a failed price pass, up to `fetch_at`, no jitter | With 6 tickers, an answer that is not JSON cost 288 requests a day; a repeated per-second limit cost 720. Jitter spreads a herd of clients; one client uses one key. | 720 to 15 requests a day (a one-day harness). With the counter, 288 to 25. | f875e43 |
 | Exponential backoff of send rounds while the panel is not found, from 1 min up to the tick time, no jitter | A silent panel got 16 to 52 rounds an hour (median 34; live log, 23 to 24 Dec), each with a scan. One client talks to one panel. | `Loop.tla` models the rule, with a fault line. The walk replay passes. About 12 rounds an hour (estimate). | 96f3c8d |
 | A `version` field in `config.json`; a file of a higher version loads its known fields and is read only | A `main` build refused the PR #38 file (`tick_min`) and ran on defaults. | Golden files of `main` and of PR #38 load with their values. | 92be9be |
+| In a file of a higher version, a field that this build refuses gets its default, alone | Without it, one changed field makes this build run on defaults for every setting. The rule must be in the first release: a build that is out cannot get it later. | `TestNewerFileLosesOnlyTheChangedField` puts 7 wrong values in each field. `TestNewFieldRaisesVersion` fails when a field changes and the version does not. | branch `fix/config-newer` |
 | `display.sleep_gate`, a config field, on by default | The person chose a config field over a build flag. It turns off the wait for a sleeping panel without a new build. | A test of the link and a test of the loop fail without the change. | 3836075 |
 
 ## No
@@ -29,5 +30,4 @@ The measurements ran on 24 Dec 2026 on the PR #38 tree.
 ## Open
 
 - A file that this build saves has `version` and `sleep_gate`. A `main` or PR #38 build refuses it and runs on defaults. The version rule helps only builds from this one on.
-- A config file of a higher version with a value that this build refuses falls back to defaults at start. No version 2 exists yet, so the rule waits for the first version bump.
 - `SilentAfter` as an API of go-opendisplay waits for the person's answer through that project.

@@ -239,3 +239,18 @@ func TestCrashAsleepTriesOnce(t *testing.T) {
 		}
 	})
 }
+
+func TestParseArgs(t *testing.T) {
+	if p, err := parseArgs(nil); err != nil || p != "" {
+		t.Fatalf("%q %v", p, err)
+	}
+	if p, err := parseArgs([]string{"-log", "/x.log"}); err != nil || p != "/x.log" {
+		t.Fatalf("%q %v", p, err)
+	}
+	if p, err := parseArgs([]string{"-log", ""}); err != nil || p != "" { // Start with no log file
+		t.Fatalf("%q %v", p, err)
+	}
+	if _, err := parseArgs([]string{"-bad"}); err == nil {
+		t.Fatal("want an error")
+	}
+}

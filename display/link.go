@@ -52,8 +52,8 @@ type device interface {
 	BytesSent() uint64
 }
 
-// Link drives the display and reads its buttons. It is not safe for concurrent use. Its scan runs on a goroutine
-// of its own while no link is open.
+// Link drives the display ([Link.Send]) and reads its buttons ([Link.Poll]); end it with [Link.Close].
+// It is not safe for concurrent use. Its scan runs on a goroutine of its own while no link is open.
 type Link struct {
 	dir, lockPath string
 	size          Size
@@ -126,11 +126,26 @@ var errNoKey = errors.New("a display with no key file answered, but another disp
 
 // The other failures of a link that already tell the person what to do: see [Plain].
 var (
-	errInUse        = errors.New("the display is in use by another program")
 	errOtherDisplay = errors.New("another display answered; restart stillboard to use it")
 	errNoBuzzer     = errors.New("this display has no buzzer")
 	errBadSize      = errors.New("stillboard supports 1 to 4000 px")
 )
+
+// ErrInUse is the error of a device lock that another program holds.
+var ErrInUse = errors.New("the display is in use by another program")
+
+// TryLock takes the device lock at path without a wait; a held lock gives [ErrInUse]. An empty path is no lock
+// (Windows).
+func TryLock(path string) (unlock func(), err error) {
+	if path == "" {
+		return func() {}, nil
+	}
+	unlock, err = devicelock.Try(path)
+	if errors.Is(err, devicelock.ErrBusy) {
+		err = ErrInUse
+	}
+	return unlock, err
+}
 
 // refused gives the error of a failed open: err, or [errUnclaimed] in its place. The library closed the link.
 func refused(err error) error {
@@ -151,7 +166,8 @@ func (l *Link) ButtonInputs() []config.BinaryInputs { return l.inputs }
 // Awake reports whether the panel takes a connect now. A panel that does not sleep always does. A sleeping panel
 // does over an open link, or less than [awakeFor] after a fresh advert.
 func (l *Link) Awake() bool {
-	if l.ungated.Load() || l.sleep == 0 || l.dev != nil {
+	noWait := l.ungated.Load() || l.sleep == 0 || l.dev != nil
+	if noWait {
 		return true
 	}
 	t := l.seen.Load()
@@ -186,32 +202,46 @@ func (l *Link) silentAfter() time.Duration { return SilentAfter(l.sleep, l.hold)
 // link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it keeps the scan
 // on. It gives the scrubbed error of a scan that ended, and [ble.ErrNotFound] after [Link.silentAfter] with no advert.
 func (l *Link) Poll() error {
-	if l.dev == nil {
-		err := l.listen()
-		if t, limit := l.heard.Load(), l.silentAfter(); t != nil && time.Since(*t) > limit {
-			err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, fmt.Errorf("no advert for %d min", limit/time.Minute)))
+	// Step 1: a held link: read over it. A failed read closes it.
+	if l.dev != nil {
+		if err := l.readMSD(); err != nil {
+			_ = l.release()
+			_ = l.listen()
+			return l.scrub(fmt.Errorf("read the buttons over the link: %w", err))
 		}
-		if err == nil && l.size.Buttons && !l.based && l.addr != "" && l.reads < readTries && time.Since(l.readAt) >= readEvery {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			switch err = l.fresh(ctx, l.readMSD); {
-			case errors.Is(err, ErrAsleep): // no connect ran, so it is not one of the reads
-				err = nil
-			case err == nil:
-				l.sawAwake() // the read took a while: a frame that waits can still follow
-				fallthrough
-			default:
-				l.reads, l.readAt = l.reads+1, time.Now()
-			}
-		}
-		return l.scrub(err)
+		return nil
 	}
-	if err := l.readMSD(); err != nil {
-		_ = l.release()
-		_ = l.listen()
-		return l.scrub(fmt.Errorf("read the buttons over the link: %w", err))
+	// Step 2: no link: keep the scan on, check for a silent display and read the button baseline when it is due.
+	err := l.listen()
+	if t, limit := l.heard.Load(), l.silentAfter(); t != nil && time.Since(*t) > limit {
+		err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, fmt.Errorf("no advert for %d min", limit/time.Minute)))
 	}
-	return nil
+	if err == nil && l.needsBaseline() {
+		err = l.readBaseline()
+	}
+	return l.scrub(err)
+}
+
+// needsBaseline reports whether [Link.Poll] connects for the button baseline now.
+func (l *Link) needsBaseline() bool {
+	missing := l.size.Buttons && !l.based && l.addr != ""
+	due := l.reads < readTries && time.Since(l.readAt) >= readEvery
+	return missing && due
+}
+
+// readBaseline reads the buttons on a new link. A sleeping panel gets no connect: that is no error and no try.
+func (l *Link) readBaseline() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := l.fresh(ctx, l.readMSD)
+	if errors.Is(err, ErrAsleep) {
+		return nil
+	}
+	if err == nil {
+		l.sawAwake() // the read took a while: a frame that waits can still follow
+	}
+	l.reads, l.readAt = l.reads+1, time.Now()
+	return err
 }
 
 // hear records a sign of the display. The monotonic clock stops in a suspend, so a wake does not look like a silence.
@@ -250,7 +280,8 @@ func (l *Link) listen() error {
 	// Step 1: stop when a link is open, a scan runs, or no display is known and it does not sleep: a sleeping panel
 	// is found by its advert. Take the error of a scan that ended.
 	addr := l.Address()
-	if l.dev != nil || addr == "" && l.sleep == 0 {
+	linked, unknown := l.dev != nil, addr == "" && l.sleep == 0
+	if linked || unknown {
 		return nil
 	}
 	var err error
@@ -374,12 +405,14 @@ func (l *Link) fresh(ctx context.Context, fn func() error) (err error) {
 // link before the close, for the presses during the send.
 // Every error except ErrSize is scrubbed of the address and the name.
 func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err error) {
+	// Step 1: at the end, read the buttons, close a per update link and start the scan again.
+	held := o.Mode == "held"
 	defer func() {
-		if err == nil && o.Mode != "held" {
+		if err == nil && !held {
 			_ = l.readMSD()
 			l.reads, l.readAt = 0, time.Time{}
 		}
-		if err != nil || o.Mode != "held" {
+		if err != nil || !held {
 			_ = l.release()
 		}
 		_ = l.listen()
@@ -387,7 +420,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 			err = l.scrub(err)
 		}
 	}()
-	// Step 1: send the frame. A lost link gets one retry on a new link.
+	// Step 2: send the frame. A lost link gets one retry on a new link.
 	if o.Full {
 		l.state.Invalidate()
 	}
@@ -406,7 +439,8 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 		dev, before := l.dev, l.dev.BytesSent()
 		sent.Refresh, err = dev.Update(f.Idx, of, &l.state, uo)
 		sent.Bytes += int(dev.BytesSent() - before) // a retry adds its own bytes
-		if try > 0 || !errors.Is(err, opendisplay.ErrDisconnected) && !errors.Is(err, opendisplay.ErrSessionLost) {
+		lost := errors.Is(err, opendisplay.ErrDisconnected) || errors.Is(err, opendisplay.ErrSessionLost)
+		if try > 0 || !lost {
 			break
 		}
 		_ = l.release()
@@ -415,7 +449,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	if err != nil {
 		return sent, err
 	}
-	// Step 2: play the chirp. Its error does not fail the send.
+	// Step 3: play the chirp. Its error does not fail the send.
 	l.rebooted = false
 	if o.Chirp {
 		sent.ChirpErr = l.scrub(l.buzz())
@@ -434,36 +468,33 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if err := l.stopScan(); err != nil {
 		return err
 	}
-	if l.lockPath != "" {
-		unlock, err := devicelock.Try(l.lockPath)
-		if errors.Is(err, devicelock.ErrBusy) {
-			return errInUse
-		}
-		if err != nil {
-			return err
-		}
-		l.unlock = unlock
+	unlock, err := TryLock(l.lockPath)
+	if err != nil {
+		return err
 	}
+	l.unlock = unlock
 	// Step 2: connect, and refuse a display that is not the saved one.
 	var dev device
 	pin := l.Address() // after the first connect of the run, only that display
-	found, err := l.found, error(nil)
+	found := l.found
 	if found.Address != "" && time.Since(l.foundAt) < foundFor {
 		dev, err = l.dial(found)
 	} else {
 		dev, found, err = l.open(ctx, pin)
 	}
-	if pin != "" && found.Address != "" && !strings.EqualFold(found.Address, pin) { // ble.Open also matches a name
+	otherDisplay := pin != "" && found.Address != "" && !strings.EqualFold(found.Address, pin) // ble.Open also matches a name
+	if otherDisplay {
 		if err == nil {
 			_ = dev.Close()
 		}
 		return errOtherDisplay
 	}
 	if err != nil {
-		return ble.Redact(err, found) // scrub does not know this display
+		return Scrub(err, found.Address, found.Name) // l.scrub does not know this display
 	}
 	// ble.Open skips this rule for an empty target; a target that is not the address applies it
-	if pin == "" && found.Address != "" && opendisplay.CheckNamed("first connect", found.Address) != nil {
+	firstDisplay := pin == "" && found.Address != ""
+	if firstDisplay && opendisplay.CheckNamed("first connect", found.Address) != nil {
 		_ = dev.Close()
 		return errNoKey
 	}
@@ -477,7 +508,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	// Step 4: read the device config and set the upload options from it. Config also sets the session timeout.
 	cfg, err := dev.Config()
 	if err != nil {
-		return ble.Redact(err, found) // scrub does not know this display
+		return Scrub(err, found.Address, found.Name) // l.scrub does not know this display
 	}
 	// only now: a display that refuses us can be the display of another person, and with no key the config read is the
 	// first call that it can refuse
@@ -551,9 +582,7 @@ func (l *Link) release() error {
 	return err
 }
 
-// scrub gives err with the address of the last connect (also in its key file form), the name (4 or more
-// characters) and every MAC address as "<display>", by [ble.Redact]. The result wraps err.
+// scrub is [Scrub] with the address and the name of the last connect.
 func (l *Link) scrub(err error) error {
-	// Redact matches the name as runes and also as raw bytes, so a name with invalid UTF-8 goes raw
-	return ble.Redact(err, ble.Found{Address: l.Address(), Name: l.name})
+	return Scrub(err, l.Address(), l.name)
 }

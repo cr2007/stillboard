@@ -17,7 +17,7 @@ type Battery struct {
 
 // Take says whether an advert seen at seen replaces b.
 // b must have no reading or be 1 h old or older.
-// seen must be 2 min or more after lastUpload. A zero lastUpload passes.
+// seen must be [advert.UploadSag] or more after lastUpload. A zero lastUpload passes.
 func (b Battery) Take(seen, lastUpload time.Time) bool {
 	// The monotonic reading does not count the time of a suspend. With none on seen, Sub compares wall times.
 	seen = seen.Round(0)

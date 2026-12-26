@@ -19,7 +19,7 @@ import (
 )
 
 func init() {
-	views.Register("contributions", func(config.View, string) views.View { return New(nil) })
+	views.Register("contributions", func(config.View, string) views.View { return New(views.RunGH) })
 }
 
 // query asks for the calendar of the gh user and the rate limit.
@@ -49,13 +49,8 @@ type View struct {
 	fresh bool // a first fetch has ended
 }
 
-// New makes a view. A nil runner runs the real gh.
-func New(run views.GHRunner) *View {
-	if run == nil {
-		run = views.RunGH
-	}
-	return &View{run: run}
-}
+// New makes a view that gets the calendar with run.
+func New(run views.GHRunner) *View { return &View{run: run} }
 
 // Fetch gets the calendar. On error it keeps the last good data and sets the failure state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {
@@ -93,7 +88,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// parse reads the gh output. It gives the reset time only when the rate limit is spent.
+// parse gives the days of the gh output, and the reset time only when the rate limit is spent.
 func parse(out []byte) ([]day, time.Time, error) {
 	// Step 1: decode the answer.
 	var r struct {
@@ -163,12 +158,11 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
 	days, fail, fresh := v.days, v.fail, v.fresh
 	v.mu.Unlock()
-	switch {
-	case fail == views.GHMissing:
-		views.Notice(c, box, "Install the GitHub CLI (gh)")
-	case fail == views.GHNoLogin:
-		views.Notice(c, box, "Run gh auth login on this machine")
-	case fresh && len(days) > 0:
+	if text := fail.Notice(); text != "" {
+		views.Notice(c, box, text)
+		return
+	}
+	if fresh && len(days) > 0 {
 		paint(c, box, days, now)
 	}
 }
@@ -351,11 +345,12 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	}
 	cols, p := layout(area, nm, labH, gapX, gapY)
 	rows := (nm + cols - 1) / cols
-	tw, th6 := 7*p, labH+6*p
-	if gapX = 0; cols > 1 {
-		gapX = (area.Dx() - cols*tw) / (cols - 1) // the tiles spread to both ends
+	tileW, tileH := 7*p, labH+6*p
+	gapX = 0
+	if cols > 1 {
+		gapX = (area.Dx() - cols*tileW) / (cols - 1) // the tiles spread to both ends
 	}
-	oy := area.Min.Y + (area.Dy()-rows*th6-(rows-1)*gapY)/2
+	oy := area.Min.Y + (area.Dy()-rows*tileH-(rows-1)*gapY)/2
 	g := 2
 	if p < 8 {
 		g = 1
@@ -365,14 +360,14 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	months := lastMonths(now, nm)
 	totals := true
 	for _, m := range months {
-		totals = totals && lab.Width(m.Format("Jan"))+4+lab.Width(views.Comma(monthTotal(idx, m))) <= tw-g
+		totals = totals && lab.Width(m.Format("Jan"))+4+lab.Width(views.Comma(monthTotal(idx, m))) <= tileW-g
 	}
 	for i, m := range months {
-		x := area.Min.X + i%cols*(tw+gapX)
-		ty := oy + i/cols*(th6+gapY)
+		x := area.Min.X + i%cols*(tileW+gapX)
+		ty := oy + i/cols*(tileH+gapY)
 		c.Text(x, ty, lab, m.Format("Jan"))
 		if tot := views.Comma(monthTotal(idx, m)); totals {
-			c.Text(x+tw-g-lab.Width(tot), ty, lab, tot)
+			c.Text(x+tileW-g-lab.Width(tot), ty, lab, tot)
 		}
 		off := int(m.Weekday())
 		for d := m; d.Month() == m.Month(); d = d.AddDate(0, 0, 1) {

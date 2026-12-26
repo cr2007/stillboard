@@ -75,7 +75,7 @@ func validServer(s string) bool {
 	return true
 }
 
-// List asks the tuios daemon at path for the agents of all sessions.
+// List asks the tuios daemon at path for the [Agent] of each pane in all sessions.
 func List(ctx context.Context, path string) ([]Agent, error) {
 	var res struct {
 		Agents json.RawMessage `json:"agents"`
@@ -113,9 +113,17 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 		return err
 	}
 	defer conn.Close()
-	if dl, ok := ctx.Deadline(); ok {
-		conn.SetDeadline(dl)
+	dl, _ := ctx.Deadline()
+	conn.SetDeadline(dl)
+	if err := writeRequest(conn, verb, params); err != nil {
+		return err
 	}
+	// Step 2: read the reply and decode its result or error.
+	return readReply(bufio.NewReader(conn), res)
+}
+
+// writeRequest sends one request line with verb and params.
+func writeRequest(conn net.Conn, verb string, params any) error {
 	req, err := json.Marshal(map[string]any{"id": 1, "verb": verb, "params": params})
 	if err != nil {
 		return err
@@ -123,8 +131,12 @@ func call(ctx context.Context, path, verb string, params, res any) error {
 	if _, err := conn.Write(append(req, '\n')); err != nil {
 		return fmt.Errorf("tuios request: %w", err)
 	}
-	// Step 2: read the reply and decode its result or error.
-	line, err := readLine(bufio.NewReader(conn))
+	return nil
+}
+
+// readReply reads one reply line and decodes its result into res (nil: no result). A tuios error is an [*rpcError].
+func readReply(r *bufio.Reader, res any) error {
+	line, err := readLine(r)
 	if err != nil {
 		return fmt.Errorf("tuios reply: %w", err)
 	}
@@ -177,13 +189,8 @@ func readLine(r *bufio.Reader) ([]byte, error) {
 	}
 }
 
-// dial connects to the tuios socket. It gives up after 5 s when ctx has no deadline.
+// dial connects to the tuios socket. It gives up after [callWait] or at the end of ctx.
 func dial(ctx context.Context, path string) (net.Conn, error) {
-	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, callWait)
-		defer cancel()
-	}
 	if path == "" {
 		return nil, errors.New("no tuios socket path: set TUIOS_SOCKET, LOCALAPPDATA or USERPROFILE, or fix TUIOS_SERVER")
 	}
@@ -194,7 +201,7 @@ func dial(ctx context.Context, path string) (net.Conn, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("tuios socket folder %s: %w", filepath.Dir(path), err)
 	}
-	var d net.Dialer
+	d := net.Dialer{Timeout: callWait}
 	conn, err := d.DialContext(ctx, "unix", path)
 	if err != nil {
 		return nil, notRunning(err)

@@ -10,26 +10,27 @@ import (
 	"github.com/cr2007/stillboard/icons"
 )
 
-// Frame paints the board, then the NEEDS YOU overlay when m has one (see [PaintOverlay]).
+// Frame paints the board with [Paint], then the NEEDS YOU overlay when m has one (see [PaintOverlay]). mask masks
+// secrets in the overlay text; buttons names the green button in its last line.
 func Frame(c *screen.Canvas, m agents.Model, now time.Time, mask, buttons bool) {
 	Paint(c, m, now)
 	PaintOverlay(c, m, now, mask, buttons)
 }
 
 // PaintOverlay paints the NEEDS YOU overlay over a 40% shadow when m has one, over any view. mask true masks secrets
-// in the overlay text. buttons true tells that the green button goes to the pane (see [Overlay]).
+// in the overlay text. buttons true tells that the green button goes to the pane (see [overlayBox]).
 func PaintOverlay(c *screen.Canvas, m agents.Model, now time.Time, mask, buttons bool) {
 	if m.Overlay != nil {
-		Shade(c, 0.40)
-		Overlay(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now, mask, buttons)
+		shade(c, 0.40)
+		overlayBox(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now, mask, buttons)
 	}
 }
 
-// bayer is the 4x4 ordered dither matrix that Shade uses.
+// bayer is the 4x4 ordered dither matrix that shade uses.
 var bayer = [4][4]float64{{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}}
 
-// Shade turns about share of the paper pixels to ink with an ordered 4x4 Bayer pattern. Ink stays ink.
-func Shade(c *screen.Canvas, share float64) {
+// shade turns about share of the paper pixels to ink with an ordered 4x4 Bayer pattern. Ink stays ink.
+func shade(c *screen.Canvas, share float64) {
 	b := c.Bounds()
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
@@ -40,10 +41,10 @@ func Shade(c *screen.Canvas, share float64) {
 	}
 }
 
-// Overlay paints the NEEDS YOU box for a in the centre of c. label is the name to show for a. more is the count
+// overlayBox paints the NEEDS YOU box for a in the centre of c. label is the name to show for a. more is the count
 // of other agents that need you. buttons true puts the green button in the last line: it goes to the pane of a (buttons.GreenTarget).
 // When the box would be under 150 px high, it paints a one-line box.
-func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.Time, mask, buttons bool) {
+func overlayBox(c *screen.Canvas, a agents.Agent, label string, more int, now time.Time, mask, buttons bool) {
 	// Step 1: the box size and place.
 	b := c.Bounds()
 	w, h := min(620, b.Dx()-min(40, b.Dx()/6)), min(260, b.Dy()-40)
@@ -68,7 +69,8 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	icons.Draw(c, r.Min.X+p-2, r.Min.Y+14, 24, agents.NeedsYou)
 	age := ageText(a, now)
 	room := r.Max.X - p - hx
-	// The label and the text after it draw apart: a right-to-left label must not reorder the age and the words.
+	// Step 2.1: a small box has one line. The label and the text after it draw apart: a right-to-left label must
+	// not reorder the age and the words.
 	if small {
 		name, rest := lineText(label, age, room)
 		x := hx + drawText(c, hx, r.Min.Y+17, bold21, name)
@@ -107,7 +109,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	}
 	q1, q2 := Fit(valueSmall, question, cut), ""
 	if command == "" {
-		q1, q2 = Wrap2(valueSmall, question, cut)
+		q1, q2 = wrap2(valueSmall, question, cut)
 	}
 	if show(r.Min.Y+66, r.Min.Y+66+screen.ValueSmall.LineHeight) {
 		drawText(c, x, r.Min.Y+66, valueSmall, q1)
@@ -132,7 +134,7 @@ func Overlay(c *screen.Canvas, a agents.Agent, label string, more int, now time.
 	} else if show(r.Min.Y+110, r.Min.Y+170) {
 		fit := Fit
 		if path { // the file name is at the end
-			fit = FitMiddle
+			fit = fitMiddle
 		}
 		c.StrokeRounded(image.Rect(x, r.Min.Y+110, r.Max.X-p, r.Min.Y+170), 8)
 		drawText(c, x+p*6/10, r.Min.Y+120, bold21, fit(bold21, command, cut-p*12/10))

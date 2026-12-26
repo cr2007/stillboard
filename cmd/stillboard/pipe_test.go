@@ -38,15 +38,20 @@ func TestServeBrokenStderr(t *testing.T) {
 	}
 }
 
-// "nohup stillboard run" ignores SIGHUP: run must not take it as a quit signal (A49). No t.Parallel: it changes the
-// signal state of the test process.
+// "nohup stillboard run" ignores SIGHUP: run must not take it as a quit signal (A49). Without nohup it must, so
+// that a terminal close sends the stop frame. No t.Parallel: it changes the signal state of the test process.
 func TestSignalsNohup(t *testing.T) {
-	signal.Ignore(syscall.SIGHUP)
-	defer func() { // Notify makes the signal caught again; Reset does not undo Ignore
+	catch := func() { // Notify makes the signal caught again; Reset does not undo Ignore
 		c := make(chan os.Signal, 1)
 		signal.Notify(c, syscall.SIGHUP)
 		signal.Stop(c)
-	}()
+	}
+	catch() // a CI runner starts with SIGHUP ignored
+	if !slices.Contains(signals(), os.Signal(syscall.SIGHUP)) {
+		t.Error("run does not quit at SIGHUP")
+	}
+	signal.Ignore(syscall.SIGHUP)
+	defer catch()
 	if slices.Contains(signals(), os.Signal(syscall.SIGHUP)) {
 		t.Error("run quits at SIGHUP although nohup ignored it")
 	}

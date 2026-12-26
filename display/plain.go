@@ -9,7 +9,7 @@ import (
 )
 
 // ownWords are the errors of stillboard that already tell the person what happened: [Plain] keeps their text.
-var ownWords = []error{ErrNotMono, ErrSize, errUnclaimed, errNoKey, errInUse, errOtherDisplay, errNoBuzzer, errBadSize}
+var ownWords = []error{ErrNotMono, ErrSize, errUnclaimed, errNoKey, ErrInUse, errOtherDisplay, errNoBuzzer, errBadSize}
 
 // plainRules give the message of a link error: by the error is, else by a lower-case part of its text in has.
 var plainRules = []struct {

@@ -56,7 +56,7 @@
 - Auto mode blocks a force push, also on a PR branch. Check the commit message before the first push; after it, use a follow-up commit.
 
 ## Code style
-- `go test ./internal/codelint` checks the doc rules: a GoDoc on each exported function and each function of more than 6 lines, 1 to 3 lines that start with the name; `// Step N:` and `// Step N.M:` labels in order, and in each function of more than 40 lines; no em dash, en dash or emoji in a tracked text file. Fix the code, not the limits.
+- `go test ./internal/codelint` checks the doc rules: a GoDoc on each function but `init` and on each exported type, const and var (a block doc or a line comment counts); a function doc of 1 to 3 lines that starts with the name; `// Step N:` and `// Step N.M:` labels in order, and in each function of more than 40 lines; no em dash, en dash or emoji in a tracked text file. Fix the code, not the limits.
 - Use doc links ([Name], [pkg.Name]) in GoDoc. TypeScript uses a short TSDoc block with {@link name}.
 - No comment that repeats the code or excuses a workaround: fix the cause. Keep a one-line "why" where the code cannot show it.
 - A condition with 3 or more parts, or with mixed `&&` and `||`, gets named booleans that state the rule. Keep a guard
@@ -71,7 +71,7 @@
   The fake page sends the status of a save after the call returns, as the Go loop does.
 - `agents.Mask` is one table of rules: add a secret form there, with a case in `TestMaskTable` and a word that must
   stay. A false mask is better than a leak. Pane names are always masked; the setting covers the commands.
-- Shared code: `views.RunGH` and `views.GHState` run `gh` for every view; `views.Compact` is the small-box rule. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `sections.ts` (the find bar and jump links), `reorder.ts` (grips: drag, keys, move menu), `dom.ts`. A new option gets `data-keys` with the words people may search for.
+- Shared code: `views.RunGH` runs `gh` for every view and `views.GHState` gives its bar and notice texts; `views.Compact` is the small-box rule of a view box, `board.Compact` that of the board. `board.DownNotice` is the tuios notice text. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `sections.ts` (the find bar and jump links), `reorder.ts` (grips: drag, keys, move menu), `dom.ts`. A new option gets `data-keys` with the words people may search for.
 - The preview replays a panel refresh with a dithered half-tone (`panel.ts`). Never draw a black and white flash: a
   screen copy of the panel flash can trigger a seizure (WCAG 2.3.1). A full refresh stays slower than a partial, as on the panel.
 - The title bar time, the overlay age and the age on a narrow row take a slot of `widestClock` or `widestAge` width (`clockWidth`, `ageWidth`), so a new minute moves nothing beside them. `TestBarKeepsPlace` and `TestAgeKeepsNames` check this. On a wide row the state ends at the real age.

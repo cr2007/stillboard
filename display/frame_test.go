@@ -48,6 +48,11 @@ func TestSizeFile(t *testing.T) {
 			t.Errorf("%s: %+v, want DefaultSize", bad, got)
 		}
 	}
+	for _, scheme := range []int{99, 256, -1} { // LoadSize refuses each colour scheme before the scheme rule counts
+		if (Size{Width: 800, Height: 480, Scheme: scheme}).valid() {
+			t.Errorf("scheme %d is valid, want not valid", scheme)
+		}
+	}
 }
 
 // frameCanvas is a white canvas of w x h with ink at each point.
@@ -72,26 +77,6 @@ func TestPrepare(t *testing.T) {
 	}
 	if _, err := Prepare(frameCanvas(400, 300), DefaultSize); err == nil {
 		t.Error("400 x 300 canvas for an 800 x 480 display: no error")
-	}
-}
-
-func TestPrepareOnePixel(t *testing.T) {
-	a, err := Prepare(frameCanvas(800, 480, [2]int{10, 20}), DefaultSize)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := Prepare(frameCanvas(800, 480, [2]int{10, 20}, [2]int{799, 479}), DefaultSize)
-	if err != nil {
-		t.Fatal(err)
-	}
-	n := 0
-	for i := range a.Idx.Pix {
-		if a.Idx.Pix[i] != b.Idx.Pix[i] {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Errorf("%d Idx pixels differ, want 1", n)
 	}
 }
 

@@ -50,14 +50,14 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Failed try can still show its frame (lost ack) | loop.send | TestSpecFailedTryThenRevert | Loop_lostack Converge | both |
 | Another program holds the device lock | Link.connect | TestBusy, TestBusyKeepsState | none | test |
 | Device lock folder fails | Link.connect | TestLockFolderFails | none | test |
-| Another display answers | Link.connect | TestOtherDisplayClosed, TestReconnectKeepsTheDisplay | none | test |
+| Another display answers | Link.connect | TestReconnectKeepsTheDisplay | none | test |
 | Display says unclaimed but a key file exists | display.refused | TestRefused | none | test |
 | Failed connect pins an address (open or config read) | Link.connect | TestNoPinOnFailedConnect | none | test |
 | First connect finds a display with no key file while other keys exist | Link.connect | TestFirstConnectKeyRule | none | test |
 | Device config bad or has no display | Link.connect | TestConfigErrorFreesLock | none | test |
 | Reported size out of range | Link.connect, Size.valid | TestSizeBad, FuzzLoadSize | none | test |
 | Display size changes (ErrSize, resend) | loop.resend | TestSizeChange, TestSizeChanged, TestSizeChangedHeld | Loop SizeOK, SizeKnown | both |
-| Display is not monochrome | display.Prepare | TestNotMono, TestNotMonoInRun, TestColourNotCached | none | test |
+| Display is not monochrome | display.Prepare | TestNotMonoStopsTheViews, TestNotMonoInRun, TestColourNotCached | none | test |
 | display.json missing or bad | display.LoadSize | TestSizeFile, FuzzLoadSize | none | test |
 | display.json cannot be saved (error ignored) | Link.connect, display.SaveSize | none | none | gap |
 | BLE scan does not stop | Link.stopScan | TestStopScanHung | none | test |
@@ -73,7 +73,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Volume config write or restart fails | Link.SetVolume | none | none | gap |
 | Upload hangs at a quit (the library ignores ctx) | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Upload or connect hangs while the app runs | loop.send, Link.Send | none | none | gap |
-| Address or name leaks in an error | Link.scrub | TestScrub, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
+| Address or name leaks in an error | display.Scrub | TestScrub, TestScrubForms, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
 
 ## Send loop and timing
 
@@ -94,7 +94,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Wall clock step in the send loop (gap, tick, hold) | loop.pass, loop.wake | none | none | gap |
 | Burst of events during a send | loop.Run | TestBurst, TestCommandsJoin, TestButtonsJoin | none | test |
 | Overlay hold, open and close | agents.needsInput, loop.wake | TestNextHold, TestAnswerInHold, TestOverlay | Loop HoldKept, OverlayFollows | both |
-| Chirp once for each wait, with a gap | Chirps.Decide | TestChirpOnce, TestChirpGap, TestChirpProp, TestChirpUnknownStart | none | test |
+| Chirp once for each wait, with a gap | Chirps.Decide | TestChirpGap, TestChirpProp, TestChirpUnknownStart | none | test |
 | Full or partial refresh rule | Policy.Full, display.Changed | TestFull, TestChanged, TestFullInvalidates | none | test |
 | Battery reading stale or in a voltage sag | Battery.Take, loop.advertBattery | TestTake, TestAdvertBattery, TestSendWithNoBatteryReading, TestChemistryNeedsAdvert | none | test |
 | Command runs after a quit | loop.command | TestHookNoCommandAfterQuit | none | test |
@@ -108,13 +108,13 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| Phantom action from an old advert | Tracker.Feed | TestOldByteIsIgnored, TestStaleReplayAtScanStart, TestTwoStaleAdvertsInARow, TestProtocolOldPressByte, TestProtocolOldBaseline, TestProtocolOldRelease | Buttons NoPhantom | both |
-| Advert 5 or more publishes old (known limit) | Tracker.Feed | none (TestProtocolAdvertFivePublishesOld skips) | Buttons_pt2mr_old NoPhantom (shows the fault) | model |
+| Phantom action from an old advert | Tracker.Feed | TestOldByteIsIgnored, TestStaleReplayAtScanStart, TestTwoStaleAdvertsInARow, TestProtocolOldPressByte, TestProtocolOldRelease | Buttons NoPhantom | both |
+| Advert 5 or more publishes old (known limit) | Tracker.Feed | none (known limit) | Buttons_pt2mr_old NoPhantom (shows the fault) | model |
 | Lost press | Tracker.Feed | TestCountJumpGivesEachPress, TestLiveScanReleasesOnly, TestProtocolFirstRelease | Buttons PressActs, ReleaseActs | both |
 | Press before the start acts | Tracker.Feed | TestNoActionOnFirstReport, TestCachedAdvertIsNoBaseline | Buttons_pt2mr NoPhantom (Buttons_pt2m shows the fault) | both |
-| Count wrap at 16 | Tracker.Feed | TestCountWrapsAround | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
+| Count wrap at 16 | Tracker.Feed | TestWakeGuardKeepsWrap | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
 | Count step of 5 to 15 | Tracker.Feed | TestStepLimit, TestCountJumpOverMaxGivesOne, TestUnknownButtonHighCount | Lean Buttons press_each, press_burst, press_old | both |
-| Panel restart gives a duplicate action | Tracker.Feed | TestRestartGivesNoFalseAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
+| Panel restart gives a duplicate action | Tracker.Feed | TestWakeZeroGivesNoAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
 | Deep sleep restarts the press counts | Tracker.Feed | TestWakeClickAfterHigherCount, TestWakeClickSeenByRelease, TestWakeZeroGivesNoAction, TestPropertyPressesAcrossSleeps, FuzzPressesAcrossSleeps | none | test |
 | Contact bounce | Tracker.Feed | TestDebounceIsPerButton, TestDebounceEdge | none | test |
 | Button bytes of the device config (two blocks, ladder) | Link.connect, Tracker.Feed | TestInputsTwoBytes, TestInputsLadder, TestButtonInputs | none | test |
@@ -130,10 +130,10 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| tuios does not run | agents.dial, loop.pass | TestNoDaemon, TestTuiosDown | none | test |
-| tuios stops during a data view or the mashup | loop.pass | TestDataViewTuiosDown, TestDataViewLosesTuiosInOverlay, TestMashupTuiosDown | none | test |
+| tuios does not run | agents.dial, loop.pass, loop.content | TestNoDaemon, TestTuiosDown | none | test |
+| tuios stops during a data view or the mashup | loop.pass, loop.content | TestDataViewTuiosDown, TestDataViewLosesTuiosInOverlay, TestMashupTuiosDown | none | test |
 | Silent daemon | agents.call | TestSilentDaemonTimesOut | none | test |
-| Error reply, bad JSON, line over 4 MiB, no agents field | agents.call, agents.readLine, agents.List | TestListRefuses, TestWatchBadReply | none | test |
+| Error reply, bad JSON, line over 4 MiB, no agents field | agents.call, agents.readReply, agents.readLine, agents.List | TestListRefuses, TestWatchBadReply | none | test |
 | Event stream ends, resume, gap, refused resume | agents.Watch, agents.Triggers | TestWatchResume, TestWatchGap, TestWatchRefused, TestTriggers | none | test |
 | Cancel during dial or read | agents.Watch | TestWatchCancel, TestWatchCancelDuringDial | none | test |
 | Shared, foreign or missing socket folder | agents.privateDir | TestDialRefusesSharedFolder, TestDialFolderProp, TestPrivateDirMissing | none | test |
@@ -141,14 +141,16 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Root cycle or orphan child | agents.Build, agents.rootOf | TestOrphanChildIsTopLevel, TestBuildLongChain, FuzzBuild, TestBuildProp | none | test |
 | Unknown state or unknown start time | agents.WordOf, agents.Build | TestUnknownState, TestUnknownTime, TestChirpUnknownStart | none | test |
 | More agents than the board holds | agents.fit, agents.Page | TestFitProp, TestFitPanes, TestFoldCounts | none | test |
-| Secret or home path in a pane name or command | agents.Mask | TestMaskTable, FuzzMaskSecret, TestNameMasked | none | test |
+| Secret or home path in a pane name or command | agents.Mask, loop.logOverlay | TestMaskTable, FuzzMaskSecret, TestNameMasked, TestEventLog | none | test |
 
 ## Board frame
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| Hostile text (emoji, Arabic, long, controls) | board.Fit, board.Wrap2, board.shape | FuzzFit, FuzzShape, FuzzWrap2, TestLabelProp, FuzzParseMessage | none | test |
-| Cut text loses its start or end | board.Fit, board.FitMiddle | FuzzFitCut | none | test |
+| Hostile text (emoji, Arabic, long, controls) | board.Fit, board.wrap2, board.shape | FuzzFitCut, FuzzShape, FuzzWrap2, TestLabelProp, FuzzParseMessage | none | test |
+| Cut text loses its start or end | board.Fit, board.fitMiddle | FuzzFitCut | none | test |
+| Two pane rows show one label, or a label shows no ink | board.labelOf | TestLabelCollision, TestLabelDrawsNothing, TestLabelProp | none | test |
+| Title bar word differs from the row of its pane | board.instance, agents.BoardWord | TestInstance | none | test |
 | Part out of its box on some panel size | board.Paint, board.PaintOverlay | TestPaintPropClears, TestPaintPropMargin, TestOverlayPropInBox | none | test |
 
 ## Views and fetches
@@ -162,10 +164,10 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Rate reset time far in the future | views.ResetBy | TestResetBy | none | test |
 | Bad or partial GraphQL body | contrib parse, repos View.Fetch | TestBadBodyKeepsData, TestGraphQLError, TestBadAnswerKeepsData | none | test |
 | First fetch fails | View.Bar (contrib, repos) | TestFirstFetchFails | none | test |
-| No data yet for the view | loop.pass | TestDataViewWaitsForFetch, TestOverlayBeforeFirstFetch, TestSendNowViewNotReady | none | test |
+| No data yet for the view | loop.content | TestDataViewWaitsForFetch, TestOverlayBeforeFirstFetch, TestSendNowViewNotReady | none | test |
 | Fetch loop spins | views run.loop | TestRunNoSpin, TestScheduleProp | none | test |
 | Config edit restarts a fetch or loses data | Set.Sync, View.Carry | TestSyncStopsAndRemakes, TestSyncProp, TestEditFetchesOnlyNewSymbols, TestRemadeViewDoesNotHoldFrames, TestRemakeWaitsForOldFetch, TestEditKeepsRetry | none | test |
-| Restart, Sync and View race between goroutines | views.Set | TestRestart, TestRunStopsWithContext (CI runs go test -race) | none | test |
+| Restart, Sync and View race between goroutines | views.Set | TestRestart, TestSyncMashup (CI runs go test -race) | none | test |
 | Stock key missing, wrong, wide mode, too long | stocks.LoadKey | TestKeyMissingAndWrong, TestWideMode, TestLoadKeyModes, TestLoadKeyLimit | none | test |
 | Alpha Vantage rate, day or premium limit | stocks.limitKind | TestRateLimitKeepsData, TestLimitKinds, TestBurstLimitRetriesSoon, TestRequestGap, FuzzStockParse | none | test |
 | Offline, HTTP error, bad body | View.get, stocks.parse | TestOfflineKeepsDataAndHidesKey, TestServerErrorIsOffline, TestBadBodyIsFailure | none | test |
@@ -178,7 +180,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Weekend, early US answer, fetch time | usClosedSince, View.early, View.slot, View.Next | TestUSWeekendSkip, TestFetchJustAfterClose, TestSlot, TestSchedule | none | test |
 | US exchange holiday, or no zone data | usClosedSince | none | none | gap |
 | Midnight and the contribution date | View.Next (contrib) | TestNextFetchAtMidnight | none | test |
-| Key or URL in a log | View.get, agents.Mask | TestOfflineKeepsDataAndHidesKey, TestRunFetchError | none | test |
+| Key or URL in a log | View.get, agents.Triggers, agents.Mask | TestOfflineKeepsDataAndHidesKey, TestRunFetchError, TestTriggersMasksError | none | test |
 
 ## Config file
 
@@ -186,7 +188,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 |---|---|---|---|---|
 | Bad JSON, unknown field, bad value, trailing data | config.Parse | TestParseInvalid, TestRangeEdges, FuzzConfigParse, TestParseViewsInvalid | none | test |
 | Bad hand edit while the app runs | File.Get | TestFileGetBadKeepsGood, TestConfigInvalid, TestFileProp | none | test |
-| File missing once (editor rename) or deleted | File.Get | TestFileGet, TestFileProp | none | test |
+| File missing once (editor rename) or deleted, also after Stale | File.Get, File.Stale | TestFileGet, TestFileProp | none | test |
 | File unreadable or stat error | File.Get | TestFileGetReadErrorRetried, TestFileGetStatErrorOnce | none | test |
 | Same size edit in one mod time tick (`stillboard run` keeps this limit) | File.Get, Service.watch | TestWatch (app only) | none | test |
 | Write fails or leaves a half file | config.WriteFile | TestWriteFile, TestWriteFileFailedRename | none | test |

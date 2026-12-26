@@ -46,6 +46,7 @@ func (d *fakeDisplay) ButtonInputs() []devconfig.BinaryInputs { return nil }
 func (d *fakeDisplay) Poll() error                            { return nil }
 func (d *fakeDisplay) Awake() bool                            { return true }
 func (d *fakeDisplay) SleepTime() time.Duration               { return 0 }
+func (d *fakeDisplay) SetSleepGate(bool)                      {}
 
 // Send counts the send and takes 300 ms. After [fakeDisplay.holdSends], it then waits for the release.
 func (d *fakeDisplay) Send(context.Context, display.Frame, display.SendOptions) (display.Sent, error) {

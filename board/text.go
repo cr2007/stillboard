@@ -16,8 +16,8 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Coarse shows a duration as whole minutes (at least 1m) or whole hours.
-func Coarse(d time.Duration) string {
+// coarse shows a duration as whole minutes (at least 1m) or whole hours.
+func coarse(d time.Duration) string {
 	if d >= time.Hour {
 		return fmt.Sprintf("%dh", int(d/time.Hour))
 	}
@@ -54,9 +54,9 @@ func firstFit(st screen.Style, w int, forms ...string) string {
 	return Fit(st, forms[len(forms)-1], w)
 }
 
-// FitMiddle keeps the start and the end of s and puts "..." in the middle until it fits in w pixels.
+// fitMiddle keeps the start and the end of s and puts "..." in the middle until it fits in w pixels.
 // The end gets two thirds of the kept clusters: in a path, the file name is at the end.
-func FitMiddle(st screen.Style, s string, w int) string {
+func fitMiddle(st screen.Style, s string, w int) string {
 	s = clean(s)
 	if textWidth(st, s) <= w {
 		return s
@@ -83,9 +83,9 @@ func FitMiddle(st screen.Style, s string, w int) string {
 	return cut(i - 1)
 }
 
-// Wrap2 puts s on two lines of w pixels. The break is at the last space up to the first cluster that does not fit,
+// wrap2 puts s on two lines of w pixels. The break is at the last space up to the first cluster that does not fit,
 // else at that cluster. Fit cuts the second line.
-func Wrap2(st screen.Style, s string, w int) (l1, l2 string) {
+func wrap2(st screen.Style, s string, w int) (l1, l2 string) {
 	s = clean(s)
 	if textWidth(st, s) <= w {
 		return s, ""

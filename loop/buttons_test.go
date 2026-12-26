@@ -350,22 +350,29 @@ func TestSilentDisplayStatus(t *testing.T) {
 	})
 }
 
-// The battery from the adverts: the median of 5 publishes, by the battery rule (1 h old, 2 min after an upload).
+// The battery from the adverts: the median of 5 publishes, by the battery rule (1 h old, 2 min after an upload). The
+// chemistry of the last connect gives the percent of both readings.
 func TestAdvertBattery(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
+		const chem = advert.ChemistryLiIon
 		r := newBtnRig(t)
+		r.d.chem = chem
 		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)} // no ticks: no uploads after the start
 		r.hooked()
 		r.run(t)
+		if s := r.last(t); s.BatteryPct != s.Battery.Percent(chem) || s.BatteryPct < 0 {
+			t.Fatalf("status battery %+v, %d%%", s.Battery, s.BatteryPct)
+		}
 		r.at(time.Hour)
 		for i, mv := range []int{3600, 3700, 3720, 3710, 3730, 3740} {
 			r.give(0, mv, i+1)
 		}
-		r.logs(t, "battery 3710 mV, median of 5 adverts", 1) // the sixth publish: the reading is new
-		r.logs(t, "battery ", 2)                             // the connect at the start and the median
-		if s := r.last(t); s.Battery.MV != 3710 {
-			t.Fatalf("status battery %+v", s.Battery)
+		median := display.Battery{MV: 3710}
+		r.logs(t, "battery "+median.Text(chem)+", median of 5 adverts", 1) // the sixth publish: the reading is new
+		r.logs(t, "battery ", 2)                                           // the connect at the start and the median
+		if s := r.last(t); s.Battery.MV != 3710 || s.BatteryPct != median.Percent(chem) || s.BatteryPct < 0 {
+			t.Fatalf("status battery %+v, %d%%", s.Battery, s.BatteryPct)
 		}
 	})
 }

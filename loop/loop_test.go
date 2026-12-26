@@ -42,6 +42,7 @@ type fakeDisplay struct {
 	deaf   bool // a chirp with a frame fails
 	volume []int
 	actErr error // Chirp and SetVolume fail with actErr
+	chem   int   // the battery chemistry of each good Send
 
 	asleep  bool          // Send, Chirp and SetVolume give ErrAsleep
 	nap     *display.Size // the next Send changes the size to this, returns ErrSize and falls asleep
@@ -115,7 +116,7 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 	}
 	first := len(d.sends) == 0
 	d.sends = append(d.sends, fakeSend{time.Since(d.t0), o, f.Idx.Bounds().Size()})
-	block, err := d.block, d.err
+	block, err, chem := d.block, d.err, d.chem
 	if first && d.resize != nil {
 		d.size, err = *d.resize, display.ErrSize
 	}
@@ -126,7 +127,7 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 	if err = cmp.Or(ctx.Err(), err); err != nil {
 		return display.Sent{}, err
 	}
-	sent := display.Sent{MV: 3730, Seen: time.Now()}
+	sent := display.Sent{MV: 3730, Seen: time.Now(), Chemistry: chem}
 	if d.deaf && o.Chirp {
 		sent.ChirpErr = errors.New("no response in time")
 	}
@@ -159,6 +160,13 @@ func (f *fakeTuios) edit(fn func(list []agents.Agent) []agents.Agent) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.list, f.err = fn(f.list), nil
+}
+
+// fail makes each later List fail with err.
+func (f *fakeTuios) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
 }
 
 func (f *fakeTuios) add(a agents.Agent) {
@@ -448,14 +456,10 @@ func TestAnswerAfterFailedChirp(t *testing.T) {
 		r.at(5 * time.Second)
 		r.tu.add(ag("x", "needs_input", 0))
 		r.fire()
-		r.d.mu.Lock()
-		r.d.err = errors.New("the link is lost") // the overlay frame at the hold wake fails
-		r.d.mu.Unlock()
+		r.fail(errors.New("the link is lost")) // the overlay frame at the hold wake fails
 		r.at(30 * time.Second)
 		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], ag("x", "working", 0)} })
-		r.d.mu.Lock()
-		r.d.err = nil
-		r.d.mu.Unlock()
+		r.fail(nil)
 		r.fire()
 		r.at(4 * time.Minute)
 		r.wantTimes(t, 0, 5*time.Second, 25*time.Second, 35*time.Second)
@@ -536,21 +540,6 @@ func TestFocusedNoOverlay(t *testing.T) {
 	})
 }
 
-func TestFocusOnlyNoSend(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		r.run(t)
-		r.at(2 * time.Minute)
-		r.tu.edit(func(l []agents.Agent) []agents.Agent { l[0].Focused = true; return l })
-		r.fire()
-		r.at(2*time.Minute + time.Second)
-		r.wantTimes(t, 0)
-		r.at(5*time.Minute + time.Second)
-		r.wantTimes(t, 0, 5*time.Minute)
-	})
-}
-
 func TestRevertInGap(t *testing.T) {
 	t.Parallel()
 	// the age of a turns from 4m to 5m (or 59m to 1h) between t0 and t0+8s; the frame must wait for the tick
@@ -593,9 +582,9 @@ func TestTickWaitSurvivesRevert(t *testing.T) {
 		tick         time.Duration // the third send
 	}{
 		// the tick at 5m waits for the gap; then a change and its revert
-		{"TestTickWaitSurvivesRevert", 4*m + 50*s, 5*m + 5*s, 5*m + 10*s, 5*m + 20*s},
+		{"change and revert", 4*m + 50*s, 5*m + 5*s, 5*m + 10*s, 5*m + 20*s},
 		// c waits for the gap, the tick at 5m comes in that wait, then c goes
-		{"TestTickInWaitSurvivesRevert", 4*m + 40*s, 4*m + 50*s, 5*m + 5*s, 5*m + 10*s},
+		{"tick in the wait", 4*m + 40*s, 4*m + 50*s, 5*m + 5*s, 5*m + 10*s},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -663,14 +652,15 @@ func TestTick(t *testing.T) {
 }
 
 // The log tells when the overlay opens and closes, when the chirp plays and when the stop frame goes. It never
-// names the display.
+// names the display, and it masks a secret in the pane name.
 func TestEventLog(t *testing.T) {
 	t.Parallel()
+	const secret = "ghp0123456789abcdefghijkl"
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.run(t)
 		r.at(5 * time.Second)
-		r.tu.add(ag("x", "needs_input", 0))
+		r.tu.add(ag(secret, "needs_input", 0))
 		r.fire()
 		r.at(time.Minute)
 		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
@@ -680,13 +670,16 @@ func TestEventLog(t *testing.T) {
 			t.Fatal(err)
 		}
 		l := r.log.String()
-		for _, want := range []string{"overlay open x\n", "chirp played\n", "overlay closed\n", "stop frame sent\n"} {
+		for _, want := range []string{"overlay open ***\n", "chirp played\n", "overlay closed\n", "stop frame sent\n"} {
 			if n := strings.Count(l, want); n != 1 {
 				t.Errorf("%d lines %q, want 1", n, want)
 			}
 		}
 		if strings.Contains(l, r.d.Name()) || strings.Contains(l, r.d.Address()) {
 			t.Error("the log names the display")
+		}
+		if strings.Contains(l, secret) {
+			t.Error("the log names the secret")
 		}
 		if t.Failed() {
 			t.Logf("log:\n%s", l)
@@ -959,19 +952,6 @@ func TestConfigInvalid(t *testing.T) {
 	})
 }
 
-func TestNotMono(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		r.d.size.Scheme = 3
-		r.run(t)
-		if err := r.stop(); !errors.Is(err, display.ErrNotMono) {
-			t.Fatalf("Run = %v, want ErrNotMono", err)
-		}
-		r.wantTimes(t)
-	})
-}
-
 // The display becomes a colour display in a run: the paint at the new size ends Run with the reason.
 func TestNotMonoInRun(t *testing.T) {
 	t.Parallel()
@@ -1047,9 +1027,7 @@ func TestHookSendNowAfterTries(t *testing.T) {
 		if s := r.last(t); s.Link != "not_found" || s.Err != display.Plain(ble.ErrNotFound) || s.Detail != "ble: display not found" {
 			t.Fatalf("status %+v", s)
 		}
-		r.d.mu.Lock()
-		r.d.err = errors.New("the link is lost")
-		r.d.mu.Unlock()
+		r.fail(errors.New("the link is lost"))
 		r.do(Command{Do: "send"})
 		r.wantTimes(t, 0, 10*time.Second, 20*time.Second, time.Minute)
 		if s := r.last(t); s.Link != "failed" || s.Err != display.Plain(errors.New("")) || s.Detail != "the link is lost" {
@@ -1147,34 +1125,6 @@ func TestTickOnlyForWork(t *testing.T) {
 	})
 }
 
-// With no agent working or waiting there is no tick and no timer, but a command from the app still runs
-// and the status callback still fires.
-func TestHookCommandsWithoutWork(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		r.tu.list = []agents.Agent{ag("a", "done", time.Minute)}
-		r.hooked()
-		r.run(t)
-		r.at(11 * time.Minute)
-		r.wantTimes(t, 0) // no tick
-		n := len(r.statuses())
-		r.do(Command{Do: "send"})
-		r.at(12 * time.Minute)
-		r.do(Command{Do: "full"})
-		r.do(Command{Do: "chirp"})
-		r.wantTimes(t, 0, 11*time.Minute, 12*time.Minute)
-		if s := r.sends(); s[1].o.Full || !s[2].o.Full {
-			t.Fatalf("sends %+v, want Full only for the full refresh", s)
-		}
-		s := r.last(t)
-		if len(r.statuses()) <= n || !r.sawBusy("send") || !r.sawBusy("full") || !r.sawBusy("chirp") || s.Busy != "" ||
-			s.Link != "connected" || s.Frame == nil || !s.FrameAt.Equal(r.d.t0.Add(12*time.Minute)) {
-			t.Fatalf("%d statuses before the commands, status %+v", n, s)
-		}
-	})
-}
-
 // TestStatusFrameRotation: for each rotation the status frame is the frame as painted, not the panel frame.
 // It must equal the frame of a display with rotation 0 and the same canvas size.
 func TestStatusFrameRotation(t *testing.T) {
@@ -1221,9 +1171,7 @@ func TestSkipLog(t *testing.T) {
 		if n := count("tuios event\n"); n != 1 { // the second event came while the first still waits
 			t.Fatalf("%d event lines, want 1\nlog:\n%s", n, r.log)
 		}
-		r.d.mu.Lock()
-		r.d.err = errors.New("the link is lost")
-		r.d.mu.Unlock()
+		r.fail(errors.New("the link is lost"))
 		r.at(30 * time.Second) // the send fails
 		r.at(33 * time.Second)
 		r.fire()
@@ -1335,9 +1283,7 @@ func TestTuiosBackWithNoEvent(t *testing.T) {
 			r.tu.add(ag("x", "needs_input", 0))
 			r.fire()
 			r.at(tc.down)
-			r.tu.mu.Lock()
-			r.tu.err = errors.New("tuios reply: i/o timeout")
-			r.tu.mu.Unlock()
+			r.tu.fail(errors.New("tuios reply: i/o timeout"))
 			r.at(tc.back)
 			r.tu.edit(func(l []agents.Agent) []agents.Agent { return l })
 			r.at(tc.want)

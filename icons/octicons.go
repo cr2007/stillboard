@@ -17,18 +17,6 @@ const (
 	Star
 )
 
-// disc paints a ring of w px (a filled disc when w is 0) with its centre at (cx, cy) px from (ox, oy).
-func disc(c *screen.Canvas, ox, oy int, cx, cy, r, w float64) {
-	for py := int(cy - r - 1); py <= int(cy+r+1); py++ {
-		for px := int(cx - r - 1); px <= int(cx+r+1); px++ {
-			d := math.Hypot(float64(px)+0.5-cx, float64(py)+0.5-cy)
-			if d <= r && (w == 0 || d >= r-w) {
-				set(c, ox+px, oy+py, true)
-			}
-		}
-	}
-}
-
 // inPoly reports whether (x, y) is inside the polygon p (even-odd rule).
 func inPoly(p [][2]float64, x, y float64) (in bool) {
 	for i, j := 0, len(p)-1; i < len(p); j, i = i, i+1 {
@@ -70,8 +58,7 @@ func pullRequest(c *screen.Canvas, x, y, n int) {
 
 // issue paints a ring with a small dot, as the Octicon.
 func issue(c *screen.Canvas, x, y, n int) {
-	// f/2-0.25 gives a top and bottom run of 4 px at 14 to 18 px: the full f/2 gave flat sides of 6 px. The dot is
-	// about a tenth of the box, a 4 x 4 disc with no corners at 16 and 18 px.
+	// f/2-0.25 gives a round ring; the dot has no corners at 16 and 18 px.
 	f := float64(n)
 	w := 2.0
 	if n < 14 {

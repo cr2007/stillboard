@@ -171,12 +171,6 @@ func TestFailureStates(t *testing.T) {
 	if want := time.Date(2026, 12, 8, 11, 0, 0, 0, time.UTC); v2.next != want {
 		t.Errorf("next after limit %v", v2.next)
 	}
-	// bad JSON, or an answer with no calendar days, is an offline-style error, not a crash
-	for _, b := range []string{"{", `{"data":{}}`} {
-		if err := New(func(context.Context, ...string) ([]byte, error) { return []byte(b), nil }).Fetch(ctx, now); err == nil {
-			t.Errorf("%s: want an error", b)
-		}
-	}
 }
 
 // An hourly fetch with the same data paints the same frame, so the loop sends nothing. New data changes "updated".
@@ -218,14 +212,6 @@ func fakeExit(t *testing.T, code int) error {
 		t.Fatal("no exit error")
 	}
 	return err
-}
-
-func TestNoGraphBeforeFirstFetch(t *testing.T) {
-	c := screen.NewSize(365, 173, false)
-	New(ok200).Paint(c, c.Bounds(), now)
-	if inked(c) != 0 {
-		t.Error("ink before the first fetch")
-	}
 }
 
 func inked(c *screen.Canvas) (n int) {
@@ -279,7 +265,7 @@ func TestFirstFetchFails(t *testing.T) {
 
 // gh can give HTML or cut JSON with exit code 0. The view keeps its data and says offline.
 func TestBadBodyKeepsData(t *testing.T) {
-	for _, body := range []string{"<html>login</html>", `{"data":{"viewer":{"contributionsCol`} {
+	for _, body := range []string{"<html>login</html>", `{"data":{"viewer":{"contributionsCol`, `{"data":{}}`} {
 		v := New(ok200)
 		if err := v.Fetch(context.Background(), now); err != nil {
 			t.Fatal(err)

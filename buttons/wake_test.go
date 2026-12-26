@@ -172,7 +172,7 @@ func (p *panel) apply(kind, id int) string {
 	switch {
 	case !isPress && kind != opRefresh && len(added) > 0:
 		return "an action without a press"
-	case known && !slices.Contains(added, DefaultMap()[id]):
+	case known && !slices.Contains(added, actions[id]):
 		return "a lost press"
 	}
 	return ""
@@ -180,7 +180,7 @@ func (p *panel) apply(kind, id int) string {
 
 // press publishes the two edges of one press of id. It is true when lib reads it.
 func (p *panel) press(id int) bool {
-	p.made[DefaultMap()[id]]++
+	p.made[actions[id]]++
 	p.counts[id] = (p.counts[id] + 1) & 15
 	down := p.publish(b(id, p.counts[id], true), true)
 	up := p.publish(b(id, p.counts[id], false), true)

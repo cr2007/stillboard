@@ -3,6 +3,7 @@ package board
 import (
 	"fmt"
 	"image"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,8 +13,9 @@ import (
 )
 
 // Paint draws page m.Page of the agent board on c and gives the page count. now.Location() sets the HH:MM zone.
+// A [Compact] panel gets the rows of [PaintRows] under a short title bar, and no tiles.
 func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
-	if compact(c) {
+	if Compact(c) {
 		return paintCompact(c, m, now)
 	}
 	// Step 1: clear c and paint the top line.
@@ -25,29 +27,16 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
 		top = lay.Min.Y + ts.LineHeight + 16
 	}
 	// Step 2: the count tiles, when they and 3 rows fit.
-	if tiles := image.Rect(lay.Min.X, lay.Min.Y+52, lay.Max.X, lay.Min.Y+110); tiles.Max.Y+16+3*36 <= lay.Max.Y { // else the tiles go first: the rows matter more
-		cols := screen.Columns(tiles, 3, screen.GapMedium)
-		if tilesFit(cols[0].Dx(), m.Counts) { // else the rows alone: their icons give the states
-			labels := cols[0].Dx() >= 44+screen.LabelBase.Width("NEEDS YOU")+10+12+screen.ValueSmall.Width(fmt.Sprint(maxCount(m.Counts)))
-			for i, r := range cols {
-				tile(c, r, agents.Word(i), m.Counts[i], labels)
-			}
-			top = tiles.Max.Y + 16
-		}
+	if bottom, shown := paintTiles(c, lay, m.Counts); shown {
+		top = bottom
 	}
 
 	// Step 3: the rows of this page, and "N more agents" in the last slot.
 	slots := 0
-	for y := top; y+30 <= lay.Max.Y; y += 36 {
+	for y := top; y+30 <= lay.Max.Y; y += regular.pitch {
 		slots++
 	}
-	shown, more, pages := agents.Page(m.Rows, slots, m.Page)
-	for i, r := range shown {
-		row(c, lay, m, r, top+36*i, now, regular)
-	}
-	if more > 0 {
-		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, moreText(screen.TitleBase, more, lay.Dx()-34))
-	}
+	pages := paintList(c, lay, m, top, slots, now, regular)
 	// Step 4: the title bar.
 	title := pageTitle(m.Page, pages)
 	label, rest := barText(m, now, fullBar.room(bar, title, agents.Working))
@@ -72,13 +61,24 @@ func moreText(st screen.Style, more, w int) string {
 	return firstFit(st, w, s, fmt.Sprintf("%d more", more))
 }
 
-// tilesFit reports whether a tile w px wide holds its icon and each count.
-func tilesFit(w int, counts [3]int) bool {
-	return 12+24+6+screen.ValueSmall.Width(fmt.Sprint(maxCount(counts)))+12 <= w
+// paintTiles paints the three count tiles under the top line of lay and gives the top of the rows under them. It
+// paints nothing when 3 rows do not fit under the tiles, or when a tile cannot hold its icon and count.
+func paintTiles(c *screen.Canvas, lay image.Rectangle, counts [3]int) (bottom int, shown bool) {
+	tiles := image.Rect(lay.Min.X, lay.Min.Y+52, lay.Max.X, lay.Min.Y+110)
+	if tiles.Max.Y+16+3*regular.pitch > lay.Max.Y { // the rows matter more
+		return 0, false
+	}
+	cols := screen.Columns(tiles, 3, screen.GapMedium)
+	w, countW := cols[0].Dx(), screen.ValueSmall.Width(fmt.Sprint(slices.Max(counts[:])))
+	if 12+24+6+countW+12 > w { // the rows alone: their icons give the states
+		return 0, false
+	}
+	labelsFit := w >= 44+screen.LabelBase.Width("NEEDS YOU")+10+12+countW
+	for i, r := range cols {
+		tile(c, r, agents.Word(i), counts[i], labelsFit)
+	}
+	return tiles.Max.Y + 16, true
 }
-
-// maxCount is the largest of the three tile counts.
-func maxCount(counts [3]int) int { return max(counts[0], counts[1], counts[2]) }
 
 // tile paints one count tile. With labels false no tile shows its word, so the three tiles stay alike.
 func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int, labels bool) {
@@ -117,14 +117,15 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	}
 	// Step 2: the columns, and the folder on a wide board.
 	label := labelOf(m, r.Agent, st)
+	wide := lay.Dx() >= 600
 	stateSt := st
 	folderX := lay.Min.X + lay.Dx()*42/100
 	stateX := lay.Min.X + lay.Dx()*74/100
 	nameEnd := folderX - 10
-	if lay.Dx() < 600 {
+	if !wide {
 		stateX = lay.Min.X + lay.Dx()*60/100
 		nameEnd = stateX - 10
-		stateSt = g.text // regular: TRMNL21 for every row; a compact row keeps its 16 px font
+		stateSt = g.text // a narrow board draws the state in the plain style, also for NEEDS YOU
 	} else if f := r.Agent.Folder(); f == "" {
 		nameEnd = stateX - 10 // no folder: the name takes its space
 	} else {
@@ -135,7 +136,8 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	nx := x0 + g.icon + g.gap
 	narrow := lay.Dx() < 320 // no room for a state column: the icon gives the state
 	stateEnd := lay.Max.X
-	if r.Agent.State != "limit_reached" { // a limit row shows the reset time in place of the age
+	limited := r.Agent.State == "limit_reached"
+	if !limited { // a limit row shows the reset time in place of the age
 		if age := ageText(r.Agent, now); age != "" {
 			ageX := lay.Max.X - textWidth(g.text, age)
 			if !narrow || ageX-g.gap-nx >= g.minName { // on a very narrow board the name comes first
@@ -152,12 +154,12 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	if state == "" {
 		state = agents.StateWord(r.Agent, now)
 	}
+	// a tiny board: the name comes before a long reset time
+	nameFirst := limited && g.gap < 10 && textWidth(g.text, state) > lay.Dx()/3
 	switch {
 	case !narrow:
 		drawText(c, stateX, y, stateSt, stateWithNote(stateSt, stateText(stateSt, state, stateEnd-stateX), r.Note, stateEnd-stateX))
-	case r.Agent.State == "limit_reached" && g.gap < 10 && textWidth(g.text, state) > lay.Dx()/3:
-		nameEnd = stateEnd // a tiny board: the name comes before a long reset time
-	case r.Agent.State == "limit_reached":
+	case limited && !nameFirst:
 		s := stateText(g.text, state, lay.Dx()/2)
 		stateEnd = lay.Max.X - textWidth(g.text, s)
 		drawText(c, stateEnd, y, g.text, s)
@@ -171,7 +173,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	c.Divider(lay.Min.X, y+g.pitch*29/36, lay.Dx())
 }
 
-// labelOf gives the name to show for a (see [agents.Model.Label]). When no character of it draws (a script that the
+// labelOf gives the name to show for a (see [agents.Agent.Label]). When no character of it draws (a script that the
 // fonts do not have, or only spaces), it gives the folder, then the short id.
 // When another row shows the same label, it adds the short id to both. A subagent row shows its name, and takes no part in this.
 func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
@@ -181,18 +183,18 @@ func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
 		}
 		return "subagent"
 	}
-	l := baseLabel(m, a, st)
+	l := baseLabel(a, st)
 	for _, r := range m.Rows {
-		if !r.Agent.Sub && r.Agent.Window != a.Window && baseLabel(m, r.Agent, st) == l {
+		if !r.Agent.Sub && r.Agent.Window != a.Window && baseLabel(r.Agent, st) == l {
 			return l + " " + a.ShortID()
 		}
 	}
 	return l
 }
 
-// baseLabel is the first of the model label, the folder and the short id of a that shows ink in st.
-func baseLabel(m agents.Model, a agents.Agent, st screen.Style) string {
-	for _, s := range []string{m.Label(a), a.Folder()} {
+// baseLabel is the first of the label, the folder and the short id of a that shows ink in st.
+func baseLabel(a agents.Agent, st screen.Style) string {
+	for _, s := range []string{a.Label(), a.Folder()} {
 		if draws(st, s) {
 			return s
 		}
@@ -205,7 +207,7 @@ func ageText(a agents.Agent, now time.Time) string {
 	if a.StateAt == 0 {
 		return ""
 	}
-	return Coarse(now.Sub(time.Unix(0, a.StateAt)))
+	return coarse(now.Sub(time.Unix(0, a.StateAt)))
 }
 
 // stateText fits s in w px. When it does not fit, a trailing " (...)" goes first, then "limit ", then "until ".
@@ -288,25 +290,27 @@ func instance(m agents.Model, now time.Time) (label, rest string) {
 		return "", updated
 	}
 	at := eventTime(time.Unix(0, m.Last.StateAt), now)
-	return labelOf(m, *m.Last, titleBarText), fmt.Sprintf(" %s %s  |  %s", agents.WordOf(*m.Last), at, updated)
+	return labelOf(m, *m.Last, titleBarText), fmt.Sprintf(" %s %s  |  %s", agents.BoardWord(*m.Last), at, updated)
 }
 
-// rowGeom holds the sizes of a row: the regular board and the compact one.
+// rowGeom holds the sizes of a row: the regular board and the compact one. moreX and moreSt place the "N more
+// agents" line.
 type rowGeom struct {
-	icon, iconDy, pitch, indent, minName, gap int
-	text, bold                                screen.Style
+	icon, iconDy, pitch, indent, minName, gap, moreX int
+	text, bold, moreSt                               screen.Style
 }
 
 // The row sizes: regular for the full board, tiny for the compact board.
 var (
-	regular = rowGeom{20, 0, 36, 34, 70, 10, titleBase, bold21}
-	tiny    = rowGeom{14, 1, 20, 8, 40, 5, text16, titleBarText}
+	regular = rowGeom{20, 0, 36, 34, 70, 10, 34, titleBase, bold21, screen.TitleBase}
+	tiny    = rowGeom{14, 1, 20, 8, 40, 5, 20, text16, titleBarText, titleBarText}
 	// text16 is the regular TRMNL16 at its design size: the compact row font.
 	text16 = withFallback(screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}, 12, 16)
 )
 
-// compact reports whether c is a strip or a tiny panel: under 200 px high or under 320 px wide.
-func compact(c *screen.Canvas) bool { return c.Bounds().Dy() < 200 || c.Bounds().Dx() < 320 }
+// Compact reports whether c is a strip or a tiny panel, which gets the compact layout: under 200 px high or under
+// 320 px wide.
+func Compact(c *screen.Canvas) bool { return c.Bounds().Dy() < 200 || c.Bounds().Dx() < 320 }
 
 // paintCompact paints the board for a small panel: a short title bar, one short top line and the rows. No tiles.
 // It gives the page count.
@@ -336,12 +340,18 @@ func PaintRows(c *screen.Canvas, lay image.Rectangle, m agents.Model, now time.T
 		drawText(c, lay.Min.X+2, y+1, titleBarText, compactLine(m, lay.Dx()-2))
 		y += 20
 	}
+	return paintList(c, lay, m, y, slots, now, tiny)
+}
+
+// paintList paints the rows of page m.Page in slots row slots from line top y, with "N more agents" in the last
+// slot. It gives the page count.
+func paintList(c *screen.Canvas, lay image.Rectangle, m agents.Model, y, slots int, now time.Time, g rowGeom) int {
 	shown, more, pages := agents.Page(m.Rows, slots, m.Page)
 	for i, r := range shown {
-		row(c, lay, m, r, y+tiny.pitch*i, now, tiny)
+		row(c, lay, m, r, y+g.pitch*i, now, g)
 	}
 	if more > 0 {
-		c.Text(lay.Min.X+20, y+tiny.pitch*len(shown), titleBarText, moreText(titleBarText, more, lay.Dx()-20))
+		c.Text(lay.Min.X+g.moreX, y+g.pitch*len(shown), g.moreSt, moreText(g.moreSt, more, lay.Dx()-g.moreX))
 	}
 	return pages
 }

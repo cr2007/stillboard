@@ -97,7 +97,8 @@ func drawCounts(c *screen.Canvas, x, y int, st screen.Style, isz int, cs []count
 	}
 }
 
-// topLine gives the summary line (failures first, then runs; capped: the query hid older active repos, so no claim of all) and the sums of the open PRs, issues and stars.
+// topLine gives the summary line (failures first, then runs) and the sums of the open PRs, issues and stars.
+// With capped the query hid older active repos, so the line makes no claim of all.
 func topLine(rs []repo, capped bool) (line string, prs, issues, stars int) {
 	failing, running := 0, 0
 	for _, r := range rs {
@@ -132,17 +133,16 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
 	rs, have, st, capped := append([]repo(nil), v.repos...), v.have, v.st, v.capped
 	v.mu.Unlock()
+	if text := st.Notice(); text != "" {
+		views.Notice(c, box, text)
+		return
+	}
 	switch {
-	case st == views.GHMissing:
-		views.Notice(c, box, "Install the GitHub CLI (gh)")
-	case st == views.GHNoLogin:
-		views.Notice(c, box, "Run gh auth login on this machine")
-	case have:
-		if views.Compact(box) {
-			compact(c, box, rs, capped, now)
-		} else {
-			full(c, box, rs, capped, now)
-		}
+	case !have:
+	case views.Compact(box):
+		compact(c, box, rs, capped, now)
+	default:
+		full(c, box, rs, capped, now)
 	}
 }
 
@@ -260,14 +260,11 @@ func full(c *screen.Canvas, box image.Rectangle, rs []repo, capped bool, now tim
 			c.Text(ciX, y+2, ls, r.ci.String())
 			end = starX - 10
 		}
-		if cs := counts(r, false); countsWidth(st, 18, cs) > end-openX {
-			cs = cs[:1] // the PRs go first
-			if countsWidth(st, 18, cs) <= end-openX {
-				drawCounts(c, openX, y, st, 18, cs)
-			}
-		} else {
-			drawCounts(c, openX, y, st, 18, cs)
+		cs := counts(r, false)
+		for len(cs) > 0 && countsWidth(st, 18, cs) > end-openX {
+			cs = cs[:len(cs)-1] // the issues drop first
 		}
+		drawCounts(c, openX, y, st, 18, cs)
 		c.Text(box.Min.X+34, y, st, board.Fit(st, r.name, nameEnd-box.Min.X-34))
 		c.Divider(box.Min.X, y+29, box.Dx())
 		y += 36

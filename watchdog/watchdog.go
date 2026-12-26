@@ -52,7 +52,7 @@ func Start(logger *log.Logger, logPath string) *Guard {
 
 // childCmd gives the command of the child, in its own session.
 func childCmd(exe, logPath string) *exec.Cmd {
-	cmd := exec.Command(exe, childArgs(logPath)...)
+	cmd := exec.Command(exe, "watchdog", "-log", logPath) // "" parses to no log file
 	cmd.Stderr = os.Stderr
 	detach(cmd)
 	return cmd
@@ -81,7 +81,7 @@ func (g *Guard) Done() {
 	}
 }
 
-// Deps are the parts that tests replace.
+// Deps are the lock, the send, the clock and the times that [Watch] uses. Tests replace them.
 type Deps struct {
 	Lock    func() (release func(), err error) // the instance lock, with no wait
 	Send    func(at time.Time) error           // the stop frame with the time at
@@ -100,9 +100,7 @@ func Watch(in io.Reader, d Deps) int {
 		return 0
 	}
 	at := d.Now()
-	if d.OnCrash != nil {
-		d.OnCrash()
-	}
+	d.OnCrash()
 	// Step 2: wait for the instance lock until Wait ends.
 	end := time.Now().Add(d.Wait)
 	for {

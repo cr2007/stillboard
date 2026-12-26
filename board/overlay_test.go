@@ -22,12 +22,12 @@ func inkCount(c *screen.Canvas) int {
 
 func TestShade(t *testing.T) {
 	c := screen.NewSize(8, 8, false)
-	Shade(c, 0.40)
+	shade(c, 0.40)
 	if n := inkCount(c); n != 24 {
 		t.Errorf("white 8x8: %d ink pixels, want 24", n)
 	}
 	c.Fill(c.Bounds(), screen.Black, 0)
-	Shade(c, 0.40)
+	shade(c, 0.40)
 	if n := inkCount(c); n != 64 {
 		t.Errorf("black 8x8: %d ink pixels, want 64", n)
 	}
@@ -60,7 +60,7 @@ func TestOverlayHeadStaysInBox(t *testing.T) {
 	// 100x300: box (8,20)-(92,280), head line y 37 to 58; 100x100: one-line box (8,24)-(92,76), line y 41 to 62
 	for _, tc := range []struct{ h, top int }{{300, 37}, {100, 41}} {
 		c := screen.NewSize(100, tc.h, false)
-		Overlay(c, *m.Overlay, m.Label(*m.Overlay), m.MoreNeedYou, now, true, false)
+		overlayBox(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now, true, false)
 		for y := tc.top; y < tc.top+21; y++ {
 			for _, x := range []int{6, 7, 92, 93} {
 				if c.ColorIndexAt(x, y) == 1 {
@@ -110,7 +110,7 @@ func TestOverlayLines(t *testing.T) {
 		{"folder up", empty, 800, 480, 110, 208, 690, screen.LabelBase, "in " + head.Folder()},
 	} {
 		c := screen.NewSize(tc.w, tc.h, false)
-		Overlay(c, tc.a, m.Label(tc.a), 0, now, true, false)
+		overlayBox(c, tc.a, labelOf(m, tc.a, bold21), 0, now, true, false)
 		if !shows(c, tc.x, tc.top, tc.x1, tc.st, tc.want) {
 			t.Errorf("%s: the line is not %q", tc.name, tc.want)
 		}
@@ -131,16 +131,18 @@ func TestOverlayOneLine(t *testing.T) {
 
 func TestOverlayNoFolder(t *testing.T) {
 	m := fixture(t)
-	// the folder line top: 208 under a one-line question, 256 in the command box
+	// the folder line: x 110 and top 208 under a one-line question, top 250 under two; x 122 and top 256 in the
+	// command box, right of its border
 	for _, tc := range []struct {
-		msg string
-		top int
-	}{{"", 208}, {"", 250}, {"approve Bash: git push origin main", 256}} {
+		msg    string
+		x, top int
+	}{{"", 110, 208}, {"should I delete the old table and rebuild the index from the backup, or keep both?", 110, 250},
+		{"approve Bash: git push origin main", 122, 256}} {
 		a := *m.Overlay
 		a.Message, a.BlockedBy, a.Cwd = tc.msg, "approval", ""
 		c := screen.NewSize(800, 480, false)
-		Overlay(c, a, m.Label(a), 0, now, true, false)
-		if !shows(c, 125, tc.top, 680, screen.LabelBase, "") {
+		overlayBox(c, a, labelOf(m, a, bold21), 0, now, true, false)
+		if !shows(c, tc.x, tc.top, 680, screen.LabelBase, "") {
 			t.Errorf("message %q: a folder line shows at top %d with no folder", tc.msg, tc.top)
 		}
 	}
@@ -176,7 +178,7 @@ func TestOverlayArabicLabelFirst(t *testing.T) {
 		{400, 120, 72, 51, " needs you 4m"},
 	} {
 		c := screen.NewSize(tc.w, tc.h, false)
-		Overlay(c, a, nur, 0, now, true, false)
+		overlayBox(c, a, nur, 0, now, true, false)
 		if !shows(c, tc.x, tc.top, tc.x+wl, bold21, nur) || !shows(c, tc.x+wl, tc.top, tc.w-40, bold21, tc.rest) {
 			t.Errorf("%dx%d: want the label, then %q", tc.w, tc.h, tc.rest)
 		}
@@ -188,9 +190,9 @@ func TestOverlayUnmasked(t *testing.T) {
 	a := *m.Overlay
 	a.Message, a.BlockedBy = "approve Bash: deploy --token=ghp_a1B2c3D4e5F6g7H8i9J0", "approval"
 	masked := screen.NewSize(800, 480, false)
-	Overlay(masked, a, m.Label(a), 0, now, true, false)
+	overlayBox(masked, a, labelOf(m, a, bold21), 0, now, true, false)
 	plain := screen.NewSize(800, 480, false)
-	Overlay(plain, a, m.Label(a), 0, now, false, false)
+	overlayBox(plain, a, labelOf(m, a, bold21), 0, now, false, false)
 	// The command box of the 800x480 overlay: the overlay rect starts at (90, 110); the box is at x+0, y+110 to y+170.
 	box := image.Rect(110, 220, 690, 280)
 	same := true
@@ -232,7 +234,7 @@ func TestOverlayActLine(t *testing.T) {
 func TestOverlayQuestionNoGlyph(t *testing.T) {
 	ink := func(msg string) (n int) {
 		c := screen.NewSize(800, 480, false)
-		Overlay(c, agents.Agent{Window: "w", Message: msg}, "web", 0, now, true, false)
+		overlayBox(c, agents.Agent{Window: "w", Message: msg}, "web", 0, now, true, false)
 		for y := 110 + 60; y < 110+96; y++ { // the question line
 			for x := 110; x < 690; x++ {
 				n += int(c.ColorIndexAt(x, y))
@@ -248,7 +250,7 @@ func TestOverlayQuestionNoGlyph(t *testing.T) {
 // An age must not push out the whole name: a bare "..." names nobody.
 func TestHeadKeepsName(t *testing.T) {
 	room := textWidth(bold21, "  1h") + textWidth(bold21, "...") + 1
-	if _, name, _ := headText("review 119", "1h", room); name == "..." {
+	if _, name, _ := headText("review 119", "1h", room); name == "..." || name == "" {
 		t.Errorf("the head names nobody: %q", name)
 	}
 }

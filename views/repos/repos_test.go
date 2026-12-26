@@ -328,3 +328,29 @@ func TestGoldenBigCounts(t *testing.T) {
 	views.Frame(c, v, now)
 	golden.Check(t, c, "repos-bigcounts-480x800.png")
 }
+
+// A row whose counts do not fit drops the issues first, so the frame differs from the one with no issues only in the
+// ISSUES tile (58 px high), not in the row.
+func TestRowDropsIssues(t *testing.T) {
+	paint := func(issues int) *screen.Canvas {
+		v := New(Config{}, fake(reply1(100, node1("lantern-sync", "Go", "SUCCESS", 0, 0, issues, 1234567)), nil))
+		if err := v.Fetch(context.Background(), now); err != nil {
+			t.Fatal(err)
+		}
+		c := screen.NewSize(480, 800, false)
+		views.Frame(c, v, now)
+		return c
+	}
+	with, without := paint(7654321), paint(0)
+	var diff image.Rectangle
+	for y := range 800 {
+		for x := range 480 {
+			if with.ColorIndexAt(x, y) != without.ColorIndexAt(x, y) {
+				diff = diff.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	if diff.Dy() > 58 {
+		t.Errorf("the issues show in the row: the frames differ in %v", diff)
+	}
+}

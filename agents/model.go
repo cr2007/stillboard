@@ -3,7 +3,6 @@ package agents
 import (
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -33,14 +32,12 @@ type Model struct {
 	Last        *Agent    // the agent with the newest known StateAt, nil when there is none
 	NextHold    time.Time // the earliest time a held agent passes Hold; zero when no agent waits for it
 	Page        int       // the board page to show, 0 for page 1; the painter wraps it round (see Page)
-
-	dup map[string]int // how many agents use each label
 }
 
-// less orders agents for the board: by [word], then needs_input before other urgent states, then the oldest
+// less orders agents for the board: by [BoardWord], then needs_input before other urgent states, then the oldest
 // known StateAt first (an unknown time last), then by window.
 func less(a, b Agent) bool {
-	wa, wb := word(a), word(b)
+	wa, wb := BoardWord(a), BoardWord(b)
 	if wa != wb {
 		return wa < wb
 	}
@@ -75,8 +72,9 @@ func (t tree) best() Agent {
 	return b
 }
 
-// word is the board word of a pane: WordOf, but a quiet pane with running subagents is working.
-func word(a Agent) Word {
+// BoardWord is the word of a pane on the board, in its row and in the title bar: [WordOf], but a quiet pane with
+// running subagents is working.
+func BoardWord(a Agent) Word {
 	if w := WordOf(a); w != Idle || running(a) == 0 {
 		return w
 	}
@@ -97,7 +95,7 @@ func running(a Agent) int {
 // rowOf gives the row of a pane. A lead row keeps its subagents for fit. A working child pane row shows their
 // count as its state word; an urgent child pane keeps its word. So a subagent shows only under its own pane.
 func rowOf(a Agent, child bool) Row {
-	r := Row{Agent: a, Word: word(a), Child: child}
+	r := Row{Agent: a, Word: BoardWord(a), Child: child}
 	n := running(a)
 	if n == 0 {
 		return r
@@ -126,7 +124,8 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// Build sorts the agents into rows and counts them.
+// Build gives the [Model] of list at now: the rows in board order, the counts and the overlay agent. [Page] cuts
+// its rows to the board.
 func Build(list []Agent, now time.Time) Model {
 	var m Model
 	// Step 1: put each agent in a tree. An agent whose root window is in the list is a child pane.
@@ -179,12 +178,10 @@ func Build(list []Agent, now time.Time) Model {
 	}
 
 	// Step 3: count the agents and pick the overlay agent, Last and NextHold.
-	m.dup = map[string]int{}
 	var unknown *Agent // an eligible needs_input agent with no time, used only when no known one passes
 	for i := range list {
 		a := &list[i]
-		m.dup[a.label()]++
-		if w := word(*a); w != Idle {
+		if w := BoardWord(*a); w != Idle {
 			m.Active++
 			if w < Unknown {
 				m.Counts[w]++
@@ -222,19 +219,16 @@ func Build(list []Agent, now time.Time) Model {
 	return m
 }
 
-// subs gives a child row agent for each running subagent of a, oldest first. These agents are display only:
-// Build does not count them, and they give no overlay and no Last.
+// subs gives a child row agent for each running subagent of a, oldest first, named by its masked description
+// (the board names a blank one). These agents are display only: Build does not count them, and they give no
+// overlay and no Last.
 func subs(a Agent) []Agent {
 	var out []Agent
 	for _, s := range a.SubagentList {
 		if s.State != "running" {
 			continue
 		}
-		name := Mask(s.Description)
-		if strings.TrimSpace(name) == "" {
-			name = "subagent"
-		}
-		out = append(out, Agent{Window: a.Window + "/" + s.ID, Name: name, State: "working", StateAt: s.StartedAt,
+		out = append(out, Agent{Window: a.Window + "/" + s.ID, Name: Mask(s.Description), State: "working", StateAt: s.StartedAt,
 			Root: &Ref{Window: a.Window}, Sub: true})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return less(out[i], out[j]) })
@@ -461,29 +455,8 @@ func rootOf(roots map[string]*Ref, memo map[string]string, n int, win string) st
 	return win
 }
 
-// Label gives the name to show for an agent: the name, else the folder, else the short id.
-// A label that more than one agent has gets the short id added.
-func (m Model) Label(a Agent) string {
-	l := a.label()
-	if m.dup[l] > 1 {
-		l += " " + a.ShortID()
-	}
-	return l
-}
-
-// label is the name, else the folder, else the short id.
-func (a Agent) label() string {
-	switch {
-	case a.Name != "":
-		return Mask(a.Name)
-	case a.Folder() != "":
-		return a.Folder()
-	}
-	return a.ShortID()
-}
-
 // needsInput says if an agent counts for the overlay (needs_input, not focused, no question of a quiet pane) and if it is
-// held (a known time less than Hold old, and not in the future). Both Build rules use it, so they cannot drift.
+// held (a known time less than Hold old, and not in the future).
 func needsInput(a Agent, now time.Time) (waits, held bool) {
 	waits = a.State == "needs_input" && !a.Focused && !(a.Quiet && a.BlockedBy == "question")
 	age := now.UnixNano() - a.StateAt // a start in the future (the clock stepped back) counts as passed

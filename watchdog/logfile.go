@@ -1,28 +1,10 @@
 package watchdog
 
 import (
-	"flag"
 	"io"
 	"os"
 	"path/filepath"
 )
-
-// childArgs are the arguments of the child. logPath "" means the child logs to stderr only.
-func childArgs(logPath string) []string {
-	if logPath == "" {
-		return []string{"watchdog"}
-	}
-	return []string{"watchdog", "-log", logPath}
-}
-
-// parseArgs reads the arguments after "watchdog" and gives the log file path, or "".
-func parseArgs(args []string) (string, error) {
-	fs := flag.NewFlagSet("watchdog", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	p := fs.String("log", "", "log file")
-	err := fs.Parse(args)
-	return *p, err
-}
 
 // logLimit is the largest size of a log file.
 const logLimit = 1 << 20

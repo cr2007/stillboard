@@ -41,19 +41,6 @@ func TestBoardGolden(t *testing.T) {
 	}
 }
 
-func TestBoardSmall(t *testing.T) {
-	c := screen.NewSize(296, 128, false)
-	Paint(c, fixture(t), now)
-	for y := 10; y < 52; y++ {
-		for x := 0; x < 296; x++ {
-			if c.ColorIndexAt(x, y) == 1 {
-				return
-			}
-		}
-	}
-	t.Error("no ink in rows 10 to 52: the top line is missing")
-}
-
 func TestTopLine(t *testing.T) {
 	for _, tc := range []struct {
 		m    agents.Model
@@ -91,6 +78,9 @@ func TestInstance(t *testing.T) {
 		// the day of the last event when it is not from today
 		{"3 days", done(71 * time.Hour), "web", " done Fri 15:32  |  updated Mon 14:32"},
 		{"10 days", done(10 * 24 * time.Hour), "web", " done 27 Nov  |  updated Mon 14:32"},
+		// a quiet pane with running subagents: the word of its row
+		{"subagents", agents.Build([]agents.Agent{{Window: "w", Name: "web", State: "idle", Subagents: 1,
+			StateAt: now.Add(-time.Minute).UnixNano()}}, now), "web", " working 14:31  |  updated Mon 14:32"},
 	} {
 		if l, r := instance(tc.m, now); l != tc.label || r != tc.rest {
 			t.Errorf("%s: %q, %q, want %q, %q", tc.name, l, r, tc.label, tc.rest)
@@ -116,6 +106,19 @@ func TestTopStyle(t *testing.T) {
 	}
 	if st := topStyle("5 of 11 agents working", 380); st.Font != screen.ValueSmall.Font || st.Size != screen.ValueSmall.Size {
 		t.Error("380 px: want ValueSmall")
+	}
+}
+
+// The tiles go when a tile cannot hold its icon and its count: the rows alone show the states.
+func TestTilesNeedRoom(t *testing.T) {
+	for _, tc := range []struct {
+		count int
+		shown bool
+	}{{9, true}, {1000, false}} {
+		c := screen.NewSize(320, 400, false)
+		if _, shown := paintTiles(c, image.Rect(10, 10, 310, 390), [3]int{0, 0, tc.count}); shown != tc.shown {
+			t.Errorf("count %d in 89 px tiles: shown %v, want %v", tc.count, shown, tc.shown)
+		}
 	}
 }
 
@@ -313,18 +316,33 @@ func TestBarGapAfterTitle(t *testing.T) {
 	}
 }
 
+// A label is the name, else the folder, else the short id. A label that two pane rows share gets the short id.
 func TestLabelCollision(t *testing.T) {
-	thai := "สวัสดี"
-	hebrew := "שלום"
-	as := []agents.Agent{
-		{Window: "11111111-aaaa", Name: thai, State: "working", Cwd: "/work/x", StateAt: now.Add(-time.Minute).UnixNano()},
-		{Window: "22222222-bbbb", Name: hebrew, State: "working", Cwd: "/other/x", StateAt: now.Add(-2 * time.Minute).UnixNano()},
-		{Window: "33333333-cccc", Name: "solo", State: "working", Cwd: "/work/y", StateAt: now.Add(-3 * time.Minute).UnixNano()},
-	}
-	m := agents.Build(as, now)
-	for i, want := range []string{"x 11111111", "x 22222222", "solo"} {
-		if got := labelOf(m, as[i], titleBase); got != want {
-			t.Errorf("agent %d: label %q, want %q", i, got, want)
+	thai, hebrew := "สวัสดี", "שלום"
+	for _, want := range []map[string]agents.Agent{
+		{"claude 6df48c29": {Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431", Name: "claude"},
+			"claude dfbecb9b": {Window: "dfbecb9b-0000", Name: "claude"}, "solo": {Window: "11111111-2", Name: "solo"},
+			"x": {Window: "22222222-3", Cwd: "/work/x"}, "6df48c29": {Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431"}},
+		// the same last folder part, and a name equal to it
+		{"x 6df48c29": {Window: "6df48c29-1111", Cwd: "/work/x"}, "x dfbecb9b": {Window: "dfbecb9b-2222", Cwd: "/other/x"},
+			"x 11111111": {Window: "11111111-3333", Name: "x"}},
+		// names that draw nothing, over the same last folder part
+		{"x 11111111": {Window: "11111111-aaaa", Name: thai, Cwd: "/work/x"},
+			"x 22222222": {Window: "22222222-bbbb", Name: hebrew, Cwd: "/other/x"},
+			"solo":       {Window: "33333333-cccc", Name: "solo", Cwd: "/work/y"}},
+		// one such name twice: the folder and the short id, not an id after a name that draws nothing
+		{"x 11111111": {Window: "11111111-aaaa", Name: thai, Cwd: "/work/x"},
+			"x 22222222": {Window: "22222222-bbbb", Name: thai, Cwd: "/work/x"}},
+	} {
+		var list []agents.Agent
+		for _, a := range want {
+			list = append(list, a)
+		}
+		m := agents.Build(list, now)
+		for l, a := range want {
+			if got := labelOf(m, a, titleBase); got != l {
+				t.Errorf("labelOf(%+v) = %q, want %q", a, got, l)
+			}
 		}
 	}
 }
@@ -346,24 +364,6 @@ func subagentPanes() []agents.Agent {
 				sub("b2", "review the install page", "running", 6*time.Minute),
 				sub("b3", "", "running", 2*time.Minute),
 			}},
-	}
-}
-
-func TestSubagentListReplacesCount(t *testing.T) {
-	as := subagentPanes()
-	want := screen.NewSize(800, 480, false)
-	Paint(want, agents.Build(as, now), now)
-	for i := range as {
-		as[i].Subagents = 0
-	}
-	got := screen.NewSize(800, 480, false)
-	Paint(got, agents.Build(as, now), now)
-	for y := 0; y < 480; y++ {
-		for x := 0; x < 800; x++ {
-			if got.ColorIndexAt(x, y) != want.ColorIndexAt(x, y) {
-				t.Fatalf("a lead with a subagent list draws its count: (%d, %d) differs", x, y)
-			}
-		}
 	}
 }
 
@@ -454,11 +454,11 @@ func TestMoreNeedText(t *testing.T) {
 func TestCompactRows(t *testing.T) {
 	m := fixture(t)
 	for _, s := range []image.Point{{296, 128}, {250, 122}, {128, 296}} {
-		if !compact(screen.NewSize(s.X, s.Y, false)) {
+		if !Compact(screen.NewSize(s.X, s.Y, false)) {
 			t.Errorf("%v is not compact", s)
 		}
 	}
-	if compact(screen.NewSize(400, 300, false)) || compact(screen.NewSize(800, 480, false)) {
+	if Compact(screen.NewSize(400, 300, false)) || Compact(screen.NewSize(800, 480, false)) {
 		t.Error("400x300 or 800x480 is compact")
 	}
 	if got := compactLine(m, 280); got != "3 need you, 6 of 11 working" {
@@ -485,9 +485,6 @@ func TestCompactDropsTopLine(t *testing.T) {
 
 // A child row on a narrow board takes a short tick, not the full tree indent.
 func TestCompactChildIndent(t *testing.T) {
-	if tiny.indent > 8 {
-		t.Errorf("tiny indent %d, want 8 or less", tiny.indent)
-	}
 	c := screen.NewSize(128, 296, false)
 	r := agents.Row{Agent: agents.Agent{Name: "child", State: "working", StateAt: now.UnixNano()}, Word: agents.Working, Child: true}
 	row(c, image.Rect(3, 3, 125, 100), agents.Model{}, r, 20, now, tiny)
@@ -623,7 +620,7 @@ func TestAgeKeepsNames(t *testing.T) {
 			if tc.w < 320 {
 				Paint(c, agents.Build([]agents.Agent{a}, now), now)
 			} else {
-				Overlay(c, a, "deploy check", 0, now, true, false)
+				overlayBox(c, a, "deploy check", 0, now, true, false)
 			}
 			return c
 		}

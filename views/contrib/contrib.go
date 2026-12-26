@@ -19,7 +19,7 @@ import (
 )
 
 func init() {
-	views.Register("contributions", func(config.View, string) views.View { return New(nil) })
+	views.Register("contributions", func(config.View, string) views.View { return New(views.RunGH) })
 }
 
 // query asks for the calendar of the gh user and the rate limit.
@@ -49,13 +49,8 @@ type View struct {
 	fresh bool // a first fetch has ended
 }
 
-// New makes a view. A nil runner runs the real gh.
-func New(run views.GHRunner) *View {
-	if run == nil {
-		run = views.RunGH
-	}
-	return &View{run: run}
-}
+// New makes a view that gets the calendar with run.
+func New(run views.GHRunner) *View { return &View{run: run} }
 
 // Fetch gets the calendar. On error it keeps the last good data and sets the failure state.
 func (v *View) Fetch(ctx context.Context, now time.Time) error {

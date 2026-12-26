@@ -112,7 +112,7 @@ async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>
   await wait(150);
   set({ Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
   await wait(ms);
-  if (st.Link === "not_found" || (fake.lost && Busy !== "")) {
+  if (st.Link === "not_found" || fake.lost) {
     set({ Busy: "", ...NOT_FOUND });
     return;
   }

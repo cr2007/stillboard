@@ -952,3 +952,16 @@ func TestEditKeepsFailure(t *testing.T) {
 		t.Errorf("after the edit the next try is %v, want in 1 h", next)
 	}
 }
+
+// TestCutNameIsMarked checks that a symbol with no room shows that it is cut: "HDFC" is another ticker than "HDFCBANK".
+func TestCutNameIsMarked(t *testing.T) {
+	for _, sym := range []string{"HDFCBANK.BSE", "BAJFINANCE.BSE", "GOOGL", "BRK.B"} {
+		name, _, _ := strings.Cut(sym, ".")
+		for w := range 200 {
+			got := symbol(screen.TitleBarText, sym, w)
+			if got != sym && got != name && got != "" && !strings.HasSuffix(got, "...") {
+				t.Errorf("symbol(%q, %d px) = %q: reads as another ticker", sym, w, got)
+			}
+		}
+	}
+}

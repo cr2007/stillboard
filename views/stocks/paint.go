@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/screen"
+	"github.com/cr2007/stillboard/board"
 	"github.com/cr2007/stillboard/views"
 )
 
@@ -69,7 +70,7 @@ func (t tick) short(st screen.Style, w int) string {
 			return s
 		}
 	}
-	return fit(st, whole, w)
+	return board.Fit(st, whole, w)
 }
 
 // pctText gives the change of t in percent with its sign: "+1.25%", or the date of its last close when it is older
@@ -104,20 +105,13 @@ func markOld(ts []tick) {
 	}
 }
 
-// fit cuts s until it is not wider than w.
-func fit(st screen.Style, s string, w int) string {
-	for len(s) > 1 && st.Width(s) > w {
-		s = s[:len(s)-1]
-	}
-	return s
-}
-
-// symbol cuts the ticker symbol s to w px. The exchange part (".BSE") goes first: the person knows the markets.
+// symbol cuts the ticker symbol s to w px. The exchange part (".BSE") goes first: the person knows the markets. A cut
+// name ends with "...", because "HDFC" is another ticker than "HDFCBANK".
 func symbol(st screen.Style, s string, w int) string {
 	if i := strings.IndexByte(s, '.'); i > 0 && st.Width(s) > w {
 		s = s[:i]
 	}
-	return fit(st, s, w)
+	return board.Fit(st, s, w)
 }
 
 // tri paints an n px triangle at (x, y): up for a rise, down for a fall.

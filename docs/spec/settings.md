@@ -28,8 +28,8 @@ The model is the wanted behaviour. A green run does not prove that the code is r
 | status with a new rev | read the config and draw it; it waits while a save or an apply runs, or a field has the focus. An edit that breaks the file shows its error, and the error goes when the file is good | `settingsStatus`, `fileError` |
 | focus leaves a control | the status that waits is taken again | the `focusout` listener |
 | value change | one save job | `save` |
-| drop at a new place | the list draws at once, then a save job and a new read | `tickerEdit`, `viewSave` |
-| save job | read rev and config, change, save with that rev; "file changed" starts again | `write`, `Service.SaveConfig` |
+| drop at a new place | the list draws at once, then a save job | `tickerEdit`, `save` |
+| save job | read rev and config, change, save with that rev; "file changed" starts again; then read the new rev and the config as Go keeps it | `write`, `Service.SaveConfig` |
 | failed save | read the config again, put the controls back, show the error on the mark | `save`, `mark` |
 | Apply | Go writes the volume to the file, then the display takes it or refuses it | `applyVolume`, `Service.ApplyVolume` |
 | refused volume | a save job writes the old volume back; Apply stays | `applyVolume` |
@@ -65,9 +65,8 @@ Each fault has a line in `Settings.faults`. A fix commit or the code guards agai
 
 ## Not in the model
 
-- The display gives no answer in 60 s. The window keeps the new volume in the file, so VolumeTruth cannot hold there.
+- The display gives no answer in 100 s. The window keeps the new volume in the file, so VolumeTruth cannot hold there.
 - The config watch of `Service.watch`. The model sends a status after each hand edit.
-- A hand edit between `saveConfig` and the next `configRev` in `write`. The window takes its rev and does not draw it.
 - The error of the file that comes or goes with a hand edit. The model clears it only at a good save.
 - A refused Show or Fetch now, whose error goes at the next press.
 - A number field with the focus keeps what the person types (`fill`).

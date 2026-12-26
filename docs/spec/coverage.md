@@ -26,9 +26,9 @@ A model is a TLA+ property in `spec/tla` or a Lean theorem in `spec/lean`.
 | stock key | the stock key saves unseen, and Fetch now asks and then rests |
 | eye button | the eye button shows and hides the display address |
 | apply a volume | apply a volume: Cancel undoes it, Apply saves it, and a lost display lets it apply again |
-| find a setting | find a setting: the bar filters by words and keywords, and the jump links mark the group in view |
+| find a setting | find a setting: the bar filters by words and keywords, and the tabs show one pane |
 | alert | the alert: a display that is not found locks Send now, and a keyboard Try again keeps the focus |
-| Tab | Tab moves down the page with a visible focus ring |
+| Tab | Tab moves down each pane and Shift+Tab back up, each control in view with a focus ring |
 | layout | the layout holds in a short, a wide and a narrow window |
 
 This map comes from code reading. Some rows use only the name and the doc of a test.
@@ -203,9 +203,13 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
 | First calls fail or are slow | main.ts (top level) | e2e start steps 2 and 3 | none | test |
-| Bad value in a field | save | e2e change a setting step 2 | none | test |
+| Bad value in a field | save, refuse | e2e change a setting step 2 | none | test |
+| Error of a bad value stays after a good value | accept, put, gapShow | e2e change a setting steps 4 and 10 | none | test |
 | Change of the wait unit changes the stored wait | gapShow | e2e change a setting step 5 | Lean gap_round_trip, whole_minutes | both |
 | Save fails (read-only file), Retry fails again | save, mark | e2e a failed save step 1 | Settings HonestMark | both |
+| Good result takes the error and Retry of another control away | mark | e2e a failed save step 1 | none | test |
+| Retry saves the wait in the unit of now | gapIn handler | e2e a failed save step 6 | none | test |
+| Last view turned off: the window does not show what Go keeps | write | e2e a failed save step 5; e2e edit a list step 1 | none | test |
 | Later change lost after a failed save | queue, write | e2e a failed save steps 2 and 3; e2e edit a list step 3 | Settings HonestMark | both |
 | "file changed" stops the save after 3 retries | write | none | none | gap |
 | Bad settings file at start, then a good save | startSettings, save | e2e change a setting step 8 | none | test |
@@ -217,32 +221,34 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Ticker reorder drops a ticker from a hand edit | sortable, tickerEdit, byKeys | e2e edit a list step 2 (4301ede) | Settings NoLostItem; Lean byKeys_perm, byKeys_unnamed_last, byKeys_unnamed_keep | both |
 | Move loses, doubles or misplaces a row | sortable | e2e edit a list step 2 | Lean move_perm, move_lands, move_length | both |
 | Move menu, drag or Escape does not work | sortable, menu | e2e edit a list step 2 | none | test |
-| Two moves before the first save ends | viewSave, sortable | e2e edit a list step 3 (no order check) | none | test |
+| Two moves before the first save ends | save, sortable | e2e edit a list step 3 (no order check) | none | test |
 | Focus lost after a row is removed or drawn again | keyed, renderTickers | e2e edit a list steps 2 and 3 | none | test |
 | Bad or duplicate ticker | addTicker | e2e edit a list step 2 | none | test |
 | Seventh ticker | addTicker, config.Parse | TestParseViewsInvalid (not the window check) | none | test |
-| Mashup pick does not swap the two quadrants | settings.ts mashup select | none | Lean quad_shows, quad_nodup | model |
-| Show press gives no feedback | renderViews | e2e edit a list step 1 | none | test |
-| Show view call fails | renderViews | none | none | gap |
+| Mashup pick does not swap the two quadrants | settings.ts mashup select | e2e edit a list step 1 | Lean quad_shows, quad_nodup | both |
+| Show press gives no feedback, or never ends | renderViews | e2e edit a list step 1 | none | test |
+| Show view call fails | renderViews | e2e change a setting step 8 | none | test |
 | Volume change with no Cancel or with a hidden cost | volume, volCost, applyVolume | e2e apply a volume steps 1 and 3 | none | test |
 | Display refuses a volume: no error, or no new Apply | applyVolume | e2e apply a volume step 2 (fake) | Settings VolumeTruth | both |
 | Failed volume apply keeps the new volume in the file | Service.ApplyVolume, applyVolume | e2e apply a volume step 2 (ab4f4be) | Settings VolumeTruth | both |
-| Volume apply with no answer for 60 s | applyVolume | none | Settings VolumeTruth | model |
+| Volume apply with no answer for 100 s | applyVolume | e2e apply a volume step 4 | Settings VolumeTruth | both |
+| Cancel while the display takes a volume | #vol-cancel handler | e2e apply a volume step 2 | none | test |
+| Result in a hidden pane and a status message of one turn: one is lost | dom.ts say, mark | e2e apply a volume step 6 | none | test |
 | Command queue full | Service.queue, Service.ApplyVolume | TestApplyVolumeFullQueue, TestCommands | none | test |
 | Press that the loop never takes | main.ts act | e2e send now | none | test |
 | Command call rejects | main.ts act, fetchBtn handler | e2e send now, e2e change a setting step 8 | none | test |
 | Quit call rejects, or a long stop | main.ts #quit handler | none | none | gap |
 | Display not found: buttons stay open, or focus is lost | alertBox, buttons | e2e alert | none | test |
 | Send that waited goes out later, and a screen reader says nothing | main.ts finish, onStatus | e2e alert step 8 | none | test |
-| Stock key shows, or goes with one press | setKey, #key-clear handler | e2e stock key | none | test |
+| Stock key shows, goes with one press, or asks two questions | setKey, #key-clear handler | e2e stock key | none | test |
 | Fetch now that asks nothing (no key, no ticker, Stocks off), or many presses | fetchLock, asked | e2e stock key | none | test |
 | Preview call fails, or a late answer wins | preview.ts draw | none | none | gap |
 | Address shows with no press | eye handler | e2e eye button | none | test |
 | Late address answer comes after hide | eye handler, hideAddr | none | none | gap |
-| Open at login fails | settings.ts login handler | none | none | gap |
+| Open at login fails | settings.ts login handler | e2e a failed save step 1 | none | test |
 | Clipboard fails | settings.ts #copy handler | none | none | gap |
-| Search hides the wrong options, or a jump misses | startSections | e2e find a setting | none | test |
-| Tab goes up the page, or the bar hides the focus | index.html, app.css | e2e Tab | none | test |
+| Search hides the wrong options, or a tab shows the wrong pane | startSections | e2e find a setting | none | test |
+| Tab goes up the page, or another part hides the focus | index.html, app.css | e2e Tab | none | test |
 | Layout cuts a label or scrolls sideways | app.css | e2e layout; frontend/test/layout.ts (manual) | none | test |
 | Status event before the first status | main.ts (early) | none | none | gap |
 
@@ -314,13 +320,9 @@ Each line gives a check that fits a `gap` or `model` row.
 
 - Retry limit of "file changed": an e2e step that changes the file at each read. The mark must show "Not saved".
 - Hand edit in a typed field: an e2e step in "change a setting". The field must keep the typed text.
-- Mashup swap: an e2e step that picks a used view.
-- Show view call fails: an e2e step with a fake that rejects `ShowView`. The button must read "Show" again.
-- No volume answer: an e2e step with the Playwright clock. The window must offer Retry after 60 s.
 - Quit call rejects: an e2e step with a fake `Quit` that fails. The button must work again.
 - Preview late answer: an e2e step with a slow fake `Preview`. The newest frame must stay.
 - Late address answer: an e2e step with a slow fake `Address`. A hidden address must stay hidden.
-- Open at login fails: an e2e step with `?data=worst`, which rejects the call. The switch must go back.
 - Clipboard fails: an e2e step that denies the clipboard. The button must say "Could not copy".
 - Early status event: an e2e step with `?startms` and a status before the first answer. The newer status must win.
 
@@ -335,4 +337,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-205 rows. 182 rows have a check: 40 both, 138 test, 4 model. 23 rows are gaps.
+211 rows. 190 rows have a check: 42 both, 146 test, 2 model. 21 rows are gaps.

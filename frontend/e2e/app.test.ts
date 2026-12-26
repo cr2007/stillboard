@@ -2,7 +2,7 @@
 // Each test runs on the fake page (src/fake.ts); `window.fake` changes its file and its next answers.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Browser, Page } from "playwright";
-import { eventually, launch, open, startPage } from "./harness";
+import { axe, eventually, launch, open, startPage } from "./harness";
 
 let browser: Browser;
 let site: Awaited<ReturnType<typeof startPage>>;
@@ -53,7 +53,8 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
     for (let i = 0; i < d.length; i += 4) if (d[i]! < 128 && d[i + 3]! > 0) dark++;
     return dark > 100;
   });
-  expect(problems).toEqual([]);
+  expect(await axe(page)).toEqual([]);
+  expect(problems).toEqual([]); // axe works under the page CSP
   await ctx.close();
 
   // Step 2: a slow first status shows Starting, then the state. In a narrow rail no fact moves when the values come (10de8ed).
@@ -167,6 +168,7 @@ test("send now: the button is busy until the result, and a press that the loop n
   await lost.page.clock.fastForward(2_000);
   await lost.page.getByRole("alert").filter({ hasText: "The display did not start the command. Try again." }).waitFor();
   expect(await press.getAttribute("aria-disabled")).toBeNull();
+  expect(await axe(lost.page)).toEqual([]);
   await lost.ctx.close();
 
   // Quit waits for the stop frame
@@ -202,6 +204,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await page.locator("#fetch-at-err").getByText("Use a time as HH:MM").waitFor();
   expect(await at.getAttribute("aria-invalid")).toBe("true");
   expect(await at.getAttribute("aria-describedby")).toBe("fetch-at-err");
+  expect(await axe(page)).toEqual([]);
   // Step 3: the theme sets the color scheme of the page.
   const scheme = () => page.evaluate(() => document.documentElement.style.colorScheme);
   const theme = page.getByRole("group", { name: "Theme" });
@@ -334,6 +337,7 @@ test("a failed save: the control goes back, the error stays, and the next change
   const failed = roViews.locator('.saved[data-tone="error"]');
   await eventually(async () => expect(await failed.textContent()).toMatch(/^Not saved: open \/home\/.*\/config-2718281828\.tmp: read-only file system Retry$/));
   expect(await mask.isChecked()).toBe(true);
+  expect(await axe(ro.page)).toEqual([]);
   // a failed save offers Retry; on a file that still refuses, Retry fails again and offers it again
   await failed.getByRole("button", { name: "Retry" }).click();
   await eventually(async () => expect(await failed.getByRole("button", { name: "Retry" }).count()).toBe(1));
@@ -420,6 +424,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   const menu = page.getByRole("menu", { name: "Move MSFT" });
   expect(await menu.getByRole("menuitem").allTextContents()).toEqual(["Move to top", "Move up", "Move down", "Move to bottom"]);
   expect(await menu.getByRole("menuitem", { name: "Move down" }).getAttribute("aria-disabled")).toBe("true");
+  expect(await axe(page)).toEqual([]);
   await page.keyboard.press("Escape");
   expect(await menu.count()).toBe(0);
   expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Move MSFT");
@@ -558,6 +563,7 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   await stocks.getByRole("button", { name: "Remove key" }).click();
   await stocks.getByText("Remove the key?").waitFor();
   expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Cancel");
+  expect(await axe(page)).toEqual([]);
   await page.keyboard.press("Escape");
   expect(await stocks.getByText("Remove the key?").count()).toBe(0);
   await stocks.getByText("Key set").waitFor();
@@ -577,6 +583,7 @@ test("the eye button shows and hides the display address", async () => {
   await page.getByText(addr).waitFor();
   const hide = page.getByRole("button", { name: "Hide the address" });
   expect(await hide.getAttribute("aria-pressed")).toBe("true");
+  expect(await axe(page)).toEqual([]);
   await hide.click();
   await page.getByRole("button", { name: "Show the address" }).waitFor();
   expect(await page.content()).not.toContain(addr);
@@ -632,6 +639,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await setVolume(page, 30);
   await alerts.getByText('The chirp is off. "Turn on and apply" turns it on at 30. The display restarts.').waitFor();
   expect(await alerts.getByRole("button", { name: "Apply only" }).isVisible()).toBe(true);
+  expect(await axe(page)).toEqual([]);
   // a display that refuses Turn on and apply: the file gets back the volume of before the press, not the refused one
   const was = await fileVolume(page);
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
@@ -673,6 +681,7 @@ test("find a setting: the bar filters by words and keywords, and the jump links 
   expect(await count("Views")).toBe("0");
   expect(await page.getByLabel("Volume").isVisible()).toBe(true);
   expect(await page.getByRole("button", { name: "Test chirp" }).isVisible()).toBe(true); // in the row that matched: the whole row shows
+  expect(await axe(page)).toEqual([]);
   // Step 2: a bare number names no setting; the words find the wait.
   await find.fill("rest 2 minutes");
   expect(await page.getByLabel("Wait between updates", { exact: true }).isVisible()).toBe(true);
@@ -734,6 +743,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);
   expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
   expect(await page.getByRole("button", { name: "Test chirp" }).isEnabled()).toBe(true);
+  expect(await axe(page)).toEqual([]);
   await retry.focus();
   await page.keyboard.press("Enter");
   await eventually(async () => expect(await retry.isHidden()).toBe(true));

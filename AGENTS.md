@@ -64,7 +64,7 @@
 - Compare `gremlins unleash ./PKG` on both trees mutant by mutant, not only the efficacy. A "not viable" or errored mutant with "package X is not in std" is a fault of the Go install: run it again.
 - A test that sets `time.Local` cannot call `t.Parallel()`: it races with the other tests.
 - Strip the monotonic clock with `Round(0)` from a time whose age must include a suspend. The monotonic clock stops while the machine sleeps.
-- The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved".
+- The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. Each task has one step that scans with `axe(page)` (WCAG 2.2 A and AA). Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved".
 - `bun run e2e` runs the window tests in Chromium only. `E2E_BROWSER=webkit bun run e2e` runs them in WebKit.
   The fake page sends the status of a save after the call returns, as the Go loop does.
 - `agents.Mask` is one table of rules: add a secret form there, with a case in `TestMaskTable` and a word that must

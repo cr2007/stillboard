@@ -550,6 +550,9 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   const fetch = stocks.getByRole("button", { name: "Fetch now" });
   const key = page.locator("#stock-key");
   expect(await fetch.isDisabled()).toBe(true);
+  // a locked Fetch now says why
+  const why = stocks.getByRole("button", { name: "Fetch now", description: /Add a stock key to fetch/ });
+  expect(await why.count()).toBe(1);
   await stocks.getByRole("button", { name: "Save key" }).click();
   await stocks.getByText("Type the key first.").waitFor();
   await key.fill("demo-key");
@@ -558,6 +561,7 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   expect(await key.inputValue()).toBe("");
   expect(await page.content()).not.toContain("demo-key");
   await eventually(async () => expect(await fetch.isEnabled()).toBe(true));
+  expect(await why.count()).toBe(0);
   const time = () => page.locator("#fetch-at").evaluate((e) => e.getBoundingClientRect().width);
   const wide = await time();
   await fetch.click();
@@ -745,12 +749,13 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   await page.keyboard.press("Enter");
   await eventually(async () => expect(await raw.count()).toBe(0));
   expect(await details.getAttribute("aria-expanded")).toBe("false");
-  // Step 2: the actions that need the display are locked.
+  // Step 2: the actions that need the display are locked, and the hint, their description, says why.
   await page.setViewportSize({ width: 1280, height: 800 });
   const retry = alert.getByRole("button", { name: "Try again" });
   expect(await retry.isVisible()).toBe(true);
   expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);
   expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
+  expect(await page.getByRole("button", { name: "Full refresh", description: "The display is not reachable. Try again asks it now." }).count()).toBe(1);
   expect(await page.getByRole("button", { name: "Test chirp" }).isEnabled()).toBe(true);
   // Step 3: a try of the loop keeps the alert: it does not hide, so a screen reader does not hear it again, and
   // Details stays open. Only Try again hides, and the state is no live region.

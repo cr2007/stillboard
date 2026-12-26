@@ -266,6 +266,7 @@ function renderViews(own = false) {
   // Step 3: the stock key and Fetch now
   $("#key-state").textContent = keySet ? "Key set" : "No key";
   $("#key-clear").hidden = !keySet;
+  $("#fetch-why").textContent = keySet ? "" : "Add a stock key to fetch.";
   fetchBtn.disabled = !keySet || Date.now() < fetchLock;
 }
 

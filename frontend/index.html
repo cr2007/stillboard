@@ -78,11 +78,11 @@
     </span>
   </p>
   <div class="actions">
-    <button class="btn btn--primary" type="button" id="send"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg><span class="btn__label">Send now</span></button>
-    <button class="btn" type="button" id="full"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Full refresh</span></button>
+    <button class="btn btn--primary" type="button" id="send" aria-describedby="hint"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg><span class="btn__label">Send now</span></button>
+    <button class="btn" type="button" id="full" aria-describedby="hint"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Full refresh</span></button>
     <span class="sr" id="live" role="status"></span>
     <span class="sr" id="grip-help">Drag, press an arrow key, or press to open the move menu.</span>
-    <p class="hint">The next frame goes out when an agent changes state.</p>
+    <p class="hint" id="hint">The next frame goes out when an agent changes state.</p>
   </div>
 </header>
 
@@ -202,9 +202,10 @@
         <label for="fetch-at" data-keys="time morning daily download">Fetch time each day</label>
         <div class="adder">
           <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
-          <button class="btn btn--small" type="button" id="stocks-fetch" aria-describedby="fetch-help"><svg class="ico" aria-hidden="true"><use href="#i-fetch"/></svg><span class="btn__label" data-wide="Asked, wait 1 min">Fetch now</span></button>
+          <button class="btn btn--small" type="button" id="stocks-fetch" aria-describedby="fetch-why fetch-help"><svg class="ico" aria-hidden="true"><use href="#i-fetch"/></svg><span class="btn__label" data-wide="Asked, wait 1 min">Fetch now</span></button>
         </div>
         <p class="field__help ticker-err" id="fetch-at-err" role="alert"></p>
+        <p class="field__help" id="fetch-why"></p>
         <p class="field__help" id="fetch-help">One request for each ticker. The free key allows 25 a day and gives one close a day. A US ticker asks only after a new New York close.</p>
         <label for="stock-key" data-keys="api key alpha vantage token">Stock key</label>
         <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state"><span id="key-state">No key</span></div>

@@ -243,6 +243,7 @@ html { scroll-padding-top: calc(2 * var(--control-h-s) + var(--space-lg)); }
 .ticker-err { color: var(--color-ink); font-weight: 600; text-decoration: underline wavy; text-underline-offset: 0.25em; }
 .ticker-err:empty { display: none; }
 .adder { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: stretch; margin-top: var(--space-xs); }
+#fetch-why:empty { display: none; }
 .quads { display: grid; gap: var(--space-xs); }
 .quads label { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: var(--space-xs); font-size: var(--text-sm); font-weight: 500; min-width: 0; }
 /* a large text size: the corner name goes above its list, so the view name is not cut */

@@ -199,9 +199,11 @@ function buttons() {
     if (a === running) b.setAttribute("aria-disabled", "true");
     else b.removeAttribute("aria-disabled");
   }
-  $(".hint").textContent = quitting
-    ? "Sending the stop frame"
-    : running === "volume" ? "The display restarts now." : "The next frame goes out when an agent changes state.";
+  $("#hint").textContent = quitting ? "Sending the stop frame"
+    : running === "volume" ? "The display restarts now."
+    : st.Link === "not_found" ? "The display is not reachable. Try again asks it now."
+    : st.Link === "connecting" && !running ? "Connecting to the display."
+    : "The next frame goes out when an agent changes state.";
 }
 
 let press = 0; // counts presses, so an old guard does not stop a new action

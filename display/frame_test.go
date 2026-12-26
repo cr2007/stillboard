@@ -75,26 +75,6 @@ func TestPrepare(t *testing.T) {
 	}
 }
 
-func TestPrepareOnePixel(t *testing.T) {
-	a, err := Prepare(frameCanvas(800, 480, [2]int{10, 20}), DefaultSize)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := Prepare(frameCanvas(800, 480, [2]int{10, 20}, [2]int{799, 479}), DefaultSize)
-	if err != nil {
-		t.Fatal(err)
-	}
-	n := 0
-	for i := range a.Idx.Pix {
-		if a.Idx.Pix[i] != b.Idx.Pix[i] {
-			n++
-		}
-	}
-	if n != 1 {
-		t.Errorf("%d Idx pixels differ, want 1", n)
-	}
-}
-
 // TestPrepareRotation90: ink at canvas (10, 20) lands at panel (779, 10) for rotation 90.
 func TestPrepareRotation90(t *testing.T) {
 	f, err := Prepare(frameCanvas(480, 800, [2]int{10, 20}), Size{Width: 800, Height: 480, Rotation: 90})

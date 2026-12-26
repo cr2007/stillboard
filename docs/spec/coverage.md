@@ -332,7 +332,3 @@ Each line gives a check that fits a `gap` or `model` row.
 - Power loss or suspend: no automatic check fits. The panel keeps its image with no power.
 - Early quit or session end: a `TestRunCases` case. The stop frame path differs at session end.
 - Tray fails: a `TestRunCases` case with a fake tray error. The window must still open.
-
-## Count
-
-199 rows. 176 rows have a check: 39 both, 133 test, 4 model. 23 rows are gaps.

@@ -1,4 +1,4 @@
-// The settings form: each change saves the config file through Go, and the "Saved" mark of its group says the result.
+// The settings form: each change saves the config file through Go, and a mark by the changed control says the result.
 import { Service, type Config, type Status } from "./mygo";
 import { $, $in, failed, msg, LOOP_WAIT_MS } from "./dom";
 import { grip, sortable, held, slide } from "./reorder";
@@ -28,12 +28,36 @@ let chain: Promise<void> = Promise.resolve();
 const queue = (job: () => Promise<void>) => (chain = chain.then(job).catch((e) => console.error(e)));
 
 let savedN = 0;
-/** savedOf gives the "Saved" mark of the settings group of `el`, with an id for aria-describedby. */
-const savedOf = (el: Element) => {
-  const s = el.closest(".group")!.querySelector<HTMLElement>(".saved")!;
-  s.id ||= `saved-${++savedN}`;
-  return s;
-};
+/**
+ * Spot is where the result of a change shows: the live region of its group for a screen reader, the visible tag, the
+ * row that an error goes under, and the end of the label line (px from the group corner) where a good result shows.
+ */
+type Spot = { live: HTMLElement; tag: HTMLElement; row: Element; x: number; y: number };
+
+/**
+ * spotOf gives the {@link Spot} of control `el`. Its line is its switch, its row in a list, its legend or its label.
+ * Read it before a save: the save can draw the row of `el` again.
+ */
+function spotOf(el: Element): Spot {
+  // Step 1: the live region (with an id for aria-describedby) and the visible tag of the group
+  const g = el.closest<HTMLElement>(".group")!, live = g.querySelector<HTMLElement>(".saved")!;
+  live.id ||= `saved-${++savedN}`;
+  let tag = g.querySelector<HTMLElement>(".tag");
+  if (!tag) {
+    tag = g.appendChild(document.createElement("p"));
+    tag.className = "tag";
+    tag.innerHTML = '<span aria-hidden="true"></span>'; // the live region says it
+  }
+  // Step 2: the end of the text of the label line
+  const labels = [...((el as HTMLInputElement).labels ?? [])].filter((l) => !l.matches(".sr"));
+  const line = el.closest(".switch, .check") ?? el.closest("li")?.querySelector(".check, .tickers__sym")
+    ?? el.closest("fieldset")?.querySelector("legend") ?? labels[0] ?? el.closest(".field")?.querySelector(":scope > .field__label") ?? el;
+  const r = document.createRange();
+  r.selectNodeContents(line);
+  const a = r.getBoundingClientRect(), b = g.getBoundingClientRect();
+  const row = el.closest(".unit, .switch, .cells, .quads, .views, .adder, .vol, .row") ?? el;
+  return { live, tag, row, x: a.right - b.left, y: a.top - b.top + a.height / 2 };
+}
 
 /** counted queues `job` as a change of the person: a hand edit waits until no such change is left. */
 function counted(job: () => Promise<unknown>) {
@@ -51,28 +75,40 @@ function counted(job: () => Promise<unknown>) {
 const idOf = (el: Element) => el.id || (el as HTMLElement).dataset.key || el.getAttribute("name") || "";
 
 /**
- * mark shows `text` in the "Saved" mark of the group of `el`. A good result fades; an error stays.
- * @param by - the control that the error is for, when `el` is the mark itself
+ * mark shows `text` as the result of a change of control `at` (or at its {@link Spot}): at the end of its label line
+ * for a good result, which fades, and under its row for an error, which stays. The live region of the group says it.
+ * @param by - the control that the error is for
  * @param retry - when given, the error offers a Retry button that runs it
  */
-export function mark(el: Element, text: string, error = false, by = idOf(el), retry?: () => void) {
-  const s = savedOf(el);
-  s.textContent = ""; // an empty live region first, so the same text is read again
-  s.dataset.tone = error ? "error" : "";
-  s.dataset.by = error ? by : "";
-  s.toggleAttribute("data-on", true);
-  clearTimeout(Number(s.dataset.t));
-  setTimeout(() => {
-    s.textContent = text;
-    if (!retry) return;
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "link";
-    b.textContent = "Retry";
-    b.addEventListener("click", () => (s.textContent = "", s.removeAttribute("data-on"), retry()));
-    s.append(" ", b);
-  }, 30);
-  if (!error) s.dataset.t = String(setTimeout(() => s.removeAttribute("data-on"), 1800));
+export function mark(at: Element | Spot, text: string, error = false, by = at instanceof Element ? idOf(at) : "", retry?: () => void) {
+  // Step 1: the live region; an empty one first, so the same text is read again
+  const { live, tag, row, x, y } = at instanceof Element ? spotOf(at) : at;
+  live.textContent = "";
+  live.dataset.tone = tag.dataset.tone = error ? "error" : "";
+  live.dataset.by = error ? by : "";
+  setTimeout(() => (live.textContent = text), 30);
+  // Step 2: the visible tag, with Retry; a Retry that stays keeps the focus
+  tag.firstElementChild!.textContent = text;
+  let b = tag.querySelector("button");
+  if (retry) {
+    b ??= tag.appendChild(Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "Retry" }));
+    b.setAttribute("aria-describedby", live.id);
+    b.onclick = retry;
+  } else b?.remove();
+  // Step 3: an error goes under its row; a good result lies over the sheet after its label, inside the group. A move
+  // in the DOM drops the focus of Retry, so the tag moves only when it is not in place.
+  if (error) {
+    if (row.nextElementSibling !== tag) row.after(tag);
+    tag.style.left = tag.style.top = "";
+  } else {
+    const g = live.closest<HTMLElement>(".group")!;
+    if (tag.parentElement !== g) g.append(tag);
+    tag.style.top = `${y}px`;
+    tag.style.left = `${Math.max(0, Math.min(x + 8, g.clientWidth - tag.offsetWidth))}px`;
+  }
+  tag.toggleAttribute("data-on", true);
+  clearTimeout(Number(tag.dataset.t));
+  if (!error) tag.dataset.t = String(setTimeout(() => tag.removeAttribute("data-on"), 1800));
 }
 
 /** keeps says whether the field `el` keeps its text: it has the focus, or `own` and it holds a refused value. */
@@ -136,7 +172,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   if (!el.checkValidity()) {
     const i = el as HTMLInputElement, text = i.dataset.invalid ?? `Use a whole number from ${i.min} to ${i.max}.`;
     el.setAttribute("aria-invalid", "true");
-    el.setAttribute("aria-describedby", `${err?.id ?? savedOf(el).id} ${help}`.trim());
+    el.setAttribute("aria-describedby", `${err?.id ?? spotOf(el).live.id} ${help}`.trim());
     if (err) return void (err.textContent = text);
     return mark(el, text, true);
   }
@@ -144,17 +180,18 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   if (help) el.setAttribute("aria-describedby", help);
   else el.removeAttribute("aria-describedby");
   // Step 2: save after the saves before it. A press can draw its row again, so `el` can be gone when the save ends.
-  const at = savedOf(el), me = idOf(el);
+  const at = spotOf(el), me = idOf(el);
   counted(async () => {
     try {
       await write(change);
       if (cfgErr) { // the file is good now: the old file error is stale
         cfgErr = "";
-        const v = savedOf($("#views"));
-        Object.assign(v, { textContent: "" }).removeAttribute("data-on");
-        v.dataset.tone = v.dataset.by = ""; // else a save of a Views control never shows Saved
+        const v = spotOf(viewList);
+        v.live.textContent = "";
+        v.live.dataset.tone = v.live.dataset.by = ""; // else a save of a Views control never shows Saved
+        v.tag.removeAttribute("data-on");
       }
-      if (at.dataset.tone !== "error" || at.dataset.by === me) mark(at, "Saved"); // the error of another control stays
+      if (at.live.dataset.tone !== "error" || at.live.dataset.by === me) mark(at, "Saved"); // the error of another control stays
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back

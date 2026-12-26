@@ -7,8 +7,8 @@ const groups = [...document.querySelectorAll<HTMLElement>(".settings > .group")]
 const words = (el: Element) =>
   `${el.textContent} ${[el, ...el.querySelectorAll("[data-keys]")].map((x) => (x as HTMLElement).dataset.keys ?? "").join(" ")}`.toLowerCase();
 
-/** parts gives the options of a group, or of a sub part: its children less the head. */
-const parts = (el: Element) => [...el.children].filter((x) => !x.matches(".group__head, .sub__head, legend"));
+/** parts gives the options of a group, or of a sub part: its children less the head and the result tag (settings.ts). */
+const parts = (el: Element) => [...el.children].filter((x) => !x.matches(".group__head, .sub__head, legend, .tag"));
 
 /**
  * startSections starts the bar. A search hides the options that do not match ({@link words}), and each jump link

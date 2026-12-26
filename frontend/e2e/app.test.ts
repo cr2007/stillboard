@@ -27,7 +27,7 @@ const fileTickers = (page: Page) => page.evaluate(() => (window as unknown as Fa
 /** fileVolume gives the volume from the file of the fake. */
 const fileVolume = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().alerts.volume);
 
-/** markOf gives the tone and the text of the "Saved" mark of the group of the control `id`. */
+/** markOf gives the tone and the text of the live region that says the result of a change of the control `id`. */
 const markOf = (page: Page, id: string) =>
   page.evaluate((id) => {
     const s = document.getElementById(id)!.closest(".group")!.querySelector<HTMLElement>(".saved")!;
@@ -195,7 +195,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   const height = () => display.evaluate((e) => e.getBoundingClientRect().height);
   const unsaved = await height();
   await display.getByRole("radio", { name: "Held link" }).check({ force: true });
-  await display.getByText("Saved", { exact: true }).waitFor();
+  await display.locator(".tag").getByText("Saved", { exact: true }).waitFor();
   expect(await height()).toBe(unsaved); // the first "Saved" of a group does not move it
   await eventually(async () => expect(await page.locator("#st-mode").textContent()).toMatch(/held/i));
   // Step 2: a value out of range shows its error by its field, in the unit shown, and keeps what was typed.
@@ -240,6 +240,15 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   // a good save keeps the help of a field in its description: what a switch does, and the range
   expect(await page.getByRole("switch", { name: "Hide secrets in commands", description: /tokens and keys/ }).count()).toBe(1);
   expect(await page.getByRole("spinbutton", { name: "Wait between updates", description: /From 0 to 60 minutes/ }).count()).toBe(1);
+  // the result shows by the changed control, on the screen
+  const after = page.locator("#full-after");
+  await after.fill("7");
+  await after.blur();
+  const saved = display.locator(".tag").getByText("Saved", { exact: true });
+  await saved.waitFor();
+  const [t, f] = [(await saved.boundingBox())!, (await after.boundingBox())!];
+  expect(t.y >= 0 && t.y + t.height <= 800).toBe(true);
+  expect(Math.max(f.y - (t.y + t.height), t.y - (f.y + f.height), 0)).toBeLessThanOrEqual(48);
   // Step 6: a hand edit shows while the focus is on a checkbox, and after it leaves a slider (5324b94).
   await page.locator("#chirp-on").focus();
   await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.alerts.gap_min = 10)));
@@ -304,10 +313,10 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
 
   // Step 8: the error of a bad settings file shows at the start and goes after a good save.
   const bad = await open(browser, site.url, "nobar&data=slow");
-  const note = bad.page.getByText("The settings file has an error");
+  const note = bad.page.locator(".tag").getByText("The settings file has an error");
   await note.waitFor();
   await bad.page.getByRole("region", { name: "Views" }).getByText("Hide secrets in commands").click();
-  await bad.page.getByRole("region", { name: "Views" }).getByText("Saved", { exact: true }).waitFor();
+  await bad.page.getByRole("region", { name: "Views" }).locator(".tag").getByText("Saved", { exact: true }).waitFor();
   await eventually(async () => expect(await note.count()).toBe(0));
   await bad.ctx.close();
 
@@ -345,12 +354,21 @@ test("a failed save: the control goes back, the error stays, and the next change
   expect(await mask.isChecked()).toBe(true);
   await roViews.getByText("Hide secrets in commands").click();
   const failed = roViews.locator('.saved[data-tone="error"]');
-  await eventually(async () => expect(await failed.textContent()).toMatch(/^Not saved: open \/home\/.*\/config-2718281828\.tmp: read-only file system Retry$/));
+  await eventually(async () => expect(await failed.textContent()).toMatch(/^Not saved: open \/home\/.*\/config-2718281828\.tmp: read-only file system$/));
   expect(await mask.isChecked()).toBe(true);
   expect(await axe(ro.page)).toEqual([]);
-  // a failed save offers Retry; on a file that still refuses, Retry fails again and offers it again
-  await failed.getByRole("button", { name: "Retry" }).click();
-  await eventually(async () => expect(await failed.getByRole("button", { name: "Retry" }).count()).toBe(1));
+  // a failed save offers Retry by the control; on a file that still refuses, Retry fails again and keeps the focus
+  const retry = roViews.getByRole("button", { name: "Retry" });
+  const said = () => ro.page.evaluate(() => (window as unknown as { said: number }).said);
+  await ro.page.evaluate(() => {
+    const w = window as unknown as { said: number };
+    w.said = 0;
+    new MutationObserver(() => w.said++).observe(document.querySelector("#s-views .saved")!, { childList: true });
+  });
+  await retry.click();
+  await eventually(async () => expect(await said()).toBeGreaterThanOrEqual(2)); // emptied, then said again
+  expect(await failed.textContent()).toMatch(/^Not saved: /);
+  expect([await retry.count(), await retry.evaluate((b) => b === document.activeElement)]).toEqual([1, true]);
   await ro.page.locator('[data-key="stocks-on"] ~ span').click();
   await ro.page.getByRole("region", { name: "Views" }).locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
   await ro.ctx.close();
@@ -447,7 +465,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   // redraw takes away reads as "", so read again.
   const redrawn = page.locator("#tickers li:not([data-old])", { hasText: "MSFT" });
   await eventually(async () => expect(await redrawn.evaluate((li) => getComputedStyle(li).outlineStyle)).toBe("solid"), 1000);
-  await stocks.getByText("Saved", { exact: true }).waitFor();
+  await stocks.locator(".tag").getByText("Saved", { exact: true }).waitFor();
   // a drag lifts the row and moves it; Escape in a drag puts it back
   const drag = async (name: string, dy: number, cancel = false) => {
     // aim at the row where it rests, as a person does: a slide of the drop before can still run
@@ -558,7 +576,7 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   const why = stocks.getByRole("button", { name: "Fetch now", description: /Add a stock key to fetch/ });
   expect(await why.count()).toBe(1);
   await stocks.getByRole("button", { name: "Save key" }).click();
-  await stocks.getByText("Type the key first.").waitFor();
+  await stocks.locator(".tag").getByText("Type the key first.").waitFor();
   await key.fill("demo-key");
   await stocks.getByRole("button", { name: "Save key" }).click();
   await stocks.getByText("Key set").waitFor();
@@ -645,7 +663,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   expect(await page.locator("#vol").inputValue()).toBe("20");
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
   await apply.click();
-  await alerts.getByText("Saved, display restarts").waitFor();
+  await alerts.locator(".tag").getByText("Saved, display restarts").waitFor();
   expect(await apply.isHidden()).toBe(true);
   // Step 3: with the chirp off, the cost shows before the press, and Turn on and apply turns the chirp on.
   await alerts.getByText("Chirp when an agent needs you").click();
@@ -663,7 +681,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   expect(await alerts.getByRole("button", { name: "Apply and restart" }).isEnabled()).toBe(true); // after the restore
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
   await alerts.getByRole("button", { name: "Apply and restart" }).click();
-  await alerts.getByText("Saved, display restarts").waitFor();
+  await alerts.locator(".tag").getByText("Saved, display restarts").waitFor();
   const a = await page.evaluate(() => (window as unknown as Fake).fake.file().alerts);
   expect({ chirp: a.chirp, volume: a.volume }).toEqual({ chirp: true, volume: 30 });
   await ctx.close();

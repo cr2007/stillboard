@@ -163,12 +163,11 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
 	days, fail, fresh := v.days, v.fail, v.fresh
 	v.mu.Unlock()
-	switch {
-	case fail == views.GHMissing:
-		views.Notice(c, box, "Install the GitHub CLI (gh)")
-	case fail == views.GHNoLogin:
-		views.Notice(c, box, "Run gh auth login on this machine")
-	case fresh && len(days) > 0:
+	if text := fail.Notice(); text != "" {
+		views.Notice(c, box, text)
+		return
+	}
+	if fresh && len(days) > 0 {
 		paint(c, box, days, now)
 	}
 }

@@ -32,6 +32,17 @@ func (s GHState) Bar(at, now time.Time) string {
 	return text
 }
 
+// Notice gives the text that replaces the data when gh cannot work at all, else "".
+func (s GHState) Notice() string {
+	switch s {
+	case GHMissing:
+		return "Install the GitHub CLI (gh)"
+	case GHNoLogin:
+		return "Run gh auth login on this machine"
+	}
+	return ""
+}
+
 // GHRunner runs gh with args and gives its standard output. Tests give a fake one.
 type GHRunner func(ctx context.Context, args ...string) ([]byte, error)
 

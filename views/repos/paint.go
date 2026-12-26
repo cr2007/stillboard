@@ -132,17 +132,16 @@ func (v *View) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	v.mu.Lock()
 	rs, have, st, capped := append([]repo(nil), v.repos...), v.have, v.st, v.capped
 	v.mu.Unlock()
+	if text := st.Notice(); text != "" {
+		views.Notice(c, box, text)
+		return
+	}
 	switch {
-	case st == views.GHMissing:
-		views.Notice(c, box, "Install the GitHub CLI (gh)")
-	case st == views.GHNoLogin:
-		views.Notice(c, box, "Run gh auth login on this machine")
-	case have:
-		if views.Compact(box) {
-			compact(c, box, rs, capped, now)
-		} else {
-			full(c, box, rs, capped, now)
-		}
+	case !have:
+	case views.Compact(box):
+		compact(c, box, rs, capped, now)
+	default:
+		full(c, box, rs, capped, now)
 	}
 }
 

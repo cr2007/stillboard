@@ -121,6 +121,7 @@ They show a notice when `gh` is missing or not logged in.
 ### The stock key
 
 1. Get a free key from Alpha Vantage (alphavantage.co). The free key allows 25 requests a day.
+   stillboard counts its requests in `stocks.calls` and stops at 25 until the next day in New York.
 2. In the app, open Views, then Stocks. Type the key in the Stocks key field. Click Save key.
 
 stillboard saves the key in `stocks.key`, in the folder of `config.json`, with mode 0600.
@@ -185,6 +186,7 @@ The stock key is not in `config.json`. It is in `stocks.key` (see "The stock key
 
 | Field | Default | Limits | Meaning |
 |---|---|---|---|
+| `version` | `1` | a whole number | The form of the file. A missing value means 1. A file of a higher version, from a newer stillboard, loads its known fields and is read only: this build does not write it. |
 | `views` | all 5 views, `agents` on, the others off | see below | The views, in display order. Each name once. A missing view goes to the end, off. At least one is on, else `agents` is on. |
 | `views[].name` | none | `agents`, `contributions`, `repos`, `stocks` or `mashup` | The view. |
 | `views[].on` | see `views` | `true` or `false` | Show the view. |
@@ -201,6 +203,7 @@ The stock key is not in `config.json`. It is in `stocks.key` (see "The stock key
 | `display.full_after` | `5` | 0 to 100 | Partial refreshes in a row before a full refresh. |
 | `display.full_share` | `0.2` | 0 to 1 | Share of changed pixels above which stillboard does a full refresh. |
 | `display.tick_min` | `5` | 5 to 60 | Minutes between two updates of the times on the board, while an agent works or waits. A change does not wait for it. |
+| `display.sleep_gate` | `true` | `true` or `false` | For a panel that sleeps: send only while it is awake. `false` turns this off, so each send connects at once, as for a panel that does not sleep. |
 | `board.mask_secrets` | `true` | `true` or `false` | Hide secrets in commands on the board. |
 | `app.theme` | `"system"` | `"light"`, `"dark"` or `"system"` | The theme of the app window. `system` follows the desktop. |
 

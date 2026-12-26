@@ -15,12 +15,22 @@ import (
 
 // Config is the content of config.json.
 type Config struct {
+	Version int     `json:"version"` // the form of the file: [Version]; missing means 1
 	Views   []View  `json:"views"`
 	Alerts  Alerts  `json:"alerts"`
 	Display Display `json:"display"`
 	Board   Board   `json:"board"`
 	App     App     `json:"app"`
 }
+
+// Version is the form of config.json that this program writes.
+const Version = 1
+
+// NewerText says why this program does not write a config file of a higher [Version].
+const NewerText = "config made by a newer stillboard; read only"
+
+// Newer reports whether the file of c has a higher [Version] than this program writes.
+func (c Config) Newer() bool { return c.Version > Version }
 
 // View is one board view and its settings. A field is only for the view in its comment.
 type View struct {
@@ -50,6 +60,7 @@ type Display struct {
 	FullAfter   int     `json:"full_after"`    // a full refresh after this many partial ones, 0 to 100 (0: never)
 	FullShare   float64 `json:"full_share"`    // a change of more than this share of pixels gets a full refresh
 	TickMin     int     `json:"tick_min"`      // the minutes between two updates of the times, 5 to 60
+	SleepGate   bool    `json:"sleep_gate"`    // wait for a sleeping panel to wake before a send; false is the kill switch
 }
 
 // App holds the settings of the desktop app.
@@ -65,9 +76,10 @@ type Board struct {
 // Default returns the built-in config.
 func Default() Config {
 	return Config{
+		Version: Version,
 		Views:   defaultViews(),
 		Alerts:  Alerts{Chirp: true, GapMin: 5, Volume: 10},
-		Display: Display{Mode: "per_update", RefreshGapS: 30, FullAfter: 5, FullShare: 0.2, TickMin: 5},
+		Display: Display{Mode: "per_update", RefreshGapS: 30, FullAfter: 5, FullShare: 0.2, TickMin: 5, SleepGate: true},
 		Board:   Board{MaskSecrets: true},
 		App:     App{Theme: "system"},
 	}
@@ -103,6 +115,18 @@ func withDefaults(v View) View {
 
 // ticker is a symbol in the form of the source: "AAPL", "RELIANCE.BSE", "BRK-B".
 var ticker = regexp.MustCompile(`^[A-Z0-9][A-Z0-9.-]{0,19}$`)
+
+// knownViews gives vs with no view that this program does not know, for a file of a newer [Version]. A mashup that
+// shows such a view gets its default quadrants.
+func knownViews(vs []View) []View {
+	vs = slices.DeleteFunc(vs, func(v View) bool { return !slices.Contains(ViewNames, v.Name) })
+	for i := range vs {
+		if checkShow(vs[i].Show) != nil {
+			vs[i].Show = nil
+		}
+	}
+	return vs
+}
 
 // checkViews gives vs with the defaults filled and the missing views added at the end, off. When no view is on,
 // agents is on. A field that is not for its view is an error.
@@ -204,13 +228,19 @@ func Path() (string, error) {
 	return filepath.Join(d, "stillboard", "config.json"), nil
 }
 
-// Parse decodes b over Default(). Unknown fields and bad values are errors.
+// Parse decodes b over Default(). Unknown fields and bad values are errors. A file of a newer [Version] keeps its
+// known fields: its unknown fields and views are dropped.
 func Parse(b []byte) (Config, error) {
 	// Step 1: decode one JSON value over the defaults.
 	c := Default()
 	c.Views = nil // json decodes into the old elements of a slice: the defaults of one view would stay on another
 	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
+	var head struct {
+		Version int `json:"version"`
+	}
+	if json.Unmarshal(b, &head) != nil || head.Version <= Version { // a bad file fails in the decode below
+		dec.DisallowUnknownFields()
+	}
 	if err := dec.Decode(&c); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
@@ -237,6 +267,10 @@ func Parse(b []byte) (Config, error) {
 		return Config{}, fmt.Errorf("config: alerts.volume must be 1 to 50")
 	}
 	// Step 3: check the views and fill their defaults.
+	c.Version = max(c.Version, Version) // 0 is a missing version
+	if c.Newer() {
+		c.Views = knownViews(c.Views)
+	}
 	vs, err := checkViews(c.Views)
 	if err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)

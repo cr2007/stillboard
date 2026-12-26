@@ -76,6 +76,7 @@ type View struct {
 	last   time.Time // time of the last attempt, zero before the first
 	goodAt time.Time // time of the last fetch that gave data
 	burst  bool      // the last limit was the per-second one
+	fails  int       // the failed passes in a row of this fetch_at day: each one doubles the wait of Next
 	retry  time.Time // a US answer lacked the newest close: ask again then; zero for none
 }
 
@@ -125,6 +126,12 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		}
 		return ctx.Err() // also when the last answer came before the cancel
 	}
+	if v.slot(now).After(v.last) {
+		v.fails = 0 // a new day starts the waits again
+	}
+	if v.fails++; st == stOK {
+		v.fails = 0
+	}
 	v.last, v.st = now, st
 	v.burst = st == stLimit && errors.Is(failure, errBurst)
 	if len(got) > 0 && st == stOK {
@@ -157,7 +164,10 @@ func (v *View) ask(ctx context.Context, key string, now time.Time) (map[int]tick
 			case <-time.After(callGap):
 			}
 		}
-		body, err := v.get(ctx, key, t.sym)
+		body, err := v.get(ctx, key, t.sym, now)
+		if errors.Is(err, errQuota) {
+			return got, stLimit, err
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return got, stOK, ctx.Err()
@@ -254,7 +264,7 @@ func (v *View) Carry(old views.View) {
 	for _, t := range o.ticks {
 		had[t.sym] = t
 	}
-	last, st, goodAt, burst, retry := o.last, o.st, o.goodAt, o.burst, o.retry
+	last, st, goodAt, burst, retry, fails := o.last, o.st, o.goodAt, o.burst, o.retry, o.fails
 	o.mu.Unlock()
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -263,7 +273,7 @@ func (v *View) Carry(old views.View) {
 			v.ticks[i] = h
 		}
 	}
-	v.last, v.st, v.goodAt, v.burst, v.retry = last, st, goodAt, burst, retry
+	v.last, v.st, v.goodAt, v.burst, v.retry, v.fails = last, st, goodAt, burst, retry, fails
 }
 
 // Stale makes the next fetch ask for every symbol at once ("Fetch now", a new key). The data stays on the display
@@ -274,7 +284,7 @@ func (v *View) Stale() {
 	for i := range v.ticks {
 		v.ticks[i].at = time.Time{}
 	}
-	v.last = time.Time{}
+	v.last, v.fails = time.Time{}, 0
 }
 
 // newYork is the zone of the US closes. It is nil when the zone data is missing.
@@ -314,12 +324,12 @@ func (v *View) setState(now time.Time, s state) {
 	v.mu.Unlock()
 }
 
-// Next gives the next fetch: at start now, then each day at FetchAt, and now when an edit added a symbol. An offline
-// or key error retries in 30 min. On a weekend a US symbol asks for nothing; other exchanges, and a holiday, give the
+// Next gives the next fetch: at start now, then each day at FetchAt, and now when an edit added a symbol. A failed
+// pass retries with a wait that doubles, from 30 min (2 min for a per-second limit) up to FetchAt. On a weekend a US symbol asks for nothing; other exchanges, and a holiday, give the
 // old close, so the frame does not change.
 func (v *View) Next(now time.Time) time.Time {
 	v.mu.Lock()
-	last, st, burst, retry := v.last, v.st, v.burst, v.retry
+	last, st, burst, retry, fails := v.last, v.st, v.burst, v.retry, v.fails
 	added := false // a symbol that the source never answered for: an edit added it
 	for _, t := range v.ticks {
 		added = added || t.at.IsZero()
@@ -328,11 +338,21 @@ func (v *View) Next(now time.Time) time.Time {
 	if last.IsZero() {
 		return now
 	}
-	if burst { // a per-second limit passes soon; a daily limit waits for fetch_at
-		return last.Add(2 * time.Minute)
+	h, m := v.fetchAt()
+	daily := time.Date(last.Year(), last.Month(), last.Day(), h, m, 0, 0, last.Location())
+	if !daily.After(last) {
+		daily = daily.AddDate(0, 0, 1)
 	}
-	if st == stOffline || st == stNoKey {
-		return last.Add(30 * time.Minute)
+	if burst || st == stOffline || st == stNoKey { // a daily limit waits for fetch_at
+		wait := 30 * time.Minute
+		if burst { // a per-second limit passes soon
+			wait = 2 * time.Minute
+		}
+		// fails is 0 when no request went out (no key file): that look stays at the first wait
+		if next := last.Add(wait << min(max(fails-1, 0), 10)); next.Before(daily) {
+			return next
+		}
+		return daily
 	}
 	if added && st == stOK {
 		return now
@@ -340,12 +360,7 @@ func (v *View) Next(now time.Time) time.Time {
 	if !retry.IsZero() && st == stOK {
 		return retry
 	}
-	h, m := v.fetchAt()
-	n := time.Date(last.Year(), last.Month(), last.Day(), h, m, 0, 0, last.Location())
-	if !n.After(last) {
-		n = n.AddDate(0, 0, 1)
-	}
-	return n
+	return daily
 }
 
 // fetchAt gives the hour and minute of FetchAt. Config checks the form; another value gives 06:00.

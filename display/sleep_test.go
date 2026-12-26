@@ -380,3 +380,19 @@ func TestNoSilentClockAtStart(t *testing.T) {
 		}
 	})
 }
+
+// The kill switch: with the sleep gate off, a send connects to a sleeping panel with no fresh advert.
+func TestSleepGateOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, d, _ := sleeper(t)
+		l.SetSleepGate(false)
+		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || d.opens+d.dials != 1 {
+			t.Fatalf("Send = %v with %d opens, %d dials", err, d.opens, d.dials)
+		}
+		l.SetSleepGate(true)
+		time.Sleep(10 * time.Second)
+		if l.Awake() {
+			t.Fatal("the gate stays off")
+		}
+	})
+}

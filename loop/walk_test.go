@@ -18,7 +18,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
+	"github.com/cr2007/stillboard/buttons"
 	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/display"
 	"github.com/cr2007/stillboard/views"
@@ -41,6 +43,7 @@ type walkState struct {
 	inflight                                                string
 	shownOv, shownWt                                        int
 	sleeps, awake, wakeWait                                 int
+	reach, missed                                           int
 }
 
 // walkDisplay holds each Send until the test gives its result, so an event can come while a frame is in flight.
@@ -52,6 +55,7 @@ type walkDisplay struct {
 	shown    walkFrame // the frame on the panel
 	result   chan string
 	wakeWait bool // the last pass got ErrAsleep
+	gone     bool // the panel is out of reach: a failed try does not find it
 }
 
 // Send to an asleep panel gives [display.ErrAsleep] at once. Else it waits for "ok", "size" (the display has another
@@ -75,6 +79,9 @@ func (d *walkDisplay) Send(ctx context.Context, f display.Frame, _ display.SendO
 			return display.Sent{}, display.ErrSize
 		case "ok", "lost":
 			d.shown = d.frame
+		}
+		if d.gone {
+			return display.Sent{}, ble.ErrNotFound
 		}
 		if r != "ok" {
 			return display.Sent{}, errors.New("the link is lost")
@@ -118,7 +125,7 @@ func TestSpecWalks(t *testing.T) {
 		}
 	}
 	for _, k := range []string{"change", "drop", "back", "silent", "poll", "advance", "trigger", "timer", "quit", "stop", "stopped ok",
-		"stopped size", "stopped fail", "end ok", "end size", "end fail", "end lost", "sleep", "wake", "wakepass", "stopasleep"} {
+		"stopped size", "stopped fail", "end ok", "end size", "end fail", "end lost", "sleep", "wake", "wakepass", "stopasleep", "advert", "backoff"} {
 		if seen[k] < 5 {
 			t.Errorf("the walks do %q %d times, want 5 or more", k, seen[k])
 		}
@@ -185,6 +192,9 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 			}
 			queued = false
 			pass(s.act == "trigger")
+		case "advert":
+			_, p := l.buttons(ctx, buttons.Report{Source: buttons.Advert, At: time.Now()})
+			queued = queued || p
 		case "sleep", "wake":
 			d.setAsleep(s.awake == 0)
 		case "wakepass":
@@ -216,6 +226,7 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 				r = "lost"
 			}
 			kind += " " + r
+			d.gone = s.reach == 0
 			d.result <- r
 			time.Sleep(2) // longer than the sleep in Send
 		}
@@ -225,6 +236,9 @@ func runWalk(t *testing.T, walk int, steps []walkState, seen map[string]int) {
 		}
 		prev = s
 		seen[kind]++
+		if s.missed > 1 {
+			seen["backoff"]++
+		}
 		// Step 3: compare the state. After a quit only the panel counts.
 		got, want := walkGot(d, wake), s
 		if ctx.Err() != nil {
@@ -255,7 +269,8 @@ func walkGot(d *walkDisplay, wake time.Time) walkState {
 	}
 	gap := time.Duration(l.c.Display.RefreshGapS) * time.Second
 	s := walkState{shown: d.shown, lsize: 2, everSent: b2i(l.last != nil), waiting: b2i(l.waiting), fails: l.retry.Fails,
-		retryLeft: left(l.retry.At), gapLeft: left(l.lastSent.Add(gap)), tryLeft: left(l.lastTry.Add(gap)),
+		retryLeft: left(l.retry.At), gapLeft: left(l.lastSent.Add(gap)), tryLeft: left(l.lastTry.Add(l.roundWait(gap))),
+		missed:   min(l.retry.Missed, 5), // the model stops at the longest wait: 30 s doubles to 5 min in 5
 		tryAfter: b2i(l.lastTry.After(l.lastSent)), sendLeft: left(l.sendAt), wakeAt: left(wake), inflight: "none",
 		shownOv: b2i(l.shown.Overlay != nil), shownWt: b2i(l.shown.Counts[agents.NeedsYou] > 0),
 		sleeps: b2i(d.SleepTime() > 0), awake: b2i(d.Awake()), wakeWait: b2i(d.wakeWait)}
@@ -273,7 +288,7 @@ func walkGot(d *walkDisplay, wake time.Time) walkState {
 
 // walkSame clears the fields that have no meaning in the state, in both.
 func walkSame(got, want *walkState) {
-	want.act, want.ver, want.waits, want.waitN = "", 0, 0, 0
+	want.act, want.ver, want.waits, want.waitN, want.reach = "", 0, 0, 0, 0
 	for _, s := range []*walkState{got, want} {
 		if s.waiting == 0 || s.inflight != "none" {
 			s.sendLeft = 0
@@ -318,7 +333,7 @@ func readWalks(t *testing.T) [][]walkState {
 		var s walkState
 		if _, err := fmt.Sscan(sc.Text(), &s.act, &s.ver, &s.waits, &s.waitN, &s.shown[0], &s.shown[1], &s.shown[2],
 			&s.shown[3], &s.lsize, &s.everSent, &s.waiting, &s.fails, &s.retryLeft, &s.gapLeft, &s.tryLeft, &s.tryAfter,
-			&s.sendLeft, &s.wakeAt, &s.inflight, &s.shownOv, &s.shownWt, &s.sleeps, &s.awake, &s.wakeWait); err != nil {
+			&s.sendLeft, &s.wakeAt, &s.inflight, &s.shownOv, &s.shownWt, &s.sleeps, &s.awake, &s.wakeWait, &s.reach, &s.missed); err != nil {
 			t.Fatalf("%q: %v", sc.Text(), err)
 		}
 		if s.act == "start" {

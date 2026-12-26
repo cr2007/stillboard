@@ -84,6 +84,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Urgent frame waits for the refresh gap | display.Urgent, loop.pass | TestUrgent, TestNeedsYouSkipsGap | Loop GapKept; Lean urgent_bound | both |
 | Retry round, 3 tries, 10 s apart | display.Retry | TestRetry, TestRetrySpent, TestRetryAfterSlowSend, TestSpecWalks | Loop RetryBound, TriesApart | both |
 | Failed round, then an urgent frame | loop.pass | TestUrgentAfterFailedRound, TestFailedTriesKeepGap | Loop TriesApart; Lean urgent_bound | both |
+| Panel not found for many rounds: the wait grows to the tick time | loop.roundWait | TestNotFoundBacksOff, TestSpecWalks | Loop TriesApart (Round, Missed) | both |
 | Spent round on a quiet board | loop.pass | TestSpecQuietBoardRetriesAfterRound | Loop Converge (Loop_noround shows the fault) | both |
 | Waiting frame has no timer | loop.wake | TestSpecQuietBoardRetriesAfterRound, TestSpecWalks | Loop Prompt; Lean waits_has_wake | both |
 | Same frame goes again | loop.pass, display.Same | TestSame, TestSameFrameLog, TestRevertInGap | Loop NoWaste | both |
@@ -169,6 +170,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Alpha Vantage rate, day or premium limit | stocks.limitKind | TestRateLimitKeepsData, TestLimitKinds, TestBurstLimitRetriesSoon, TestRequestGap, FuzzStockParse | none | test |
 | Offline, HTTP error, bad body | View.get, stocks.parse | TestOfflineKeepsDataAndHidesKey, TestServerErrorIsOffline, TestBadBodyIsFailure | none | test |
 | Price source redirects the request that holds the key | stocks client CheckRedirect | TestRedirectKeepsKeyHome | none | test |
+| "Fetch now" or a restart spends the free key day limit | View.count | TestDayQuota | none | test |
 | Unknown symbol, other symbol, bad close | stocks.parse | TestUnknownTicker, TestOtherSymbolRefused, TestParseRefusesBadCloses, FuzzStockPrice | none | test |
 | Cancel cuts off a fetch | View.Fetch | TestCancelKeepsFetchedAnswers, TestCancelAfterLastAnswer | none | test |
 | Bad or large stocks cache file | View.load | TestLoadLimits, TestCacheKeepsDataOverRestart | none | test |
@@ -330,4 +332,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-196 rows. 172 rows have a check: 39 both, 129 test, 4 model. 24 rows are gaps.
+197 rows. 173 rows have a check: 39 both, 130 test, 4 model. 24 rows are gaps.

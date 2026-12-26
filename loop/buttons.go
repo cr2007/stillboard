@@ -37,6 +37,9 @@ type presses struct {
 func (l *loop) buttons(ctx context.Context, r buttons.Report) (force string, pass bool) {
 	for {
 		l.advertBattery(r)
+		if l.retry.Missed > 0 && r.At.After(l.lastTry) { // the panel is back: the waiting frame does not back off
+			l.retry.Missed, pass = 0, pass || l.waiting
+		}
 		// with no last frame the next good send is full already
 		if r.Source == buttons.Advert && r.Advert.RebootFlag && l.last != nil && r.At.Sub(l.lastTry) > oldAdvert {
 			l.log.Print("the display restarted: the board goes again")

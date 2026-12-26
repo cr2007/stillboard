@@ -537,3 +537,24 @@ func TestPreviewPage(t *testing.T) {
 		t.Error("the preview shows page 1, the display shows page 2")
 	}
 }
+
+// A config of a newer stillboard shows its values, and no save writes it back.
+func TestNewerConfigReadOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	const file = `{"version":2,"new_part":1,"display":{"mode":"held"}}`
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := newService(path, nil, display.DefaultSize)
+	if c := s.Config(); c.Display.Mode != "held" || s.ConfigError() != config.NewerText {
+		t.Fatalf("mode %q, error %q", c.Display.Mode, s.ConfigError())
+	}
+	for _, err := range []error{s.SaveConfig(s.Config(), s.ConfigRev()), s.ApplyVolume(20)} {
+		if err == nil || err.Error() != config.NewerText {
+			t.Errorf("save: %v", err)
+		}
+	}
+	if b, _ := os.ReadFile(path); string(b) != file {
+		t.Errorf("the file changed: %s", b)
+	}
+}

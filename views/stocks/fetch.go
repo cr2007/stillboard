@@ -14,7 +14,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/cr2007/stillboard/config"
 	"github.com/cr2007/stillboard/views"
 )
 
@@ -124,12 +127,57 @@ func parse(body []byte, sym string) (series, outcome, error) {
 	return s, okData, nil
 }
 
+// dayCalls is the limit of the free key: "25 API requests per day" (alphavantage.co/support).
+const dayCalls = 25
+
+// errQuota means [dayCalls] requests went out today, so no more go.
+var errQuota = errors.New("stocks: the 25 requests of the free key are used for today")
+
+// quotaFile holds the request count of one day, beside the key file, so a restart does not reset it.
+const quotaFile = "stocks.calls"
+
+// quotaMu guards quotaFile: a view that is removed can still run when its new form starts.
+var quotaMu sync.Mutex
+
+// count adds one request to the count of the day of now, and refuses it after [dayCalls]. The provider names no
+// reset time: the day is the New York day, the time zone that its answers name.
+func (v *View) count(now time.Time) error {
+	quotaMu.Lock()
+	defer quotaMu.Unlock()
+	if newYork != nil {
+		now = now.In(newYork)
+	}
+	var q struct {
+		Day   string `json:"day"`
+		Calls int    `json:"calls"`
+	}
+	path := filepath.Join(v.dir, quotaFile)
+	if b, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(b, &q) // a damaged file counts as no calls: the provider still has its own limit
+	}
+	if day := now.Format("2006-01-02"); q.Day != day {
+		q.Day, q.Calls = day, 0
+	}
+	if q.Calls >= dayCalls {
+		return errQuota
+	}
+	q.Calls++
+	b, err := json.Marshal(q)
+	if err != nil {
+		return err
+	}
+	return config.WriteFile(path, b)
+}
+
 // get makes one call. Errors never carry the URL, so the key stays out of logs.
-func (v *View) get(ctx context.Context, key, sym string) ([]byte, error) {
+func (v *View) get(ctx context.Context, key, sym string, now time.Time) ([]byte, error) {
 	q := url.Values{"function": {"TIME_SERIES_DAILY"}, "symbol": {sym}, "apikey": {key}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.base+"?"+q.Encode(), nil)
 	if err != nil {
 		return nil, errors.New("bad request")
+	}
+	if err := v.count(now); err != nil {
+		return nil, err
 	}
 	resp, err := v.client.Do(req)
 	if err != nil {

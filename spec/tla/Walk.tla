@@ -12,7 +12,7 @@ VARIABLE line   \* the step and the state after it, in the order of the fields o
 
 F(f) == <<f.ver, f.wt, f.ov, f.sz>>
 State(step) == <<step, ver, waits, waitN, F(shown), lsize, everSent, waiting, fails, retryLeft, gapLeft, tryLeft,
-                 tryAfter, sendAtLeft, wakeLeft, inflight, shownOv, shownWt, sleeps, awake, wakeWait>>
+                 tryAfter, sendAtLeft, wakeLeft, inflight, shownOv, shownWt, sleeps, awake, wakeWait, reach, missed>>
 Do(step, action) == action /\ line' = ToString(State(step)')
 Rare(n) == RandomElement(1..n) = 1   \* so that the display stays away for a time, and a walk is long
 Step ==
@@ -22,7 +22,7 @@ Step ==
     \/ Do("trigger", TakeTrigger) \/ Do("timer", TakeTimer) \/ Do("end", SendEnd)
     \/ Do("quit", Rare(12) /\ Quit) \/ Do("stop", StopSend) \/ Do("stopped", StopEnd)
     \/ Do("sleep", Rare(2) /\ Sleep) \/ Do("wake", Rare(2) /\ PanelWake) \/ Do("wakepass", WakePass)
-    \/ Do("stopasleep", StopAsleep)
+    \/ Do("stopasleep", StopAsleep) \/ Do("advert", Advert)
 
 WalkSpec == Init /\ line = ToString(State("start")) /\ [][Step]_<<vars, line>>
 =============================================================================

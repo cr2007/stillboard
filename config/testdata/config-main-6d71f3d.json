@@ -1,0 +1,13 @@
+{
+  "views": [
+    { "name": "agents", "on": true },
+    { "name": "contributions", "on": false },
+    { "name": "repos", "on": true, "private": true, "active_days": 14 },
+    { "name": "stocks", "on": true, "tickers": ["AAPL", "RELIANCE.BSE"], "fetch_at": "07:30" },
+    { "name": "mashup", "on": false, "show": ["repos", "stocks", "agents", "contributions"] }
+  ],
+  "alerts": { "chirp": false, "gap_min": 10, "volume": 25 },
+  "display": { "mode": "held", "refresh_gap_s": 90, "full_after": 9, "full_share": 0.4 },
+  "board": { "mask_secrets": false },
+  "app": { "theme": "dark" }
+}

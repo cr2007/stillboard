@@ -78,8 +78,10 @@ type Link struct {
 
 	heard atomic.Pointer[time.Time] // the last sign of the display: a connect, an advert or ReadMSD
 	seen  atomic.Pointer[time.Time] // the last proof that a sleeping panel is awake: see Awake
-	sleep time.Duration             // the deep sleep time of the panel, 0 for none; from the config or display.json
-	hold  time.Duration             // how long it stays awake with no link before each sleep
+	// display.sleep_gate false: the kill switch of the gate, so each connect runs as for a panel that does not sleep
+	ungated atomic.Bool
+	sleep   time.Duration // the deep sleep time of the panel, 0 for none; from the config or display.json
+	hold    time.Duration // how long it stays awake with no link before each sleep
 
 	// The scan goroutine writes these. The other methods read them only after the scan ends (scanDone).
 	scanStop context.CancelFunc
@@ -141,12 +143,15 @@ func (l *Link) ButtonInputs() []config.BinaryInputs { return l.inputs }
 // Awake reports whether the panel takes a connect now. A panel that does not sleep always does. A sleeping panel
 // does over an open link, or less than [awakeFor] after a fresh advert.
 func (l *Link) Awake() bool {
-	if l.sleep == 0 || l.dev != nil {
+	if l.ungated.Load() || l.sleep == 0 || l.dev != nil {
 		return true
 	}
 	t := l.seen.Load()
 	return t != nil && time.Since(*t) < awakeFor
 }
+
+// SetSleepGate turns the wait for a sleeping panel on (the default) or off, by display.sleep_gate.
+func (l *Link) SetSleepGate(on bool) { l.ungated.Store(!on) }
 
 // SleepTime is the deep sleep time of the panel, 0 when it does not sleep.
 func (l *Link) SleepTime() time.Duration { return l.sleep }

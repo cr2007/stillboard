@@ -327,6 +327,9 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.log.Printf("config: %s; the last good config stays", strings.TrimPrefix(err.Error(), "config: "))
 	}
 	l.c = c
+	if g, gated := l.d.(interface{ SetSleepGate(on bool) }); gated {
+		g.SetSleepGate(c.Display.SleepGate)
+	}
 	l.nextTick = l.start.Add((now.Sub(l.start)/l.tickEvery() + 1) * l.tickEvery())
 	l.warnHeld()
 	l.views.Sync(ctx, c.Views)
@@ -438,7 +441,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		gap = min(gap, urgentGap)
 	}
 	// a new round of tries after a failed try also waits the gap; the retries of a round stay 10 s apart
-	if t := l.lastTry.Add(gap); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
+	if t := l.lastTry.Add(l.roundWait(gap)); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
 		l.sendAt = t
 	}
 	if force == "" && (now.Before(l.sendAt) || !l.retry.Ready(now)) {
@@ -450,6 +453,15 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		return nil
 	}
 	return l.send(ctx, p, draw, now, at, f, force)
+}
+
+// roundWait is the wait before a new round after a failed try: gap, and after 2 or more rounds in a row with no panel
+// at least 1 min, then double each round up to the tick time: a quiet board already waits that long for a new round.
+func (l *loop) roundWait(gap time.Duration) time.Duration {
+	if n := l.retry.Missed; n > 1 {
+		return max(gap, min(urgentGap<<min(n-1, 7), l.tickEvery()))
+	}
+	return gap
 }
 
 // tickEvery is the time between two updates of the times on the board (display.tick_min).
@@ -587,6 +599,12 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 		if ctx.Err() == nil { // else it is a quit, not a failure
 			l.retry.Failed(l.lastTry) // the next try is 10 s after the failed send ends, not after the pass starts
 			l.log.Printf("send failed (try %d of 3): %v", l.retry.Fails, err)
+			switch {
+			case !errors.Is(err, ble.ErrNotFound):
+				l.retry.Missed = 0
+			case l.retry.Spent():
+				l.retry.Missed++
+			}
 			// The panel can show the frame of a failed try (a lost end ack, a link drop in the refresh), so what it
 			// shows is not known: the next pass sends in full, also when the board goes back to the last sent frame.
 			l.last = nil

@@ -44,6 +44,8 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 3. Same painted frame as the panel: settle, nothing waits (`loop.pass`).
 4. Else the frame waits: `sendAt` is now when urgent or never sent, else `lastSent` + gap (`Policy.SendAt`).
 5. A new round after a failed try also waits the gap from `lastTry`, an urgent frame at most 30 s (`loop.pass`).
+   After 2 or more rounds with no panel found, the wait is 1 min and doubles each round up to the tick time. An advert
+   or a good send ends it (`loop.roundWait`).
 6. Send when `sendAt` passed and the retry is ready, or at once on force (`loop.pass`).
 7. Send ok: record the frame, clear the retry, settle (`loop.send`).
 8. Send failed: `Fails`+1; tries 1 and 2 retry 10 s after the end of the try; the 3rd ends the round (`Retry.Failed`).

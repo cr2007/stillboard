@@ -109,6 +109,19 @@ func TestTopStyle(t *testing.T) {
 	}
 }
 
+// The tiles go when a tile cannot hold its icon and its count: the rows alone show the states.
+func TestTilesNeedRoom(t *testing.T) {
+	for _, tc := range []struct {
+		count int
+		shown bool
+	}{{9, true}, {1000, false}} {
+		c := screen.NewSize(320, 400, false)
+		if _, shown := paintTiles(c, image.Rect(10, 10, 310, 390), [3]int{0, 0, tc.count}); shown != tc.shown {
+			t.Errorf("count %d in 89 px tiles: shown %v, want %v", tc.count, shown, tc.shown)
+		}
+	}
+}
+
 // TestBoardGoldens paints lists other than the fixture: one long row, emoji and shared labels, and subagent rows that
 // shrink to fit the board.
 func TestBoardGoldens(t *testing.T) {

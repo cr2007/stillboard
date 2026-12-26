@@ -531,6 +531,20 @@ test("the eye button shows and hides the display address", async () => {
   await hide.click();
   await page.getByRole("button", { name: "Show the address" }).waitFor();
   expect(await page.content()).not.toContain(addr);
+  // another display, and a hide of the window to the tray, hide the address
+  const show = page.getByRole("button", { name: "Show the address" });
+  const hidden = async () => (await show.waitFor(), expect(await page.content()).not.toContain(addr));
+  await show.click();
+  await page.getByText(addr).waitFor();
+  await page.evaluate(() => (window as unknown as Fake).fake.set({ Name: "other" }));
+  await hidden();
+  await show.click();
+  await page.getByText(addr).waitFor();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await hidden();
   await ctx.close();
 });
 

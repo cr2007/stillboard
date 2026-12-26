@@ -138,6 +138,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			timer.Reset(time.Until(w)) // after a long send this can be in the past: the timer fires at once
 		}
 	wait:
+		l.cfgRead = false
 		select {
 		case <-ctx.Done():
 			return l.stopAt(ctx, time.Now())
@@ -200,7 +201,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 	}
 	switch c.Do {
 	case "config":
-		l.cfg.Stale()
+		l.staleConfig()
 		return ""
 	case "send", "full":
 		l.st.Busy = c.Do
@@ -226,7 +227,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 	case "chirp":
 		err = l.d.Chirp(ctx)
 	case "volume":
-		l.cfg.Stale() // the app wrote alerts.volume before this command
+		l.staleConfig() // the app wrote alerts.volume before this command
 		err = l.d.SetVolume(ctx, c.Volume)
 		if err == nil {
 			l.last = nil // the display restarted and shows its boot screen: the next pass sends the board in full
@@ -311,7 +312,8 @@ type loop struct {
 	st, reported Status
 	silent       bool // st.Link is "not_found" because the adverts stopped, not from a try
 
-	c         config.Config // from the last pass
+	c         config.Config // from the last read
+	cfgRead   bool          // c is from this wake: the file is not read again
 	views     *views.Set
 	view      string    // the name of the current view
 	start     time.Time // the tick grid starts here
@@ -344,6 +346,26 @@ type loop struct {
 	shown    agents.Model    // its model
 }
 
+// readConfig puts the config on disk in l.c, once in a wake: a second [config.File.Get] takes a file that is missing
+// for one read as gone.
+func (l *loop) readConfig() {
+	if l.cfgRead {
+		return
+	}
+	l.cfgRead = true
+	c, err := l.cfg.Get()
+	if err != nil {
+		l.log.Printf("config: %s; the last good config stays", strings.TrimPrefix(err.Error(), "config: "))
+	}
+	l.c = c
+}
+
+// staleConfig makes the next readConfig read the file again.
+func (l *loop) staleConfig() {
+	l.cfg.Stale()
+	l.cfgRead = false
+}
+
 // pass reads the config and the agents, paints and sends by the policy. trig: an event came; shown: a fetch of the
 // shown view came. force "send" or "full" sends at once, past the gap and the change checks. Its only error is from
 // [display.Prepare].
@@ -354,11 +376,8 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	agentTick := l.ticks() && !now.Before(l.nextTick)
 	tick := agentTick || shown // a fetch of the shown view: its new data or time values do not wait for the agent tick
 	hold := !l.m.NextHold.IsZero() && !now.Before(l.m.NextHold)
-	c, err := l.cfg.Get()
-	if err != nil {
-		l.log.Printf("config: %s; the last good config stays", strings.TrimPrefix(err.Error(), "config: "))
-	}
-	l.c = c
+	l.readConfig()
+	c := l.c
 	l.d.SetSleepGate(c.Display.SleepGate)
 	l.nextTick = l.start.Add((now.Sub(l.start)/l.tickEvery() + 1) * l.tickEvery())
 	l.warnHeld()
@@ -583,13 +602,15 @@ func (l *loop) current() string {
 // switchView moves to the next view that is on ("next"), the one before it ("prev") or to c.View ("show"). It
 // reports whether the view changed.
 func (l *loop) switchView(c Command) bool {
+	l.readConfig() // a "config" before c, or a hand edit, can turn c.View on
 	on := l.onViews()
+	i := max(slices.Index(on, l.view), 0) // a view that went off counts as the first one, as current does
 	v := c.View
 	switch c.Do {
 	case "next":
-		v = on[(slices.Index(on, l.view)+1)%len(on)]
+		v = on[(i+1)%len(on)]
 	case "prev":
-		v = on[(slices.Index(on, l.view)+len(on)-1)%len(on)]
+		v = on[(i+len(on)-1)%len(on)]
 	}
 	if v == l.view || !slices.Contains(on, v) {
 		return false

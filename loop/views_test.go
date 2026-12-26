@@ -177,6 +177,60 @@ func TestViewSwitch(t *testing.T) {
 	})
 }
 
+// A view switch during a send sees the config that turns its view on: the "config" before it, or the file alone.
+func TestSwitchAfterConfig(t *testing.T) {
+	config := Command{Do: "config"}
+	for _, tc := range []struct {
+		name  string
+		cmds  []Command
+		press int // the button id of a press with no command; 0 for none
+	}{
+		{name: "show", cmds: []Command{config, {Do: "show", View: "agents"}}},
+		{name: "next", cmds: []Command{config, {Do: "next"}}},
+		{name: "prev", cmds: []Command{config, {Do: "prev"}}},
+		{name: "button", press: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newBtnRig(t)
+				r.views(t, "contributions")
+				r.d.block = 10 * time.Second // the first send
+				r.hooked()
+				r.run(t)
+				r.writeViews(t, "contributions", "agents")
+				for _, c := range tc.cmds {
+					r.cmds <- c
+				}
+				if tc.press != 0 {
+					r.press(tc.press)
+				}
+				r.at(time.Minute)
+				r.wantTimes(t, 0, 10*time.Second)
+				if s := r.last(t); !r.sends()[1].o.Full || s.View != "agents" || s.Busy != "" {
+					t.Fatalf("sends %+v, status %+v", r.sends(), s)
+				}
+			})
+		})
+	}
+}
+
+// A config file that is missing for one read keeps the views: the switch and its pass read it once.
+func TestSwitchConfigMissing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "agents", "contributions")
+		r.hooked()
+		r.run(t)
+		if err := os.Remove(r.cfg.Path); err != nil {
+			t.Fatal(err)
+		}
+		r.do(Command{Do: "next"})
+		if s := r.last(t); s.View != "contributions" {
+			t.Fatalf("status %+v", s)
+		}
+	})
+}
+
 // View commands that wait during a send join: only the last view goes out, with one full refresh. The other commands
 // between them still run.
 func TestCommandsJoin(t *testing.T) {

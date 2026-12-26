@@ -125,6 +125,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Focus target choice (empty, all focused, one pane) | buttons.GreenTarget | TestGreenTarget | none | test |
 | Page number after a change or a timeout | loop.paged, agents.Page | TestGreenPages, TestPage, TestPageProp | none | test |
 | View buttons with one view | loop.switchView | TestButtonOneView, TestButtonViews | none | test |
+| View switch before the loop read a new config | loop.switchView, loop.readConfig | TestSwitchAfterConfig, TestSwitchConfigMissing | none | test |
 
 ## tuios agents
 

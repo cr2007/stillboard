@@ -32,16 +32,10 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
 
 	// Step 3: the rows of this page, and "N more agents" in the last slot.
 	slots := 0
-	for y := top; y+30 <= lay.Max.Y; y += 36 {
+	for y := top; y+30 <= lay.Max.Y; y += regular.pitch {
 		slots++
 	}
-	shown, more, pages := agents.Page(m.Rows, slots, m.Page)
-	for i, r := range shown {
-		row(c, lay, m, r, top+36*i, now, regular)
-	}
-	if more > 0 {
-		c.Text(lay.Min.X+34, top+36*len(shown), screen.TitleBase, moreText(screen.TitleBase, more, lay.Dx()-34))
-	}
+	pages := paintList(c, lay, m, top, slots, now, regular)
 	// Step 4: the title bar.
 	title := pageTitle(m.Page, pages)
 	label, rest := barText(m, now, fullBar.room(bar, title, agents.Working))
@@ -296,16 +290,17 @@ func instance(m agents.Model, now time.Time) (label, rest string) {
 	return labelOf(m, *m.Last, titleBarText), fmt.Sprintf(" %s %s  |  %s", agents.WordOf(*m.Last), at, updated)
 }
 
-// rowGeom holds the sizes of a row: the regular board and the compact one.
+// rowGeom holds the sizes of a row: the regular board and the compact one. moreX and moreSt place the "N more
+// agents" line.
 type rowGeom struct {
-	icon, iconDy, pitch, indent, minName, gap int
-	text, bold                                screen.Style
+	icon, iconDy, pitch, indent, minName, gap, moreX int
+	text, bold, moreSt                               screen.Style
 }
 
 // The row sizes: regular for the full board, tiny for the compact board.
 var (
-	regular = rowGeom{20, 0, 36, 34, 70, 10, titleBase, bold21}
-	tiny    = rowGeom{14, 1, 20, 8, 40, 5, text16, titleBarText}
+	regular = rowGeom{20, 0, 36, 34, 70, 10, 34, titleBase, bold21, screen.TitleBase}
+	tiny    = rowGeom{14, 1, 20, 8, 40, 5, 20, text16, titleBarText, titleBarText}
 	// text16 is the regular TRMNL16 at its design size: the compact row font.
 	text16 = withFallback(screen.Style{Font: screen.TRMNL16, Size: 16, LineHeight: 16}, 12, 16)
 )
@@ -341,12 +336,18 @@ func PaintRows(c *screen.Canvas, lay image.Rectangle, m agents.Model, now time.T
 		drawText(c, lay.Min.X+2, y+1, titleBarText, compactLine(m, lay.Dx()-2))
 		y += 20
 	}
+	return paintList(c, lay, m, y, slots, now, tiny)
+}
+
+// paintList paints the rows of page m.Page in slots row slots from line top y, with "N more agents" in the last
+// slot. It gives the page count.
+func paintList(c *screen.Canvas, lay image.Rectangle, m agents.Model, y, slots int, now time.Time, g rowGeom) int {
 	shown, more, pages := agents.Page(m.Rows, slots, m.Page)
 	for i, r := range shown {
-		row(c, lay, m, r, y+tiny.pitch*i, now, tiny)
+		row(c, lay, m, r, y+g.pitch*i, now, g)
 	}
 	if more > 0 {
-		c.Text(lay.Min.X+20, y+tiny.pitch*len(shown), titleBarText, moreText(titleBarText, more, lay.Dx()-20))
+		c.Text(lay.Min.X+g.moreX, y+g.pitch*len(shown), g.moreSt, moreText(g.moreSt, more, lay.Dx()-g.moreX))
 	}
 	return pages
 }

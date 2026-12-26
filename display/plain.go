@@ -11,14 +11,16 @@ import (
 // ownWords are the errors of stillboard that already tell the person what happened: [Plain] keeps their text.
 var ownWords = []error{ErrNotMono, ErrSize, errUnclaimed, errNoKey, errInUse, errOtherDisplay, errNoBuzzer, errBadSize}
 
+// bluetoothOff is the message of an adapter that is off. [BluetoothOff] finds it.
+const bluetoothOff = "Bluetooth is off on this computer. Turn it on. stillboard then connects by itself."
+
 // plainRules give the message of a link error: by the error is, else by a lower-case part of its text in has.
 var plainRules = []struct {
 	is   error
 	has  []string
 	text string
 }{
-	{has: []string{"not powered", "powered off", "resource not ready", "notready"},
-		text: "Bluetooth is off on this computer. Turn it on. stillboard then connects by itself."},
+	{has: []string{"not powered", "powered off", "resource not ready", "notready"}, text: bluetoothOff},
 	{has: []string{"blocked", "rfkill"},
 		text: "Bluetooth is blocked on this computer. Turn on its switch, or run: rfkill unblock bluetooth"},
 	{has: []string{"no default controller", "no bluetooth adapter", "adapter not found"},
@@ -48,3 +50,7 @@ func Plain(err error) string {
 	}
 	return "The display link failed. stillboard tries again by itself."
 }
+
+// BluetoothOff reports whether err says that Bluetooth is off on this computer: a new try fails until the person
+// turns it on.
+func BluetoothOff(err error) bool { return err != nil && Plain(err) == bluetoothOff }

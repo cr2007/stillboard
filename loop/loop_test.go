@@ -847,6 +847,33 @@ func TestQuitTriesAgain(t *testing.T) {
 	}
 }
 
+// The quit tries the stop frame once when a new try cannot help: no frame went out in this run (a CI runner has no
+// display), the panel was not found, or Bluetooth is off. The verify scripts want an exit 15 s after SIGTERM.
+func TestQuitTriesOnce(t *testing.T) {
+	t.Parallel()
+	noBlueZ := errors.New("The name org.bluez was not provided by any .service files")
+	for name, tc := range map[string]struct{ first, later error }{ // the error of each send from t0, and from 1 min
+		"never reached": {noBlueZ, noBlueZ},
+		"not found":     {nil, ble.ErrNotFound},
+		"Bluetooth off": {nil, errors.New("org.bluez.Error.NotReady: Resource Not Ready")},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.fail(tc.first)
+			r.run(t)
+			r.at(time.Minute)
+			r.fail(tc.later)
+			r.tu.add(ag("b", "working", 0))
+			r.fire() // a failed send sets the link state that the quit reads
+			before, quit := len(r.sends()), time.Now()
+			err := r.stop()
+			if n := len(r.sends()) - before; n != 1 || time.Since(quit) >= stopEvery || !errors.Is(err, tc.later) {
+				t.Fatalf("%s: %d tries in %v, Run = %v, want 1 try at once\nlog:\n%s", name, n, time.Since(quit), err, r.log)
+			}
+		})
+	}
+}
+
 func TestQuitSizeChange(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

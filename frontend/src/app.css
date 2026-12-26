@@ -188,6 +188,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .find__none:empty { display: none; }
 [data-miss] { display: none !important; }
 .cost { flex-basis: 100%; margin: 0; }
+#key-clear:has(+ .ask) { display: none; }
 .ask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
 /* a field and its unit, a choice of two in view: the unit is not a drop-down that hides one of two values */
 .pair { display: flex; flex-wrap: wrap; gap: var(--space-xs); }

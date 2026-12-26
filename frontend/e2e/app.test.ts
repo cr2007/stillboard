@@ -945,6 +945,13 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   await stocks.getByRole("button", { name: "Remove key" }).click();
   await stocks.getByText("Remove the key?").waitFor();
   expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Cancel");
+  // the question names the group of its answers; a new view on the display draws the list and asks no second question
+  await page.evaluate(() => (window as unknown as Fake).fake.set({ View: "stocks" }));
+  expect({
+    named: await stocks.getByRole("group", { name: "Remove the key?" }).count(),
+    asks: await page.locator(".ask").count(),
+    removeKey: await stocks.getByRole("button", { name: "Remove key" }).count(),
+  }).toEqual({ named: 1, asks: 1, removeKey: 0 });
   expect(await axe(page)).toEqual([]);
   await page.keyboard.press("Escape");
   expect(await stocks.getByText("Remove the key?").count()).toBe(0);

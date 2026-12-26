@@ -448,21 +448,18 @@ $("#key-save").addEventListener("click", (e) => {
 });
 const keyClear = $<HTMLButtonElement>("#key-clear");
 keyClear.addEventListener("click", () => {
-  const ask = document.createElement("span");
-  ask.className = "ask";
+  const ask = Object.assign(document.createElement("span"), { className: "ask", role: "group", ariaLabel: "Remove the key?" });
   ask.innerHTML = `<span>Remove the key?</span><button class="btn btn--small" type="button">Remove</button><button class="link" type="button">Cancel</button>`;
   const [yes, no] = ask.querySelectorAll("button");
   /** done ends the question and gives the focus back: to Remove key (`back`), else to the key field. */
   const done = (back: boolean) => {
     ask.remove();
-    keyClear.hidden = !keySet;
     (back ? keyClear : keyIn).focus();
   };
   yes!.addEventListener("click", async () => !yes!.hasAttribute("aria-disabled") && (await setKey(yes!, ""), done(false)));
   no!.addEventListener("click", () => done(true));
   ask.addEventListener("keydown", (e) => e.key === "Escape" && done(true));
-  keyClear.hidden = true;
-  keyClear.after(ask);
+  keyClear.after(ask); // app.css hides Remove key beside its question, also when a draw of the views shows it
   no!.focus(); // the safe answer first
 });
 

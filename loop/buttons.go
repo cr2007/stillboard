@@ -40,8 +40,8 @@ func (l *loop) buttons(ctx context.Context, r buttons.Report) (force string, pas
 		if l.retry.Missed > 0 && r.At.After(l.lastTry) { // the panel is back: the waiting frame does not back off
 			l.retry.Missed, pass = 0, pass || l.waiting
 		}
-		// with no last frame the next good send is full already
-		if r.Source == buttons.Advert && r.Advert.RebootFlag && l.last != nil && r.At.Sub(l.lastTry) > oldAdvert {
+		rebooted := r.Source == buttons.Advert && r.Advert.RebootFlag && r.At.Sub(l.lastTry) > oldAdvert
+		if rebooted && l.last != nil { // with no last frame the next good send is full already
 			l.log.Print("the display restarted: the board goes again")
 			l.last, pass = nil, true
 		}
@@ -99,8 +99,9 @@ func (l *loop) press(ctx context.Context, a buttons.Action) string {
 // paged gives m with its board page. Page 1 comes again after 2 min with no green press, at once on a new NEEDS YOU,
 // and on another view.
 func (l *loop) paged(m agents.Model, view string, now time.Time) agents.Model {
-	if l.btn.page > 0 && (view != "agents" || !now.Before(l.btn.pageAt.Add(pageFor)) ||
-		m.Counts[agents.NeedsYou] > l.m.Counts[agents.NeedsYou]) {
+	newNeed := m.Counts[agents.NeedsYou] > l.m.Counts[agents.NeedsYou]
+	pageOne := view != "agents" || !now.Before(l.btn.pageAt.Add(pageFor)) || newNeed
+	if l.btn.page > 0 && pageOne {
 		l.btn.page = 0
 		l.log.Print("board: page 1 again")
 	}
@@ -130,8 +131,10 @@ func (l *loop) poll() (woke bool) {
 		l.btn.pollErr = err.Error()
 		l.log.Printf("buttons: %v", err)
 	}
+	looksUp := l.st.Link == "connected" || l.st.Link == "idle"
+	lost := errors.Is(err, ble.ErrNotFound) && looksUp
 	switch {
-	case errors.Is(err, ble.ErrNotFound) && (l.st.Link == "connected" || l.st.Link == "idle"):
+	case lost:
 		l.silent, l.st.Link = true, "not_found"
 		l.failure(err)
 	case err == nil && l.silent:

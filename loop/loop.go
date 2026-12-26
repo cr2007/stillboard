@@ -364,13 +364,16 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	if ctx.Err() != nil {
 		return nil
 	}
-	if !trig && !tick && !hold && force == "" && !l.waiting && agesOnly(l.listed, list) {
+	event := trig || tick || hold
+	quiet := !event && force == "" && !l.waiting
+	if quiet && agesOnly(l.listed, list) {
 		list = l.listed // a new age found by the list read waits for the tick; a new question is not only an age
 	}
 	changed := !reflect.DeepEqual(list, l.listed) // a change with no tuios event is a trigger too
 	l.listed = list
 	// a spent round also starts again after the tick time: a quiet board gets no trigger (spec/tla/Loop.tla Converge)
-	if trig || tick || hold || changed || l.retry.Spent() && !now.Before(l.lastTry.Add(l.tickEvery())) {
+	roundDue := l.retry.Spent() && !now.Before(l.lastTry.Add(l.tickEvery()))
+	if event || changed || roundDue {
 		l.retry.Trigger()
 	}
 	down := err != nil
@@ -393,16 +396,19 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	l.logOverlay()
 	m := l.m
 	at := now // the paint time of the agent rows in the mashup
+	agentRows := l.lost || l.views.Shows(view, "agents")
+	noticeWaits := down && agentRows && force == "" && now.Before(l.downSince.Add(downAfter))
+	noData := !l.views.Ready(view) && m.Overlay == nil && l.shown.Overlay == nil
 	var draw func(*screen.Canvas, time.Time)
 	switch {
 	case view == "agents" && !down:
 		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons) }
-	case down && (l.lost || l.views.Shows(view, "agents")) && force == "" && now.Before(l.downSince.Add(downAfter)):
+	case noticeWaits:
 		l.settle() // while tuios is down, the agents send no frame but the notice
 		return nil
 	case view == "agents" || l.lost:
 		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
-	case !l.views.Ready(view) && m.Overlay == nil && l.shown.Overlay == nil:
+	case noData:
 		l.settle() // no frame until the first fetch of the view ends, but an overlay opens and closes
 		l.logSkip(view+" view has no data yet", time.Time{})
 		if force != "" {
@@ -414,7 +420,8 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	default:
 		// the agent rows keep the paint time of the last frame until an agent tick or change: a fetch of another
 		// quadrant with the same data then gives the same frame
-		if !agentTick && !l.tickWait && force == "" && l.last != nil && reflect.DeepEqual(m, l.shown) {
+		keepRowTime := !agentTick && !l.tickWait && force == "" && l.last != nil && reflect.DeepEqual(m, l.shown)
+		if keepRowTime {
 			at = l.agentsAt
 		}
 		v := l.views.View(view, views.Agents{M: m, Down: down, At: at})
@@ -428,15 +435,16 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	// a frame that waits for a real change does not go when that change goes back, unless a tick made it wait
 	// The checks compare painted canvases with the canvas of the last sent frame (set with l.last): the same canvas
 	// gives the same panel frame, so only a frame that goes out costs a Prepare.
-	if force == "" && !tick && l.last != nil && (!l.waiting || !l.tickWait) {
-		if display.Same(l.st.Frame, l.canvas(draw, l.shownAt)) { // only time values changed: they wait for the tick
-			l.settle()
-			l.logSkip("frame is the same as the last send", time.Time{})
-			return nil
-		}
+	mayDrop := force == "" && l.last != nil
+	tickHeld := l.waiting && l.tickWait
+	timesWait := mayDrop && !tick && !tickHeld // only time values changed: they wait for the tick
+	if timesWait && display.Same(l.st.Frame, l.canvas(draw, l.shownAt)) {
+		l.settle()
+		l.logSkip("frame is the same as the last send", time.Time{})
+		return nil
 	}
 	cv := l.canvas(draw, now)
-	if force == "" && l.last != nil && display.Same(l.st.Frame, cv) {
+	if mayDrop && display.Same(l.st.Frame, cv) {
 		l.settle()
 		l.logSkip("frame is the same as the last send", time.Time{})
 		return nil
@@ -466,15 +474,16 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		gap = min(gap, urgentGap)
 	}
 	// a new round of tries after a failed try also waits the gap; the retries of a round stay 10 s apart
-	if t := l.lastTry.Add(l.roundWait(gap)); l.retry.Fails == 0 && l.lastTry.After(l.lastSent) && t.After(l.sendAt) {
+	newRound := l.retry.Fails == 0 && l.lastTry.After(l.lastSent)
+	if t := l.lastTry.Add(l.roundWait(gap)); newRound && t.After(l.sendAt) {
 		l.sendAt = t
 	}
-	if force == "" && (now.Before(l.sendAt) || !l.retry.Ready(now)) {
-		if now.Before(l.sendAt) {
-			l.logSkip("send waits for the refresh gap", l.sendAt)
-		} else {
-			l.logSkip("send waits for the retry", l.retry.At)
-		}
+	if force == "" && now.Before(l.sendAt) {
+		l.logSkip("send waits for the refresh gap", l.sendAt)
+		return nil
+	}
+	if force == "" && !l.retry.Ready(now) {
+		l.logSkip("send waits for the retry", l.retry.At)
 		return nil
 	}
 	return l.send(ctx, p, draw, now, at, f, force)
@@ -494,8 +503,8 @@ func (l *loop) tickEvery() time.Duration { return time.Duration(l.c.Display.Tick
 
 // warnHeld logs once that held mode and a sleeping panel work against each other.
 func (l *loop) warnHeld() {
-	sleeper := l.d.SleepTime() > 0
-	if l.c.Display.Mode == "held" && sleeper && !l.warnedHeld {
+	clash := l.c.Display.Mode == "held" && l.d.SleepTime() > 0
+	if clash && !l.warnedHeld {
 		l.warnedHeld = true
 		l.log.Print("held mode keeps the panel awake, so its deep sleep saves no battery: set display.mode to per_update")
 	}
@@ -606,8 +615,10 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	// Step 1: send, and count a failed try.
 	l.connecting()
 	begin := time.Now()
-	o := display.SendOptions{Mode: l.c.Display.Mode, Full: force == "full" || l.last == nil || p.Full(l.last, f.Idx), FullAfter: l.c.Display.FullAfter,
-		Chirp: l.chirp || l.rechirp && l.m.Overlay != nil}
+	full := force == "full" || l.last == nil || p.Full(l.last, f.Idx)
+	rechirp := l.rechirp && l.m.Overlay != nil
+	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full, FullAfter: l.c.Display.FullAfter,
+		Chirp: l.chirp || rechirp}
 	f, sent, err := l.resend(ctx, draw, t, f, o)
 	if errors.Is(err, display.ErrAsleep) && ctx.Err() == nil {
 		l.owed = force
@@ -711,7 +722,8 @@ func (l *loop) prepare(cv *image.Paletted) (display.Frame, error) {
 func (l *loop) wake(now time.Time) time.Time {
 	var w time.Time
 	add := func(t time.Time) {
-		if t.After(now) && (w.IsZero() || t.Before(w)) {
+		earliest := w.IsZero() || t.Before(w)
+		if t.After(now) && earliest {
 			w = t
 		}
 	}

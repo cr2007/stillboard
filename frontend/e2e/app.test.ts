@@ -197,6 +197,10 @@ test("send now: the button is busy until the result, and a press that the loop n
   const quit = await open(browser, site.url, "nobar&data=slow");
   const q = quit.page.locator("#quit");
   await pane(quit.page, "App");
+  // the help is under Quit and says what Quit does to the display
+  expect(await quit.page.getByRole("button", { name: "Quit", description: /stillboard stopped/ }).count()).toBe(1);
+  const qb = (await q.boundingBox())!;
+  expect((await quit.page.locator("#quit-help").boundingBox())!.y).toBeGreaterThanOrEqual(qb.y + qb.height);
   await q.click();
   expect([await q.isDisabled(), await q.textContent()]).toEqual([true, "Quitting"]);
   expect(await quit.page.locator(".hint").textContent()).toBe("Sending the stop frame");

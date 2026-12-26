@@ -111,12 +111,12 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
 
   // Step 5: the overlay switch shows a preview that is not sent, and off shows the sent frame again.
   const over = await open(browser, site.url);
-  const sw = over.page.getByText("Needs you overlay");
+  const sw = over.page.getByText('Preview the "needs you" overlay', { exact: true }); // the state name has its marks
   const pixels = () => over.page.locator("#frame").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
   await over.page.waitForLoadState("networkidle");
   const sent = await pixels();
   await sw.click();
-  await over.page.getByRole("img", { name: "Preview of the needs you overlay" }).waitFor();
+  await over.page.getByRole("img", { name: 'Preview of the "needs you" overlay' }).waitFor();
   await over.page.getByText("Preview only, not sent").waitFor();
   expect(await over.page.locator("#panel-head").textContent()).toBe("Preview, not sent");
   await eventually(async () => expect((await pixels()) === sent).toBe(false)); // the overlay is painted
@@ -298,7 +298,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   expect(await fileGap(page)).toBe(180);
   await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("3")); // the save shows the edit that it wrote
   // a good save keeps the help of a field in its description: what a switch does
-  expect(await page.getByRole("switch", { name: "Hide secrets in commands", description: /tokens and keys/ }).count()).toBe(1);
+  expect(await page.getByRole("switch", { name: "Hide secrets in commands", description: /^When this is off, the board shows the tokens and keys/ }).count()).toBe(1);
   // Step 5: the unit picker shows the same wait in seconds or minutes; a value in minutes saves as seconds.
   await pane(page, "Display");
   const shownMin = Number(await gap.inputValue());
@@ -763,8 +763,10 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   // a locked Fetch now says why
   const why = stocks.getByRole("button", { name: "Fetch now", description: /Add a stock key to fetch/ });
   expect(await why.count()).toBe(1);
-  // the key field names where a key comes from
-  expect(await key.evaluate((e) => e.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" "))).toMatch(/A key from Alpha Vantage/);
+  // the ticker field and the key field each name the source, so neither help needs the other one
+  const help = (id: string) => page.locator(id).evaluate((e) => e.getAttribute("aria-describedby")!.split(" ").map((x) => document.getElementById(x)?.textContent).join(" "));
+  expect(await help("#stock-key")).toMatch(/A key from Alpha Vantage/);
+  expect([await help("#ticker-new"), await help("#stocks-fetch")]).toEqual([expect.stringMatching(/as Alpha Vantage writes it/), expect.stringMatching(/A free key allows 25/)]);
   expect(await stocks.getByRole("button", { name: "Fetch now", description: /16:30 New York time/ }).count()).toBe(1); // when a US ticker comes
   await stocks.getByRole("button", { name: "Save key" }).click();
   await stocks.locator(".tag").getByText("Type the key first.").waitFor();

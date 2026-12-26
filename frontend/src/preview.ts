@@ -59,7 +59,7 @@ function meta(f: Frame, preview: boolean) {
   $("#meta-size").textContent = f.PNG ? `${f.W} x ${f.H}, 1 bit` : "";
   $("#panel-head").textContent = preview ? "Preview, not sent" : lost ? "Last sent frame" : "On the display";
   // the image says what the head says
-  canvas.setAttribute("aria-label", ov.checked ? "Preview of the needs you overlay" : preview ? "Preview of the board" : lost ? "The last sent frame" : "The frame on the display");
+  canvas.setAttribute("aria-label", ov.checked ? 'Preview of the "needs you" overlay' : preview ? "Preview of the board" : lost ? "The last sent frame" : "The frame on the display");
 }
 
 /** ageMeta writes the frame texts again, so "Sent" follows the date with no new frame. */

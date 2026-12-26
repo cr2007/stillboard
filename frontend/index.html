@@ -94,7 +94,7 @@
       <label class="switch">
         <input type="checkbox" role="switch" id="ov">
         <span class="switch__track" aria-hidden="true"></span>
-        <span>Preview the needs you overlay</span>
+        <span>Preview the "needs you" overlay</span>
       </label>
     </div>
     <div class="panel__glass">
@@ -128,7 +128,7 @@
           <span class="switch__track" aria-hidden="true"></span>
           <span>Hide secrets in commands</span>
         </label>
-        <p class="field__help" id="mask-help">Off shows tokens and keys in the commands on the board as they are.</p>
+        <p class="field__help" id="mask-help">When this is off, the board shows the tokens and keys in commands.</p>
       </div>
       <div class="field sub" id="repos" data-keys="repositories github private days pushed">
         <h3 class="sub__head">Repositories</h3>
@@ -225,7 +225,7 @@
           <button class="btn btn--small" type="button" id="ticker-add"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
         </div>
         <p class="field__help ticker-err" id="ticker-err" role="alert"></p>
-        <p class="field__help" id="tickers-help">Press Enter to add. Up to 6 symbols, as the source of the stock key writes them: AAPL, RELIANCE.BSE. The display shows them in this order.</p>
+        <p class="field__help" id="tickers-help">Type a symbol as Alpha Vantage writes it, for example AAPL or RELIANCE.BSE, and press Enter. Up to 6 symbols. The display shows them in this order.</p>
         <label for="fetch-at" data-keys="time morning daily download">Fetch time each day</label>
         <div class="adder">
           <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
@@ -233,7 +233,7 @@
         </div>
         <p class="field__help ticker-err" id="fetch-at-err" role="alert"></p>
         <p class="field__help" id="fetch-why"></p>
-        <p class="field__help" id="fetch-help">Each fetch asks at most once for each ticker. The free key allows 25 requests a day and gives one closing price a day. A US ticker is fetched only after 16:30 New York time on a weekday.</p>
+        <p class="field__help" id="fetch-help">Each fetch asks at most once for each ticker. A free key allows 25 requests a day and gives one closing price a day. A US ticker is fetched only after 16:30 New York time on a weekday.</p>
         <label for="stock-key" data-keys="api key alpha vantage token">Stock key</label>
         <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state key-help"><span id="key-state">No key</span></div>
         <div class="apply">

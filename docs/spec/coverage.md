@@ -229,11 +229,11 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Volume apply with no answer for 60 s | applyVolume | none | Settings VolumeTruth | model |
 | Command queue full | Service.queue, Service.ApplyVolume | TestApplyVolumeFullQueue, TestCommands | none | test |
 | Press that the loop never takes | main.ts act | e2e send now | none | test |
-| Command call rejects | main.ts act, fetchBtn handler | none | none | gap |
+| Command call rejects | main.ts act, fetchBtn handler | e2e send now, e2e change a setting step 8 | none | test |
 | Quit call rejects, or a long stop | main.ts #quit handler | none | none | gap |
 | Display not found: buttons stay open, or focus is lost | alertBox, buttons | e2e alert | none | test |
 | Stock key shows, or goes with one press | setKey, #key-clear handler | e2e stock key | none | test |
-| Fetch now with no key, or many presses | fetchBtn handler | e2e stock key | none | test |
+| Fetch now that asks nothing (no key, no ticker, Stocks off), or many presses | fetchLock, asked | e2e stock key | none | test |
 | Preview call fails, or a late answer wins | preview.ts draw | none | none | gap |
 | Address shows with no press | eye handler | e2e eye button | none | test |
 | Late address answer comes after hide | eye handler, hideAddr | none | none | gap |
@@ -315,7 +315,6 @@ Each line gives a check that fits a `gap` or `model` row.
 - Mashup swap: an e2e step that picks a used view.
 - Show view call fails: an e2e step with a fake that rejects `ShowView`. The button must read "Show" again.
 - No volume answer: an e2e step with the Playwright clock. The window must offer Retry after 60 s.
-- Command call rejects: an e2e step with `?data=small`, whose fake rejects Send now. Free the button first.
 - Quit call rejects: an e2e step with a fake `Quit` that fails. The button must work again.
 - Preview late answer: an e2e step with a slow fake `Preview`. The newest frame must stay.
 - Late address answer: an e2e step with a slow fake `Address`. A hidden address must stay hidden.
@@ -334,4 +333,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-197 rows. 173 rows have a check: 39 both, 130 test, 4 model. 24 rows are gaps.
+203 rows. 180 rows have a check: 40 both, 136 test, 4 model. 23 rows are gaps.

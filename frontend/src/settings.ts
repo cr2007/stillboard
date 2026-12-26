@@ -330,8 +330,7 @@ function renderViews(own = false) {
   // Step 3: the stock key and Fetch now
   $("#key-state").textContent = keySet ? "Key set" : "No key";
   $("#key-clear").hidden = !keySet;
-  $("#fetch-why").textContent = keySet ? "" : "Add a stock key to fetch.";
-  fetchBtn.disabled = !keySet;
+  fetchLock();
 }
 
 sortable(viewList, (keys, b) => viewSave(b, (c) => c.views.sort(byKeys(keys, (v) => v.name))));
@@ -438,6 +437,7 @@ async function setKey(b: HTMLButtonElement, key: string) {
     keyIn.value = "";
     keySet = !!key.trim();
     renderViews(true);
+    if (!fetchWhy.textContent) asked(); // Go fetches with a new key by itself
     mark(keyIn, key ? "Saved" : "Removed");
   } catch (e) {
     mark(keyIn, failed(e), true);
@@ -469,19 +469,42 @@ keyClear.addEventListener("click", () => {
   no!.focus(); // the safe answer first
 });
 
-// Each press asks once per ticker, so the button rests for a minute and says so. It stays focusable while it rests.
+// Each fetch asks once per ticker, so the button rests for a minute after it and says so.
 const fetchBtn = $<HTMLButtonElement>("#stocks-fetch"), fetchLabel = fetchBtn.querySelector<HTMLElement>(".btn__label")!;
 const fetchText = fetchLabel.textContent!, waitText = fetchLabel.dataset.wide!; // both from the markup
-fetchBtn.addEventListener("click", () => {
+const fetchWhy = $("#fetch-why");
+let rest = 0; // the timer of the rest, 0 when none runs
+/**
+ * fetchLock locks Fetch now while it rests, or while Go would ask nothing, and says why. Go fetches only for a view that
+ * runs: Stocks is on, or an on mashup shows it. A locked button keeps the focus: a hand edit can lock it at any time.
+ */
+function fetchLock() {
+  const stocks = view(cfg, "stocks"), mashup = view(cfg, "mashup");
+  const inMashup = mashup.on && !!mashup.show?.includes("stocks"), runs = stocks.on || inMashup;
+  fetchWhy.textContent = !keySet ? "Add a stock key to fetch."
+    : !stocks.tickers?.length ? "Add a ticker to fetch."
+    : !runs ? "Turn on Stocks in the Views tab to fetch." : "";
+  fetchLabel.textContent = rest ? waitText : fetchText;
+  if (rest || fetchWhy.textContent) fetchBtn.setAttribute("aria-disabled", "true");
+  else fetchBtn.removeAttribute("aria-disabled");
+}
+/** asked starts the rest: Go asks for each ticker now. */
+function asked() {
+  clearTimeout(rest);
+  rest = window.setTimeout(() => ((rest = 0), fetchLock()), 60_000);
+  fetchLock();
+}
+fetchBtn.addEventListener("click", async () => {
   if (fetchBtn.hasAttribute("aria-disabled")) return;
   clear(fetchBtn);
-  fetchBtn.setAttribute("aria-disabled", "true");
-  fetchLabel.textContent = waitText;
-  setTimeout(() => {
-    fetchLabel.textContent = fetchText;
-    fetchBtn.removeAttribute("aria-disabled");
-  }, 60_000);
-  Service.fetchStocks().catch((e) => mark(fetchBtn, msg(e), true));
+  fetchBtn.setAttribute("aria-disabled", "true"); // a second press waits for the answer
+  try {
+    await Service.fetchStocks();
+    asked();
+  } catch (e) {
+    fetchLock();
+    mark(fetchBtn, msg(e), true);
+  }
 });
 
 // ---- alerts, display, app ----

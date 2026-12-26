@@ -18,7 +18,7 @@ afterAll(async () => {
 /** The part of config.json that the tests read. */
 type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean }; alerts: { chirp: boolean; gap_min: number; volume: number }; app: { theme: string }; views: { name: string; tickers?: string[] }[] };
 /** The console handle of the fake page (src/fake.ts). */
-type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number; full: string } };
+type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number; asked: number; full: string } };
 
 /** fileGap gives refresh_gap_s from the file of the fake. */
 const fileGap = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s);
@@ -447,10 +447,12 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   // the error of a full queue goes with the next press of the same button, which the loop takes
   const queue = await open(browser, site.url);
   await queue.page.clock.install();
-  await queue.page.evaluate(() => ((window as unknown as Fake).fake.edit((c) => c.views.forEach((v) => ((v as { on?: boolean }).on = true)))));
+  await queue.page.evaluate(() => ((window as unknown as Fake).fake.edit((c) => c.views.forEach((v) => Object.assign(v, { on: true }, v.name === "stocks" && { tickers: ["NESN.SWX"] })))));
   await pane(queue.page, "Stocks");
   await queue.page.locator("#stock-key").fill("demo-key");
   await queue.page.getByRole("button", { name: "Save key" }).click();
+  await queue.page.getByText("Key set").waitFor();
+  await queue.page.clock.runFor(61_000); // a new key fetches by itself, and Fetch now then rests for a minute
   for (const [name, button, id] of [["Views", "Show Stocks now", "view-list"], ["Stocks", "Fetch now", "stocks-fetch"]] as const) {
     await pane(queue.page, name);
     const errors = queue.page.getByRole("tabpanel", { name }).locator('.tag[data-on][data-tone="error"]');
@@ -458,7 +460,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
     await queue.page.getByRole("button", { name: button }).click();
     await errors.waitFor();
     await queue.page.evaluate(() => ((window as unknown as Fake).fake.full = ""));
-    await queue.page.clock.runFor(61_000); // Fetch now rests for a minute
+    expect(await queue.page.getByRole("button", { name: button }).count()).toBe(1); // a refused press asked nothing: it does not rest
     await queue.page.getByRole("button", { name: button }).click();
     await eventually(async () => expect({ button, errors: await errors.count(), tone: (await markOf(queue.page, id)).tone }).toEqual({ button, errors: 0, tone: "" }));
   }
@@ -840,8 +842,21 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   await stocks.getByText("Key set").waitFor();
   expect(await key.inputValue()).toBe("");
   expect(await page.content()).not.toContain("demo-key");
+  // a key alone fetches nothing: Go asks only for the tickers of a view that is on
+  const asked = () => page.evaluate(() => (window as unknown as Fake).fake.asked);
+  const locked = async (description: RegExp) => {
+    await eventually(async () => expect(await stocks.getByRole("button", { name: "Fetch now", description }).count()).toBe(1));
+    expect(await fetch.isDisabled()).toBe(true);
+  };
+  await locked(/Add a ticker to fetch/);
+  await page.locator("#ticker-new").fill("NESN.SWX");
+  await page.keyboard.press("Enter");
+  await locked(/Turn on Stocks in the Views tab to fetch/);
+  await (await pane(page, "Views")).getByRole("checkbox", { name: "Stocks" }).check();
+  await pane(page, "Stocks");
   await eventually(async () => expect(await fetch.isEnabled()).toBe(true));
   expect(await why.count()).toBe(0);
+  expect(await asked()).toBe(0);
   const time = () => page.locator("#fetch-at").evaluate((e) => e.getBoundingClientRect().width);
   const wide = await time();
   await fetch.focus();
@@ -852,6 +867,12 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("stocks-fetch"); // the rest keeps the focus
   expect(await time()).toBe(wide); // the longer label does not resize the field beside it
   expect(await resting.isDisabled()).toBe(true); // one press a minute: each press asks once per ticker
+  expect(await asked()).toBe(1);
+  // a hand edit that turns Stocks off locks Fetch now, and the focus stays on it
+  await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => c.views.forEach((v) => Object.assign(v, { on: v.name === "agents" }))));
+  await page.getByRole("button", { description: /Turn on Stocks in the Views tab to fetch/ }).waitFor();
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe("stocks-fetch");
   // Remove key asks once: Cancel has the focus and Escape cancels; Remove removes it
   await stocks.getByRole("button", { name: "Remove key" }).click();
   await stocks.getByText("Remove the key?").waitFor();
@@ -869,6 +890,9 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   await ctx.close();
   // a slow answer keeps the focus on Save key while it waits
   const slow = await open(browser, site.url, "nobar&data=slow");
+  await slow.page.clock.install();
+  // the mashup shows Stocks, so Go fetches for it with Stocks off
+  await slow.page.evaluate(() => (window as unknown as Fake).fake.edit((c) => c.views.forEach((v) => Object.assign(v, v.name === "mashup" && { on: true }, v.name === "stocks" && { tickers: ["NESN.SWX"] }))));
   await pane(slow.page, "Stocks");
   await slow.page.locator("#stock-key").fill("demo-key");
   await slow.page.locator("#key-save").focus();
@@ -876,6 +900,18 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   await slow.page.waitForTimeout(250); // a browser moves the focus off a disabled control at its next frames
   expect(await slow.page.evaluate(() => document.activeElement?.id)).toBe("key-save");
   await slow.page.getByText("Key set").waitFor();
+  // a new key fetches by itself: Fetch now rests a whole minute from the last key, so no press asks each ticker again
+  const again = async () => ({ asked: await slow.page.evaluate(() => (window as unknown as Fake).fake.asked), label: await slow.page.locator("#stocks-fetch").textContent() });
+  await eventually(async () => expect(await again()).toEqual({ asked: 1, label: "Asked, wait 1 min" }));
+  await slow.page.clock.runFor(40_000);
+  await slow.page.locator("#stock-key").fill("demo-key-2");
+  await slow.page.keyboard.press("Tab");
+  await slow.page.keyboard.press("Enter");
+  await eventually(async () => expect((await again()).asked).toBe(2));
+  await slow.page.clock.runFor(40_000);
+  expect((await again()).label).toBe("Asked, wait 1 min");
+  await slow.page.clock.runFor(21_000);
+  expect(await again()).toEqual({ asked: 2, label: "Fetch now" });
   await slow.ctx.close();
 });
 

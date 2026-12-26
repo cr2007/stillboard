@@ -130,6 +130,7 @@ const fake = {
   set,
   lost: false,
   previews: 0, // the calls of Service.Preview
+  asked: 0, // the requests that Fetch now and a new key send, one for each ticker
   full: scene.fail?.send ?? "", // the error of a full queue: each action fails with it until it is ""
   /** file gives the config file. */
   file: () => structuredClone(cfg),
@@ -167,6 +168,16 @@ function parse(c: Config) {
   if (c.display.tick_min < 5 || c.display.tick_min > 60) throw new Error("config: display.tick_min must be 5 to 60");
   if (![1, 5, 10].includes(c.alerts.gap_min)) throw new Error("config: alerts.gap_min must be 1, 5 or 10");
   if (!["light", "dark", "system"].includes(c.app.theme)) throw new Error("config: app.theme must be light, dark or system, got \"" + c.app.theme + "\"");
+}
+
+/**
+ * ask counts the requests of a stocks fetch. As in Go, a fetch asks only for a view that runs: Stocks is on, or an on
+ * mashup shows it.
+ */
+function ask() {
+  const on = (name: string) => cfg.views.find((v) => v.name === name && v.on);
+  const runs = on("stocks") || on("mashup")?.show?.includes("stocks");
+  if (keySet && runs) fake.asked += cfg.views.find((v) => v.name === "stocks")!.tickers?.length ?? 0;
 }
 
 const service: Record<string, (...a: never[]) => unknown> = {
@@ -230,11 +241,13 @@ const service: Record<string, (...a: never[]) => unknown> = {
   "Service.StockKeySet": () => keySet,
   "Service.FetchStocks": () => {
     if (fake.full) throw new Error(fake.full);
+    ask();
   },
   "Service.SetStockKey": async (key: string) => {
     await wait(scene.slowMs ?? 0);
     if (/\s/.test(key.trim())) throw new Error("the key has a space or a character that is not in a key");
     keySet = !!key.trim();
+    if (!fake.full) ask(); // Go fetches with a new key by itself
   },
   // the picture follows the view, as in Go: the overlay mockup stands for each view but the agent board
   "Service.Preview": async (ov: boolean) => (fake.previews++, { PNG: await png(ov || st.View !== "agents" ? 1 : shown, pw, ph), W: pw, H: ph, At: Date.now(), Refresh: "", Secs: 0 }),

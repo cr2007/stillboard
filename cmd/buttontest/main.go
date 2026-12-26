@@ -129,9 +129,12 @@ func (p *printer) run(ctx context.Context, hold bool, cycle, poll time.Duration)
 		}
 		p.note("link: open")
 		// Step 2: read over the link until it ends. A held link scans at the same time.
-		lctx, lcancel := context.WithTimeout(ctx, linkFor)
+		var lctx context.Context
+		var lcancel context.CancelFunc
 		if hold {
 			lctx, lcancel = context.WithCancel(ctx)
+		} else {
+			lctx, lcancel = context.WithTimeout(ctx, linkFor)
 		}
 		done := make(chan struct{})
 		go func() { p.poll(lctx, dev, poll); close(done) }()

@@ -109,6 +109,11 @@ export function startSections() {
     // Step 6: say only when nothing matches; a count on each key press is noise for a screen reader
     none.textContent = q.length && !all ? `No setting matches "${box.value.trim()}". Press Escape to see all.` : "";
   });
+  // Step 7: in a search, the pane where the person acts becomes the selected one, so Escape keeps it in view
+  sheet.addEventListener("focusin", (e) => {
+    const g = (e.target as Element).closest(".group");
+    if (g && sheet.hasAttribute("data-find")) select(tabOf(g) as HTMLButtonElement);
+  });
   box.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !box.value) return;
     e.stopPropagation();

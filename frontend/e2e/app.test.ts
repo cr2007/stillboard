@@ -874,6 +874,13 @@ test("find a setting: the bar filters by words and keywords, and the tabs show o
   expect(await page.getByRole("tab", { name: "Display" }).getAttribute("aria-selected")).toBe("true");
   const row = (await tabs.boundingBox())!, body = (await page.getByRole("tabpanel", { name: "Display" }).boundingBox())!;
   expect(body.y).toBeGreaterThanOrEqual(row.y + row.height);
+  // a control used in a search selects its pane: Escape then keeps that pane, not the one from before the search
+  await find.fill("volume");
+  await page.locator("#vol").focus();
+  await find.focus();
+  await find.press("Escape");
+  expect(await page.evaluate(() => [document.querySelector('[role="tab"][aria-selected="true"]')!.textContent, location.hash])).toEqual(["Alerts", "#alerts"]);
+  expect(await page.getByRole("tabpanel", { name: "Alerts" }).isVisible()).toBe(true);
   expect(problems).toEqual([]);
   await ctx.close();
   // Step 7: a load with a hash opens that pane.

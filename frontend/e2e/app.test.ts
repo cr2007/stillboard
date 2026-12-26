@@ -88,6 +88,20 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   await idle.page.getByText("OD-desk").waitFor();
   expect(await tops()).toEqual(before);
   await idle.ctx.close();
+
+  // Step 5: the overlay switch shows a preview that is not sent, and off shows the sent frame again.
+  const over = await open(browser, site.url);
+  const sw = over.page.getByText("Needs you overlay");
+  const pixels = () => over.page.locator("#frame").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  await over.page.waitForLoadState("networkidle");
+  const sent = await pixels();
+  await sw.click();
+  await over.page.getByRole("img", { name: "Preview of the needs you overlay" }).waitFor();
+  await over.page.getByText("Preview only, not sent").waitFor();
+  await eventually(async () => expect((await pixels()) === sent).toBe(false)); // the overlay is painted
+  await sw.click();
+  await over.page.getByRole("img", { name: "The frame on the display" }).waitFor();
+  await over.ctx.close();
 });
 
 // The loop reads a press only between passes, so a press waits up to 100 s before the window calls it lost.

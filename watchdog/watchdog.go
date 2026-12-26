@@ -100,9 +100,7 @@ func Watch(in io.Reader, d Deps) int {
 		return 0
 	}
 	at := d.Now()
-	if d.OnCrash != nil {
-		d.OnCrash()
-	}
+	d.OnCrash()
 	// Step 2: wait for the instance lock until Wait ends.
 	end := time.Now().Add(d.Wait)
 	for {

@@ -69,7 +69,7 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   expect(tree.indexOf('- heading "On the display" [level=2]')).toBeLessThan(tree.indexOf('- region "Settings":'));
   expect(await page.getByRole("spinbutton", { name: "Pushed in the last", description: /days/ }).count()).toBe(1);
   await pane(page, "Display");
-  expect(await page.getByRole("spinbutton", { name: "Full frame after", description: /partial refreshes/ }).count()).toBe(1);
+  expect(await page.getByRole("spinbutton", { name: "Full refresh after", description: /partial refreshes/ }).count()).toBe(1);
   expect(await axe(page)).toEqual([]);
   expect(problems).toEqual([]); // axe works under the page CSP
   await ctx.close();
@@ -225,7 +225,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   const display = await pane(page, "Display");
   // the help says what each choice costs, and what 0 does
   expect(await display.getByRole("group", { name: "Connection", description: /stays awake/ }).count()).toBe(1);
-  expect(await display.getByRole("spinbutton", { name: "Full frame after", description: /0 sets no limit/ }).count()).toBe(1);
+  expect(await display.getByRole("spinbutton", { name: "Full refresh after", description: /0 sets no limit/ }).count()).toBe(1);
   // Step 1: a radio saves and the rail shows the new mode. The radio input lies over its label: force skips that check.
   const height = () => display.evaluate((e) => e.getBoundingClientRect().height);
   const unsaved = await height();
@@ -849,6 +849,9 @@ test("find a setting: the bar filters by words and keywords, and the tabs show o
   expect(await page.getByRole("group", { name: "Connection" }).isVisible()).toBe(true);
   await find.fill("sleep");
   expect(await page.getByRole("group", { name: "Connection" }).isVisible()).toBe(true);
+  // the rail button and the field give the full refresh one name; the old word "frame" still finds it
+  await find.fill("frame");
+  expect(await page.getByRole("spinbutton", { name: "Full refresh after" }).isVisible()).toBe(true);
   // Step 3: no match says so in a status line; Escape shows the selected pane again.
   await find.fill("zzz");
   await page.getByText('No setting matches "zzz". Press Escape to see all.').waitFor();

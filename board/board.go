@@ -171,7 +171,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	c.Divider(lay.Min.X, y+g.pitch*29/36, lay.Dx())
 }
 
-// labelOf gives the name to show for a (see [agents.Model.Label]). When no character of it draws (a script that the
+// labelOf gives the name to show for a (see [agents.Agent.Label]). When no character of it draws (a script that the
 // fonts do not have, or only spaces), it gives the folder, then the short id.
 // When another row shows the same label, it adds the short id to both. A subagent row shows its name, and takes no part in this.
 func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
@@ -181,18 +181,18 @@ func labelOf(m agents.Model, a agents.Agent, st screen.Style) string {
 		}
 		return "subagent"
 	}
-	l := baseLabel(m, a, st)
+	l := baseLabel(a, st)
 	for _, r := range m.Rows {
-		if !r.Agent.Sub && r.Agent.Window != a.Window && baseLabel(m, r.Agent, st) == l {
+		if !r.Agent.Sub && r.Agent.Window != a.Window && baseLabel(r.Agent, st) == l {
 			return l + " " + a.ShortID()
 		}
 	}
 	return l
 }
 
-// baseLabel is the first of the model label, the folder and the short id of a that shows ink in st.
-func baseLabel(m agents.Model, a agents.Agent, st screen.Style) string {
-	for _, s := range []string{m.Label(a), a.Folder()} {
+// baseLabel is the first of the label, the folder and the short id of a that shows ink in st.
+func baseLabel(a agents.Agent, st screen.Style) string {
+	for _, s := range []string{a.Label(), a.Folder()} {
 		if draws(st, s) {
 			return s
 		}

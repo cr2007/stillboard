@@ -313,18 +313,33 @@ func TestBarGapAfterTitle(t *testing.T) {
 	}
 }
 
+// A label is the name, else the folder, else the short id. A label that two pane rows share gets the short id.
 func TestLabelCollision(t *testing.T) {
-	thai := "สวัสดี"
-	hebrew := "שלום"
-	as := []agents.Agent{
-		{Window: "11111111-aaaa", Name: thai, State: "working", Cwd: "/work/x", StateAt: now.Add(-time.Minute).UnixNano()},
-		{Window: "22222222-bbbb", Name: hebrew, State: "working", Cwd: "/other/x", StateAt: now.Add(-2 * time.Minute).UnixNano()},
-		{Window: "33333333-cccc", Name: "solo", State: "working", Cwd: "/work/y", StateAt: now.Add(-3 * time.Minute).UnixNano()},
-	}
-	m := agents.Build(as, now)
-	for i, want := range []string{"x 11111111", "x 22222222", "solo"} {
-		if got := labelOf(m, as[i], titleBase); got != want {
-			t.Errorf("agent %d: label %q, want %q", i, got, want)
+	thai, hebrew := "สวัสดี", "שלום"
+	for _, want := range []map[string]agents.Agent{
+		{"claude 6df48c29": {Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431", Name: "claude"},
+			"claude dfbecb9b": {Window: "dfbecb9b-0000", Name: "claude"}, "solo": {Window: "11111111-2", Name: "solo"},
+			"x": {Window: "22222222-3", Cwd: "/work/x"}, "6df48c29": {Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431"}},
+		// the same last folder part, and a name equal to it
+		{"x 6df48c29": {Window: "6df48c29-1111", Cwd: "/work/x"}, "x dfbecb9b": {Window: "dfbecb9b-2222", Cwd: "/other/x"},
+			"x 11111111": {Window: "11111111-3333", Name: "x"}},
+		// names that draw nothing, over the same last folder part
+		{"x 11111111": {Window: "11111111-aaaa", Name: thai, Cwd: "/work/x"},
+			"x 22222222": {Window: "22222222-bbbb", Name: hebrew, Cwd: "/other/x"},
+			"solo":       {Window: "33333333-cccc", Name: "solo", Cwd: "/work/y"}},
+		// one such name twice: the folder and the short id, not an id after a name that draws nothing
+		{"x 11111111": {Window: "11111111-aaaa", Name: thai, Cwd: "/work/x"},
+			"x 22222222": {Window: "22222222-bbbb", Name: thai, Cwd: "/work/x"}},
+	} {
+		var list []agents.Agent
+		for _, a := range want {
+			list = append(list, a)
+		}
+		m := agents.Build(list, now)
+		for l, a := range want {
+			if got := labelOf(m, a, titleBase); got != l {
+				t.Errorf("labelOf(%+v) = %q, want %q", a, got, l)
+			}
 		}
 	}
 }

@@ -204,29 +204,6 @@ func TestUnknownTime(t *testing.T) {
 	}
 }
 
-// A label is the name, else the folder, else the short id. A label that two agents share gets the short id.
-func TestLabel(t *testing.T) {
-	for _, want := range []map[string]Agent{
-		{"claude 6df48c29": {Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431", Name: "claude"},
-			"claude dfbecb9b": {Window: "dfbecb9b-0000", Name: "claude"}, "solo": {Window: "11111111-2", Name: "solo"},
-			"x": {Window: "22222222-3", Cwd: "/work/x"}, "6df48c29": {Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431"}},
-		// the same last folder part, and a name equal to it
-		{"x 6df48c29": {Window: "6df48c29-1111", Cwd: "/work/x"}, "x dfbecb9b": {Window: "dfbecb9b-2222", Cwd: "/other/x"},
-			"x 11111111": {Window: "11111111-3333", Name: "x"}},
-	} {
-		var list []Agent
-		for _, a := range want {
-			list = append(list, a)
-		}
-		m := Build(list, now)
-		for l, a := range want {
-			if got := m.Label(a); got != l {
-				t.Errorf("Label(%+v) = %q, want %q", a, got, l)
-			}
-		}
-	}
-}
-
 func FuzzBuild(f *testing.F) {
 	f.Add(uint8(3), int64(0), uint8(1), true)
 	f.Add(uint8(13), int64(1796653680000000000), uint8(2), false)
@@ -269,9 +246,6 @@ func FuzzBuild(f *testing.F) {
 			if total != len(list) || len(rows) > slots || more > 0 && len(rows) >= slots {
 				t.Fatalf("%d slots: %d rows and %d more stand for %d of %d agents", slots, len(rows), more, total, len(list))
 			}
-		}
-		for _, a := range list {
-			_ = m.Label(a)
 		}
 	})
 }

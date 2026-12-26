@@ -99,6 +99,17 @@ func StateWord(a Agent, now time.Time) string {
 	return WordOf(a).String()
 }
 
+// Label is the masked name, else the folder, else the short id. The board adds the short id when two rows share it.
+func (a Agent) Label() string {
+	switch {
+	case a.Name != "":
+		return Mask(a.Name)
+	case a.Folder() != "":
+		return a.Folder()
+	}
+	return a.ShortID()
+}
+
 // Folder gives the last part of the working folder.
 func (a Agent) Folder() string {
 	cwd := strings.TrimRight(a.Cwd, `/\`)

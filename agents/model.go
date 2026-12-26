@@ -33,8 +33,6 @@ type Model struct {
 	Last        *Agent    // the agent with the newest known StateAt, nil when there is none
 	NextHold    time.Time // the earliest time a held agent passes Hold; zero when no agent waits for it
 	Page        int       // the board page to show, 0 for page 1; the painter wraps it round (see Page)
-
-	dup map[string]int // how many agents use each label
 }
 
 // less orders agents for the board: by [word], then needs_input before other urgent states, then the oldest
@@ -179,11 +177,9 @@ func Build(list []Agent, now time.Time) Model {
 	}
 
 	// Step 3: count the agents and pick the overlay agent, Last and NextHold.
-	m.dup = map[string]int{}
 	var unknown *Agent // an eligible needs_input agent with no time, used only when no known one passes
 	for i := range list {
 		a := &list[i]
-		m.dup[a.label()]++
 		if w := word(*a); w != Idle {
 			m.Active++
 			if w < Unknown {
@@ -459,27 +455,6 @@ func rootOf(roots map[string]*Ref, memo map[string]string, n int, win string) st
 		memo[p] = win
 	}
 	return win
-}
-
-// Label gives the name to show for an agent: the name, else the folder, else the short id.
-// A label that more than one agent has gets the short id added.
-func (m Model) Label(a Agent) string {
-	l := a.label()
-	if m.dup[l] > 1 {
-		l += " " + a.ShortID()
-	}
-	return l
-}
-
-// label is the name, else the folder, else the short id.
-func (a Agent) label() string {
-	switch {
-	case a.Name != "":
-		return Mask(a.Name)
-	case a.Folder() != "":
-		return a.Folder()
-	}
-	return a.ShortID()
 }
 
 // needsInput says if an agent counts for the overlay (needs_input, not focused, no question of a quiet pane) and if it is

@@ -60,7 +60,7 @@ func TestOverlayHeadStaysInBox(t *testing.T) {
 	// 100x300: box (8,20)-(92,280), head line y 37 to 58; 100x100: one-line box (8,24)-(92,76), line y 41 to 62
 	for _, tc := range []struct{ h, top int }{{300, 37}, {100, 41}} {
 		c := screen.NewSize(100, tc.h, false)
-		Overlay(c, *m.Overlay, m.Label(*m.Overlay), m.MoreNeedYou, now, true, false)
+		Overlay(c, *m.Overlay, labelOf(m, *m.Overlay, bold21), m.MoreNeedYou, now, true, false)
 		for y := tc.top; y < tc.top+21; y++ {
 			for _, x := range []int{6, 7, 92, 93} {
 				if c.ColorIndexAt(x, y) == 1 {
@@ -110,7 +110,7 @@ func TestOverlayLines(t *testing.T) {
 		{"folder up", empty, 800, 480, 110, 208, 690, screen.LabelBase, "in " + head.Folder()},
 	} {
 		c := screen.NewSize(tc.w, tc.h, false)
-		Overlay(c, tc.a, m.Label(tc.a), 0, now, true, false)
+		Overlay(c, tc.a, labelOf(m, tc.a, bold21), 0, now, true, false)
 		if !shows(c, tc.x, tc.top, tc.x1, tc.st, tc.want) {
 			t.Errorf("%s: the line is not %q", tc.name, tc.want)
 		}
@@ -139,7 +139,7 @@ func TestOverlayNoFolder(t *testing.T) {
 		a := *m.Overlay
 		a.Message, a.BlockedBy, a.Cwd = tc.msg, "approval", ""
 		c := screen.NewSize(800, 480, false)
-		Overlay(c, a, m.Label(a), 0, now, true, false)
+		Overlay(c, a, labelOf(m, a, bold21), 0, now, true, false)
 		if !shows(c, 125, tc.top, 680, screen.LabelBase, "") {
 			t.Errorf("message %q: a folder line shows at top %d with no folder", tc.msg, tc.top)
 		}
@@ -188,9 +188,9 @@ func TestOverlayUnmasked(t *testing.T) {
 	a := *m.Overlay
 	a.Message, a.BlockedBy = "approve Bash: deploy --token=ghp_a1B2c3D4e5F6g7H8i9J0", "approval"
 	masked := screen.NewSize(800, 480, false)
-	Overlay(masked, a, m.Label(a), 0, now, true, false)
+	Overlay(masked, a, labelOf(m, a, bold21), 0, now, true, false)
 	plain := screen.NewSize(800, 480, false)
-	Overlay(plain, a, m.Label(a), 0, now, false, false)
+	Overlay(plain, a, labelOf(m, a, bold21), 0, now, false, false)
 	// The command box of the 800x480 overlay: the overlay rect starts at (90, 110); the box is at x+0, y+110 to y+170.
 	box := image.Rect(110, 220, 690, 280)
 	same := true

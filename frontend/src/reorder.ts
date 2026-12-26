@@ -69,7 +69,7 @@ function box(x: HTMLElement) {
  * flash marks row `r` where it landed: an ink ring holds for a moment, then fades. No fill: a filled row reads as
  * selected. Colour only, so it stays with reduced motion.
  */
-const flash = (r: HTMLElement) =>
+export const flash = (r: HTMLElement) =>
   r.animate(
     [
       { outline: "2px solid var(--color-ink)" },

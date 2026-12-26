@@ -498,6 +498,15 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await eventually(async () => expect(await show.isVisible()).toBe(true), 5000);
   await on.uncheck();
   await show.waitFor({ state: "hidden" });
+  // the mashup quadrants are a 2 x 2 board; a pick that swaps two says where the other view went
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const corner = (name: string) => page.getByRole("combobox", { name });
+  const tl = (await corner("Top left").boundingBox())!, tr = (await corner("Top right").boundingBox())!, bl = (await corner("Bottom left").boundingBox())!;
+  expect([Math.round(tr.y - tl.y), Math.round(bl.x - tl.x), bl.y > tl.y + tl.height]).toEqual([0, 0, true]);
+  await corner("Top left").selectOption("stocks");
+  await eventually(async () => expect((await markOf(page, "view-list")).text).toBe("Saved. Agents moved to Bottom right."));
+  expect(await corner("Bottom right").inputValue()).toBe("agents");
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // Step 2: tickers.
   const stocks = await pane(page, "Stocks");

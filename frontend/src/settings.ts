@@ -1,7 +1,7 @@
 // The settings form: each change saves the config file through Go, and a mark by the changed control says the result.
 import { Service, type Config, type Status } from "./mygo";
 import { $, $in, failed, msg, LOOP_WAIT_MS } from "./dom";
-import { grip, sortable, held, slide } from "./reorder";
+import { flash, grip, sortable, held, slide } from "./reorder";
 import { keepTab } from "./sections";
 
 const NAMES: Record<string, string> = {
@@ -12,6 +12,7 @@ const NAMES: Record<string, string> = {
   mashup: "Mashup 2 x 2",
 };
 const FOUR = ["agents", "contributions", "repos", "stocks"]; // the views a mashup can show
+const CORNERS = ["Top left", "Top right", "Bottom left", "Bottom right"]; // the mashup quadrants, as data-q counts them
 const ICONS: Record<string, string> = { agents: "i-agents", contributions: "i-contrib", repos: "i-branch", stocks: "i-chart", mashup: "i-quad" };
 const TICKER = /^[A-Z0-9][A-Z0-9.-]{0,19}$/; // the same rule as config.Parse
 
@@ -172,8 +173,9 @@ async function write(change: (c: Config) => void) {
 /**
  * save writes the config with one change. Saves run one after another, and each reads the file again,
  * so a hand edit and an earlier save are kept. A failure puts the controls back and says what broke.
+ * `done` is the text of a good result.
  */
-function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void) {
+function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void, done = "Saved") {
   // Step 1: check the field, and show the error by the field when it has an error line for it. The help ids of the
   // markup stay in the description, so a screen reader still hears the unit and the range.
   const help = (el.dataset.help ??= el.getAttribute("aria-describedby") ?? "");
@@ -201,7 +203,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
         v.live.dataset.tone = v.live.dataset.by = ""; // else a save of a Views control never shows Saved
         v.tag.removeAttribute("data-on");
       }
-      if (at.live.dataset.tone !== "error" || at.live.dataset.by === me) mark(at, "Saved"); // the error of another control stays
+      if (at.live.dataset.tone !== "error" || at.live.dataset.by === me) mark(at, done); // the error of another control stays
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back
@@ -236,8 +238,8 @@ const viewList = $("#view-list");
 const view = (c: Config, name: string) => c.views.find((x) => x.name === name)!;
 
 /** viewSave saves a change of the views through {@link save}, then reads the config again: Parse can turn agents on. */
-function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void) {
-  save(el, change);
+function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void, done?: string) {
+  save(el, change, done);
   queue(async () => {
     cfg = await Service.config().catch(() => cfg);
     renderViews(true);
@@ -332,12 +334,15 @@ on("#fetch-at", (c, el) => (view(c, "stocks").fetch_at = el.value));
 document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s) =>
   s.addEventListener("change", () => {
     const pick = s.value, q = Number(s.dataset.q);
+    // a view that shows elsewhere swaps with the one here: the result names the other quadrant, which gets the ring
+    const was = view(cfg, "mashup").show ?? FOUR, j = was.indexOf(pick), moved = was[q]!, swap = j >= 0 && j !== q;
     viewSave(s, (c) => {
-      const m = view(c, "mashup"), show = [...(m.show ?? FOUR)], j = show.indexOf(pick);
-      if (j >= 0) show[j] = show[q]!; // the view leaves its old quadrant: the two swap
+      const m = view(c, "mashup"), show = [...(m.show ?? FOUR)], k = show.indexOf(pick);
+      if (k >= 0) show[k] = show[q]!; // the view leaves its old quadrant: the two swap
       show[q] = pick;
       m.show = show;
-    });
+    }, swap ? `Saved. ${NAMES[moved]} moved to ${CORNERS[j]}.` : undefined);
+    if (swap) queue(async () => void (view(cfg, "mashup").show?.[j] === moved && flash($(`#mashup select[data-q="${j}"]`))));
   }),
 );
 

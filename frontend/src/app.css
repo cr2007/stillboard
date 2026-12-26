@@ -194,7 +194,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* a select draws its own chevron: a native fill follows the system scheme, not the page */
 .quads select { appearance: none; padding-right: calc(2 * var(--space-sm)); }
 .quads label { position: relative; }
-.quads label::after { content: ""; position: absolute; right: var(--space-sm); bottom: calc(var(--control-h-s) / 2 - 2px); width: 6px; height: 6px; border: solid var(--color-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
+.quads label::after { content: ""; position: absolute; right: calc(var(--space-xs) + var(--space-sm)); bottom: calc(var(--space-xs) + var(--control-h-s) / 2 - 2px); width: 6px; height: 6px; border: solid var(--color-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
 /* An icon-only action: the icon is the label, the name is in aria-label and the tooltip. */
 .icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--color-ink); cursor: pointer; transition: transform 120ms var(--ease-out); }
 .icon-btn:active { transform: scale(0.94); }
@@ -248,10 +248,17 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* WCAG 1.4.10: in a narrow column the button goes under its field, so the field keeps its whole value */
 @container side (max-width: 22rem) { .adder { grid-template-columns: minmax(0, 1fr); } .adder > .btn { justify-self: start; } }
 #fetch-why:empty { display: none; }
-.quads { display: grid; gap: var(--space-xs); }
-.quads label { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: var(--space-xs); font-size: var(--text-sm); font-weight: 500; min-width: 0; }
-/* a large text size: the corner name goes above its list, so the view name is not cut */
-@container side (max-width: 16rem) { .quads label { grid-template-columns: minmax(0, 1fr); gap: var(--space-3xs); } }
+/* the quadrants are the board: a 2 x 2 with rules on the inner edges, as the i-quad icon; the corner name is above */
+.quads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: var(--rule-bar) solid var(--color-ink); }
+.quads label { display: grid; gap: var(--space-3xs); padding: var(--space-xs); font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); min-width: 0; }
+.quads label:nth-child(odd) { border-right: var(--rule-hair) solid var(--color-rule); }
+.quads label:nth-child(-n + 2) { border-bottom: var(--rule-hair) solid var(--color-rule); }
+/* a narrow column or a large text size: one column, in reading order, so no view name is cut */
+@container side (max-width: 20rem) {
+  .quads { grid-template-columns: minmax(0, 1fr); }
+  .quads label:nth-child(odd) { border-right: 0; }
+  .quads label:not(:last-child) { border-bottom: var(--rule-hair) solid var(--color-rule); }
+}
 #repos > label:not(.switch), #s-stocks .field > label, #s-stocks .field > .field__label { margin-top: var(--space-sm); }
 .quads select { min-height: var(--control-h-s); border: var(--rule-bar) solid var(--color-ink); border-radius: 0; background: var(--color-paper-3); color: var(--color-ink); padding: 0 var(--space-2xs); font-weight: 500; font-size: var(--text-sm); min-width: 0; }
 .quads select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }

@@ -219,7 +219,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
     if (cfgError) throw new Error(`The settings file has an error: ${cfgError}. Fix the file, then try again.`);
     parse(c);
     if (scene.fail?.save) throw new Error(scene.fail.save);
-    cfg = complete(c);
+    cfg = complete(structuredClone(c)); // the page keeps its own object, as with Go
     rev++;
     setTimeout(() => set({ Mode: c.display.mode })); // like the loop of Go: the status comes after the call returns
   },

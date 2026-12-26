@@ -495,7 +495,6 @@ expect(await wrong(page)).toEqual(["", null, null]); // the field holds a good v
   await pane(kept.page, "Views");
   await kept.page.getByRole("checkbox", { name: "Stocks" }).check();
   await kept.page.getByRole("button", { name: "Show Stocks now" }).waitFor();
-  await kept.page.waitForTimeout(300); // the second draw of a view save comes after the first; the error mark stays
   await refused();
   // the error is on the line of its field: it does not hide the Saved of another control in the pane
   await kept.page.locator("#s-views .tag").getByText("Saved", { exact: true }).waitFor();
@@ -636,6 +635,14 @@ test("a failed save: the control goes back, the error stays, and the next change
   await own.locator(".tag").getByText("Saved", { exact: true }).waitFor();
   expect(await page.evaluate(() => document.activeElement?.getAttribute("data-key"))).toBe("stocks-on");
   await ctx.close();
+  // Step 5: Retry shows the config as Go keeps it, and its result says what the first press would have said.
+  const only = await open(browser, site.url);
+  await only.page.evaluate(() => (window as unknown as Fake).fake.failNextSave("write config.json: disk quota exceeded"));
+  const agents = only.page.getByRole("checkbox", { name: "Agents" });
+  await agents.click();
+  await only.page.getByRole("button", { name: "Retry" }).click();
+  await eventually(async () => expect([(await markOf(only.page, "view-list")).text, await agents.isChecked()]).toEqual(["Saved. Agents is on: one view must be on.", true]));
+  await only.ctx.close();
 });
 
 // The pressed button of a row leaves the page at once. That once stopped every later save with no message.
@@ -666,6 +673,9 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await page.keyboard.press("Escape");
   const on = page.getByRole("checkbox", { name: "Stocks" });
   expect(await on.isChecked()).toBe(false);
+  // one view must be on: Go turns Agents on again, and the result says so
+  await page.getByRole("checkbox", { name: "Agents" }).click();
+  await eventually(async () => expect([(await markOf(page, "view-list")).text, await page.getByRole("checkbox", { name: "Agents" }).isChecked()]).toEqual(["Saved. Agents is on: one view must be on.", true]));
   await on.check();
   const show = page.getByRole("button", { name: "Show Stocks now" });
   await show.waitFor();

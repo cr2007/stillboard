@@ -189,7 +189,7 @@ async function write(change: (c: Config) => void) {
     try {
       await Service.saveConfig(next, at);
       rev = await Service.configRev();
-      cfg = next;
+      cfg = await Service.config().catch(() => next); // as Go keeps it: with no view on, Go turns Agents on
       if (pending === 1) fill(true); // rev names this file now, so no status draws a hand edit that it holds
       return;
     } catch (e) {
@@ -220,7 +220,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back
-      mark(at, failed(e), true, () => save(again(el) as typeof el, change));
+      mark(at, failed(e), true, () => save(again(el) as typeof el, change, done));
     }
   });
 }
@@ -249,15 +249,6 @@ const viewList = $("#view-list");
 
 /** view gives the view `name` of config `c`. Parse keeps every view in the config. */
 const view = (c: Config, name: string) => c.views.find((x) => x.name === name)!;
-
-/** viewSave saves a change of the views through {@link save}, then reads the config again: Parse can turn agents on. */
-function viewSave(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void, done?: string) {
-  save(el, change, done);
-  queue(async () => {
-    cfg = await Service.config().catch(() => cfg);
-    renderViews(true);
-  });
-}
 
 /**
  * keyed finds the enabled control with data-key `key` in `list`, else an enabled control of the same row.
@@ -299,8 +290,8 @@ function renderViews(own = false) {
       box.checked = v.on && has;
       box.disabled = !has;
       box.addEventListener("change", () => {
-        const now = box.checked;
-        viewSave(box, (c) => (view(c, v.name).on = now));
+        const now = box.checked, last = !now && !cfg.views.some((x) => x.on && x.name !== v.name);
+        save(box, (c) => (view(c, v.name).on = now), last ? "Saved. Agents is on: one view must be on." : undefined);
       });
       show.hidden = !v.on || !has || shown;
       show.setAttribute("aria-label", `Show ${name} now`);
@@ -341,7 +332,7 @@ function renderViews(own = false) {
   fetchLock();
 }
 
-sortable(viewList, (keys, b) => viewSave(b, (c) => c.views.sort(byKeys(keys, (v) => v.name))));
+sortable(viewList, (keys, b) => save(b, (c) => c.views.sort(byKeys(keys, (v) => v.name))));
 
 on("#repos-private", (c, el) => (view(c, "repos").private = el.checked));
 on("#repos-days", (c, el) => (view(c, "repos").active_days = Number(el.value)));
@@ -351,7 +342,7 @@ document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s) =>
     const pick = s.value, q = Number(s.dataset.q);
     // a view that shows elsewhere swaps with the one here: the result names the other quadrant, which gets the ring
     const was = view(cfg, "mashup").show ?? FOUR, j = was.indexOf(pick), moved = was[q]!, swap = j >= 0 && j !== q;
-    viewSave(s, (c) => {
+    save(s, (c) => {
       const m = view(c, "mashup"), show = [...(m.show ?? FOUR)], k = show.indexOf(pick);
       if (k >= 0) show[k] = show[q]!; // the view leaves its old quadrant: the two swap
       show[q] = pick;
@@ -403,12 +394,12 @@ function tickerEdit(el: HTMLButtonElement | HTMLInputElement, change: (t: string
   const mine = view(cfg, "stocks");
   mine.tickers = [...(mine.tickers ?? [])];
   change(mine.tickers);
-  viewSave(el, (c) => {
+  save(el, (c) => {
     const v = view(c, "stocks");
     v.tickers = [...(v.tickers ?? [])];
     change(v.tickers);
   });
-  renderTickers(mine.tickers); // after viewSave: this removes `el`
+  renderTickers(mine.tickers); // after save: this removes `el`
 }
 
 // The sort works on the list of the file: a ticker that a hand edit added since the list was drawn stays.

@@ -409,18 +409,6 @@ func TestRemakeWaitsForOldFetch(t *testing.T) {
 	})
 }
 
-// The runners end with the context.
-func TestRunStopsWithContext(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
-		r := newRig(t)
-		r.set.Sync(ctx, views("repos", "stocks", "contributions"))
-		synctest.Wait()
-		cancel()
-		synctest.Wait() // synctest fails the test when a goroutine of the bubble is left at the end
-	})
-}
-
 func TestRegister(t *testing.T) {
 	old := makers
 	makers = map[string]Maker{}

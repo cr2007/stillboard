@@ -165,7 +165,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | No data yet for the view | loop.pass | TestDataViewWaitsForFetch, TestOverlayBeforeFirstFetch, TestSendNowViewNotReady | none | test |
 | Fetch loop spins | views run.loop | TestRunNoSpin, TestScheduleProp | none | test |
 | Config edit restarts a fetch or loses data | Set.Sync, View.Carry | TestSyncStopsAndRemakes, TestSyncProp, TestEditFetchesOnlyNewSymbols, TestRemadeViewDoesNotHoldFrames, TestRemakeWaitsForOldFetch, TestEditKeepsRetry | none | test |
-| Restart, Sync and View race between goroutines | views.Set | TestRestart, TestRunStopsWithContext (CI runs go test -race) | none | test |
+| Restart, Sync and View race between goroutines | views.Set | TestRestart, TestSyncMashup (CI runs go test -race) | none | test |
 | Stock key missing, wrong, wide mode, too long | stocks.LoadKey | TestKeyMissingAndWrong, TestWideMode, TestLoadKeyModes, TestLoadKeyLimit | none | test |
 | Alpha Vantage rate, day or premium limit | stocks.limitKind | TestRateLimitKeepsData, TestLimitKinds, TestBurstLimitRetriesSoon, TestRequestGap, FuzzStockParse | none | test |
 | Offline, HTTP error, bad body | View.get, stocks.parse | TestOfflineKeepsDataAndHidesKey, TestServerErrorIsOffline, TestBadBodyIsFailure | none | test |

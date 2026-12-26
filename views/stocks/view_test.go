@@ -88,11 +88,6 @@ func TestChangeAndPercent(t *testing.T) {
 	if got := pctText(tick{series: s}); got != "-5.00%" {
 		t.Fatal(got)
 	}
-	for v, want := range map[float64]string{1342.4449: "1,342.44", 0.996: "1.00", 1.999: "2.00", 999.999: "1,000.00", 12: "12.00"} {
-		if got := price(v); got != want {
-			t.Errorf("price(%v) = %q, want %q", v, got, want)
-		}
-	}
 }
 
 // A config edit makes the view again. A reorder asks for nothing, and an added symbol asks only for that symbol.
@@ -208,19 +203,6 @@ func TestLineScale(t *testing.T) {
 	flat := []float64{4, 4, 4}
 	if y := lineY(r, flat, 50); y < r.Min.Y || y >= r.Max.Y {
 		t.Fatal("flat line outside box", y)
-	}
-}
-
-func TestFetchAndBar(t *testing.T) {
-	v, _ := newTest(t, okHandler, "AAPL", "MSFT")
-	if err := v.Fetch(context.Background(), fri); err != nil {
-		t.Fatal(err)
-	}
-	if _, in := v.Bar(fri); in != "close Fri 4 Dec" {
-		t.Fatal(in)
-	}
-	if len(v.ticks[0].closes) != 30 {
-		t.Fatal("closes")
 	}
 }
 

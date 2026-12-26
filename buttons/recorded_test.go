@@ -28,7 +28,7 @@ type stepLoop struct {
 	want   []Action
 }
 
-// runLoops feeds steps to a new tracker, 200 ms apart. The baseline is the first report that comes twice.
+// runLoops feeds steps to a new tracker, 200 ms apart. The baseline is the first Link report.
 func runLoops(t *testing.T, steps []stepLoop) {
 	t.Helper()
 	tr := &Tracker{}
@@ -46,7 +46,6 @@ func TestStaleReplayAtScanStart(t *testing.T) {
 	runLoops(t, []stepLoop{
 		{Advert, 2, false, 0x88, nil}, // the app start: a replay of a press of id 0 from before the start
 		{Link, 5, false, 0x09, nil},   // the ReadMSD of the first send: baseline, id 1 count 1
-		{Link, 5, false, 0x09, nil},   // the ReadMSD of the first send: baseline, id 1 count 1
 		{Advert, 2, false, 0x88, nil}, // the old advert again
 		{Advert, 6, false, 0x92, []Action{PrevView}},
 		{Link, 7, false, 0x91, []Action{NextView}}, // a press over the link during a send
@@ -61,7 +60,6 @@ func TestStaleReplayAtScanStart(t *testing.T) {
 func TestTwoStaleAdvertsInARow(t *testing.T) {
 	runLoops(t, []stepLoop{
 		{Link, 5, false, 0x09, nil},
-		{Link, 5, false, 0x09, nil},
 		{Advert, 2, false, 0x88, nil},
 		{Advert, 3, false, 0x08, nil},
 		{Advert, 4, false, 0x88, nil},
@@ -72,7 +70,6 @@ func TestTwoStaleAdvertsInARow(t *testing.T) {
 // An old advert from before a restart is stale, also with the reboot flag on after the first one.
 func TestRebootThenStale(t *testing.T) {
 	runLoops(t, []stepLoop{
-		{Link, 9, false, 0x3a, nil},
 		{Link, 9, false, 0x3a, nil},
 		{Advert, 0, true, 0x0a, []Action{PrevView}}, // the restart: the wake click of id 2
 		{Advert, 1, true, 0x0a, nil},

@@ -794,3 +794,25 @@ func TestRefused(t *testing.T) {
 		t.Errorf("other: %v", err)
 	}
 }
+
+// A link that is lost twice gets one retry only: Send gives the error after two updates.
+func TestLostLinkTwice(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	d.updateErrs = []error{opendisplay.ErrDisconnected, opendisplay.ErrSessionLost}
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil {
+		t.Fatal("Send = nil, want the error of the retry")
+	}
+	if n := d.count("update"); n != 2 || d.opens != 2 {
+		t.Fatalf("%d updates, %d opens, want 2 and 2; calls %v", n, d.opens, d.calls)
+	}
+	linkLockFree(t, lockPath)
+}
+
+// A chirp with no display gives the connect error and plays nothing.
+func TestChirpNoDisplay(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.openErr = errors.New("no display")
+	if err := l.Chirp(t.Context()); err == nil || d.count("buzzer") != 0 {
+		t.Fatalf("Chirp = %v, calls %v; want the error and no buzzer", err, d.calls)
+	}
+}

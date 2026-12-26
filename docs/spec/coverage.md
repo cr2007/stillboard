@@ -50,7 +50,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Failed try can still show its frame (lost ack) | loop.send | TestSpecFailedTryThenRevert | Loop_lostack Converge | both |
 | Another program holds the device lock | Link.connect | TestBusy, TestBusyKeepsState | none | test |
 | Device lock folder fails | Link.connect | TestLockFolderFails | none | test |
-| Another display answers | Link.connect | TestOtherDisplayClosed, TestReconnectKeepsTheDisplay | none | test |
+| Another display answers | Link.connect | TestReconnectKeepsTheDisplay | none | test |
 | Display says unclaimed but a key file exists | display.refused | TestRefused | none | test |
 | Failed connect pins an address (open or config read) | Link.connect | TestNoPinOnFailedConnect | none | test |
 | First connect finds a display with no key file while other keys exist | Link.connect | TestFirstConnectKeyRule | none | test |

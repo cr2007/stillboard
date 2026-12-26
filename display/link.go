@@ -126,11 +126,26 @@ var errNoKey = errors.New("a display with no key file answered, but another disp
 
 // The other failures of a link that already tell the person what to do: see [Plain].
 var (
-	errInUse        = errors.New("the display is in use by another program")
 	errOtherDisplay = errors.New("another display answered; restart stillboard to use it")
 	errNoBuzzer     = errors.New("this display has no buzzer")
 	errBadSize      = errors.New("stillboard supports 1 to 4000 px")
 )
+
+// ErrInUse is the error of a device lock that another program holds.
+var ErrInUse = errors.New("the display is in use by another program")
+
+// TryLock takes the device lock at path without a wait; a held lock gives [ErrInUse]. An empty path is no lock
+// (Windows).
+func TryLock(path string) (unlock func(), err error) {
+	if path == "" {
+		return func() {}, nil
+	}
+	unlock, err = devicelock.Try(path)
+	if errors.Is(err, devicelock.ErrBusy) {
+		err = ErrInUse
+	}
+	return unlock, err
+}
 
 // refused gives the error of a failed open: err, or [errUnclaimed] in its place. The library closed the link.
 func refused(err error) error {
@@ -453,20 +468,15 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if err := l.stopScan(); err != nil {
 		return err
 	}
-	if l.lockPath != "" {
-		unlock, err := devicelock.Try(l.lockPath)
-		if errors.Is(err, devicelock.ErrBusy) {
-			return errInUse
-		}
-		if err != nil {
-			return err
-		}
-		l.unlock = unlock
+	unlock, err := TryLock(l.lockPath)
+	if err != nil {
+		return err
 	}
+	l.unlock = unlock
 	// Step 2: connect, and refuse a display that is not the saved one.
 	var dev device
 	pin := l.Address() // after the first connect of the run, only that display
-	found, err := l.found, error(nil)
+	found := l.found
 	if found.Address != "" && time.Since(l.foundAt) < foundFor {
 		dev, err = l.dial(found)
 	} else {

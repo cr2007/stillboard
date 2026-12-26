@@ -51,7 +51,7 @@ func TestPlain(t *testing.T) {
 		{text("write to the display: EOF"), other},
 		{ErrNotMono, ErrNotMono.Error()},
 		{errUnclaimed, errUnclaimed.Error()},
-		{errInUse, errInUse.Error()},
+		{ErrInUse, ErrInUse.Error()},
 		{fmt.Errorf("the display reports a size of 0 x 0 px; %w", errBadSize), "the display reports a size of 0 x 0 px; stillboard supports 1 to 4000 px"},
 	} {
 		if got := Plain(c.err); got != c.want {

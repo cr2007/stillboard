@@ -22,6 +22,7 @@ import (
 	"github.com/cr2007/go-opendisplay/advert"
 	"github.com/cr2007/go-opendisplay/devicelock"
 	"github.com/cr2007/go-opendisplay/transport/ble"
+	"github.com/cr2007/stillboard/display"
 )
 
 // linkFor is the link time of one per-update cycle: about one send (connect 14 to 26 s, refresh 5 to 22 s).
@@ -47,16 +48,14 @@ func run(dur time.Duration, hold bool, cycle, poll time.Duration) error {
 	if hold && cycle > 0 {
 		return errors.New("give -hold or -cycle, not both")
 	}
-	if path := devicelock.Path(); path != "" {
-		unlock, err := devicelock.Try(path)
-		if errors.Is(err, devicelock.ErrBusy) {
-			return errors.New("the display is in use by another program: quit stillboard first")
-		}
-		if err != nil {
-			return err
-		}
-		defer unlock()
+	unlock, err := display.TryLock(devicelock.Path())
+	if errors.Is(err, display.ErrInUse) {
+		return fmt.Errorf("%w: quit stillboard first", err)
 	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	// Step 2: run the test until dur ends or Ctrl-C.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -66,7 +65,7 @@ func run(dur time.Duration, hold bool, cycle, poll time.Duration) error {
 	p := newPrinter(os.Stdout)
 	p.note(fmt.Sprintf("start: %s, hold %t, cycle %s, link read every %s. Ctrl-C stops.", dur, hold, cycle, poll))
 	go p.status(ctx, 10*time.Second)
-	err := p.run(ctx, hold, cycle, poll)
+	err = p.run(ctx, hold, cycle, poll)
 	if ctx.Err() != nil {
 		err = nil // the end of the run, not a failure
 	}

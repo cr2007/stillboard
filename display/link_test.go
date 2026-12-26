@@ -808,3 +808,21 @@ func TestChirpNoDisplay(t *testing.T) {
 		t.Fatalf("Chirp = %v, calls %v; want the error and no buzzer", err, d.calls)
 	}
 }
+
+// One rule for the device lock, also for cmd/buttontest: a held lock is ErrInUse, and no path is no lock (Windows).
+func TestTryLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "device.lock")
+	unlock, err := TryLock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	if _, err := TryLock(path); !errors.Is(err, ErrInUse) {
+		t.Fatalf("held lock: %v, want ErrInUse", err)
+	}
+	none, err := TryLock("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	none()
+}

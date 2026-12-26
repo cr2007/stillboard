@@ -88,6 +88,12 @@ export function mark(at: Element | Spot, text: string, error = false, by = at in
   live.dataset.tone = tag.dataset.tone = error ? "error" : "";
   live.dataset.by = error ? by : "";
   setTimeout(() => (live.textContent = text), 30);
+  // a region in a hidden pane is not read (WCAG 4.1.3): the status line of the page says it then
+  if (live.closest("[hidden]")) {
+    const all = $("#live");
+    all.textContent = "";
+    setTimeout(() => (all.textContent = text), 30);
+  }
   // Step 2: the visible tag, with Retry; a Retry that stays keeps the focus
   tag.firstElementChild!.textContent = text;
   let b = tag.querySelector("button");

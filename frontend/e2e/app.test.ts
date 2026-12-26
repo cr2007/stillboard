@@ -728,8 +728,10 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await lost.page.locator("#vol-ok").click();
   await lost.page.clock.fastForward(99_000);
   expect((await markOf(lost.page, "vol")).tone).not.toBe("error");
+  await pane(lost.page, "Views"); // the result comes while another pane shows: the status line of the page says it
   await lost.page.clock.fastForward(2_000);
   await eventually(async () => expect((await markOf(lost.page, "vol")).text).toContain("the display did not answer"));
+  await eventually(async () => expect(await lost.page.locator("#live").textContent()).toContain("the display did not answer"));
   await lost.ctx.close();
 });
 

@@ -200,7 +200,7 @@ function buttons() {
   }
   $("#hint").textContent = quitting ? "Sending the stop frame"
     : running === "volume" ? "The display restarts now."
-    : st.Link === "not_found" ? "The display is not reachable. Try again asks it now."
+    : st.Link === "not_found" ? "Send now and Full refresh wait for the display."
     : st.Link === "connecting" && !running ? "Connecting to the display."
     : "The next frame goes out when an agent changes state.";
 }

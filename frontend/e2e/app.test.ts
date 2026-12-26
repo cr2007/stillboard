@@ -880,7 +880,9 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   // at 1280 px the alert sits in the narrow rail: the message shows whole, with its remedy
   const text = page.locator("#alert-text");
   expect(await text.evaluate((e) => [e.scrollHeight <= e.clientHeight, e.textContent!.includes("charged")])).toEqual([true, true]);
-  expect(await page.locator(".panel__meta").textContent()).toContain("The display is not reachable");
+  // the alert says the fault once; the head over the frame says only what the window knows
+  expect(await page.getByText("not reachable").count()).toBe(0);
+  expect(await page.locator("#panel-head").textContent()).toBe("Last sent frame");
   await page.setViewportSize({ width: 900, height: 800 }); // the alert spans the page
   const raw = alert.getByText("ble: display not found: no advert for 3 min");
   expect(await raw.count()).toBe(0);
@@ -914,7 +916,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   }));
   expect([locked[0] === locked[1], locked[0]!.includes("dashed"), locked[0]!.endsWith("rgba(0, 0, 0, 0)")]).toEqual([true, true, true]);
   expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
-  expect(await page.getByRole("button", { name: "Full refresh", description: "The display is not reachable. Try again asks it now." }).count()).toBe(1);
+  expect(await page.getByRole("button", { name: "Full refresh", description: "Send now and Full refresh wait for the display." }).count()).toBe(1);
   expect(await page.locator("#chirp").isEnabled()).toBe(true); // in the Alerts pane, which is hidden
   // Step 3: a try of the loop keeps the alert: it does not hide, so a screen reader does not hear it again, and
   // Details stays open. Only Try again hides, and the state is no live region.
@@ -938,6 +940,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   await eventually(async () => expect(await retry.isHidden()).toBe(true));
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
   await eventually(async () => expect(await page.locator("#live").textContent()).toBe("Sent. Display connected"), 10_000);
+  expect(await page.locator("#panel-head").textContent()).toBe("On the display");
   await ctx.close();
 });
 

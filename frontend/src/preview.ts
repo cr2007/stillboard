@@ -43,7 +43,10 @@ export function watchScale() {
   matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (fit(), watchScale()), { once: true });
 }
 
-/** meta writes the time, the refresh kind and the size of frame `f` under the panel, and whether the display is reachable. */
+/**
+ * meta writes the head over frame `f` and its time, refresh kind and size under it. A lost display makes the sent
+ * frame the last one: the window cannot know what the display shows now.
+ */
 function meta(f: Frame, preview: boolean) {
   shown = [f, preview];
   const how: Record<string, string> = {
@@ -54,7 +57,7 @@ function meta(f: Frame, preview: boolean) {
   $("#meta-when").textContent = !f.PNG ? "No frame yet" : preview ? "Preview only, not sent" : `Sent ${when(f.At)}`;
   $("#meta-how").textContent = preview ? "" : (how[f.Refresh] ?? "");
   $("#meta-size").textContent = f.PNG ? `${f.W} x ${f.H}, 1 bit` : "";
-  $("#meta-link").textContent = lost ? "The display is not reachable" : "";
+  $("#panel-head").textContent = preview ? "Preview, not sent" : lost ? "Last sent frame" : "On the display";
 }
 
 /** ageMeta writes the frame texts again, so "Sent" follows the date with no new frame. */
@@ -77,7 +80,6 @@ async function draw(refresh: string) {
   if (n !== drawN) return;
   // Step 2: label it and size the canvas
   const preview = f !== sent;
-  $("#panel-head").textContent = preview ? "Preview, not sent" : "On the display";
   canvas.setAttribute("aria-label", ov.checked ? "Preview of the needs you overlay" : preview ? "Preview of the board" : "The frame on the display");
   meta(f, preview);
   canvas.hidden = !f.PNG;

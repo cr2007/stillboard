@@ -55,6 +55,7 @@ type Display interface {
 	Poll() error                            // every 1 s: read the buttons over a held link, else keep the scan on
 	Awake() bool                            // the panel takes a connect now; false only for a panel that sleeps
 	SleepTime() time.Duration               // the deep sleep time of the panel, 0 when it does not sleep
+	SetSleepGate(on bool)                   // the wait for a sleeping panel, by display.sleep_gate
 }
 
 // waitsForWake is the status text of a frame that waits for a sleeping panel.
@@ -352,9 +353,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.log.Printf("config: %s; the last good config stays", strings.TrimPrefix(err.Error(), "config: "))
 	}
 	l.c = c
-	if g, gated := l.d.(interface{ SetSleepGate(on bool) }); gated {
-		g.SetSleepGate(c.Display.SleepGate)
-	}
+	l.d.SetSleepGate(c.Display.SleepGate)
 	l.nextTick = l.start.Add((now.Sub(l.start)/l.tickEvery() + 1) * l.tickEvery())
 	l.warnHeld()
 	l.views.Sync(ctx, c.Views)

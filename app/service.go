@@ -266,7 +266,7 @@ func (s *Service) Preview(overlay bool) Frame {
 		views.Frame(cv, v, now)
 		board.PaintOverlay(cv, m, now, mask, size.Buttons)
 	case err != nil:
-		board.Notice(cv, loop.DownNotice, now)
+		board.Notice(cv, board.DownNotice, now)
 	default:
 		board.Frame(cv, m, now, mask, size.Buttons)
 	}

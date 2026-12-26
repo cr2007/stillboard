@@ -59,9 +59,6 @@ type Display interface {
 	SetSleepGate(on bool)                       // the wait for a sleeping panel, by display.sleep_gate
 }
 
-// DownNotice is the frame text while tuios does not answer. The app preview shows it too.
-const DownNotice = "tuios is not running"
-
 // waitsForWake is the status text of a frame that waits for a sleeping panel.
 var waitsForWake = display.Plain(display.ErrAsleep)
 
@@ -479,7 +476,7 @@ func (l *loop) content(view string, down bool, force string, now time.Time, agen
 	case noticeWaits:
 		l.settle() // while tuios is down, the agents send no frame but the notice
 	case view == "agents" || l.lost:
-		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, DownNotice, t) }
+		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, board.DownNotice, t) }
 	case noData:
 		l.settle() // no frame until the first fetch of the view ends, but an overlay opens and closes
 		l.logSkip(view+" view has no data yet", time.Time{})

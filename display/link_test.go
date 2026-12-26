@@ -30,6 +30,7 @@ type linkFake struct {
 	cfgErr     error
 	updateErrs []error // returned by Update in order; nil means success
 	buzzErr    error
+	closeErr   error
 
 	opens   int
 	targets []string // the target of each open
@@ -75,7 +76,7 @@ func (d *linkFake) Config() (*config.Config, error) {
 	return config.Parse(d.cfg, false)
 }
 func (d *linkFake) BytesSent() uint64 { return d.bytes }
-func (d *linkFake) Close() error      { d.calls = append(d.calls, "close"); return nil }
+func (d *linkFake) Close() error      { d.calls = append(d.calls, "close"); return d.closeErr }
 
 // SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
 func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
@@ -399,6 +400,19 @@ func TestScrub(t *testing.T) {
 	}
 	if l.scrub(nil) != nil {
 		t.Error("scrub(nil) is not nil")
+	}
+}
+
+// The error of the close of a held link holds the D-Bus path, so Close scrubs it.
+func TestCloseErrorScrubbed(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.found.Address = linkAddr
+	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != nil {
+		t.Fatal(err)
+	}
+	d.closeErr = errors.New("disconnect " + linkAddr + ": failed")
+	if err := l.Close(); err == nil || strings.Contains(err.Error(), "AA:BB") || !strings.Contains(err.Error(), "<display>") {
+		t.Fatalf("Close = %v, want the address as <display>", err)
 	}
 }
 

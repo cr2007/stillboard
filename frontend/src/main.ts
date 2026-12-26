@@ -44,10 +44,9 @@ function bar() {
 // The address is personal data: the window asks Go for it only after a press of the eye button.
 const eye = $<HTMLButtonElement>("#eye"), addr = $("#st-addr");
 let addrN = 0; // a late answer must not show an address that the person hid
-/** eyeSet sets the pressed state and the label of the eye button. */
+/** eyeSet sets the pressed state of the eye button. Its name stays "Show the address" (APG toggle button). */
 function eyeSet(on: boolean) {
   eye.setAttribute("aria-pressed", String(on));
-  eye.setAttribute("aria-label", on ? "Hide the address" : "Show the address");
 }
 /** hideAddr hides the address and drops an answer that is still on its way. */
 function hideAddr() {

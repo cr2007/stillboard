@@ -614,16 +614,18 @@ test("the eye button shows and hides the display address", async () => {
   const { ctx, page } = await open(browser, site.url);
   const addr = "C4:4F:33:1A:2B:3C";
   expect(await page.content()).not.toContain(addr);
-  await page.getByRole("button", { name: "Show the address" }).click();
+  const show = page.getByRole("button", { name: "Show the address", pressed: false });
+  await show.click();
   await page.getByText(addr).waitFor();
-  const hide = page.getByRole("button", { name: "Hide the address" });
-  expect(await hide.getAttribute("aria-pressed")).toBe("true");
+  // a toggle button keeps its name; only its pressed state changes
+  const hide = page.getByRole("button", { name: "Show the address", pressed: true });
+  expect(await hide.count()).toBe(1);
+  expect(await page.getByRole("button", { name: "Hide the address" }).count()).toBe(0);
   expect(await axe(page)).toEqual([]);
   await hide.click();
-  await page.getByRole("button", { name: "Show the address" }).waitFor();
+  await show.waitFor();
   expect(await page.content()).not.toContain(addr);
   // another display, and a hide of the window to the tray, hide the address
-  const show = page.getByRole("button", { name: "Show the address" });
   const hidden = async () => (await show.waitFor(), expect(await page.content()).not.toContain(addr));
   await show.click();
   await page.getByText(addr).waitFor();

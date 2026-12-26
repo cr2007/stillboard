@@ -217,7 +217,7 @@ function buttons() {
     : st.Link === "not_found" ? "Send now and Full refresh wait for the display."
     : st.Link === "connecting" ? "Connecting to the display."
     // a frame can wait here with no change of the board: for a new try, a panel that sleeps or the first fetch of a view
-    : st.Error ? "The next frame goes out after the problem in the message ends."
+    : st.Error ? "The next frame can wait. See the message below."
     : "The next frame goes out when the board changes.";
 }
 

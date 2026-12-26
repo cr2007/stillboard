@@ -245,7 +245,7 @@ test("send now: the button is busy until the result, and a press that the loop n
   await lost.page.clock.install();
   const press = lost.page.getByRole("button", { name: /^Send/ });
   // after a failed send the loop tries again with no change of the board, so the hint does not name one
-  expect(await lost.page.getByRole("button", { name: "Send now", description: "The next frame goes out after the problem in the message ends." }).count()).toBe(1);
+  expect(await lost.page.getByRole("button", { name: "Send now", description: "The next frame can wait. See the message below." }).count()).toBe(1);
   await press.click();
   await lost.page.clock.fastForward(99_000);
   expect(await press.getAttribute("aria-disabled")).toBe("true");
@@ -292,6 +292,8 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   // the help says what each choice costs, and what 0 does
   expect(await display.getByRole("group", { name: "Connection", description: /stays awake/ }).count()).toBe(1);
   expect(await display.getByRole("group", { name: "Connection", description: /battery/ }).count()).toBe(1); // the cost of held
+  // a long wait does not hold back an agent that needs the person (display/policy.go, Urgent)
+  expect(await display.getByRole("spinbutton", { description: /When one more AI agent needs you, the update does not wait\. From 0 to 3600 seconds\./ }).count()).toBe(1);
   expect(await display.getByRole("spinbutton", { name: "Full refresh after", description: /0 sets no limit/ }).count()).toBe(1);
   // Step 1: a radio saves and the rail shows the new mode. The radio input lies over its label: force skips that check.
   const height = () => display.evaluate((e) => e.getBoundingClientRect().height);

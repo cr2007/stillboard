@@ -1,10 +1,9 @@
 // Reorder by a grip: a pointer drag lifts the row and the others slide aside; the arrow keys move it one place;
 // a click opens a move menu (WCAG 2.5.7: a way with no drag). The status line says each pick up, move and cancel.
-import { $ } from "./dom";
+import { $, still } from "./dom";
 
 const GRIP = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5h1M9.5 3.5h1M5.5 8h1M9.5 8h1M5.5 12.5h1M9.5 12.5h1"/></svg>';
 const MARK_MS = 1400; // the ring on a landed row holds, then settles: a ghost that is read, not a blink
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** grip makes the move button of the row with key `key` and name `name`: a menu button (APG menu button pattern). */
 export function grip(key: string, name: string): HTMLButtonElement {
@@ -50,7 +49,7 @@ const say = (text: string) => ($("#live").textContent = text);
 const closeMenu = () => void document.querySelector(".move-menu")?.dispatchEvent(new Event("close"));
 
 /** slide moves each row of `rs` from where it was (`from`, the tops before a DOM move) to where it is now. */
-function slide(rs: HTMLElement[], from: Map<HTMLElement, number>, skip?: HTMLElement) {
+export function slide(rs: HTMLElement[], from: Map<HTMLElement, number>, skip?: HTMLElement) {
   if (still()) return;
   for (const x of rs) {
     const dy = (from.get(x) ?? 0) - x.getBoundingClientRect().top;

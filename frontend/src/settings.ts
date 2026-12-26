@@ -1,7 +1,7 @@
 // The settings form: each change saves the config file through Go, and the "Saved" mark of its group says the result.
 import { Service, type Config, type Status } from "./mygo";
 import { $, $in, failed, msg, LOOP_WAIT_MS } from "./dom";
-import { grip, sortable, held } from "./reorder";
+import { grip, sortable, held, slide } from "./reorder";
 
 const NAMES: Record<string, string> = {
   agents: "Agents",
@@ -309,17 +309,9 @@ function renderTickers(list: string[]) {
     }),
   );
   if (key) (keyed(tickerList, key) ?? (key.endsWith("-rm") ? tickerIn : null))?.focus();
-  // Step 2: slide each moved row from its old place
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  for (const li of tickerList.children as HTMLCollectionOf<HTMLElement>) {
-    const dy = (before.get(li.dataset.sym) ?? li.getBoundingClientRect().top) - li.getBoundingClientRect().top;
-    if (!dy) continue;
-    li.style.transform = `translateY(${dy}px)`;
-    void li.offsetWidth;
-    li.style.transition = "transform 160ms var(--ease-out)";
-    li.style.transform = "";
-    setTimeout(() => (li.style.transition = ""), 200);
-  }
+  // Step 2: slide each moved row from its old place; a new row has none
+  const rs = [...tickerList.children] as HTMLElement[];
+  slide(rs, new Map(rs.map((li) => [li, before.get(li.dataset.sym) ?? li.getBoundingClientRect().top])));
 }
 
 /** tickerEdit changes the list at once, then saves it. The save reads the file again, so a failure puts the list back. */

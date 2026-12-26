@@ -256,6 +256,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .quads label:nth-child(-n + 2) { border-bottom: var(--rule-hair) solid var(--color-rule); }
 /* a narrow column or a large text size: one column, in reading order, so no view name is cut */
 @container side (max-width: 20rem) {
+  [role="tab"] { padding: 0 var(--space-xs); } /* the five tabs keep one row in a 320 px window */
   .quads { grid-template-columns: minmax(0, 1fr); }
   .quads label:nth-child(odd) { border-right: 0; }
   .quads label:not(:last-child) { border-bottom: var(--rule-hair) solid var(--color-rule); }

@@ -8,6 +8,13 @@ export const $in = (s: string) => $<HTMLInputElement>(s);
 export const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** failed gives the text of a failed save: it starts with "Not saved:" once. */
 export const failed = (e: unknown) => (/not saved/i.test(msg(e)) ? msg(e) : `Not saved: ${msg(e)}`);
+const live = $("#live");
+let said: string[] = [];
+/** say gives `text` to a screen reader, also when it is the same text as before. Texts of one turn are read as one. */
+export function say(text: string) {
+  live.textContent = "";
+  if (said.push(text) === 1) setTimeout(() => ((live.textContent = said.join(". ")), (said = [])), 30);
+}
 /** still reports whether the person asks for reduced motion. */
 export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** LOOP_WAIT_MS is how long the window waits for the loop to take a command: it reads one only between passes,

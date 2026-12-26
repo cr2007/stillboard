@@ -1,6 +1,6 @@
 // The settings form: each change saves the config file through Go, and a mark by the changed control says the result.
 import { Service, type Config, type Status } from "./mygo";
-import { $, $in, failed, msg, LOOP_WAIT_MS } from "./dom";
+import { $, $in, failed, msg, say, LOOP_WAIT_MS } from "./dom";
 import { flash, grip, sortable, held, slide } from "./reorder";
 import { keepTab } from "./sections";
 
@@ -78,23 +78,21 @@ const idOf = (el: Element) => el.id || (el as HTMLElement).dataset.key || el.get
 
 /**
  * mark shows `text` as the result of a change of control `at` (or at its {@link Spot}): at the end of its label line
- * for a good result, which fades, and under its row for an error, which stays. The live region of the group says it.
- * @param by - the control that the error is for
+ * for a good result, which fades, and under its row for an error. The error stays until the next result of its own
+ * control: a good result of another control does not show then. The live region of the group says the text.
  * @param retry - when given, the error offers a Retry button that runs it
  */
-export function mark(at: Element | Spot, text: string, error = false, by = at instanceof Element ? idOf(at) : "", retry?: () => void) {
+export function mark(at: Element | Spot, text: string, error = false, retry?: () => void) {
   // Step 1: the live region; an empty one first, so the same text is read again
-  const { live, tag, row, x, y, ctl } = at instanceof Element ? spotOf(at) : at;
+  const { live, tag, row, x, y, ctl } = at instanceof Element ? spotOf(at) : at, by = idOf(ctl);
+  const otherError = live.dataset.tone === "error" && live.dataset.by !== by;
+  if (otherError && !error) return;
   live.textContent = "";
   live.dataset.tone = tag.dataset.tone = error ? "error" : "";
   live.dataset.by = error ? by : "";
   setTimeout(() => (live.textContent = text), 30);
   // a region in a hidden pane is not read (WCAG 4.1.3): the status line of the page says it then
-  if (live.closest("[hidden]")) {
-    const all = $("#live");
-    all.textContent = "";
-    setTimeout(() => (all.textContent = text), 30);
-  }
+  if (live.closest("[hidden]")) say(text);
   // Step 2: the visible tag, with Retry; a Retry that stays keeps the focus
   tag.firstElementChild!.textContent = text;
   let b = tag.querySelector("button");
@@ -207,16 +205,16 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   if (help) el.setAttribute("aria-describedby", help);
   else el.removeAttribute("aria-describedby");
   // Step 2: save after the saves before it. A press can draw its row again, so `el` can be gone when the save ends.
-  const at = spotOf(el), me = idOf(el);
+  const at = spotOf(el);
   counted(async () => {
     try {
       await write(change);
       fileError(""); // Go saves only to a good file
-      if (at.live.dataset.tone !== "error" || at.live.dataset.by === me) mark(at, done); // the error of another control stays
+      mark(at, done);
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
       if (pending === 1) fill(); // a newer change of the person is not put back
-      mark(at, failed(e), true, me, () => save(again(el) as typeof el, change));
+      mark(at, failed(e), true, () => save(again(el) as typeof el, change));
     }
   });
 }
@@ -450,7 +448,7 @@ async function setKey(b: HTMLButtonElement, key: string) {
   }
 }
 $("#key-save").addEventListener("click", (e) => {
-  if (!keyIn.value.trim()) return mark(keyIn, "Type the key first.", true);
+  if (!keyIn.value.trim()) return mark(keyIn, "Type the key first.");
   void setKey(e.currentTarget as HTMLButtonElement, keyIn.value);
 });
 const keyClear = $<HTMLButtonElement>("#key-clear");
@@ -612,7 +610,7 @@ async function applyVolume(chirp: boolean) {
     if (refused) {
       restored = counted(() => write((c) => (c.alerts.volume = old)));
     }
-    mark(vol, failed(e), true, "vol", () => void applyVolume(false));
+    mark(vol, failed(e), true, () => void applyVolume(false));
   } finally {
     applying = null;
     await restored; // Apply waits for the restore: a new press must not race it

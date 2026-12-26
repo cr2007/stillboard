@@ -552,6 +552,13 @@ test("a failed save: the control goes back, the error stays, and the next change
   await retry.click();
   await eventually(async () => expect(await said()).toBeGreaterThanOrEqual(tries + 2));
   expect(await failed.textContent()).toMatch(/^Not saved: /);
+  // a good result of another control keeps the error and its Retry: the theme is still not saved
+  const roApp = await pane(ro.page, "App"), lost = roApp.getByRole("button", { name: "Retry" });
+  await roApp.getByRole("radio", { name: "Dark" }).click({ force: true });
+  await lost.waitFor();
+  await roApp.getByText("Start at login").click();
+  await eventually(async () => expect(await ro.page.locator("#login").getAttribute("aria-disabled")).toBeNull());
+  expect({ retries: await lost.count(), tone: (await markOf(ro.page, "login")).tone }).toEqual({ retries: 1, tone: "error" });
   expect(ro.problems).toEqual([]);
   await ro.ctx.close();
   // the login switch goes back, too
@@ -852,6 +859,12 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   expect(await stocks.getByRole("button", { name: "Fetch now", description: /16:30 New York time/ }).count()).toBe(1); // when a US ticker comes
   await stocks.getByRole("button", { name: "Save key" }).click();
   await stocks.locator(".tag").getByText("Type the key first.").waitFor();
+  // nothing was refused or lost: the text goes by itself, marks no tab and hides no later Saved
+  await page.waitForTimeout(2000);
+  expect(await page.locator("#t-stocks").getAttribute("data-error")).toBeNull();
+  await page.locator("#fetch-at").fill("07:00");
+  await page.locator("#fetch-at").blur();
+  await stocks.locator(".tag").getByText("Saved", { exact: true }).waitFor();
   await key.fill("demo-key");
   await stocks.getByRole("button", { name: "Save key" }).click();
   await stocks.getByText("Key set").waitFor();
@@ -1053,6 +1066,15 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   expect(await pane5.getByRole("button", { name: "Retry" }).count()).toBe(0);
   expect(await back.page.locator("#t-alerts").getAttribute("data-error")).toBeNull();
   await back.ctx.close();
+
+  // Step 6: the display comes back with the volume, and another pane shows: the status line says both.
+  const both = await open(browser, site.url, "nobar&link=not_found");
+  const pane6 = await pane(both.page, "Alerts");
+  await setVolume(both.page, 20);
+  await pane6.getByRole("button", { name: "Apply and restart" }).click();
+  await pane(both.page, "Views");
+  await eventually(async () => expect(await both.page.locator("#live").textContent()).toBe("Display connected. Saved, display restarts"), 10_000);
+  await both.ctx.close();
 });
 
 // Find a setting: the bar filters the options of all panes by their words and keywords, and shows each pane with a

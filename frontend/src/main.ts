@@ -1,6 +1,6 @@
 // The stillboard window: the state rail, the alert and the actions; preview.ts and settings.ts do the rest.
 import { Service, events, type Status } from "./mygo";
-import { $, msg, LOOP_WAIT_MS } from "./dom";
+import { $, msg, say, LOOP_WAIT_MS } from "./dom";
 import { ageMeta, fit, showFrame, watchScale } from "./preview";
 import { mark, settingsStatus, startSettings, viewMoved } from "./settings";
 import { startSections } from "./sections";
@@ -168,14 +168,6 @@ function start(a: Act) {
     }
   }
   buttons();
-}
-
-const live = $("#live");
-let said: string[] = [];
-/** say gives `text` to a screen reader, also when it is the same text as before. Texts of one turn are read as one. */
-function say(text: string) {
-  live.textContent = "";
-  if (said.push(text) === 1) setTimeout(() => ((live.textContent = said.join(". ")), (said = [])), 30);
 }
 
 /** finish ends the running action. When `ok`, it says the result once; a chirp also shows "Chirp sent" for a short time. */

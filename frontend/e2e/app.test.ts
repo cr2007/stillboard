@@ -721,7 +721,10 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   // Step 1: the alert shows the plain message; Details shows the error text, and Less hides it again.
   const alert = page.getByRole("alert").filter({ hasText: "The display does not answer." });
   await alert.waitFor();
-  await page.setViewportSize({ width: 900, height: 800 }); // the alert spans the page; at 1280 px it sits in the narrow rail
+  // at 1280 px the alert sits in the narrow rail: the message shows whole, with its remedy
+  const text = page.locator("#alert-text");
+  expect(await text.evaluate((e) => [e.scrollHeight <= e.clientHeight, e.textContent!.includes("charged")])).toEqual([true, true]);
+  await page.setViewportSize({ width: 900, height: 800 }); // the alert spans the page
   const raw = alert.getByText("ble: display not found: no advert for 3 min");
   expect(await raw.count()).toBe(0);
   // the height of the message line of the alert text: the error text below it must not wrap it again
@@ -742,18 +745,35 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   await page.keyboard.press("Enter");
   await eventually(async () => expect(await raw.count()).toBe(0));
   expect(await details.getAttribute("aria-expanded")).toBe("false");
-  // Step 2: the actions that need the display are locked, and Try again keeps the focus on the page.
+  // Step 2: the actions that need the display are locked.
   await page.setViewportSize({ width: 1280, height: 800 });
   const retry = alert.getByRole("button", { name: "Try again" });
   expect(await retry.isVisible()).toBe(true);
   expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);
   expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
   expect(await page.getByRole("button", { name: "Test chirp" }).isEnabled()).toBe(true);
+  // Step 3: a try of the loop keeps the alert: it does not hide, so a screen reader does not hear it again, and
+  // Details stays open. Only Try again hides, and the state is no live region.
+  await details.click();
+  await page.evaluate(() => {
+    const w = window as unknown as { hides: number }, box = document.querySelector<HTMLElement>("#alert")!;
+    w.hides = 0;
+    new MutationObserver(() => box.hidden && w.hides++).observe(box, { attributes: true, attributeFilter: ["hidden"] });
+  });
+  await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "connecting" }));
+  await eventually(async () => expect(await retry.isHidden()).toBe(true));
+  await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "not_found" }));
+  await retry.waitFor();
+  expect(await page.evaluate(() => (window as unknown as { hides: number }).hides)).toBe(0);
+  expect(await less.getAttribute("aria-expanded")).toBe("true");
+  expect(await page.locator("#st-conn").getAttribute("aria-live")).toBeNull();
   expect(await axe(page)).toEqual([]);
+  // Step 4: Try again keeps the focus on the page; the display that comes back is said once, with the send.
   await retry.focus();
   await page.keyboard.press("Enter");
   await eventually(async () => expect(await retry.isHidden()).toBe(true));
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  await eventually(async () => expect(await page.locator("#live").textContent()).toBe("Sent. Display connected"), 10_000);
   await ctx.close();
 });
 

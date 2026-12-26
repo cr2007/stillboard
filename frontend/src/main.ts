@@ -18,6 +18,7 @@ const LINK: Record<string, string> = {
 const MODE: Record<string, string> = { per_update: "Per update", held: "Held link" };
 
 let st: Status;
+let lost = false; // the last link fault is not yet followed by a connect
 
 // ---- state rail ----
 
@@ -79,15 +80,17 @@ let callErr = ""; // a call that failed in this window, until the next status
 
 let alertText = ""; // the message in the alert, without the detail
 
-/** alertBox shows the call error or the link error, with Details for a long text or an error text, and Try again for a link error. */
+/**
+ * alertBox shows the call error or the link error, with Details for an error text or a cut call error, and Try again
+ * for a link error. A try of the loop keeps the alert as it is: no new announcement, Details stays open.
+ */
 function alertBox() {
   // the ResizeObserver can call this before the first status; onStatus calls it again
   if (!st) return;
-  const text =
-    callErr ||
-    (st.Link === "connecting" ? "" : st.Error); // a try runs: the error of the last try is old
+  const text = callErr || st.Error;
   const box = $("#alert-text"), more = $("#details");
   $("#alert").hidden = !text;
+  $("#alert").toggleAttribute("data-call", !!callErr); // only a call error is clamped: a link error says its remedy whole
   if (alertText !== text) {
     alertText = text;
     more.setAttribute("aria-expanded", "false");
@@ -97,11 +100,11 @@ function alertBox() {
   const detail = callErr ? "" : st.Detail;
   const full = open && detail ? `${text}\n${detail}` : text;
   if (box.textContent !== full) box.textContent = full;
-  // a long message shows 2 lines; Details shows the rest and the error text
+  // a long call error shows 4 lines; Details shows the rest
   more.hidden = !open && !detail && box.scrollHeight <= box.clientHeight;
   const retry = $("#retry");
   const had = document.activeElement === retry; // a hidden control loses the focus, so read it first
-  retry.hidden = !!callErr || !!running;
+  retry.hidden = !!callErr || !!running || st.Link === "connecting";
   // the focus must not drop to BODY: it goes to Details, else to Send
   if (had && retry.hidden) ($("#alert").hidden || more.hidden ? $("#send") : more).focus();
 }
@@ -159,10 +162,11 @@ function start(a: Act) {
 }
 
 const live = $("#live");
-/** say gives `text` to a screen reader, also when it is the same text as before. */
+let said: string[] = [];
+/** say gives `text` to a screen reader, also when it is the same text as before. Texts of one turn are read as one. */
 function say(text: string) {
   live.textContent = "";
-  setTimeout(() => (live.textContent = text), 30);
+  if (said.push(text) === 1) setTimeout(() => ((live.textContent = said.join(". ")), (said = [])), 30);
 }
 
 /** finish ends the running action. When `ok`, it says the result; a chirp also shows "Chirp sent" for a short time. */
@@ -251,6 +255,9 @@ $("#quit").addEventListener("click", async (e) => {
 function onStatus(s: Status) {
   if (st && st.Name !== s.Name) hideAddr(); // another display
   const moved = st?.View !== s.View;
+  const fault = s.Link === "not_found" || s.Link === "failed";
+  const back = lost && s.Link === "connected";
+  lost = fault || (lost && s.Link === "connecting"); // a try in between is not yet back
   st = s;
   callErr = "";
   if (s.Busy) {
@@ -260,6 +267,7 @@ function onStatus(s: Status) {
   bar();
   alertBox();
   buttons();
+  if (back) say("Display connected");
   if (moved) viewMoved(s.View);
   showFrame(s.Frame);
   void settingsStatus(s);

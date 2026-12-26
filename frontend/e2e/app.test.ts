@@ -809,43 +809,65 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   await ctx.close();
 });
 
-// In one column the Tab order must follow the page from top to bottom, and each control shows a focus ring.
-test("Tab moves down the page with a visible focus ring", async () => {
-  const { ctx, page } = await open(browser, site.url, "nobar", { width: 390, height: 844 });
-  // WebKit on macOS moves Tab only between text fields; Option+Tab reaches every control, as in Safari.
-  const tab = process.platform === "darwin" && process.env.E2E_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
-  const seen: string[] = [];
-  let top = -Infinity;
-  for (let i = 0; i < 120; i++) {
-    await page.keyboard.press(tab);
-    const at = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement;
-      const w = window as unknown as { seen?: WeakSet<Element> };
-      w.seen ??= new WeakSet();
-      if (el === document.body || w.seen.has(el)) return null; // the focus left the page or went round
-      w.seen.add(el);
-      // a switch or radio draws its ring on a parent or a sibling
-      const near = [el, el.parentElement, el.nextElementSibling].filter(Boolean) as Element[];
-      const ring = near.some((e) => {
-        const s = getComputedStyle(e);
-        return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
-      });
-      const r = el.getBoundingClientRect(), bar = document.querySelector(".jump")!.getBoundingClientRect();
-      const under = !el.closest(".jump") && r.top >= bar.top && r.bottom <= bar.bottom; // WCAG 2.4.11: never wholly under the sticky bar
-      return { id: el.id || el.dataset.key || el.getAttribute("aria-label") || el.textContent!.trim(), ring, under, top: r.top + scrollY, h: r.height };
+/** stop reads the control that has the focus, once: its name, whether a focus ring shows, whether the point at its
+ * centre shows it (on the screen, not under the sticky bar), and its top. Null when the focus left the page or went round. */
+const stop = (page: Page) =>
+  page.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // WebKit scrolls to the focus a frame later
+    const el = document.activeElement as HTMLElement;
+    const w = window as unknown as { seen?: WeakSet<Element> };
+    w.seen ??= new WeakSet();
+    if (el === document.body || w.seen.has(el)) return null;
+    w.seen.add(el);
+    // a switch or radio draws its ring on a parent or a sibling
+    const rings = [el, el.parentElement, el.nextElementSibling].filter((e): e is Element => {
+      const s = e && getComputedStyle(e);
+      return !!s && s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0;
     });
-    if (!at) break;
-    expect({ id: at.id, ring: at.ring, under: at.under }).toEqual({ id: at.id, ring: true, under: false });
-    // a control on the same row may sit a little higher than the one before it, never a row higher
-    expect({ id: at.id, up: at.top + at.h / 2 < top }).toEqual({ id: at.id, up: false });
-    top = Math.max(top, at.top);
-    seen.push(at.id);
+    const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const shown = !!hit && [el, ...rings].some((e) => e.contains(hit)); // WCAG 2.4.11
+    return { id: el.id || el.dataset.key || el.getAttribute("aria-label") || el.textContent!.trim(), ring: rings.length > 0, shown, top: r.top + scrollY, h: r.height };
+  });
+
+// Tab and Shift+Tab reach each control with a focus ring, on the screen and not under the sticky bar: in one column,
+// in a wide window, and at a 200% text size, where the bar wraps. In one column the Tab order follows the page.
+test("Tab moves down the page and Shift+Tab back up, each control in view with a focus ring", async () => {
+  // WebKit on macOS moves Tab only between text fields; Option+Tab reaches every control, as in Safari.
+  const alt = process.platform === "darwin" && process.env.E2E_BROWSER === "webkit" ? "Alt+" : "";
+  for (const [width, height, font] of [[390, 844, ""], [1440, 900, ""], [390, 844, "32px"]] as const) {
+    const { ctx, page } = await open(browser, site.url, "nobar", { width, height });
+    if (font) await page.evaluate((f) => (document.documentElement.style.fontSize = f), font); // the page CSP refuses an added style tag
+    const where = `${width} px${font && `, ${font} text`}`;
+    // Step 1: down the page
+    const seen: string[] = [];
+    let top = -Infinity;
+    for (let i = 0; i < 120; i++) {
+      await page.keyboard.press(`${alt}Tab`);
+      const at = await stop(page);
+      if (!at) break;
+      expect({ where, id: at.id, ring: at.ring, shown: at.shown }).toEqual({ where, id: at.id, ring: true, shown: true });
+      // in one column a control on the same row may sit a little higher than the one before it, never a row higher
+      if (width < 500) expect({ where, id: at.id, up: at.top + at.h / 2 < top }).toEqual({ where, id: at.id, up: false });
+      top = Math.max(top, at.top);
+      seen.push(at.id);
+    }
+    expect(seen.length).toBeGreaterThan(20);
+    // the time field gets no :focus-visible in WebKit (3c58ade): CI runs this test on WebKit, so it must be reached
+    expect(seen).toContain("fetch-at");
+    // Step 2: back up the page; a field comes in under the sticky bar now
+    await page.evaluate(() => ((window as unknown as { seen?: WeakSet<Element> }).seen = new WeakSet()));
+    let back = 0;
+    for (let i = 0; i < 120; i++) {
+      await page.keyboard.press(`Shift+${alt}Tab`);
+      const at = await stop(page);
+      if (!at) break;
+      expect({ where, id: at.id, ring: at.ring, shown: at.shown }).toEqual({ where, id: at.id, ring: true, shown: true });
+      back++;
+    }
+    expect(back).toBeGreaterThan(20);
+    await ctx.close();
   }
-  expect(seen.length).toBeGreaterThan(20);
-  // the time field gets no :focus-visible in WebKit (3c58ade): CI runs this test on WebKit, so it must be reached
-  expect(seen).toContain("fetch-at");
-  await ctx.close();
-});
+}, 120_000);
 
 // Layout faults that came back before: a cut state label in a short window, settings under the preview on a wide
 // window, a horizontal scroll in a narrow window, and a ticker symbol or a unit text that wraps.

@@ -58,7 +58,10 @@ export function startSections() {
     box.value = "";
     box.dispatchEvent(new Event("input"));
   });
-  // Step 4: the link of the first group whose body is in view below the bar is the current one
+  // Step 4: a focused field scrolls to below the bar (app.css), also when a large text size wraps the bar
+  const bar = $("#jump");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--bar-h", `${bar.offsetHeight}px`)).observe(bar);
+  // Step 5: the link of the first group whose body is in view below the bar is the current one
   const seen = new Map<Element, boolean>();
   const spy = new IntersectionObserver(
     (es) => {

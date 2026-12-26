@@ -43,7 +43,7 @@
 </svg>
 
 <header class="rail">
-  <span class="mark">stillboard</span>
+  <h1 class="mark">stillboard</h1>
   <div class="state">
     <svg class="state__icon" viewBox="0 0 40 40" aria-hidden="true">
       <circle class="i-idle" cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="6 6"/>
@@ -89,7 +89,7 @@
 <main class="stage">
  <div class="stage__ruler"></div>
  <div class="sheet">
-  <aside class="side" aria-label="Settings"><div class="settings" inert>
+  <section class="side" aria-label="Settings"><div class="settings" inert>
     <nav class="jump" id="jump" aria-label="Settings sections">
       <div class="find" role="search"><label class="sr" for="find">Find a setting</label><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Find a setting: volume, dark, secrets" aria-describedby="find-none"></div>
       <a href="#s-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</a>
@@ -105,7 +105,7 @@
       <div class="field sub" id="agents-opts" data-keys="secrets show hide mask token password key commands privacy">
         <h3 class="sub__head">Agents</h3>
         <label class="switch">
-          <input type="checkbox" id="mask" aria-describedby="mask-help">
+          <input type="checkbox" role="switch" id="mask" aria-describedby="mask-help">
           <span class="switch__track" aria-hidden="true"></span>
           <span>Hide secrets in commands</span>
         </label>
@@ -114,12 +114,12 @@
       <div class="field sub" id="repos" data-keys="repositories github private days pushed">
         <h3 class="sub__head">Repositories</h3>
         <label class="switch">
-          <input type="checkbox" id="repos-private">
+          <input type="checkbox" role="switch" id="repos-private">
           <span class="switch__track" aria-hidden="true"></span>
           <span>Show private repositories</span>
         </label>
         <label for="repos-days">Pushed in the last</label>
-        <div class="unit"><input id="repos-days" type="number" min="1" max="365" step="1" required inputmode="numeric"><span>days</span></div>
+        <div class="unit"><input id="repos-days" type="number" min="1" max="365" step="1" required inputmode="numeric" aria-describedby="repos-days-unit"><span id="repos-days-unit">days</span></div>
       </div>
       <fieldset class="field sub" id="mashup" data-keys="mashup quadrants four corners grid">
         <legend class="sub__head">Mashup quadrants</legend>
@@ -137,7 +137,7 @@
       <div class="group__head"><h2 id="g-alerts"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</h2><span class="saved" aria-live="polite"></span></div>
       <div class="row">
         <label class="switch" data-keys="sound beep alert notify mute buzzer">
-          <input type="checkbox" id="chirp-on">
+          <input type="checkbox" role="switch" id="chirp-on">
           <span class="switch__track" aria-hidden="true"></span>
           <span>Chirp when an agent needs you</span>
         </label>
@@ -183,7 +183,7 @@
       </div>
       <div class="field">
         <label for="full-after" data-keys="ghosting clean partial full refresh">Full frame after</label>
-        <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric"><span>partial</span></div>
+        <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric" aria-describedby="full-after-unit"><span id="full-after-unit">partial refreshes</span></div>
       </div>
     </section>
 
@@ -218,7 +218,7 @@
     <section class="group" id="s-app" aria-labelledby="g-app">
       <div class="group__head"><h2 id="g-app"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>App</h2><span class="saved" aria-live="polite"></span></div>
       <label class="switch" data-keys="startup boot autostart login">
-        <input type="checkbox" id="login">
+        <input type="checkbox" role="switch" id="login">
         <span class="switch__track" aria-hidden="true"></span>
         <span>Start at login</span>
       </label>
@@ -241,12 +241,12 @@
       <code id="path"></code>
       <button class="link" type="button" id="copy"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>Copy path</button>
     </div>
-  </div></aside>
+  </div></section>
   <figure class="panel">
     <div class="panel__tools">
-      <h1>On the display</h1>
+      <h2>On the display</h2>
       <label class="switch">
-        <input type="checkbox" id="ov">
+        <input type="checkbox" role="switch" id="ov">
         <span class="switch__track" aria-hidden="true"></span>
         <span>Needs you overlay</span>
       </label>

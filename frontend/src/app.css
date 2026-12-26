@@ -87,7 +87,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 }
 .panel { margin: 0; width: fit-content; max-width: 100%; }
 .panel__tools { display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap; margin-bottom: var(--space-sm); }
-.panel__tools h1 { margin-right: auto; }
+.panel__tools h2 { margin-right: auto; }
 .panel__glass { background: var(--color-paper-3); border: var(--rule-bar) solid var(--color-ink); padding: var(--space-sm); box-shadow: 8px 8px 0 var(--color-ink); overflow: auto; }
 /* preview.ts sets the width: whole device pixels per panel pixel */
 .panel__glass canvas { display: block; max-width: none; height: auto; image-rendering: pixelated; background: var(--epaper-paper); margin-inline: auto; }

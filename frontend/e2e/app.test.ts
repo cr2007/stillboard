@@ -53,6 +53,12 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
     for (let i = 0; i < d.length; i += 4) if (d[i]! < 128 && d[i + 3]! > 0) dark++;
     return dark > 100;
   });
+  // the outline: the wordmark is the one h1, a switch is a switch, and a unit is in the description of its field
+  const tree = await page.locator("body").ariaSnapshot();
+  for (const line of ["- banner:", '- heading "stillboard" [level=1]', "- main:", '- region "Settings":', '- switch "Hide secrets in commands"', '- heading "On the display" [level=2]'])
+    expect(tree).toContain(line);
+  expect(await page.getByRole("spinbutton", { name: "Pushed in the last", description: /days/ }).count()).toBe(1);
+  expect(await page.getByRole("spinbutton", { name: "Full frame after", description: /partial refreshes/ }).count()).toBe(1);
   expect(await axe(page)).toEqual([]);
   expect(problems).toEqual([]); // axe works under the page CSP
   await ctx.close();
@@ -331,7 +337,7 @@ test("a failed save: the control goes back, the error stays, and the next change
   // Step 1: a read-only file refuses each save; a view row drawn again still shows its error.
   const ro = await open(browser, site.url, "nobar&data=mid");
   const roViews = ro.page.getByRole("region", { name: "Views" });
-  const mask = roViews.getByRole("checkbox", { name: "Hide secrets in commands" });
+  const mask = roViews.getByRole("switch", { name: "Hide secrets in commands" });
   expect(await mask.isChecked()).toBe(true);
   await roViews.getByText("Hide secrets in commands").click();
   const failed = roViews.locator('.saved[data-tone="error"]');

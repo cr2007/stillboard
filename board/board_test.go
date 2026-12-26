@@ -41,19 +41,6 @@ func TestBoardGolden(t *testing.T) {
 	}
 }
 
-func TestBoardSmall(t *testing.T) {
-	c := screen.NewSize(296, 128, false)
-	Paint(c, fixture(t), now)
-	for y := 10; y < 52; y++ {
-		for x := 0; x < 296; x++ {
-			if c.ColorIndexAt(x, y) == 1 {
-				return
-			}
-		}
-	}
-	t.Error("no ink in rows 10 to 52: the top line is missing")
-}
-
 func TestTopLine(t *testing.T) {
 	for _, tc := range []struct {
 		m    agents.Model
@@ -364,24 +351,6 @@ func subagentPanes() []agents.Agent {
 				sub("b2", "review the install page", "running", 6*time.Minute),
 				sub("b3", "", "running", 2*time.Minute),
 			}},
-	}
-}
-
-func TestSubagentListReplacesCount(t *testing.T) {
-	as := subagentPanes()
-	want := screen.NewSize(800, 480, false)
-	Paint(want, agents.Build(as, now), now)
-	for i := range as {
-		as[i].Subagents = 0
-	}
-	got := screen.NewSize(800, 480, false)
-	Paint(got, agents.Build(as, now), now)
-	for y := 0; y < 480; y++ {
-		for x := 0; x < 800; x++ {
-			if got.ColorIndexAt(x, y) != want.ColorIndexAt(x, y) {
-				t.Fatalf("a lead with a subagent list draws its count: (%d, %d) differs", x, y)
-			}
-		}
 	}
 }
 

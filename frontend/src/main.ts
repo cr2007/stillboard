@@ -135,6 +135,7 @@ let quitting = false;
 let tick = 0;
 let chirpT = 0;
 let t0 = 0;
+let alertAtStart = ""; // the message in the alert when the action started
 
 /** label sets the text of the button of action `a`. */
 function label(a: Act, text: string) {
@@ -149,6 +150,7 @@ function start(a: Act) {
     label(running as Act, old[1]);
   }
   running = a;
+  alertAtStart = alertText;
   t0 = performance.now();
   clearInterval(tick);
   const b = BTN[a];
@@ -176,7 +178,7 @@ function say(text: string) {
   if (said.push(text) === 1) setTimeout(() => ((live.textContent = said.join(". ")), (said = [])), 30);
 }
 
-/** finish ends the running action. When `ok`, it says the result; a chirp also shows "Chirp sent" for a short time. */
+/** finish ends the running action. When `ok`, it says the result once; a chirp also shows "Chirp sent" for a short time. */
 function finish(ok = true) {
   const a = running;
   running = "";
@@ -192,7 +194,7 @@ function finish(ok = true) {
         clearTimeout(chirpT);
         chirpT = window.setTimeout(() => !running && label(a, b[1]), 1600);
       }
-    }
+    } else if (ok && st.Error === alertText && alertText === alertAtStart) say(st.Error); // the alert reads only a new text
   }
   buttons();
 }

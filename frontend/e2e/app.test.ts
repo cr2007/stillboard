@@ -1086,6 +1086,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
       for (const r of rs) {
         const el = r.target.nodeType === Node.TEXT_NODE ? r.target.parentElement! : (r.target as HTMLElement);
         const same = r.type === "attributes" && (r.oldValue !== null) === el.hidden; // hidden was set to what it was
+        if (el.id === "live" && el.textContent) w.heard.push(`live: ${el.textContent}`);
         const live = !!el.closest('[role="alert"]') || (r.type === "attributes" && !!el.querySelector('[role="alert"]'));
         if (live && !same) w.heard.push(`${r.type} ${el.id}`);
       }
@@ -1104,7 +1105,36 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   await page.evaluate(() => (window as unknown as Fake).fake.set({ Error: "The Bluetooth link broke." }));
   await page.getByRole("alert").filter({ hasText: "The Bluetooth link broke." }).waitFor();
   expect(await heard()).toEqual(["childList alert-text"]);
-  // Step 4: Try again keeps the focus on the page; the display that comes back is said once, with the send.
+  // Step 4: the answer to a press is said once: by the alert when its message is new, else by the status line.
+  const message = "The display does not answer. Make sure that it is on, charged and near this computer. stillboard tries again by itself.";
+  /** answer presses `b` with the keyboard on a display that stays lost, and gives what is said until the try ends. */
+  const answer = async (b: ReturnType<Page["locator"]>) => {
+    await page.evaluate(() => (((window as unknown as { heard: string[] }).heard = []), ((window as unknown as Fake).fake.lost = true)));
+    await b.focus();
+    await page.keyboard.press("Enter");
+    for (const state of ["Connecting", "Not found"]) await eventually(async () => expect(await page.locator("#st-conn").textContent()).toBe(state), 10_000);
+    await page.waitForTimeout(150); // the status line gets its text after 30 ms
+    return heard();
+  };
+  const fresh = await answer(retry);
+  await page.getByRole("checkbox", { name: "Stocks" }).check();
+  const showStocks = page.getByRole("button", { name: "Show Stocks now" });
+  await showStocks.waitFor();
+  const said = { fresh, retry: await answer(retry), show: await answer(showStocks), chirp: (await pane(page, "Alerts"), await answer(page.locator("#chirp"))) };
+  expect(said).toEqual({ fresh: ["childList alert-text"], retry: [`live: ${message}`], show: [`live: ${message}`], chirp: [`live: ${message}`] });
+  await page.evaluate(() => (((window as unknown as { heard: string[] }).heard = []), (window as unknown as Fake).fake.set({ Link: "connecting" })));
+  await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "not_found" })); // the next try of the loop
+  await page.waitForTimeout(150);
+  expect(await heard()).toEqual([]);
+  // a view with no data: the loop sends the new message with Busy, and then again without it
+  await page.evaluate(() => {
+    const { fake } = window as unknown as Fake;
+    for (const Busy of ["full", ""]) fake.set({ Busy, Error: "The stocks view has no data yet. Try again after its first fetch." });
+  });
+  await page.waitForTimeout(150);
+  expect(await heard()).toEqual(["childList alert-text"]);
+  await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
+  // Step 5: Try again keeps the focus on the page; the display that comes back is said once, with the send.
   await retry.focus();
   await page.keyboard.press("Enter");
   await eventually(async () => expect(await retry.isHidden()).toBe(true));
@@ -1112,7 +1142,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   await eventually(async () => expect(await page.locator("#live").textContent()).toBe("Sent. Display connected"), 10_000);
   expect(await page.locator("#panel-head").textContent()).toBe("On the display");
   expect(await page.getByRole("img", { name: "The frame on the display" }).count()).toBe(1);
-  // Step 5: a try of the loop locks Send now, and the focus stays on it: also when Try again hides and no Details
+  // Step 6: a try of the loop locks Send now, and the focus stays on it: also when Try again hides and no Details
   // can take the focus (WCAG 2.4.3).
   /** kept focuses `el` on a failed link, lets the loop start a try, and gives the id and aria-disabled of the focus. */
   const kept = async (el: string) => {

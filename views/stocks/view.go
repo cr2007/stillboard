@@ -126,11 +126,13 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 		}
 		return ctx.Err() // also when the last answer came before the cancel
 	}
-	if v.slot(now).After(v.last) {
-		v.fails = 0 // a new day starts the waits again
-	}
-	if v.fails++; st == stOK {
+	switch {
+	case st == stOK:
 		v.fails = 0
+	case v.slot(now).After(v.last):
+		v.fails = 1 // a new day starts the waits again
+	default:
+		v.fails++
 	}
 	v.last, v.st = now, st
 	v.burst = st == stLimit && errors.Is(failure, errBurst)

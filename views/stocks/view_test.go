@@ -944,3 +944,29 @@ func TestPaintNoData(t *testing.T) {
 		views.Frame(screen.NewSize(tc.w, tc.h, false), tc.v, fri) // no panic
 	}
 }
+
+// A config edit keeps the failure state and the wait: else the bar hides "offline", or the back off starts again and
+// uses more of the 25 daily calls.
+func TestEditKeepsFailure(t *testing.T) {
+	down := false
+	v, dir := newTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if down {
+			fmt.Fprint(w, "<html>maintenance</html>")
+			return
+		}
+		okHandler(w, r)
+	}, "A.BSE")
+	_ = v.Fetch(context.Background(), fri)
+	down = true
+	at := fri.AddDate(0, 0, 3)
+	_ = v.Fetch(context.Background(), at)
+	_ = v.Fetch(context.Background(), at)
+	n := New(Config{Tickers: []string{"A.BSE"}, FetchAt: "06:00"}, dir, v.client)
+	n.Carry(v)
+	if _, in := n.Bar(at); in != "offline, data 4 Dec" {
+		t.Errorf("after the edit the bar says %q", in)
+	}
+	if next := n.Next(at); !next.Equal(at.Add(time.Hour)) {
+		t.Errorf("after the edit the next try is %v, want in 1 h", next)
+	}
+}

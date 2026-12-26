@@ -83,7 +83,7 @@ func SaveSize(path string, s Size, sleep, hold time.Duration) error {
 
 // Frame is one board frame, ready for the panel.
 type Frame struct {
-	Data   []byte
+	Data   []byte          // Idx in the byte format of the panel
 	Idx    *image.Paletted // in panel orientation; compare frames by Idx
 	Canvas *image.Paletted // as painted: the orientation that the person sees on the desk
 }
@@ -107,12 +107,12 @@ func Prepare(img image.Image, s Size) (Frame, error) {
 	return Frame{Data: data, Idx: idx}, nil
 }
 
-// SendOptions are the arguments of Link.Send.
+// SendOptions are the arguments of [Link.Send].
 type SendOptions struct {
 	Mode      string // "per_update" or "held"
-	Full      bool
-	Chirp     bool
-	FullAfter int
+	Full      bool   // a full refresh, not a partial one
+	Chirp     bool   // play the chirp after the frame
+	FullAfter int    // the most partial refreshes in a row before a full one; 0: no limit
 }
 
 // Sent is the result of Link.Send.

@@ -50,7 +50,7 @@ func Changed(a, b *image.Paletted) float64 {
 	return float64(n) / float64(a.Rect.Dx()*a.Rect.Dy())
 }
 
-// Full reports whether the next frame needs a full refresh.
+// Full reports whether more than FullShare of the pixels changed, so next needs a full refresh.
 func (p Policy) Full(last, next *image.Paletted) bool {
 	return Changed(last, next) > p.FullShare
 }
@@ -109,7 +109,7 @@ func (r *Retry) Trigger() {
 // Spent reports whether the last round used all its tries. Only [Retry.Trigger] starts a new round.
 func (r Retry) Spent() bool { return r.Fails >= retryTries }
 
-// Sent clears the failures.
+// Sent clears the failures and Missed.
 func (r *Retry) Sent() { *r = Retry{} }
 
 // Ready reports whether a send may start now.

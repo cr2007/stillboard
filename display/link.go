@@ -52,8 +52,8 @@ type device interface {
 	BytesSent() uint64
 }
 
-// Link drives the display and reads its buttons. It is not safe for concurrent use. Its scan runs on a goroutine
-// of its own while no link is open.
+// Link drives the display ([Link.Send]) and reads its buttons ([Link.Poll]); end it with [Link.Close].
+// It is not safe for concurrent use. Its scan runs on a goroutine of its own while no link is open.
 type Link struct {
 	dir, lockPath string
 	size          Size

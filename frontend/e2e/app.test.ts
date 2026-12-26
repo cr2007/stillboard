@@ -97,6 +97,16 @@ test("send now: the button is busy until the result, and a press that the loop n
   await send.click();
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBe("true"));
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBeNull(), 10_000);
+  // each action button asks for its own service: the refresh kind and the time tell them apart
+  const how = page.locator("#meta-how");
+  await eventually(async () => expect(await how.textContent()).toBe("Partial refresh, 2.6 s"));
+  await page.getByRole("button", { name: "Full refresh" }).click();
+  await eventually(async () => expect(await how.textContent()).toBe("Full refresh, 3.4 s"), 10_000);
+  const chirp = page.locator("#chirp");
+  await eventually(async () => expect(await chirp.getAttribute("aria-disabled")).toBeNull());
+  await chirp.click();
+  await eventually(async () => expect(await chirp.textContent()).toBe("Chirp sent"), 10_000);
+  await eventually(async () => expect(await chirp.textContent()).toBe("Test chirp"));
   await ctx.close();
 
   const lost = await open(browser, site.url, "nobar&data=worst");

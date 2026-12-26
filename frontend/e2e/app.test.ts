@@ -1376,6 +1376,15 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
     );
     expect(lines.filter((l) => l.lines !== 1 || l.cut)).toEqual([]);
   }
+  // the question "Remove the key?" keeps both of its answers in the window, here and at a 200% text size
+  const answers = async () => {
+    const stocks = await pane(page, "Stocks");
+    await stocks.getByRole("button", { name: "Remove key" }).click();
+    const right = await stocks.locator(".ask button").evaluateAll((bs) => bs.map((b) => Math.round(b.getBoundingClientRect().right - innerWidth)));
+    await page.keyboard.press("Escape");
+    return right.map((over) => Math.max(0, over)); // the px outside the window: Remove, Cancel
+  };
+  const at320 = await answers();
   // the battery detail takes no style from the view options
   expect(await page.locator("#st-batt .sub").evaluate((e) => getComputedStyle(e).borderLeftWidth)).toBe("0px");
   // no tab and no mashup list is cut, also at a 200% text size
@@ -1385,6 +1394,7 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => (document.documentElement.style.fontSize = "32px")); // the page CSP refuses an added style tag
   expect(await cutLinks()).toEqual([]);
+  expect({ at320, big: await answers() }).toEqual({ at320: [0, 0], big: [0, 0] });
   await pane(page, "Views");
   expect((await page.locator("#mashup select").first().boundingBox())!.width).toBeGreaterThan(250);
   await ctx.close();

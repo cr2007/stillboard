@@ -186,32 +186,46 @@ func (l *Link) silentAfter() time.Duration { return SilentAfter(l.sleep, l.hold)
 // link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it keeps the scan
 // on. It gives the scrubbed error of a scan that ended, and [ble.ErrNotFound] after [Link.silentAfter] with no advert.
 func (l *Link) Poll() error {
-	if l.dev == nil {
-		err := l.listen()
-		if t, limit := l.heard.Load(), l.silentAfter(); t != nil && time.Since(*t) > limit {
-			err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, fmt.Errorf("no advert for %d min", limit/time.Minute)))
+	// Step 1: a held link: read over it. A failed read closes it.
+	if l.dev != nil {
+		if err := l.readMSD(); err != nil {
+			_ = l.release()
+			_ = l.listen()
+			return l.scrub(fmt.Errorf("read the buttons over the link: %w", err))
 		}
-		if err == nil && l.size.Buttons && !l.based && l.addr != "" && l.reads < readTries && time.Since(l.readAt) >= readEvery {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			switch err = l.fresh(ctx, l.readMSD); {
-			case errors.Is(err, ErrAsleep): // no connect ran, so it is not one of the reads
-				err = nil
-			case err == nil:
-				l.sawAwake() // the read took a while: a frame that waits can still follow
-				fallthrough
-			default:
-				l.reads, l.readAt = l.reads+1, time.Now()
-			}
-		}
-		return l.scrub(err)
+		return nil
 	}
-	if err := l.readMSD(); err != nil {
-		_ = l.release()
-		_ = l.listen()
-		return l.scrub(fmt.Errorf("read the buttons over the link: %w", err))
+	// Step 2: no link: keep the scan on, check for a silent display and read the button baseline when it is due.
+	err := l.listen()
+	if t, limit := l.heard.Load(), l.silentAfter(); t != nil && time.Since(*t) > limit {
+		err = fmt.Errorf("%w: %w", ble.ErrNotFound, cmp.Or(err, fmt.Errorf("no advert for %d min", limit/time.Minute)))
 	}
-	return nil
+	if err == nil && l.needsBaseline() {
+		err = l.readBaseline()
+	}
+	return l.scrub(err)
+}
+
+// needsBaseline reports whether [Link.Poll] connects for the button baseline now.
+func (l *Link) needsBaseline() bool {
+	missing := l.size.Buttons && !l.based && l.addr != ""
+	due := l.reads < readTries && time.Since(l.readAt) >= readEvery
+	return missing && due
+}
+
+// readBaseline reads the buttons on a new link. A sleeping panel gets no connect: that is no error and no try.
+func (l *Link) readBaseline() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := l.fresh(ctx, l.readMSD)
+	if errors.Is(err, ErrAsleep) {
+		return nil
+	}
+	if err == nil {
+		l.sawAwake() // the read took a while: a frame that waits can still follow
+	}
+	l.reads, l.readAt = l.reads+1, time.Now()
+	return err
 }
 
 // hear records a sign of the display. The monotonic clock stops in a suspend, so a wake does not look like a silence.

@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestMask(t *testing.T) {
@@ -91,7 +90,7 @@ func TestMaskTable(t *testing.T) {
 
 func TestNameMasked(t *testing.T) {
 	a := Agent{Window: "w", Name: "deploy --token Zq7hunter"}
-	if l := Build([]Agent{a}, time.Now()).Label(a); strings.Contains(l, "Zq7hunter") {
+	if l := a.Label(); strings.Contains(l, "Zq7hunter") {
 		t.Errorf("label %q", l)
 	}
 }

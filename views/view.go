@@ -84,7 +84,7 @@ func Frame(c *screen.Canvas, v View, now time.Time) {
 		return
 	}
 	box := board.Layout(c, title, instance)
-	if c.Bounds().Dx() >= 320 && c.Bounds().Dy() >= 200 { // a full layout, not the compact one
+	if !board.Compact(c) {
 		box = box.Inset(Margin)
 	}
 	v.Paint(c, box, now)

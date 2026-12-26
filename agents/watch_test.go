@@ -208,6 +208,16 @@ func TestTriggers(t *testing.T) {
 	wait("event")
 }
 
+// A tuios error can quote a secret: the log line masks it.
+func TestTriggersMasksError(t *testing.T) {
+	path, _ := streamServer(t, []string{`{"id":1,"error":{"code":"denied","message":"token=Zq7hunter"}}`}, false)
+	lines := make(chan string, 8)
+	Triggers(t.Context(), path, func(format string, a ...any) { lines <- fmt.Sprintf(format, a...) })
+	if l := <-lines; strings.Contains(l, "Zq7hunter") || !strings.Contains(l, "denied") {
+		t.Fatalf("log line %q", l)
+	}
+}
+
 func TestWatchCancelDuringDial(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

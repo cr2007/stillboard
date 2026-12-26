@@ -2,7 +2,6 @@
  * paper: oklch(93.5% 0.008 95) · accent: one signal, key green, for the primary action only · display: Silkscreen · body: Inter
  * nav: rail, find bar, tabs over five panes · signature: the e-paper preview · states: connecting, connected, sending, not found, failed
  * axes: paper/pixel/ink · posture: restrained · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H3 E3 S5 R4 V3 · weakest: H and E, tracked capital labels and raw spacings; E is cleaned here, H is a round with the judge */
 /* Hallmark · waiver 54: Silkscreen capitals stay only on .mark and #st-conn, which mirror the panel; heads and labels are Inter */
 /* Same paper. A state is ink coverage and the board's own state icons. Changes snap like e-paper. */
 @import url("./tokens.css");
@@ -71,15 +70,13 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 #details { min-width: 7ch; text-align: start; }
 
 .actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-sm); }
-/* the hint text changes while the volume restarts the display; 2 lines are kept, so the buttons do not move */
+/* the hint text changes with the state; 2 lines are kept, so the buttons do not move */
 .hint { color: var(--color-muted); font-size: var(--text-sm); flex-basis: 100%; min-height: calc(2 * 1.55em); }
 
 /* the panel: hairline window and a 1-bit shadow; the frame itself is not touched */
 .stage { padding: var(--space-lg) var(--space-xl); min-width: 0; container: stage / inline-size; }
 .sheet { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); align-content: start; }
 .side { container: side / inline-size; min-width: 0; }
-/* the layout follows two shapes: the panel (preview.ts sets data-shape from the frame) and the stage box.
-   A tall panel is a tall column with the settings beside it when the stage has room; a wide one stays on top. */
 /* the window opens to check the state and the last frame, or to act: the preview comes first, the settings beside it.
    preview.ts reads the min-width of .side for the fit. A narrow stage stacks them in the markup order, so Tab follows the page (WCAG 2.4.3). */
 @container stage (min-width: 52rem) {
@@ -104,14 +101,12 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* a button acts: a 1-bit shadow raises it, and a press sinks it into the shadow. A locked or running button is flat. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: var(--control-h); padding: 0 var(--space-lg); border: var(--rule-bar) solid var(--color-ink); background: transparent; color: var(--color-ink); font: 650 var(--text-sm)/1 var(--font-body); cursor: pointer; box-shadow: var(--rule-bar) var(--rule-bar) 0 var(--color-ink); transition: transform 80ms var(--ease-out), box-shadow 80ms var(--ease-out); }
 .btn:active { transform: translate(var(--rule-bar), var(--rule-bar)); box-shadow: none; }
-.btn:disabled, .btn[aria-disabled="true"]:not([data-state]) { cursor: not-allowed; color: var(--color-muted); border-color: var(--color-rule); border-style: dashed; background: transparent; transform: none; box-shadow: none; }
+.btn[aria-disabled="true"]:not([data-state]) { cursor: not-allowed; color: var(--color-muted); border-color: var(--color-rule); border-style: dashed; background: transparent; transform: none; box-shadow: none; }
 /* the one primary action has the one signal colour, key green, always with its word */
 .btn--primary { background: var(--color-key); color: var(--color-on-key); }
 .btn--small { min-height: var(--control-h-s); padding: 0 var(--space-md); }
 /* a running action keeps its look; the label counts */
 .btn[data-state] { cursor: progress; box-shadow: none; }
-.btn--primary[data-state] { background: var(--color-key); color: var(--color-on-key); border-style: solid; }
-.btn[data-state]:not(.btn--primary) { color: var(--color-ink); border-color: var(--color-ink); border-style: solid; }
 /* the label changes; the width does not, so nothing next to it moves */
 #send, #full { min-width: calc(12ch + 2 * var(--space-lg) + 4px); }
 #chirp { min-width: 9rem; } /* "Chirping" and "Chirp sent" are wider than "Test chirp" */
@@ -129,7 +124,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .cells input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .cells span { display: inline-flex; align-items: center; min-height: calc(var(--control-h-s) - 2 * var(--rule-bar)); padding: 0 var(--space-md); font-weight: 500; font-size: var(--text-sm); white-space: nowrap; }
 .cells input:checked + span { background: var(--color-ink); color: var(--color-paper); }
-.cells input:focus-visible + span { outline: 2px solid currentColor; outline-offset: -5px; position: relative; z-index: var(--z-base); }
+.cells input:focus-visible + span { outline: 2px solid currentColor; outline-offset: -5px; }
 
 /* switch: a toggle leaves a short ghost of the old thumb, like a partial refresh */
 .switch { display: inline-flex; align-items: center; gap: var(--space-sm); font-size: var(--text-sm); font-weight: 500; cursor: pointer; position: relative; min-height: 32px; justify-self: start; }
@@ -145,7 +140,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 @keyframes ghost { from { opacity: 0.45; } to { opacity: 0; } }
 .switch:has(input:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 4px; }
 
-/* settings: one column of groups in the order the person uses them most */
+/* settings: the find bar, the tab row and one pane; a search shows each pane with a match */
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 40rem; }
 .group { position: relative; padding: var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; }
 .sub__head { font: 600 var(--text-sm)/1.3 var(--font-body); margin: 0; }
@@ -179,7 +174,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .grip .ico { stroke-width: 2.5; }
 .grip:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 0; color: var(--color-ink); }
 .find { min-width: 0; display: flex; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-sm); padding: 0 var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper); }
-.find:focus-within { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
+.find:focus-within { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 .find input { flex: 1; min-width: 0; min-height: var(--control-h-s); border: 0; background: transparent; color: inherit; font: 500 var(--text-sm)/1 var(--font-body); }
 .find input:focus-visible { outline: 0; }
 ::placeholder { color: var(--color-muted); } /* the UA grey of WebKit is 2.1:1 on the field */
@@ -212,7 +207,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .tag .link { margin-left: var(--space-xs); color: inherit; font: inherit; }
 
 .views { list-style: none; margin: 0; padding: 0; display: grid; }
-/* before the script runs, the view list keeps the size of its five rows (32 px each) */
+/* before the script runs, the view list keeps the size of its five rows (40 px and a divider each) */
 #view-list:empty { min-height: calc(5 * (var(--control-h) + var(--rule-hair))); }
 /* a row: box, icon and name, then its state or Show, then its grip; the board's own dotted row divider */
 .views li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-xs); min-height: var(--control-h); border-bottom: var(--rule-hair) dotted var(--color-rule); }
@@ -264,7 +259,6 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 }
 #repos > label:not(.switch), #s-stocks .field > label, #s-stocks .field > .field__label { margin-top: var(--space-sm); }
 .quads select { min-height: var(--control-h-s); border: var(--rule-bar) solid var(--color-ink); border-radius: 0; background: var(--color-paper-3); color: var(--color-ink); padding: 0 var(--space-2xs); font-weight: 500; font-size: var(--text-sm); min-width: 0; }
-.quads select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 .vol { display: grid; gap: var(--space-2xs); }
 /* the volume: a 1-bit track, and the ink block of the switch as its thumb, 3:1 and more on the paper. The native
    thumb was a white disc at 1.2:1. WebKit and WebView2 read the -webkit- parts. */
@@ -288,10 +282,10 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var
    ring: no fill and no dither, so the label never changes. Focus keeps its own outline. */
 @media (hover: hover) and (pointer: fine) {
   .eye:hover { color: var(--color-ink); border-color: var(--color-ink); }
-  .btn:not(:disabled, [data-state], [aria-disabled="true"], :active):hover { box-shadow: var(--rule-bar) var(--rule-bar) 0 var(--color-ink), inset 0 0 0 2px var(--color-ink); }
+  .btn:not([data-state], [aria-disabled="true"], :active):hover { box-shadow: var(--rule-bar) var(--rule-bar) 0 var(--color-ink), inset 0 0 0 2px var(--color-ink); }
   .cells label:hover input:not(:checked) + span { box-shadow: inset 0 0 0 2px var(--color-ink); }
   /* on the green of the main button the ring is the label colour, so it shows */
-  .btn--primary:not(:disabled, [data-state], [aria-disabled="true"], :active):hover { box-shadow: var(--rule-bar) var(--rule-bar) 0 var(--color-ink), inset 0 0 0 2px var(--color-on-key); }
+  .btn--primary:not([data-state], [aria-disabled="true"], :active):hover { box-shadow: var(--rule-bar) var(--rule-bar) 0 var(--color-ink), inset 0 0 0 2px var(--color-on-key); }
   .quads select:hover { box-shadow: inset 0 0 0 2px var(--color-ink); }
   .switch:hover input:not(:checked) + .switch__track { box-shadow: inset 0 0 0 2px var(--color-ink); }
   .grip:hover { color: var(--color-ink); }
@@ -307,7 +301,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm) var(--space-lg); } /* fixed columns: a value that comes late does not move a fact to a new row */
   .facts > div { padding-bottom: 0; border-bottom: 0; } /* in two columns a short rule reads as an input line; the gap separates */
   .facts > div:first-child { grid-column: 1 / -1; } /* the display name is the one free-text fact: it gets the row; battery and mode are short */
-  .actions { flex-direction: row; flex-wrap: wrap; align-items: center; grid-column: 2; margin-top: 0; }
+  .actions { flex-direction: row; flex-wrap: wrap; align-items: center; grid-column: 2; }
   .alert { grid-column: 1 / -1; }
   .stage { padding: var(--space-md); }
 }
@@ -315,7 +309,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var
 @media (max-width: 45rem) {
   .rail { grid-template-columns: minmax(0, 1fr); }
   .facts { grid-template-columns: minmax(0, 1fr) 7em; } /* the mode is short: the battery line, with Low and its age, does not wrap */
-  .state { grid-row: auto; justify-content: start; }
+  .state { grid-row: auto; }
   .actions { grid-column: auto; margin-top: var(--space-md); } /* facts 12 px apart, actions 40 px below: a 3x gap reads as a new group */
 }
 
@@ -333,7 +327,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var
   .panel__glass canvas, .panel__empty { filter: brightness(0.88); }
 }
 
-/* a contrast theme (forced colors) drops the ink fills: the selected cell, the on switch and the current link
+/* a contrast theme (forced colors) drops the ink fills: the selected cell, the on switch and the selected tab
    keep their state in system colours */
 @media (forced-colors: active) {
   .cells input:checked + span, [role="tab"][aria-selected="true"], .switch input:checked + .switch__track { forced-color-adjust: none; background: Highlight; color: HighlightText; }

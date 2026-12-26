@@ -23,7 +23,7 @@ let lost = false; // the display is not reachable: the sent frame can be old
  */
 export function fit() {
   // the room is the stage less its padding, the glass padding and border, and the settings column when app.css
-  // puts it beside a tall panel
+  // puts it beside the panel
   const st = getComputedStyle(stage), g = getComputedStyle(canvas.parentElement!);
   const sh = getComputedStyle(sheet), beside = sh.getPropertyValue("--beside").trim() === "1";
   const sum = (...v: string[]) => v.reduce((a, x) => a + parseFloat(x), 0);

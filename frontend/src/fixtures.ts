@@ -12,7 +12,7 @@ export type Scene = {
   path?: string;
   address?: string;
   fail?: { save?: string; login?: string; volume?: string; send?: string };
-  slowMs?: number; // SaveConfig and Quit answer after this time
+  slowMs?: number; // SaveConfig, Quit, SetOpenAtLogin and SetStockKey answer after this time
   configError?: string; // what ConfigError gives
   hang?: boolean; // the loop never takes Send now, Full refresh or Test chirp
   built?: string[]; // what BuiltViews gives; all views when not set

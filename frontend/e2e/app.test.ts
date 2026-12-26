@@ -213,8 +213,11 @@ test("send now: the button is busy until the result, and a press that the loop n
   expect(await quit.page.getByRole("button", { name: "Quit", description: /if the display answers/ }).count()).toBe(1); // a sleeping or lost display gets no stop frame
   const qb = (await q.boundingBox())!;
   expect((await quit.page.locator("#quit-help").boundingBox())!.y).toBeGreaterThanOrEqual(qb.y + qb.height);
-  await q.click();
-  expect([await q.isDisabled(), await q.textContent()]).toEqual([true, "Quitting"]);
+  await q.focus();
+  await quit.page.keyboard.press("Enter");
+  await quit.page.waitForTimeout(250); // a browser moves the focus off a disabled control at its next frames
+  // the wait for the stop frame keeps the focus on Quit
+  expect([await q.isDisabled(), await q.textContent(), await quit.page.evaluate(() => document.activeElement?.id)]).toEqual([true, "Quitting", "quit"]);
   expect(await quit.page.locator(".hint").textContent()).toBe("Sending the stop frame");
   await quit.ctx.close();
 });
@@ -449,6 +452,17 @@ test("a failed save: the control goes back, the error stays, and the next change
   await eventually(async () => expect((await markOf(auto.page, "login")).text).toMatch(/^Not saved: .*permission denied$/));
   expect(await auto.page.locator("#login").isChecked()).toBe(false);
   await auto.ctx.close();
+  // a slow answer keeps the focus on the switch, and a second press while it waits changes nothing
+  const late = await open(browser, site.url, "nobar&data=slow");
+  await pane(late.page, "App");
+  const login = late.page.locator("#login");
+  await login.focus();
+  await late.page.keyboard.press("Space");
+  await late.page.waitForTimeout(250); // a browser moves the focus off a disabled control at its next frames
+  await late.page.keyboard.press("Space");
+  expect([await late.page.evaluate(() => document.activeElement?.id), await login.isChecked()]).toEqual(["login", true]);
+  await eventually(async () => expect((await markOf(late.page, "login")).text).toBe("Saved"));
+  await late.ctx.close();
 
   // Step 2: a failed change and a fast second change: the field and the file hold the second value.
   const { ctx, page } = await open(browser, site.url);
@@ -715,6 +729,16 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("stock-key"); // the question goes: the key field has the focus
   expect(await stocks.getByRole("button", { name: "Remove key" }).isHidden()).toBe(true);
   await ctx.close();
+  // a slow answer keeps the focus on Save key while it waits
+  const slow = await open(browser, site.url, "nobar&data=slow");
+  await pane(slow.page, "Stocks");
+  await slow.page.locator("#stock-key").fill("demo-key");
+  await slow.page.locator("#key-save").focus();
+  await slow.page.keyboard.press("Enter");
+  await slow.page.waitForTimeout(250); // a browser moves the focus off a disabled control at its next frames
+  expect(await slow.page.evaluate(() => document.activeElement?.id)).toBe("key-save");
+  await slow.page.getByText("Key set").waitFor();
+  await slow.ctx.close();
 });
 
 // The address is personal data: the page asks Go for it only after a press of the eye button.
@@ -1003,6 +1027,17 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   await eventually(async () => expect(await page.locator("#live").textContent()).toBe("Sent. Display connected"), 10_000);
   expect(await page.locator("#panel-head").textContent()).toBe("On the display");
   expect(await page.getByRole("img", { name: "The frame on the display" }).count()).toBe(1);
+  // Step 5: a try of the loop locks Send now, and the focus stays on it: also when Try again hides and no Details
+  // can take the focus (WCAG 2.4.3).
+  /** kept focuses `el` on a failed link, lets the loop start a try, and gives the id and aria-disabled of the focus. */
+  const kept = async (el: string) => {
+    await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "failed", Error: "write failed", Detail: "" }));
+    await page.locator(el).focus();
+    await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "connecting" }));
+    await page.waitForTimeout(250); // a browser moves the focus off a disabled control at its next frames
+    return page.evaluate(() => `${document.activeElement?.id} ${document.activeElement?.getAttribute("aria-disabled")}`);
+  };
+  expect([await kept("#send"), await kept("#retry")]).toEqual(["send true", "send true"]);
   await ctx.close();
 });
 

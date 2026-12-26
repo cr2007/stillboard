@@ -423,7 +423,8 @@ tickerIn.addEventListener("input", () => (tickerIn.removeAttribute("aria-invalid
 const keyIn = $in("#stock-key");
 /** setKey saves the stock key, or removes it when `key` is empty, and shows only whether a key is set. */
 async function setKey(b: HTMLButtonElement, key: string) {
-  b.disabled = true;
+  if (b.hasAttribute("aria-disabled")) return;
+  b.setAttribute("aria-disabled", "true"); // the button keeps the focus while it waits
   try {
     await Service.setStockKey(key);
     keyIn.value = "";
@@ -433,7 +434,7 @@ async function setKey(b: HTMLButtonElement, key: string) {
   } catch (e) {
     mark(keyIn, failed(e), true);
   } finally {
-    b.disabled = false;
+    b.removeAttribute("aria-disabled");
   }
 }
 $("#key-save").addEventListener("click", (e) => {
@@ -452,7 +453,7 @@ keyClear.addEventListener("click", () => {
     keyClear.hidden = !keySet;
     (back ? keyClear : keyIn).focus();
   };
-  yes!.addEventListener("click", async () => (await setKey(yes!, ""), done(false)));
+  yes!.addEventListener("click", async () => !yes!.hasAttribute("aria-disabled") && (await setKey(yes!, ""), done(false)));
   no!.addEventListener("click", () => done(true));
   ask.addEventListener("keydown", (e) => e.key === "Escape" && done(true));
   keyClear.hidden = true;
@@ -609,9 +610,11 @@ export async function settingsStatus(s: Status) {
 }
 
 const login = $in("#login");
+// the switch keeps the focus while Go answers; a press in that time changes nothing
+login.addEventListener("click", (e) => login.hasAttribute("aria-disabled") && e.preventDefault());
 login.addEventListener("change", async () => {
   const before = !login.checked;
-  login.disabled = true;
+  login.setAttribute("aria-disabled", "true");
   try {
     await Service.setOpenAtLogin(login.checked);
     mark(login, "Saved");
@@ -619,7 +622,7 @@ login.addEventListener("change", async () => {
     login.checked = before;
     mark(login, failed(e), true);
   } finally {
-    login.disabled = false;
+    login.removeAttribute("aria-disabled");
   }
 });
 

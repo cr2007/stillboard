@@ -193,9 +193,9 @@ function finish(ok = true) {
 function buttons() {
   const off = !!running || st.Link === "connecting" || st.Link === "not_found";
   for (const [a, [b]] of Object.entries(BTN)) {
-    // the running button stays focusable: it is aria-disabled, and act() ignores its presses
-    b.disabled = a === running ? false : a === "chirp" ? !!running : off;
-    if (a === running) b.setAttribute("aria-disabled", "true");
+    // a locked button keeps the focus: it is aria-disabled, and its click does nothing
+    const lock = a === running || (a === "chirp" ? !!running : off);
+    if (lock) b.setAttribute("aria-disabled", "true");
     else b.removeAttribute("aria-disabled");
   }
   $("#hint").textContent = quitting ? "Sending the stop frame"
@@ -230,12 +230,13 @@ async function act(a: Press) {
     alertBox();
   }
 }
-for (const a of ["send", "full", "chirp"] as const) BTN[a][0].addEventListener("click", () => act(a));
+for (const a of ["send", "full", "chirp"] as const) BTN[a][0].addEventListener("click", (e) => !(e.currentTarget as Element).hasAttribute("aria-disabled") && act(a));
 
 // Quit waits for the stop frame, up to 45 s.
 $("#quit").addEventListener("click", async (e) => {
   const b = e.currentTarget as HTMLButtonElement, text = b.querySelector(".btn__label")!;
-  b.disabled = true;
+  if (b.hasAttribute("aria-disabled")) return;
+  b.setAttribute("aria-disabled", "true"); // the button keeps the focus while it waits
   text.replaceChildren("Quitting");
   quitting = true;
   buttons();
@@ -243,7 +244,7 @@ $("#quit").addEventListener("click", async (e) => {
     await Service.quit();
   } catch (e) {
     quitting = false;
-    b.disabled = false;
+    b.removeAttribute("aria-disabled");
     text.replaceChildren("Quit");
     buttons();
     mark(b, msg(e), true);

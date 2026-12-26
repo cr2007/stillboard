@@ -177,7 +177,8 @@ const service: Record<string, (...a: never[]) => unknown> = {
   "Service.ConfigPath": () => scene.path ?? "/home/you/.config/stillboard/config.json",
   "Service.Address": () => scene.address ?? "C4:4F:33:1A:2B:3C",
   "Service.OpenAtLogin": () => login,
-  "Service.SetOpenAtLogin": (on: boolean) => {
+  "Service.SetOpenAtLogin": async (on: boolean) => {
+    await wait(scene.slowMs ?? 0);
     if (scene.fail?.login) throw new Error(scene.fail.login);
     login = on;
   },
@@ -217,7 +218,8 @@ const service: Record<string, (...a: never[]) => unknown> = {
   },
   "Service.StockKeySet": () => keySet,
   "Service.FetchStocks": () => {},
-  "Service.SetStockKey": (key: string) => {
+  "Service.SetStockKey": async (key: string) => {
+    await wait(scene.slowMs ?? 0);
     if (/\s/.test(key.trim())) throw new Error("the key has a space or a character that is not in a key");
     keySet = !!key.trim();
   },

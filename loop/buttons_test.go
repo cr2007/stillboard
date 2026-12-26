@@ -229,9 +229,13 @@ func TestGreenPages(t *testing.T) {
 		for i := range 14 {
 			r.tu.list = append(r.tu.list, ag(fmt.Sprint("w", i), "idle", time.Duration(i+1)*time.Minute))
 		}
+		r.hooked()
 		r.run(t)
 		r.at(10 * time.Second)
 		r.press(0)
+		if p := r.last(t).Page; p != 1 {
+			t.Fatalf("status page %d, want 1", p)
+		}
 		r.at(20 * time.Second)
 		r.press(0)
 		r.logs(t, "button: page 2 of 2", 1)
@@ -356,5 +360,21 @@ func TestAdvertBattery(t *testing.T) {
 		if s := r.last(t); s.Battery.MV != 3710 {
 			t.Fatalf("status battery %+v", s.Battery)
 		}
+	})
+}
+
+// A poll error that comes back after the display was there again gets a new log line.
+func TestButtonPollErrorAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.run(t)
+		for i := range 2 {
+			r.setPollErr(ble.ErrNotFound)
+			r.at(time.Duration(20*i+10) * time.Second)
+			r.setPollErr(nil)
+			r.at(time.Duration(20*i+20) * time.Second)
+		}
+		r.logs(t, "buttons: "+ble.ErrNotFound.Error(), 2)
 	})
 }

@@ -10,12 +10,9 @@ import (
 
 // privateDir refuses a socket folder that another account owns or can open, or that is a link: such a folder can
 // hold a socket of another account (the /tmp fallback). tuios makes its folder with mode 0700. A missing folder
-// passes; the dial then fails.
+// is an error too: another account could make it between this check and the connect.
 func privateDir(dir string) error {
 	fi, err := os.Lstat(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
 	if err != nil {
 		return err
 	}

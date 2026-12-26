@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cr2007/go-opendisplay/advert"
+	"github.com/cr2007/stillboard/buttons"
 )
 
 // Kinds of a change in one dynamic byte of the advert.
@@ -17,15 +18,11 @@ const (
 	reset   = "reset"   // the byte went to 0, as after a restart of the display: no action
 )
 
-// bounceGap marks a press this soon after the last press of the same button. The firmware has no
-// debounce for digital buttons: each edge counts.
-const bounceGap = 300 * time.Millisecond
-
 // change is one changed dynamic byte, decoded as button data.
 type change struct {
 	advert.ButtonEvent
 	Kind   string
-	Bounce time.Duration // a press under bounceGap after the last press of this button at this byte; else 0
+	Bounce time.Duration // a press under buttons.Debounce after the last press of this button at this byte; else 0
 }
 
 // String gives c as one line of the printout.
@@ -77,7 +74,7 @@ func (t *tracker) feed(a advert.Advertisement, now time.Time) []change {
 		default:
 			c.Kind = press
 			k := [2]int{e.ByteIndex, e.ButtonID}
-			if at, ok := t.press[k]; ok && now.Sub(at) < bounceGap {
+			if at, ok := t.press[k]; ok && now.Sub(at) < buttons.Debounce {
 				c.Bounce = now.Sub(at)
 			}
 			t.press[k] = now

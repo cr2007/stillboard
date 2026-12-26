@@ -27,6 +27,7 @@ type linkFake struct {
 	cfg        []byte
 	found      ble.Found
 	openErr    error
+	cfgErr     error
 	updateErrs []error // returned by Update in order; nil means success
 	buzzErr    error
 
@@ -67,9 +68,14 @@ func (d *linkFake) scan(ctx context.Context, fn func(ble.Found)) error {
 	}
 }
 
-func (d *linkFake) Config() (*config.Config, error) { return config.Parse(d.cfg, false) }
-func (d *linkFake) BytesSent() uint64               { return d.bytes }
-func (d *linkFake) Close() error                    { d.calls = append(d.calls, "close"); return nil }
+func (d *linkFake) Config() (*config.Config, error) {
+	if d.cfgErr != nil {
+		return nil, d.cfgErr
+	}
+	return config.Parse(d.cfg, false)
+}
+func (d *linkFake) BytesSent() uint64 { return d.bytes }
+func (d *linkFake) Close() error      { d.calls = append(d.calls, "close"); return nil }
 
 // SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
 func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
@@ -139,9 +145,18 @@ func linkAdvert(status byte) []byte {
 	return p
 }
 
+// linkHome sets a temp home folder, so that a test never reads the key files of the person.
+func linkHome(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
+}
+
 // linkNew gives a Link in a temp folder with the fake as its display, and the lock path.
 func linkNew(t *testing.T) (*Link, *linkFake, string) {
 	t.Helper()
+	linkHome(t)
 	dir := t.TempDir()
 	lockPath := filepath.Join(dir, "run", "opendisplay-device.lock")
 	d := &linkFake{cfg: linkConfig(t, 800, 480), found: ble.Found{MSD: linkAdvert(0x01)}, adverts: make(chan ble.Found, 8)}
@@ -411,23 +426,85 @@ func TestChirp(t *testing.T) {
 	}
 }
 
-// The first connect finds the display of another person, and its key refuses us. The link is not pinned to it: the next
-// connect takes the only display in range.
+// The first connect finds the display of another person, which refuses us at the open or, on a link with no key, at the
+// config read. The link is not pinned to it: the next connect takes the only display in range.
 func TestNoPinOnFailedConnect(t *testing.T) {
-	l, d, _ := linkNew(t)
 	const other = "1A2B3C4D-0000-4000-8000-00805F9B34FB" // an address on macOS
-	d.found.Address, d.found.Name = other, "Other board"
-	d.openErr = fmt.Errorf("open %s (Other board): %w", other, opendisplay.ErrAuthRequired)
-	_, err := l.Send(t.Context(), linkFrame(), linkPer)
-	if !errors.Is(err, opendisplay.ErrAuthRequired) || strings.Contains(err.Error(), other) || strings.Contains(err.Error(), "Other") {
-		t.Fatalf("Send = %v, want the refusal with no address and no name", err)
+	refusal := fmt.Errorf("open %s (Other board): %w", other, opendisplay.ErrAuthRequired)
+	for _, c := range []struct {
+		name            string
+		openErr, cfgErr error
+	}{{"open", refusal, nil}, {"config read", nil, refusal}} {
+		t.Run(c.name, func(t *testing.T) {
+			l, d, _ := linkNew(t)
+			d.found.Address, d.found.Name = other, "Other board"
+			d.openErr, d.cfgErr = c.openErr, c.cfgErr
+			_, err := l.Send(t.Context(), linkFrame(), linkPer)
+			if !errors.Is(err, opendisplay.ErrAuthRequired) || strings.Contains(err.Error(), other) || strings.Contains(err.Error(), "Other") {
+				t.Fatalf("Send = %v, want the refusal with no address and no name", err)
+			}
+			if l.Address() != "" || l.Name() != "" {
+				t.Fatal("the link keeps the display that refused it")
+			}
+			d.openErr, d.cfgErr, d.found.Address = nil, nil, linkAddr
+			if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Address() != linkAddr {
+				t.Fatalf("send to the own display: %v", err)
+			}
+		})
 	}
-	if l.Address() != "" || l.Name() != "" {
-		t.Fatal("the link keeps the display that refused it")
+}
+
+// The first connect has no pin. When the key folder holds a key, a display with no key file is not the display of the
+// person: it gets no frame and no pin. With no key file at all, the only display in range is taken.
+func TestFirstConnectKeyRule(t *testing.T) {
+	const stranger = "11:22:33:44:55:66"
+	for _, c := range []struct {
+		name, key, found string
+		refused          bool
+	}{
+		{"no key files", "", stranger, false},
+		{"own display with its key", linkAddr, linkAddr, false},
+		{"display with no key file", linkAddr, stranger, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			l, d, lockPath := linkNew(t)
+			if c.key != "" {
+				if err := opendisplay.SaveKey(opendisplay.KeyPath(c.key), make([]byte, 16)); err != nil { // a dummy key
+					t.Fatal(err)
+				}
+			}
+			d.found.Address = c.found
+			_, err := l.Send(t.Context(), linkFrame(), linkPer)
+			if !c.refused {
+				if err != nil || d.count("update") != 1 || l.Address() != c.found {
+					t.Fatalf("Send = %v, %d updates", err, d.count("update"))
+				}
+				return
+			}
+			if err != errNoKey || d.count("update") != 0 || d.count("close") != 1 || l.Address() != "" {
+				t.Fatalf("Send = %v, calls %v, want errNoKey, a close and no pin", err, d.calls)
+			}
+			linkLockFree(t, lockPath)
+			d.found.Address = c.key
+			if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Address() != c.key {
+				t.Fatalf("send to the own display: %v", err)
+			}
+		})
 	}
-	d.openErr, d.found.Address = nil, linkAddr
-	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Address() != linkAddr {
-		t.Fatalf("send to the own display: %v", err)
+}
+
+// The key rule is for the first connect only: a key file that comes later does not refuse the pinned display.
+func TestPinnedKeylessKept(t *testing.T) {
+	l, d, _ := linkNew(t)
+	d.found.Address = "11:22:33:44:55:66"
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if err := opendisplay.SaveKey(opendisplay.KeyPath(linkAddr), make([]byte, 16)); err != nil { // a dummy key
+		t.Fatal(err)
+	}
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatalf("the second send = %v", err)
 	}
 }
 
@@ -622,6 +699,9 @@ func TestNotFoundKept(t *testing.T) {
 	d.openErr = ble.ErrNotFound
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); !errors.Is(err, ble.ErrNotFound) {
 		t.Fatalf("Send = %v, want ble.ErrNotFound", err)
+	}
+	if l.scanDone != nil {
+		t.Fatal("a scan runs with no display to listen to")
 	}
 }
 

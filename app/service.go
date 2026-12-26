@@ -74,6 +74,7 @@ type Service struct {
 	addr  string
 	frame *image.Paletted // the frame of st.Frame
 	views *views.Set      // the data views of the loop; nil before its first status
+	page  int             // the board page on the display
 }
 
 // newService makes the service of the config file path. list gives the agents for the preview.
@@ -230,7 +231,7 @@ func (s *Service) Preview(overlay bool) Frame {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	s.mu.Lock()
-	size, set, name := s.size, s.views, s.st.View
+	size, set, name, page := s.size, s.views, s.st.View, s.page
 	s.mu.Unlock()
 	mask := s.Config().Board.MaskSecrets
 	now := time.Now()
@@ -239,6 +240,7 @@ func (s *Service) Preview(overlay bool) Frame {
 	list, err := s.list(ctx)
 	// Step 2: build the agent rows, with a sample overlay when asked.
 	m := agents.Build(list, now)
+	m.Page = page
 	if overlay && m.Overlay == nil {
 		m.Overlay = &agents.Agent{Window: "sample", Name: "sample", State: "needs_input",
 			StateAt: now.Add(-time.Minute).UnixNano(), Message: "Do you want to run this command?"}
@@ -347,7 +349,7 @@ func (s *Service) update(ls loop.Status) {
 		s.frame = ls.Frame
 		st.Frame = frameOf(ls.Frame, ls.FrameAt, ls.Refresh, ls.Secs)
 	}
-	s.st, s.size, s.addr, s.views = st, ls.Size, ls.Address, ls.Views
+	s.st, s.size, s.addr, s.views, s.page = st, ls.Size, ls.Address, ls.Views, ls.Page
 	s.mu.Unlock()
 	s.publish()
 }

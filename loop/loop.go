@@ -87,6 +87,7 @@ type Status struct {
 	Refresh       string          // "full", "partial", "unchanged"
 	Secs          float64         // its send time
 	View          string          // the view on the display, or the view that waits for its first fetch
+	Page          int             // the board page of the green button, 0 for page 1
 	Views         *views.Set      // the data views of the loop, for the app preview; the same for the whole run
 }
 
@@ -342,6 +343,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		}
 		l.m = l.paged(agents.Build(list, now), view, now)
 	}
+	l.st.Page = l.m.Page
 	// Step 2: choose what to draw for the view, or settle with no frame.
 	l.logOverlay()
 	m := l.m
@@ -467,7 +469,7 @@ func (l *loop) logOverlay() {
 
 // ticks reports whether the 5-min tick runs: only while an agent works or waits for the person, not for done,
 // errored or limit rows, so a quiet night sends no frames.
-func (l *loop) ticks() bool { return l.m.Working+l.m.Waiting > 0 }
+func (l *loop) ticks() bool { return l.m.Counts[agents.Working]+l.m.Waiting > 0 }
 
 // onViews gives the names of the views that are on and that this program has, in the config order; agents when none.
 func (l *loop) onViews() []string {
@@ -539,7 +541,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	l.skip = ""
 	l.connecting()
 	begin := time.Now()
-	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || p.Full(l.last, f.Idx), FullAfter: l.c.Display.FullAfter,
+	o := display.SendOptions{Mode: l.c.Display.Mode, Full: full || l.last == nil || p.Full(l.last, f.Idx), FullAfter: l.c.Display.FullAfter,
 		Chirp: l.chirp || l.rechirp && l.m.Overlay != nil}
 	f, sent, err := l.resend(ctx, draw, t, f, o)
 	l.lastTry = time.Now()

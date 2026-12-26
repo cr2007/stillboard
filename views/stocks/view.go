@@ -79,10 +79,14 @@ type View struct {
 	retry  time.Time // a US answer lacked the newest close: ask again then; zero for none
 }
 
-// New makes a view. dir holds stocks.key. A nil client gets a client with a 20 s timeout.
+// New makes a view. dir holds stocks.key. A nil client gets a client with a 20 s timeout that follows no redirect.
 func New(cfg Config, dir string, client *http.Client) *View {
 	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
+		client = &http.Client{
+			Timeout: 20 * time.Second,
+			// a redirect would send the URL, with the key, as the Referer of the next request
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	if len(cfg.Tickers) > 6 {
 		cfg.Tickers = cfg.Tickers[:6]
@@ -250,7 +254,7 @@ func (v *View) Carry(old views.View) {
 	for _, t := range o.ticks {
 		had[t.sym] = t
 	}
-	last, st, goodAt, burst := o.last, o.st, o.goodAt, o.burst
+	last, st, goodAt, burst, retry := o.last, o.st, o.goodAt, o.burst, o.retry
 	o.mu.Unlock()
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -259,7 +263,7 @@ func (v *View) Carry(old views.View) {
 			v.ticks[i] = h
 		}
 	}
-	v.last, v.st, v.goodAt, v.burst = last, st, goodAt, burst
+	v.last, v.st, v.goodAt, v.burst, v.retry = last, st, goodAt, burst, retry
 }
 
 // Stale makes the next fetch ask for every symbol at once ("Fetch now", a new key). The data stays on the display

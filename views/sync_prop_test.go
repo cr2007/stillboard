@@ -86,7 +86,7 @@ func TestSyncProp(t *testing.T) {
 					s.mu.Unlock()
 					t.Fatalf("%s: entry same %v, runner kept %v", c.Name, same, r == b)
 				}
-				if r != b && r.v.(*fake).carried != b.v {
+				if r != b && r.v.(*fake).from() != b.v {
 					s.mu.Unlock()
 					t.Fatalf("%s: the new view did not carry the data of the old one", c.Name)
 				}

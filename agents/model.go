@@ -24,15 +24,15 @@ type Row struct {
 
 // Model is everything the board painter needs.
 type Model struct {
-	Working, Active int       // "N of M agents working": Working = WORKING, Active = all not idle
-	Waiting         int       // needs_input agents, focused or not
-	Counts          [3]int    // index NeedsYou, Done, Working
-	Rows            []Row     // in draw order
-	Overlay         *Agent    // the needs_input agent to show, nil for none
-	MoreNeedYou     int       // the other agents in Counts[NeedsYou] when there is an overlay: the line matches the tile
-	Last            *Agent    // the agent with the newest known StateAt, nil when there is none
-	NextHold        time.Time // the earliest time a held agent passes Hold; zero when no agent waits for it
-	Page            int       // the board page to show, 0 for page 1; the painter wraps it round (see Page)
+	Active      int       // the M of "N of M agents working": all not idle. N is Counts[Working]
+	Waiting     int       // needs_input agents, focused or not
+	Counts      [3]int    // index NeedsYou, Done, Working
+	Rows        []Row     // in draw order
+	Overlay     *Agent    // the needs_input agent to show, nil for none
+	MoreNeedYou int       // the other agents in Counts[NeedsYou] when there is an overlay: the line matches the tile
+	Last        *Agent    // the agent with the newest known StateAt, nil when there is none
+	NextHold    time.Time // the earliest time a held agent passes Hold; zero when no agent waits for it
+	Page        int       // the board page to show, 0 for page 1; the painter wraps it round (see Page)
 
 	dup map[string]int // how many agents use each label
 }
@@ -219,7 +219,6 @@ func Build(list []Agent, now time.Time) Model {
 	if m.Overlay != nil {
 		m.MoreNeedYou = m.Counts[NeedsYou] - 1 // the same count as the tile, so the line changes only with the tile
 	}
-	m.Working = m.Counts[Working]
 	return m
 }
 

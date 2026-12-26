@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -62,10 +63,18 @@ func GHFailure(err error, out []byte) GHState {
 	return GHOffline
 }
 
-// GHPath gives the program to run for gh: the one on PATH, else one in a Homebrew folder. An app that Finder starts
-// on macOS can get a short PATH with no /opt/homebrew/bin. MyGo does not widen PATH. When gh is nowhere, it gives
-// "gh", and the run fails with [exec.ErrNotFound] (see [GHFailure]).
-func GHPath() string { return lookGH("/opt/homebrew/bin", "/usr/local/bin") }
+// GHPath gives the program to run for gh: the one on PATH, else one in a Homebrew folder (see brewDirs). When gh
+// is nowhere, it gives "gh", and the run fails with [exec.ErrNotFound] (see [GHFailure]).
+func GHPath() string { return lookGH(brewDirs(runtime.GOOS)...) }
+
+// brewDirs gives the Homebrew folders of goos. An app that Finder starts on macOS can get a short PATH with no
+// /opt/homebrew/bin, and MyGo does not widen PATH. Windows gets none: there these paths are under the current drive.
+func brewDirs(goos string) []string {
+	if goos == "darwin" || goos == "linux" {
+		return []string{"/opt/homebrew/bin", "/usr/local/bin"}
+	}
+	return nil
+}
 
 // lookGH is [GHPath] with the fallback folders as arguments, for the test.
 func lookGH(dirs ...string) string {

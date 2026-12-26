@@ -49,8 +49,22 @@ func TestStateWord(t *testing.T) {
 		{Agent{State: "a-new-state"}, "unknown"},
 	}
 	for _, c := range cases {
-		if got := StateWord(c.a, time.UTC); got != c.want {
+		if got := StateWord(c.a, time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)); got != c.want {
 			t.Errorf("StateWord(%+v) = %q, want %q", c.a, got, c.want)
+		}
+	}
+}
+
+// A reset on another date of the paint zone shows its day, so it does not read as today.
+func TestStateWordOtherDay(t *testing.T) {
+	now := time.Date(2026, 12, 7, 23, 0, 0, 0, time.FixedZone("", 2*3600))
+	for resets, want := range map[string]string{
+		"2026-12-07T21:30:00Z": "limit until 23:30",
+		"2026-12-07T22:30:00Z": "limit until Tue 00:30", // the same date in UTC
+		"2026-12-10T08:00:00Z": "limit until Thu 10:00",
+	} {
+		if got := StateWord(Agent{State: "limit_reached", LimitResets: resets}, now); got != want {
+			t.Errorf("%s: %q, want %q", resets, got, want)
 		}
 	}
 }

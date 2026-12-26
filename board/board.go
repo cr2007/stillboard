@@ -150,7 +150,7 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	// Step 4: the state. On a narrow board only a limit row shows it, at the right end.
 	state := r.State
 	if state == "" {
-		state = agents.StateWord(r.Agent, now.Location())
+		state = agents.StateWord(r.Agent, now)
 	}
 	switch {
 	case !narrow:
@@ -208,7 +208,7 @@ func ageText(a agents.Agent, now time.Time) string {
 	return Coarse(now.Sub(time.Unix(0, a.StateAt)))
 }
 
-// stateText fits s in w px. When it does not fit, a trailing " (...)" goes first, then "limit " before "until".
+// stateText fits s in w px. When it does not fit, a trailing " (...)" goes first, then "limit ", then "until ".
 func stateText(st screen.Style, s string, w int) string {
 	if textWidth(st, s) > w && strings.HasSuffix(s, ")") {
 		if i := strings.LastIndex(s, " ("); i > 0 {
@@ -216,7 +216,7 @@ func stateText(st screen.Style, s string, w int) string {
 		}
 	}
 	if rest, ok := strings.CutPrefix(s, "limit until "); ok && textWidth(st, s) > w {
-		s = "until " + rest
+		return firstFit(st, w, "until "+rest, rest)
 	}
 	return Fit(st, s, w)
 }
@@ -237,7 +237,7 @@ func topLine(m agents.Model, w int) string {
 		if m.Active == 1 {
 			noun = "agent"
 		}
-		n := fmt.Sprintf("%d of %d", m.Working, m.Active)
+		n := fmt.Sprintf("%d of %d", m.Counts[agents.Working], m.Active)
 		lines = []string{n + " " + noun + " working", n + " working", n}
 	}
 	for _, s := range lines[:len(lines)-1] {
@@ -376,7 +376,7 @@ func compactLine(m agents.Model, w int) string {
 		if n == 1 {
 			verb = "needs"
 		}
-		lines = append(lines, fmt.Sprintf("%d %s you, %d of %d working", n, verb, m.Working, m.Active), fmt.Sprintf("%d %s you", n, verb))
+		lines = append(lines, fmt.Sprintf("%d %s you, %d of %d working", n, verb, m.Counts[agents.Working], m.Active), fmt.Sprintf("%d %s you", n, verb))
 	}
 	return firstFit(titleBarText, w, append(lines, topLine(m, w))...)
 }

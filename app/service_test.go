@@ -520,3 +520,20 @@ func TestPublishInOrder(t *testing.T) {
 		t.Errorf("the window got %q; the last must be the newest", got)
 	}
 }
+
+// The preview shows the board page that the loop has on the display.
+func TestPreviewPage(t *testing.T) {
+	list := func(context.Context) ([]agents.Agent, error) {
+		var as []agents.Agent
+		for i := range 14 {
+			as = append(as, agents.Agent{Window: fmt.Sprint("w", i), Name: fmt.Sprint("w", i), State: "idle"})
+		}
+		return as, nil
+	}
+	s := newService(filepath.Join(t.TempDir(), "config.json"), list, display.DefaultSize)
+	first := s.Preview(false)
+	s.update(loop.Status{View: "agents", Page: 1, Size: display.DefaultSize, BatteryPct: -1})
+	if s.Preview(false).PNG == first.PNG {
+		t.Error("the preview shows page 1, the display shows page 2")
+	}
+}

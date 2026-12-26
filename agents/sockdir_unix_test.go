@@ -3,6 +3,7 @@
 package agents
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -64,5 +65,16 @@ func TestSocketPathRunUser(t *testing.T) {
 	}
 	if got := socketPath("linux", getenv); got != tmp {
 		t.Errorf("open /run/user: got %q", got)
+	}
+}
+
+// A missing folder is refused. If it passed, another account could make it after the check and before the connect.
+func TestPrivateDirMissing(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "none")
+	if err := privateDir(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing folder: %v", err)
+	}
+	if _, err := dial(t.Context(), filepath.Join(dir, "tuios.sock")); err == nil || !strings.Contains(err.Error(), "tuios is not running") {
+		t.Errorf("dial: %v", err)
 	}
 }

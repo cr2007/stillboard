@@ -108,6 +108,10 @@ func NewLink(dir, lockPath string) *Link {
 // would go with no encryption, and another device can answer so with the address of the display.
 var errUnclaimed = errors.New(`the display says it is not claimed, but it has a key file: run "opendisplay claim", or delete its key file`)
 
+// errNoKey refuses the first display of a run when it has no key file and another display has one. The text has no
+// address, unlike the error of [opendisplay.CheckNamed].
+var errNoKey = errors.New("a display with no key file answered, but another display has one; wake your display")
+
 // refused gives the error of a failed open: err, or [errUnclaimed] in its place. The library closed the link.
 func refused(err error) error {
 	if errors.Is(err, opendisplay.ErrUnclaimed) {
@@ -387,11 +391,10 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if err != nil {
 		return ble.Redact(err, found) // scrub does not know this display
 	}
-	if found.Address != "" { // only now: a display that refuses us can be the display of another person
-		l.addr = found.Address
-	}
-	if found.Name != "" {
-		l.name = found.Name
+	// ble.Open skips this rule for an empty target; a target that is not the address applies it
+	if pin == "" && found.Address != "" && opendisplay.CheckNamed("first connect", found.Address) != nil {
+		_ = dev.Close()
+		return errNoKey
 	}
 	l.hear()
 	// Step 3: read the advert of the connect for the reboot flag and the battery.
@@ -403,7 +406,15 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	// Step 4: read the device config and set the upload options from it. Config also sets the session timeout.
 	cfg, err := dev.Config()
 	if err != nil {
-		return err
+		return ble.Redact(err, found) // scrub does not know this display
+	}
+	// only now: a display that refuses us can be the display of another person, and with no key the config read is the
+	// first call that it can refuse
+	if found.Address != "" {
+		l.addr = found.Address
+	}
+	if found.Name != "" {
+		l.name = found.Name
 	}
 	caps, err := cfg.Capabilities()
 	if err != nil {

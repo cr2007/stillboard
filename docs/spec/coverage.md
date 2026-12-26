@@ -44,7 +44,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Device lock folder fails | Link.connect | TestLockFolderFails | none | test |
 | Another display answers | Link.connect | TestOtherDisplayClosed, TestReconnectKeepsTheDisplay | none | test |
 | Display says unclaimed but a key file exists | display.refused | TestRefused | none | test |
-| Failed connect pins an address | Link.connect | TestNoPinOnFailedConnect | none | test |
+| Failed connect pins an address (open or config read) | Link.connect | TestNoPinOnFailedConnect | none | test |
+| First connect finds a display with no key file while other keys exist | Link.connect | TestFirstConnectKeyRule | none | test |
 | Device config bad or has no display | Link.connect | TestConfigErrorFreesLock | none | test |
 | Reported size out of range | Link.connect, Size.valid | TestSizeBad, FuzzLoadSize | none | test |
 | Display size changes (ErrSize, resend) | loop.resend | TestSizeChange, TestSizeChanged, TestSizeChangedHeld | Loop SizeOK, SizeKnown | both |
@@ -121,7 +122,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Error reply, bad JSON, line over 4 MiB, no agents field | agents.call, agents.readLine, agents.List | TestListRefuses, TestWatchBadReply | none | test |
 | Event stream ends, resume, gap, refused resume | agents.Watch, agents.Triggers | TestWatchResume, TestWatchGap, TestWatchRefused, TestTriggers | none | test |
 | Cancel during dial or read | agents.Watch | TestWatchCancel, TestWatchCancelDuringDial | none | test |
-| Shared or foreign socket folder | agents.privateDir | TestDialRefusesSharedFolder, TestDialFolderProp | none | test |
+| Shared, foreign or missing socket folder | agents.privateDir | TestDialRefusesSharedFolder, TestDialFolderProp, TestPrivateDirMissing | none | test |
 | Socket path from a bad TUIOS_SERVER | agents.socketPath, agents.validServer | TestSocketPath, TestValidServerEdges | none | test |
 | Root cycle or orphan child | agents.Build, agents.rootOf | TestOrphanChildIsTopLevel, TestBuildLongChain, FuzzBuild, TestBuildProp | none | test |
 | Unknown state or unknown start time | agents.WordOf, agents.Build | TestUnknownState, TestUnknownTime, TestChirpUnknownStart | none | test |
@@ -141,6 +142,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
 | gh missing, no login, rate limit, offline | views.GHFailure | TestGHFailure, TestFailureStates | none | test |
+| gh found in a folder that another user can write (Windows drive root) | views.GHPath | TestBrewDirs | none | test |
 | gh hangs | views.RunGH | TestRunGHHang | none | test |
 | View fetch hangs past fetchWait (2 min) | views run.loop | none | none | gap |
 | Rate reset time far in the future | views.ResetBy | TestResetBy | none | test |
@@ -148,11 +150,12 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | First fetch fails | View.Bar (contrib, repos) | TestFirstFetchFails | none | test |
 | No data yet for the view | loop.pass | TestDataViewWaitsForFetch, TestOverlayBeforeFirstFetch, TestSendNowViewNotReady | none | test |
 | Fetch loop spins | views run.loop | TestRunNoSpin, TestScheduleProp | none | test |
-| Config edit restarts a fetch or loses data | Set.Sync, View.Carry | TestSyncStopsAndRemakes, TestSyncProp, TestEditFetchesOnlyNewSymbols, TestRemadeViewDoesNotHoldFrames | none | test |
+| Config edit restarts a fetch or loses data | Set.Sync, View.Carry | TestSyncStopsAndRemakes, TestSyncProp, TestEditFetchesOnlyNewSymbols, TestRemadeViewDoesNotHoldFrames, TestRemakeWaitsForOldFetch, TestEditKeepsRetry | none | test |
 | Restart, Sync and View race between goroutines | views.Set | TestRestart, TestRunStopsWithContext (CI runs go test -race) | none | test |
 | Stock key missing, wrong, wide mode, too long | stocks.LoadKey | TestKeyMissingAndWrong, TestWideMode, TestLoadKeyModes, TestLoadKeyLimit | none | test |
 | Alpha Vantage rate, day or premium limit | stocks.limitKind | TestRateLimitKeepsData, TestLimitKinds, TestBurstLimitRetriesSoon, TestRequestGap, FuzzStockParse | none | test |
 | Offline, HTTP error, bad body | View.get, stocks.parse | TestOfflineKeepsDataAndHidesKey, TestServerErrorIsOffline, TestBadBodyIsFailure | none | test |
+| Price source redirects the request that holds the key | stocks client CheckRedirect | TestRedirectKeepsKeyHome | none | test |
 | Unknown symbol, other symbol, bad close | stocks.parse | TestUnknownTicker, TestOtherSymbolRefused, TestParseRefusesBadCloses, FuzzStockPrice | none | test |
 | Cancel cuts off a fetch | View.Fetch | TestCancelKeepsFetchedAnswers, TestCancelAfterLastAnswer | none | test |
 | Bad or large stocks cache file | View.load | TestLoadLimits, TestCacheKeepsDataOverRestart | none | test |
@@ -245,7 +248,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Power loss or suspend: the panel keeps an old frame | no code | none | none | gap |
 | Loop ends with an error | Service.fail | TestRunCases loopdead | none | test |
 | Quit before the window is ready, or session end | app.Run OnBeforeQuit | none | none | gap |
-| Log file does not open, or is too large | watchdog.OpenLog | TestOpenLogStartsAgainWhenBig (not the open failure) | none | test |
+| Log file does not open, or is too large | watchdog.OpenLog | TestOpenLogStartsAgainWhenBig, TestOpenLogStartsAgainWhileOpen (not the open failure) | none | test |
 
 ## Packaging and platform
 

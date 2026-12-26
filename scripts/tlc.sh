@@ -3,28 +3,15 @@
 # gives the result that it must have: "\* expect: ok" or "\* expect: violated PROPERTY". A model of a known
 # fault must keep its counterexample until the fault is fixed, so a change in either way fails.
 # NAME.faults lists faults for NAME.tla and the rule that must catch each one: a rule that catches nothing fails too.
-# It downloads the pinned tla2tools.jar once and checks its SHA-256. It needs java 11 or later.
+# tlc-jar.sh downloads the pinned tla2tools.jar once and checks its SHA-256. It needs java 11 or later.
 # Usage: scripts/tlc.sh [CFG...]. TLA_DIR sets the folder of the jar (default ~/.local/share/tla).
 # TLC_SHARD=I/N runs only shard I of N.
 set -eu
 
-# 1.7.4 is the newest stable release. The 1.8.0 pre-release jar is built again in place, so its hash moves.
-ver=1.7.4
-sum=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
-dir=${TLA_DIR:-$HOME/.local/share/tla}
-jar=$dir/tla2tools.jar
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 # Step 1: get the jar and check its hash.
-if [ ! -f "$jar" ]; then
-	mkdir -p "$dir"
-	curl -fsSL -o "$jar.part" "https://github.com/tlaplus/tlaplus/releases/download/v$ver/tla2tools.jar"
-	mv "$jar.part" "$jar"
-fi
-if ! echo "$sum  $jar" | sha256sum -c --quiet -; then
-	echo "tlc.sh: $jar does not have the pinned SHA-256; delete it and run again" >&2
-	exit 1
-fi
+. "$root/scripts/tlc-jar.sh"
 
 # Step 2: with no config given, take every config, and make one for each fault: a copy of the module with the fault,
 # the constants of the first NAME_CASE.cfg that expects ok, and the one rule that must break.

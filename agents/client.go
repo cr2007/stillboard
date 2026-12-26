@@ -187,13 +187,17 @@ func dial(ctx context.Context, path string) (net.Conn, error) {
 	if path == "" {
 		return nil, errors.New("no tuios socket path: set TUIOS_SOCKET, LOCALAPPDATA or USERPROFILE, or fix TUIOS_SERVER")
 	}
-	if err := privateDir(filepath.Dir(path)); err != nil {
+	// notRunning is the error for a socket or a socket folder that is not there.
+	notRunning := func(err error) error { return fmt.Errorf("tuios is not running at %s: %w", path, err) }
+	if err := privateDir(filepath.Dir(path)); errors.Is(err, os.ErrNotExist) {
+		return nil, notRunning(err)
+	} else if err != nil {
 		return nil, fmt.Errorf("tuios socket folder %s: %w", filepath.Dir(path), err)
 	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "unix", path)
 	if err != nil {
-		return nil, fmt.Errorf("tuios is not running at %s: %w", path, err)
+		return nil, notRunning(err)
 	}
 	return conn, nil
 }

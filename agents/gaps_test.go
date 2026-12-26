@@ -26,8 +26,8 @@ func TestBuildTies(t *testing.T) {
 	})
 	t.Run("Waiting counts needs_input", func(t *testing.T) {
 		m := Build([]Agent{ag("1", "a", "needs_input", time.Minute)}, now)
-		if m.Waiting != 1 || m.Working != 0 {
-			t.Fatalf("waiting %d working %d, want 1, 0", m.Waiting, m.Working)
+		if m.Waiting != 1 || m.Counts[Working] != 0 {
+			t.Fatalf("waiting %d working %d, want 1, 0", m.Waiting, m.Counts[Working])
 		}
 	})
 	t.Run("Overlay and Last ties go to the first agent", func(t *testing.T) {

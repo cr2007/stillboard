@@ -61,13 +61,13 @@ func TestTopLine(t *testing.T) {
 		want string
 	}{
 		{agents.Model{}, 800, "No agents working"},
-		{agents.Model{Working: 5, Active: 11}, 800, "5 of 11 agents working"},
-		{agents.Model{Working: 5, Active: 11}, 108, "5 of 11"},
+		{agents.Model{Counts: [3]int{agents.Working: 5}, Active: 11}, 800, "5 of 11 agents working"},
+		{agents.Model{Counts: [3]int{agents.Working: 5}, Active: 11}, 108, "5 of 11"},
 		{agents.Model{}, 108, "No agents"},
-		{agents.Model{Working: 0, Active: 1}, 800, "0 of 1 agent working"},
+		{agents.Model{Active: 1}, 800, "0 of 1 agent working"},
 	} {
 		if got := topLine(tc.m, tc.w); got != tc.want {
-			t.Errorf("%d of %d in %d px: %q, want %q", tc.m.Working, tc.m.Active, tc.w, got, tc.want)
+			t.Errorf("%d of %d in %d px: %q, want %q", tc.m.Counts[agents.Working], tc.m.Active, tc.w, got, tc.want)
 		}
 	}
 }
@@ -185,6 +185,13 @@ func TestStateText(t *testing.T) {
 		if got := stateText(st, s, tc.w); textWidth(st, got) > tc.w || tc.want != "" && got != tc.want {
 			t.Errorf("%d px: %q, want %q", tc.w, got, tc.want)
 		}
+	}
+}
+
+// A reset on another day keeps its day and time: in the narrow column of a 400x300 board, "until" goes too.
+func TestStateTextDay(t *testing.T) {
+	if got := stateText(titleBase, "limit until Wed 23:58", 152); got != "Wed 23:58" {
+		t.Errorf("%q, want %q", got, "Wed 23:58")
 	}
 }
 
@@ -571,7 +578,7 @@ func TestNarrowLimitRow(t *testing.T) {
 			Paint(c, m, now)
 			right -= screen.Gap
 		}
-		s := agents.StateWord(a, now.Location())
+		s := agents.StateWord(a, now)
 		x := right - textWidth(tc.st, s)
 		found := false
 		for y := 0; y+tc.st.LineHeight <= tc.h && !found; y++ {

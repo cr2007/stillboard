@@ -35,6 +35,7 @@ func (a addrDev) Update(p *image.Paletted, f opendisplay.Frame, s *imaging.Parti
 }
 
 func TestLinkProp(t *testing.T) {
+	linkHome(t)
 	cfg := linkConfig(t, 800, 480)
 	addrs := []string{"AA:BB:CC:DD:EE:FF", "11:22:33:44:55:66"}
 	rapid.Check(t, func(rt *rapid.T) {

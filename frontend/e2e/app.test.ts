@@ -63,6 +63,8 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   const tree = await page.locator("body").ariaSnapshot();
   for (const line of ["- banner:", '- heading "stillboard" [level=1]', "- main:", '- region "Settings":', '- switch "Hide secrets in commands"', '- heading "On the display" [level=2]'])
     expect(tree).toContain(line);
+  // one setting has one name: the fact in the rail is the legend in the Display pane
+  expect(await page.locator(".facts dt").nth(2).textContent()).toBe(await page.locator("#s-display legend").first().textContent());
   // the preview comes before the settings: the window opens to check the state and the last frame
   expect(tree.indexOf('- heading "On the display" [level=2]')).toBeLessThan(tree.indexOf('- region "Settings":'));
   expect(await page.getByRole("spinbutton", { name: "Pushed in the last", description: /days/ }).count()).toBe(1);
@@ -803,6 +805,9 @@ test("find a setting: the bar filters by words and keywords, and the tabs show o
   // Step 2: a bare number names no setting; the words find the wait.
   await find.fill("rest 2 minutes");
   expect(await page.getByLabel("Wait between updates", { exact: true }).isVisible()).toBe(true);
+  // the rail and the pane give one setting one name: "mode" finds Connection
+  await find.fill("mode");
+  expect(await page.getByRole("group", { name: "Connection" }).isVisible()).toBe(true);
   // Step 3: no match says so in a status line; Escape shows the selected pane again.
   await find.fill("zzz");
   await page.getByText('No setting matches "zzz". Press Escape to see all.').waitFor();

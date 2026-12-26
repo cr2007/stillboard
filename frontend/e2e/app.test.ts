@@ -147,6 +147,21 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   expect(all.filter((s) => s < 0.02 || s > 0.85)).toEqual([]);
   expect(Math.max(...all)).toBeGreaterThan(0.4);
   await flash.ctx.close();
+
+  // Step 7: the bar of a connecting link runs for 5 s at most, then rests where reduced motion puts it (WCAG 2.2.2).
+  const sweep = await open(browser, site.url, "nobar&data=small");
+  const rest = () => sweep.page.evaluate(() => getComputedStyle(document.querySelector(".state")!, "::before").transform);
+  const end = await sweep.page.evaluate(() => {
+    const a = document.getAnimations().find((x) => (x as CSSAnimation).animationName === "sweep")!;
+    const t = a.effect!.getComputedTiming().endTime;
+    if (Number(t) <= 5000) a.finish();
+    return t;
+  });
+  expect(end).toBeLessThanOrEqual(5000);
+  const ran = await rest();
+  await sweep.page.emulateMedia({ reducedMotion: "reduce" });
+  expect(ran).toBe(await rest());
+  await sweep.ctx.close();
 });
 
 // The loop reads a press only between passes, so a press waits up to 100 s before the window calls it lost.

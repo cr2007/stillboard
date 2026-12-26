@@ -3,6 +3,7 @@ package board
 import (
 	"fmt"
 	"image"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,15 +26,8 @@ func Paint(c *screen.Canvas, m agents.Model, now time.Time) int {
 		top = lay.Min.Y + ts.LineHeight + 16
 	}
 	// Step 2: the count tiles, when they and 3 rows fit.
-	if tiles := image.Rect(lay.Min.X, lay.Min.Y+52, lay.Max.X, lay.Min.Y+110); tiles.Max.Y+16+3*36 <= lay.Max.Y { // else the tiles go first: the rows matter more
-		cols := screen.Columns(tiles, 3, screen.GapMedium)
-		if tilesFit(cols[0].Dx(), m.Counts) { // else the rows alone: their icons give the states
-			labels := cols[0].Dx() >= 44+screen.LabelBase.Width("NEEDS YOU")+10+12+screen.ValueSmall.Width(fmt.Sprint(maxCount(m.Counts)))
-			for i, r := range cols {
-				tile(c, r, agents.Word(i), m.Counts[i], labels)
-			}
-			top = tiles.Max.Y + 16
-		}
+	if bottom, shown := paintTiles(c, lay, m.Counts); shown {
+		top = bottom
 	}
 
 	// Step 3: the rows of this page, and "N more agents" in the last slot.
@@ -72,13 +66,24 @@ func moreText(st screen.Style, more, w int) string {
 	return firstFit(st, w, s, fmt.Sprintf("%d more", more))
 }
 
-// tilesFit reports whether a tile w px wide holds its icon and each count.
-func tilesFit(w int, counts [3]int) bool {
-	return 12+24+6+screen.ValueSmall.Width(fmt.Sprint(maxCount(counts)))+12 <= w
+// paintTiles paints the three count tiles under the top line of lay and gives the top of the rows under them. It
+// paints nothing when 3 rows do not fit under the tiles, or when a tile cannot hold its icon and count.
+func paintTiles(c *screen.Canvas, lay image.Rectangle, counts [3]int) (bottom int, shown bool) {
+	tiles := image.Rect(lay.Min.X, lay.Min.Y+52, lay.Max.X, lay.Min.Y+110)
+	if tiles.Max.Y+16+3*regular.pitch > lay.Max.Y { // the rows matter more
+		return 0, false
+	}
+	cols := screen.Columns(tiles, 3, screen.GapMedium)
+	w, countW := cols[0].Dx(), screen.ValueSmall.Width(fmt.Sprint(slices.Max(counts[:])))
+	if 12+24+6+countW+12 > w { // the rows alone: their icons give the states
+		return 0, false
+	}
+	labelsFit := w >= 44+screen.LabelBase.Width("NEEDS YOU")+10+12+countW
+	for i, r := range cols {
+		tile(c, r, agents.Word(i), counts[i], labelsFit)
+	}
+	return tiles.Max.Y + 16, true
 }
-
-// maxCount is the largest of the three tile counts.
-func maxCount(counts [3]int) int { return max(counts[0], counts[1], counts[2]) }
 
 // tile paints one count tile. With labels false no tile shows its word, so the three tiles stay alike.
 func tile(c *screen.Canvas, r image.Rectangle, w agents.Word, count int, labels bool) {

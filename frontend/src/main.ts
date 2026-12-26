@@ -81,7 +81,8 @@ let alertText = ""; // the message in the alert, without the detail
 
 /**
  * alertBox shows the call error or the link error, with Details for an error text or a cut call error, and Try again
- * for a link error. A try of the loop keeps the alert as it is: no new announcement, Details stays open.
+ * for a link error. The live alert is the text alone. A try of the loop hides and shows Try again, which is outside it,
+ * and keeps the text, so a screen reader says nothing new and Details stays open.
  */
 function alertBox() {
   // the ResizeObserver can call this before the first status; onStatus calls it again

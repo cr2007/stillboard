@@ -1011,8 +1011,8 @@ test("find a setting: the bar filters by words and keywords, and the tabs show o
 test("the alert: a display that is not found locks Send now, and a keyboard Try again keeps the focus", async () => {
   const { ctx, page } = await open(browser, site.url, "nobar&link=not_found");
   // Step 1: the alert shows the plain message; Details shows the error text, and Less hides it again.
-  const alert = page.getByRole("alert").filter({ hasText: "The display does not answer." });
-  await alert.waitFor();
+  await page.getByRole("alert").filter({ hasText: "The display does not answer." }).waitFor();
+  const alert = page.locator("#alert"); // the box: the message, which is the live alert, and its buttons
   // at 1280 px the alert sits in the narrow rail: the message shows whole, with its remedy
   const text = page.locator("#alert-text");
   expect(await text.evaluate((e) => [e.scrollHeight <= e.clientHeight, e.textContent!.includes("charged")])).toEqual([true, true]);
@@ -1055,22 +1055,34 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
   expect(await page.getByRole("button", { name: "Full refresh", description: "Send now and Full refresh wait for the display." }).count()).toBe(1);
   expect(await page.locator("#chirp").isEnabled()).toBe(true); // in the Alerts pane, which is hidden
-  // Step 3: a try of the loop keeps the alert: it does not hide, so a screen reader does not hear it again, and
-  // Details stays open. Only Try again hides, and the state is no live region.
+  // Step 3: a try of the loop says nothing: a screen reader reads an alert whole when anything in it changes, or when
+  // it shows again. Details stays open, only Try again hides, and the state is no live region.
   await details.click();
   await page.evaluate(() => {
-    const w = window as unknown as { hides: number }, box = document.querySelector<HTMLElement>("#alert")!;
-    w.hides = 0;
-    new MutationObserver(() => box.hidden && w.hides++).observe(box, { attributes: true, attributeFilter: ["hidden"] });
+    const w = window as unknown as { heard: string[] };
+    w.heard = [];
+    new MutationObserver((rs) => {
+      for (const r of rs) {
+        const el = r.target.nodeType === Node.TEXT_NODE ? r.target.parentElement! : (r.target as HTMLElement);
+        const same = r.type === "attributes" && (r.oldValue !== null) === el.hidden; // hidden was set to what it was
+        const live = !!el.closest('[role="alert"]') || (r.type === "attributes" && !!el.querySelector('[role="alert"]'));
+        if (live && !same) w.heard.push(`${r.type} ${el.id}`);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"], attributeOldValue: true });
   });
+  const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
   await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "connecting" }));
   await eventually(async () => expect(await retry.isHidden()).toBe(true));
   await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "not_found" }));
   await retry.waitFor();
-  expect(await page.evaluate(() => (window as unknown as { hides: number }).hides)).toBe(0);
+  expect(await heard()).toEqual([]);
   expect(await less.getAttribute("aria-expanded")).toBe("true");
   expect(await page.locator("#st-conn").getAttribute("aria-live")).toBeNull();
   expect(await axe(page)).toEqual([]);
+  // a new message is said once, so the count above can see one
+  await page.evaluate(() => (window as unknown as Fake).fake.set({ Error: "The Bluetooth link broke." }));
+  await page.getByRole("alert").filter({ hasText: "The Bluetooth link broke." }).waitFor();
+  expect(await heard()).toEqual(["childList alert-text"]);
   // Step 4: Try again keeps the focus on the page; the display that comes back is said once, with the send.
   await retry.focus();
   await page.keyboard.press("Enter");

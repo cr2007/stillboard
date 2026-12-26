@@ -210,6 +210,7 @@ test("send now: the button is busy until the result, and a press that the loop n
   await pane(quit.page, "App");
   // the help is under Quit and says what Quit does to the display
   expect(await quit.page.getByRole("button", { name: "Quit", description: /stillboard stopped/ }).count()).toBe(1);
+  expect(await quit.page.getByRole("button", { name: "Quit", description: /if the display answers/ }).count()).toBe(1); // a sleeping or lost display gets no stop frame
   const qb = (await q.boundingBox())!;
   expect((await quit.page.locator("#quit-help").boundingBox())!.y).toBeGreaterThanOrEqual(qb.y + qb.height);
   await q.click();
@@ -225,6 +226,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   const display = await pane(page, "Display");
   // the help says what each choice costs, and what 0 does
   expect(await display.getByRole("group", { name: "Connection", description: /stays awake/ }).count()).toBe(1);
+  expect(await display.getByRole("group", { name: "Connection", description: /battery/ }).count()).toBe(1); // the cost of held
   expect(await display.getByRole("spinbutton", { name: "Full refresh after", description: /0 sets no limit/ }).count()).toBe(1);
   // Step 1: a radio saves and the rail shows the new mode. The radio input lies over its label: force skips that check.
   const height = () => display.evaluate((e) => e.getBoundingClientRect().height);
@@ -496,7 +498,8 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   expect(await list.getByRole("listitem").count()).toBe(5);
   // the list says what a tick and the order do; a row is box, icon and name, then its state or Show, then its grip
   const rowTree = await page.locator("#view-list").ariaSnapshot();
-  expect(rowTree.split("\n")[0]).toBe('- list "Next view and Previous view go through the views that are on, in this order.":');
+  expect(rowTree.split("\n")[0]).toBe('- list "The display buttons, and Next view and Previous view in the tray menu, go through the views that are on, in this order.":');
+  expect(await page.getByRole("list", { name: /tray menu/ }).count()).toBe(1); // says where Next view is
   const [tick, state, move] = ['checkbox "Agents"', "On the display", 'button "Move Agents"'].map((x) => rowTree.indexOf(x));
   expect(0 <= tick! && tick! < state! && state! < move!).toBe(true);
   const name = (await page.locator('[data-key="agents-on"] ~ span').boundingBox())!, grab = (await page.getByRole("button", { name: "Move Agents" }).boundingBox())!;
@@ -677,6 +680,7 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   // a locked Fetch now says why
   const why = stocks.getByRole("button", { name: "Fetch now", description: /Add a stock key to fetch/ });
   expect(await why.count()).toBe(1);
+  expect(await stocks.getByRole("button", { name: "Fetch now", description: /16:30 New York time/ }).count()).toBe(1); // when a US ticker comes
   await stocks.getByRole("button", { name: "Save key" }).click();
   await stocks.locator(".tag").getByText("Type the key first.").waitFor();
   await key.fill("demo-key");

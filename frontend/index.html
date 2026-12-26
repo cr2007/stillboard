@@ -119,7 +119,7 @@
     </div>
     <section class="group" id="s-views" role="tabpanel" aria-labelledby="t-views">
       <div class="group__head"><h2 class="sr" id="g-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</h2><span class="saved sr" aria-live="polite"></span></div>
-      <p class="field__label" id="views-label">Next view and Previous view go through the views that are on, in this order.</p>
+      <p class="field__label" id="views-label">The display buttons, and Next view and Previous view in the tray menu, go through the views that are on, in this order.</p>
       <ol class="views" id="view-list" aria-labelledby="views-label"></ol>
       <div class="field sub" id="agents-opts" data-keys="secrets show hide mask token password key commands privacy">
         <h3 class="sub__head">Agents</h3>
@@ -193,7 +193,7 @@
           <label><input type="radio" name="mode" value="per_update"><span>Per update</span></label>
           <label><input type="radio" name="mode" value="held"><span>Held link</span></label>
         </div>
-        <p class="field__help" id="mode-help">Per update connects for each frame. Held link keeps one link open: a frame goes out about 5 s sooner, but the display stays awake.</p>
+        <p class="field__help" id="mode-help">Per update connects for each frame. Held link keeps one link open: a frame goes out about 5 s sooner, but the display stays awake and uses more battery.</p>
       </fieldset>
       <div class="field">
         <label for="gap-s" data-keys="refresh gap rate interval rest pause between updates minutes seconds slow">Wait between updates</label>
@@ -233,7 +233,7 @@
         </div>
         <p class="field__help ticker-err" id="fetch-at-err" role="alert"></p>
         <p class="field__help" id="fetch-why"></p>
-        <p class="field__help" id="fetch-help">One request for each ticker. The free key allows 25 a day and gives one close a day. A US ticker asks only after a new New York close.</p>
+        <p class="field__help" id="fetch-help">Each fetch asks at most once for each ticker. The free key allows 25 requests a day and gives one closing price a day. A US ticker is fetched only after 16:30 New York time on a weekday.</p>
         <label for="stock-key" data-keys="api key alpha vantage token">Stock key</label>
         <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state"><span id="key-state">No key</span></div>
         <div class="apply">
@@ -260,7 +260,7 @@
       </fieldset>
       <div class="row">
         <button class="btn btn--small" type="button" id="quit" aria-describedby="quit-help"><svg class="ico" aria-hidden="true"><use href="#i-power"/></svg><span class="btn__label">Quit</span></button>
-        <p class="field__help" id="quit-help">The display then shows "stillboard stopped at HH:MM". Closing the window keeps stillboard in the tray.</p>
+        <p class="field__help" id="quit-help">Quit sends "stillboard stopped at" and the time to the display, if the display answers. Closing the window keeps stillboard in the tray.</p>
       </div>
       <div class="file">
         <span>Settings file</span>

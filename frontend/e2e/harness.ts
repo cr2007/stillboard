@@ -73,20 +73,13 @@ export async function eventually(check: () => unknown | Promise<unknown>, ms = 5
 
 /**
  * axe gives the WCAG 2.2 A and AA faults that axe-core finds on the page, one line each. The fake data bar is not part
- * of the page. axe reads a control that the sticky bar covers in this scroll as a small target, so it scans from the top.
- * A text in the middle of a fade has no fixed contrast, so the scan waits until a good result (1.8 s) and each fade end.
+ * of the page. A text in the middle of a fade has no fixed contrast, so the scan waits until a good result (1.8 s) and
+ * each fade end.
  */
 export async function axe(page: Page) {
   const still = () =>
-    !document.querySelector('.tag[data-on]:not([data-tone="error"])') &&
-    document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity);
+    !document.querySelector('.tag[data-on]:not([data-tone="error"])') && document.getAnimations().every((a) => a.playState !== "running");
   await page.waitForFunction(still, undefined, { polling: 100, timeout: 5000 });
-  const y = await page.evaluate(() => {
-    const at = scrollY;
-    scrollTo(0, 0);
-    return at;
-  });
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).exclude('nav[aria-label="Fake data"]').analyze();
-  await page.evaluate((at) => scrollTo(0, at), y);
   return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }

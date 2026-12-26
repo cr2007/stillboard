@@ -234,11 +234,6 @@ const service: Record<string, (...a: never[]) => unknown> = {
     action("volume", 2000, async () => ({ ConfigRev: String(rev) }));
   },
   "Service.BuiltViews": () => scene.built ?? VIEWS,
-  "Service.NextView": () => {
-    const on = cfg.views.filter((v) => v.on && (scene.built ?? VIEWS).includes(v.name)).map((v) => v.name);
-    const next = on[(on.indexOf(st.View) + 1) % on.length]!;
-    if (next !== st.View) action("full", 3400, async () => ({ Frame: await frame((shown ^= 1), "full", 4.8) }), { View: next });
-  },
   "Service.ShowView": (name: string) => {
     if (name !== st.View) action("full", 3400, async () => ({ Frame: await frame((shown ^= 1), "full", 4.8) }), { View: name });
   },

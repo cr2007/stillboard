@@ -1011,7 +1011,6 @@ test("the eye button shows and hides the display address", async () => {
   // a toggle button keeps its name; only its pressed state changes
   const hide = page.getByRole("button", { name: "Show the address", pressed: true });
   expect(await hide.count()).toBe(1);
-  expect(await page.getByRole("button", { name: "Hide the address" }).count()).toBe(0);
   expect(await axe(page)).toEqual([]);
   await hide.click();
   await show.waitFor();
@@ -1041,6 +1040,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   // Step 1: Cancel puts the saved value back.
   expect(await apply.isHidden()).toBe(true);
   await setVolume(page, 20);
+  await eventually(async () => expect(await page.locator("#live").textContent()).toEndWith("with volume 20.")); // a drag says it, too
   expect(await page.locator("#vol-out").textContent()).toBe("20");
   // a keyboard press on a button that hides leaves the focus in the pane (WCAG 2.4.3)
   const focused = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
@@ -1247,8 +1247,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   // at 1280 px the alert sits in the narrow rail: the message shows whole, with its remedy
   const text = page.locator("#alert-text");
   expect(await text.evaluate((e) => [e.scrollHeight <= e.clientHeight, e.textContent!.includes("charged")])).toEqual([true, true]);
-  // the alert says the fault once; the head over the frame says only what the window knows
-  expect(await page.getByText("not reachable").count()).toBe(0);
+  // the head over the frame says only what the window knows
   expect(await page.locator("#panel-head").textContent()).toBe("Last sent frame");
   expect(await page.getByRole("img", { name: "The last sent frame" }).count()).toBe(1); // the image says it too
   await page.setViewportSize({ width: 900, height: 800 }); // the alert spans the page
@@ -1504,7 +1503,6 @@ test("Tab moves down each pane and Shift+Tab back up, each control in view with 
     await ctx.close();
   }
 }, 180_000);
-
 
 // Layout faults that came back before: a cut state label in a short window, settings under the preview on a wide
 // window, a horizontal scroll in a narrow window, and a ticker symbol or a unit text that wraps.

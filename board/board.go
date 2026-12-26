@@ -116,14 +116,15 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	}
 	// Step 2: the columns, and the folder on a wide board.
 	label := labelOf(m, r.Agent, st)
+	wide := lay.Dx() >= 600
 	stateSt := st
 	folderX := lay.Min.X + lay.Dx()*42/100
 	stateX := lay.Min.X + lay.Dx()*74/100
 	nameEnd := folderX - 10
-	if lay.Dx() < 600 {
+	if !wide {
 		stateX = lay.Min.X + lay.Dx()*60/100
 		nameEnd = stateX - 10
-		stateSt = g.text // regular: TRMNL21 for every row; a compact row keeps its 16 px font
+		stateSt = g.text // a narrow board draws the state in the plain style, also for NEEDS YOU
 	} else if f := r.Agent.Folder(); f == "" {
 		nameEnd = stateX - 10 // no folder: the name takes its space
 	} else {
@@ -134,7 +135,8 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	nx := x0 + g.icon + g.gap
 	narrow := lay.Dx() < 320 // no room for a state column: the icon gives the state
 	stateEnd := lay.Max.X
-	if r.Agent.State != "limit_reached" { // a limit row shows the reset time in place of the age
+	limited := r.Agent.State == "limit_reached"
+	if !limited { // a limit row shows the reset time in place of the age
 		if age := ageText(r.Agent, now); age != "" {
 			ageX := lay.Max.X - textWidth(g.text, age)
 			if !narrow || ageX-g.gap-nx >= g.minName { // on a very narrow board the name comes first
@@ -151,12 +153,12 @@ func row(c *screen.Canvas, lay image.Rectangle, m agents.Model, r agents.Row, y 
 	if state == "" {
 		state = agents.StateWord(r.Agent, now)
 	}
+	// a tiny board: the name comes before a long reset time
+	nameFirst := limited && g.gap < 10 && textWidth(g.text, state) > lay.Dx()/3
 	switch {
 	case !narrow:
 		drawText(c, stateX, y, stateSt, stateWithNote(stateSt, stateText(stateSt, state, stateEnd-stateX), r.Note, stateEnd-stateX))
-	case r.Agent.State == "limit_reached" && g.gap < 10 && textWidth(g.text, state) > lay.Dx()/3:
-		nameEnd = stateEnd // a tiny board: the name comes before a long reset time
-	case r.Agent.State == "limit_reached":
+	case limited && !nameFirst:
 		s := stateText(g.text, state, lay.Dx()/2)
 		stateEnd = lay.Max.X - textWidth(g.text, s)
 		drawText(c, stateEnd, y, g.text, s)

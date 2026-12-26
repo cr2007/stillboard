@@ -341,6 +341,12 @@ test("a failed save: the control goes back, the error stays, and the next change
   await ro.page.locator('[data-key="stocks-on"] ~ span').click();
   await ro.page.getByRole("region", { name: "Views" }).locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
   await ro.ctx.close();
+  // the login switch goes back, too
+  const auto = await open(browser, site.url, "nobar&data=worst");
+  await auto.page.getByText("Start at login").click();
+  await eventually(async () => expect((await markOf(auto.page, "login")).text).toMatch(/^Not saved: .*permission denied$/));
+  expect(await auto.page.locator("#login").isChecked()).toBe(false);
+  await auto.ctx.close();
 
   // Step 2: a failed change and a fast second change: the field and the file hold the second value.
   const { ctx, page } = await open(browser, site.url);

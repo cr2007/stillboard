@@ -85,7 +85,7 @@ func TestPaintPropClears(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		m, clean := genModel(t), genCanvas(t)
 		dirty := screen.NewSize(clean.Bounds().Dx(), clean.Bounds().Dy(), false)
-		Shade(dirty, 0.5)
+		shade(dirty, 0.5)
 		mask, buttons := rapid.Bool().Draw(t, "mask"), rapid.Bool().Draw(t, "buttons")
 		Frame(clean, m, now, mask, buttons)
 		Frame(dirty, m, now, mask, buttons)
@@ -121,7 +121,7 @@ func TestOverlayPropInBox(t *testing.T) {
 			a.StateAt = now.Add(-time.Duration(rapid.IntRange(0, 6000).Draw(t, "min")) * time.Minute).UnixNano()
 		}
 		m := agents.Build(append(list, a), now)
-		Overlay(c, a, labelOf(m, a, bold21), rapid.IntRange(0, 120).Draw(t, "more"), now, rapid.Bool().Draw(t, "mask"), rapid.Bool().Draw(t, "buttons"))
+		overlayBox(c, a, labelOf(m, a, bold21), rapid.IntRange(0, 120).Draw(t, "more"), now, rapid.Bool().Draw(t, "mask"), rapid.Bool().Draw(t, "buttons"))
 		// the box is centred: ink that leaves it makes the margins differ
 		b, box := c.Bounds(), inkBox(c, c.Bounds())
 		l, r, top, bottom := box.Min.X-b.Min.X, b.Max.X-box.Max.X, box.Min.Y-b.Min.Y, b.Max.Y-box.Max.Y

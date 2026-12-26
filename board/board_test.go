@@ -638,7 +638,7 @@ func TestAgeKeepsNames(t *testing.T) {
 			if tc.w < 320 {
 				Paint(c, agents.Build([]agents.Agent{a}, now), now)
 			} else {
-				Overlay(c, a, "deploy check", 0, now, true, false)
+				overlayBox(c, a, "deploy check", 0, now, true, false)
 			}
 			return c
 		}

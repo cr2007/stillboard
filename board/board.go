@@ -206,7 +206,7 @@ func ageText(a agents.Agent, now time.Time) string {
 	if a.StateAt == 0 {
 		return ""
 	}
-	return Coarse(now.Sub(time.Unix(0, a.StateAt)))
+	return coarse(now.Sub(time.Unix(0, a.StateAt)))
 }
 
 // stateText fits s in w px. When it does not fit, a trailing " (...)" goes first, then "limit ", then "until ".

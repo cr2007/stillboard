@@ -17,8 +17,8 @@ func TestCoarse(t *testing.T) {
 		59*time.Minute + 59*time.Second: "59m", time.Hour: "1h", 150 * time.Minute: "2h", 26 * time.Hour: "26h",
 	}
 	for d, want := range cases {
-		if got := Coarse(d); got != want {
-			t.Errorf("Coarse(%v) = %q, want %q", d, got, want)
+		if got := coarse(d); got != want {
+			t.Errorf("coarse(%v) = %q, want %q", d, got, want)
 		}
 	}
 }
@@ -88,24 +88,24 @@ func TestFitCluster(t *testing.T) {
 
 func TestFitMiddle(t *testing.T) {
 	p := "/work/app/src/routes/settings/members/page.tsx"
-	got := FitMiddle(bold21, p, 200)
+	got := fitMiddle(bold21, p, 200)
 	if textWidth(bold21, got) > 200 || !strings.HasSuffix(got, "/page.tsx") || !strings.HasPrefix(got, "/w") || !strings.Contains(got, "...") {
-		t.Errorf("FitMiddle path = %q (width %d)", got, textWidth(bold21, got))
+		t.Errorf("fitMiddle path = %q (width %d)", got, textWidth(bold21, got))
 	}
-	if got := FitMiddle(bold21, "page.tsx", 200); got != "page.tsx" {
-		t.Errorf("FitMiddle short = %q", got)
+	if got := fitMiddle(bold21, "page.tsx", 200); got != "page.tsx" {
+		t.Errorf("fitMiddle short = %q", got)
 	}
-	if got := FitMiddle(bold21, p, 5); got != "" {
-		t.Errorf("FitMiddle tiny = %q, want empty", got)
+	if got := fitMiddle(bold21, p, 5); got != "" {
+		t.Errorf("fitMiddle tiny = %q, want empty", got)
 	}
 }
 
-// FitMiddle drops a space next to the dots, on both sides.
+// fitMiddle drops a space next to the dots, on both sides.
 func TestFitMiddleSpaces(t *testing.T) {
 	for _, s := range []string{"/work/app/src routes/settings/members dir/page.tsx", "a bcdefghijklmnopqrstuvwxyz0123456789"} {
 		for w := 20; w < textWidth(bold21, s); w++ {
-			if got := FitMiddle(bold21, s, w); strings.Contains(got, " ...") || strings.Contains(got, "... ") {
-				t.Fatalf("FitMiddle(%q, %d) = %q: space next to the dots", s, w, got)
+			if got := fitMiddle(bold21, s, w); strings.Contains(got, " ...") || strings.Contains(got, "... ") {
+				t.Fatalf("fitMiddle(%q, %d) = %q: space next to the dots", s, w, got)
 			}
 		}
 	}
@@ -114,20 +114,20 @@ func TestFitMiddleSpaces(t *testing.T) {
 func TestWrap2(t *testing.T) {
 	st := screen.ValueSmall
 	s := "Which database should I migrate first?"
-	l1, l2 := Wrap2(st, s, 400)
+	l1, l2 := wrap2(st, s, 400)
 	if l1+" "+l2 != s || textWidth(st, l1) > 400 || textWidth(st, l2) > 400 {
-		t.Errorf("Wrap2 two lines = %q, %q", l1, l2)
+		t.Errorf("wrap2 two lines = %q, %q", l1, l2)
 	}
-	if l1, l2 := Wrap2(st, "Continue?", 400); l1 != "Continue?" || l2 != "" {
-		t.Errorf("Wrap2 short = %q, %q", l1, l2)
+	if l1, l2 := wrap2(st, "Continue?", 400); l1 != "Continue?" || l2 != "" {
+		t.Errorf("wrap2 short = %q, %q", l1, l2)
 	}
 	long := strings.Repeat("word ", 40)
-	if l1, l2 := Wrap2(st, long, 400); !strings.HasPrefix(long, l1+" ") || !strings.HasSuffix(l2, "...") || textWidth(st, l2) > 400 {
-		t.Errorf("Wrap2 long = %q, %q", l1, l2)
+	if l1, l2 := wrap2(st, long, 400); !strings.HasPrefix(long, l1+" ") || !strings.HasSuffix(l2, "...") || textWidth(st, l2) > 400 {
+		t.Errorf("wrap2 long = %q, %q", l1, l2)
 	}
 	one := strings.Repeat("x", 80)
-	if l1, l2 := Wrap2(st, one, 400); !strings.HasPrefix(one, l1) || l1 == "" || textWidth(st, l1) > 400 || !strings.HasSuffix(l2, "...") {
-		t.Errorf("Wrap2 one word = %q, %q", l1, l2)
+	if l1, l2 := wrap2(st, one, 400); !strings.HasPrefix(one, l1) || l1 == "" || textWidth(st, l1) > 400 || !strings.HasSuffix(l2, "...") {
+		t.Errorf("wrap2 one word = %q, %q", l1, l2)
 	}
 }
 
@@ -202,7 +202,7 @@ func FuzzFitMiddle(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string, w int) {
 		w = (w%601 + 601) % 601
-		fitOK(t, "FitMiddle", s, FitMiddle(screen.LabelBase, s, w), w)
+		fitOK(t, "fitMiddle", s, fitMiddle(screen.LabelBase, s, w), w)
 	})
 }
 

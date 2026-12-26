@@ -147,8 +147,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| Hostile text (emoji, Arabic, long, controls) | board.Fit, board.Wrap2, board.shape | FuzzFit, FuzzShape, FuzzWrap2, TestLabelProp, FuzzParseMessage | none | test |
-| Cut text loses its start or end | board.Fit, board.FitMiddle | FuzzFitCut | none | test |
+| Hostile text (emoji, Arabic, long, controls) | board.Fit, board.wrap2, board.shape | FuzzFit, FuzzShape, FuzzWrap2, TestLabelProp, FuzzParseMessage | none | test |
+| Cut text loses its start or end | board.Fit, board.fitMiddle | FuzzFitCut | none | test |
 | Part out of its box on some panel size | board.Paint, board.PaintOverlay | TestPaintPropClears, TestPaintPropMargin, TestOverlayPropInBox | none | test |
 
 ## Views and fetches

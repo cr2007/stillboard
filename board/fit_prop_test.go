@@ -8,7 +8,7 @@ import (
 )
 
 // Class: text that does not fit its box (see docs/bug-classes.md).
-// Rule: a cut text keeps a start (Fit) or a start and an end (FitMiddle) of the input, with no space cluster next
+// Rule: a cut text keeps a start (Fit) or a start and an end (fitMiddle) of the input, with no space cluster next
 // to the "...", and it fits in w px.
 
 // spaceEdge reports whether the cluster at the end (end true) or the start of s is only white space.
@@ -47,7 +47,7 @@ func FuzzFitCut(f *testing.F) {
 	st := screen.LabelBase
 	f.Add("ab    cdefgh", textWidth(st, "ab    ...")) // 535c81e: Fit gave "ab ..."
 	f.Add("    cdefgh", textWidth(st, "    ..."))
-	for w := 40; w < 300; w += 7 { // c647d6b: FitMiddle gave a space next to the dots
+	for w := 40; w < 300; w += 7 { // c647d6b: fitMiddle gave a space next to the dots
 		f.Add("/work/app/src routes/settings/members dir/page.tsx", w)
 	}
 	f.Add("\x9b00000000ݛ0000000,   ́", 28) // 2cf3795: a space with a mark is not a space cluster
@@ -62,8 +62,8 @@ func FuzzFitCut(f *testing.F) {
 			if out := Fit(st, s, w); textWidth(st, out) > w || !fitCutOK(in, out, false) {
 				t.Errorf("Fit(%q, %d) = %q", s, w, out)
 			}
-			if out := FitMiddle(st, s, w); textWidth(st, out) > w || !fitCutOK(in, out, true) {
-				t.Errorf("FitMiddle(%q, %d) = %q", s, w, out)
+			if out := fitMiddle(st, s, w); textWidth(st, out) > w || !fitCutOK(in, out, true) {
+				t.Errorf("fitMiddle(%q, %d) = %q", s, w, out)
 			}
 		}
 	})

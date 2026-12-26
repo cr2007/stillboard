@@ -130,8 +130,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| tuios does not run | agents.dial, loop.pass | TestNoDaemon, TestTuiosDown | none | test |
-| tuios stops during a data view or the mashup | loop.pass | TestDataViewTuiosDown, TestDataViewLosesTuiosInOverlay, TestMashupTuiosDown | none | test |
+| tuios does not run | agents.dial, loop.pass, loop.content | TestNoDaemon, TestTuiosDown | none | test |
+| tuios stops during a data view or the mashup | loop.pass, loop.content | TestDataViewTuiosDown, TestDataViewLosesTuiosInOverlay, TestMashupTuiosDown | none | test |
 | Silent daemon | agents.call | TestSilentDaemonTimesOut | none | test |
 | Error reply, bad JSON, line over 4 MiB, no agents field | agents.call, agents.readLine, agents.List | TestListRefuses, TestWatchBadReply | none | test |
 | Event stream ends, resume, gap, refused resume | agents.Watch, agents.Triggers | TestWatchResume, TestWatchGap, TestWatchRefused, TestTriggers | none | test |
@@ -162,7 +162,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Rate reset time far in the future | views.ResetBy | TestResetBy | none | test |
 | Bad or partial GraphQL body | contrib parse, repos View.Fetch | TestBadBodyKeepsData, TestGraphQLError, TestBadAnswerKeepsData | none | test |
 | First fetch fails | View.Bar (contrib, repos) | TestFirstFetchFails | none | test |
-| No data yet for the view | loop.pass | TestDataViewWaitsForFetch, TestOverlayBeforeFirstFetch, TestSendNowViewNotReady | none | test |
+| No data yet for the view | loop.content | TestDataViewWaitsForFetch, TestOverlayBeforeFirstFetch, TestSendNowViewNotReady | none | test |
 | Fetch loop spins | views run.loop | TestRunNoSpin, TestScheduleProp | none | test |
 | Config edit restarts a fetch or loses data | Set.Sync, View.Carry | TestSyncStopsAndRemakes, TestSyncProp, TestEditFetchesOnlyNewSymbols, TestRemadeViewDoesNotHoldFrames, TestRemakeWaitsForOldFetch, TestEditKeepsRetry | none | test |
 | Restart, Sync and View race between goroutines | views.Set | TestRestart, TestRunStopsWithContext (CI runs go test -race) | none | test |

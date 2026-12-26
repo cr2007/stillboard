@@ -392,45 +392,12 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		l.m = l.paged(agents.Build(list, now), view, now)
 	}
 	l.st.Page = l.m.Page
-	// Step 2: choose what to draw for the view, or settle with no frame.
 	l.logOverlay()
-	m := l.m
-	at := now // the paint time of the agent rows in the mashup
-	agentRows := l.lost || l.views.Shows(view, "agents")
-	noticeWaits := down && agentRows && force == "" && now.Before(l.downSince.Add(downAfter))
-	noData := !l.views.Ready(view) && m.Overlay == nil && l.shown.Overlay == nil
-	var draw func(*screen.Canvas, time.Time)
-	switch {
-	case view == "agents" && !down:
-		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons) }
-	case noticeWaits:
-		l.settle() // while tuios is down, the agents send no frame but the notice
+	// Step 2: choose what to draw for the view, or settle with no frame.
+	draw, at := l.content(view, down, force, now, agentTick)
+	if draw == nil {
 		return nil
-	case view == "agents" || l.lost:
-		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
-	case noData:
-		l.settle() // no frame until the first fetch of the view ends, but an overlay opens and closes
-		l.logSkip(view+" view has no data yet", time.Time{})
-		if force != "" {
-			// Run clears Busy after this pass: report it first, so the window sees the press end with this error
-			l.st.Err, l.st.Detail = "The "+view+" view has no data yet. Try again after its first fetch.", ""
-			l.report()
-		}
-		return nil
-	default:
-		// the agent rows keep the paint time of the last frame until an agent tick or change: a fetch of another
-		// quadrant with the same data then gives the same frame
-		keepRowTime := !agentTick && !l.tickWait && force == "" && l.last != nil && reflect.DeepEqual(m, l.shown)
-		if keepRowTime {
-			at = l.agentsAt
-		}
-		v := l.views.View(view, views.Agents{M: m, Down: down, At: at})
-		draw = func(cv *screen.Canvas, t time.Time) {
-			views.Frame(cv, v, t)
-			board.PaintOverlay(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons)
-		}
 	}
-
 	// Step 3: drop a frame that is the same as the last sent frame.
 	// a frame that waits for a real change does not go when that change goes back, unless a tick made it wait
 	// The checks compare painted canvases with the canvas of the last sent frame (set with l.last): the same canvas
@@ -487,6 +454,46 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		return nil
 	}
 	return l.send(ctx, p, draw, now, at, f, force)
+}
+
+// content chooses what to draw for view, and at, the paint time of the agent rows in the mashup. A nil draw is no
+// frame: content settles the pass. down is true while tuios does not answer.
+func (l *loop) content(view string, down bool, force string, now time.Time, agentTick bool) (
+	draw func(*screen.Canvas, time.Time), at time.Time) {
+	m, c := l.m, l.c
+	at = now
+	agentRows := l.lost || l.views.Shows(view, "agents")
+	noticeWaits := down && agentRows && force == "" && now.Before(l.downSince.Add(downAfter))
+	noData := !l.views.Ready(view) && m.Overlay == nil && l.shown.Overlay == nil
+	switch {
+	case view == "agents" && !down:
+		draw = func(cv *screen.Canvas, t time.Time) { board.Frame(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons) }
+	case noticeWaits:
+		l.settle() // while tuios is down, the agents send no frame but the notice
+	case view == "agents" || l.lost:
+		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "tuios is not running", t) }
+	case noData:
+		l.settle() // no frame until the first fetch of the view ends, but an overlay opens and closes
+		l.logSkip(view+" view has no data yet", time.Time{})
+		if force != "" {
+			// Run clears Busy after this pass: report it first, so the window sees the press end with this error
+			l.st.Err, l.st.Detail = "The "+view+" view has no data yet. Try again after its first fetch.", ""
+			l.report()
+		}
+	default:
+		// the agent rows keep the paint time of the last frame until an agent tick or change: a fetch of another
+		// quadrant with the same data then gives the same frame
+		keepRowTime := !agentTick && !l.tickWait && force == "" && l.last != nil && reflect.DeepEqual(m, l.shown)
+		if keepRowTime {
+			at = l.agentsAt
+		}
+		v := l.views.View(view, views.Agents{M: m, Down: down, At: at})
+		draw = func(cv *screen.Canvas, t time.Time) {
+			views.Frame(cv, v, t)
+			board.PaintOverlay(cv, m, t, c.Board.MaskSecrets, l.d.Size().Buttons)
+		}
+	}
+	return draw, at
 }
 
 // roundWait is the wait before a new round after a failed try: gap, and after 2 or more rounds in a row with no panel

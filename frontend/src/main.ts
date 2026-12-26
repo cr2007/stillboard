@@ -202,7 +202,7 @@ function buttons() {
     : running === "volume" ? "The display restarts now."
     : st.Link === "not_found" ? "Send now and Full refresh wait for the display."
     : st.Link === "connecting" && !running ? "Connecting to the display."
-    : "The next frame goes out when an agent changes state.";
+    : "The next frame goes out when an AI agent changes state.";
 }
 
 let press = 0; // counts presses, so an old guard does not stop a new action

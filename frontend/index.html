@@ -74,7 +74,7 @@
     <button class="btn" type="button" id="full" aria-describedby="hint"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Full refresh</span></button>
     <span class="sr" id="live" role="status"></span>
     <span class="sr" id="grip-help">Drag, press an arrow key, or press to open the move menu.</span>
-    <p class="hint" id="hint">The next frame goes out when an agent changes state.</p>
+    <p class="hint" id="hint">The next frame goes out when an AI agent changes state.</p>
   </div>
   <p class="alert" id="alert" role="alert" hidden>
     <span class="alert__text" id="alert-text"></span>
@@ -158,7 +158,7 @@
         <label class="switch" data-keys="sound beep alert notify mute buzzer">
           <input type="checkbox" role="switch" id="chirp-on">
           <span class="switch__track" aria-hidden="true"></span>
-          <span>Chirp when an agent needs you</span>
+          <span>Chirp when an AI agent needs you</span>
         </label>
         <button class="btn btn--small" type="button" id="chirp"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="btn__label">Test chirp</span></button>
       </div>
@@ -225,7 +225,7 @@
           <button class="btn btn--small" type="button" id="ticker-add"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
         </div>
         <p class="field__help ticker-err" id="ticker-err" role="alert"></p>
-        <p class="field__help" id="tickers-help">Press Enter to add. Up to 6 symbols, as the source writes them: AAPL, RELIANCE.BSE. The display shows them in this order.</p>
+        <p class="field__help" id="tickers-help">Press Enter to add. Up to 6 symbols, as the source of the stock key writes them: AAPL, RELIANCE.BSE. The display shows them in this order.</p>
         <label for="fetch-at" data-keys="time morning daily download">Fetch time each day</label>
         <div class="adder">
           <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
@@ -235,11 +235,12 @@
         <p class="field__help" id="fetch-why"></p>
         <p class="field__help" id="fetch-help">Each fetch asks at most once for each ticker. The free key allows 25 requests a day and gives one closing price a day. A US ticker is fetched only after 16:30 New York time on a weekday.</p>
         <label for="stock-key" data-keys="api key alpha vantage token">Stock key</label>
-        <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state"><span id="key-state">No key</span></div>
+        <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state key-help"><span id="key-state">No key</span></div>
         <div class="apply">
           <button class="btn btn--small" type="button" id="key-save"><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg>Save key</button>
           <button class="icon-btn" type="button" id="key-clear" aria-label="Remove key" title="Remove key"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button>
         </div>
+        <p class="field__help" id="key-help">A key from Alpha Vantage. The window does not show a saved key.</p>
       </div>
     </section>
 

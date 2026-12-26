@@ -168,6 +168,8 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
 test("send now: the button is busy until the result, and a press that the loop never takes ends after 100 s", async () => {
   const { ctx, page } = await open(browser, site.url);
   const send = page.getByRole("button", { name: /^Send/ }); // the label changes while it runs: "Sending 1 s"
+  // the window speaks of AI agents in general
+  expect(await page.getByRole("button", { name: "Send now", description: /when an AI agent changes state/ }).count()).toBe(1);
   await send.click();
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBe("true"));
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBeNull(), 10_000);
@@ -177,6 +179,7 @@ test("send now: the button is busy until the result, and a press that the loop n
   await page.getByRole("button", { name: "Full refresh" }).click();
   await eventually(async () => expect(await how.textContent()).toBe("Full refresh, 3.4 s"), 10_000);
   await pane(page, "Alerts");
+  expect(await page.getByRole("switch", { name: "Chirp when an AI agent needs you" }).count()).toBe(1);
   const chirp = page.locator("#chirp");
   await eventually(async () => expect(await chirp.getAttribute("aria-disabled")).toBeNull());
   await chirp.click();
@@ -732,6 +735,8 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   // a locked Fetch now says why
   const why = stocks.getByRole("button", { name: "Fetch now", description: /Add a stock key to fetch/ });
   expect(await why.count()).toBe(1);
+  // the key field names where a key comes from
+  expect(await key.evaluate((e) => e.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" "))).toMatch(/A key from Alpha Vantage/);
   expect(await stocks.getByRole("button", { name: "Fetch now", description: /16:30 New York time/ }).count()).toBe(1); // when a US ticker comes
   await stocks.getByRole("button", { name: "Save key" }).click();
   await stocks.locator(".tag").getByText("Type the key first.").waitFor();
@@ -849,7 +854,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await eventually(async () => expect(await focused()).toBe("vol")); // Apply hides with its row
   expect(await page.locator("#t-alerts").getAttribute("data-error")).toBeNull(); // a good Apply clears the mark
   // Step 3: with the chirp off, the cost shows before the press, and Turn on and apply turns the chirp on.
-  await alerts.getByText("Chirp when an agent needs you").click();
+  await alerts.getByText("Chirp when an AI agent needs you").click();
   await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().alerts.chirp)).toBe(false));
   await setVolume(page, 30);
   await alerts.getByText('The chirp is off. "Turn on and apply" turns it on at 30. The display restarts.').waitFor();

@@ -3,11 +3,11 @@
 //
 // Start the fake page on a free localhost port, then run a check from frontend/:
 //   bunx --bun vite --mode fake --port 5191 --strictPort --host 127.0.0.1 &
-//   bunx --bun -p axe-core@4.14.1 bun test/layout.ts http://127.0.0.1:5191 matrix [FILTER]
+//   bun test/layout.ts http://127.0.0.1:5191 matrix [FILTER]
 //   bun test/layout.ts http://127.0.0.1:5191 shift [FILTER]
 //   bun test/layout.ts http://127.0.0.1:5191 pixels DIR   (DIR holds board-WxH.png from `stillboard render`)
 // Each check uses one PinchTab tab, closes it at the end (PinchTab keeps a last tab), and exits 1 when a check fails.
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 const [base = "http://127.0.0.1:5191", mode = "matrix", arg = ""] = process.argv.slice(2);
@@ -97,17 +97,16 @@ const AXE = (url: string) => `(async () => {
 
 /** matrix checks the overflow, the reach of each control and axe-core in each shape, window, theme and zoom. */
 async function matrix() {
-  // Step 1: serve axe-core. bunx -p axe-core puts its bin folder first in PATH; it is not a dependency of the page.
-  const bin = process.env.PATH!.split(":").find((p) => /\/axe-core@[^/]+\/node_modules\/\.bin$/.test(p));
-  const axePath = bin ? resolve(bin, "../axe-core/axe.min.js") : "";
-  if (!existsSync(axePath)) throw new Error("run the matrix through: bunx --bun -p axe-core@4.14.1 bun test/layout.ts URL matrix");
-  const axeUrl = served(axePath);
+  // Step 1: serve axe-core, which @axe-core/playwright brings
+  const axeUrl = served(resolve(import.meta.dir, "../node_modules/axe-core/axe.min.js"));
   const rows: string[] = [];
   let bad = 0;
   // Step 2: check one cell, and keep a screenshot of a failing one
   const cell = async (label: string, w: number, h: number, zoom: number, theme: string, shape: [number, number]) => {
     if (arg && !label.includes(arg)) return; // a filter, for example "390x844"
     await open(w, h, zoom, theme, `frame=${shape[0]}x${shape[1]}`);
+    // a tab shows one pane, and a hidden control has no box: show all five panes, so each cell checks each control
+    await js(`(document.querySelectorAll(".settings > .group").forEach((g) => (g.hidden = false)), true)`);
     const fails = [...(await js<string[]>(PAGE)), ...(await js<string[]>(AXE(axeUrl))).map((v) => "axe " + v)];
     if (fails.length) {
       bad++; // a failing cell keeps its screenshot; a passing one takes none

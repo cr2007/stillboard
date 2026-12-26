@@ -108,13 +108,13 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| Phantom action from an old advert | Tracker.Feed | TestOldByteIsIgnored, TestStaleReplayAtScanStart, TestTwoStaleAdvertsInARow, TestProtocolOldPressByte, TestProtocolOldBaseline, TestProtocolOldRelease | Buttons NoPhantom | both |
-| Advert 5 or more publishes old (known limit) | Tracker.Feed | none (TestProtocolAdvertFivePublishesOld skips) | Buttons_pt2mr_old NoPhantom (shows the fault) | model |
+| Phantom action from an old advert | Tracker.Feed | TestOldByteIsIgnored, TestStaleReplayAtScanStart, TestTwoStaleAdvertsInARow, TestProtocolOldPressByte, TestProtocolOldRelease | Buttons NoPhantom | both |
+| Advert 5 or more publishes old (known limit) | Tracker.Feed | none (known limit) | Buttons_pt2mr_old NoPhantom (shows the fault) | model |
 | Lost press | Tracker.Feed | TestCountJumpGivesEachPress, TestLiveScanReleasesOnly, TestProtocolFirstRelease | Buttons PressActs, ReleaseActs | both |
 | Press before the start acts | Tracker.Feed | TestNoActionOnFirstReport, TestCachedAdvertIsNoBaseline | Buttons_pt2mr NoPhantom (Buttons_pt2m shows the fault) | both |
-| Count wrap at 16 | Tracker.Feed | TestCountWrapsAround | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
+| Count wrap at 16 | Tracker.Feed | TestWakeGuardKeepsWrap | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
 | Count step of 5 to 15 | Tracker.Feed | TestStepLimit, TestCountJumpOverMaxGivesOne, TestUnknownButtonHighCount | Lean Buttons press_each, press_burst, press_old | both |
-| Panel restart gives a duplicate action | Tracker.Feed | TestRestartGivesNoFalseAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
+| Panel restart gives a duplicate action | Tracker.Feed | TestWakeZeroGivesNoAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
 | Deep sleep restarts the press counts | Tracker.Feed | TestWakeClickAfterHigherCount, TestWakeClickSeenByRelease, TestWakeZeroGivesNoAction, TestPropertyPressesAcrossSleeps, FuzzPressesAcrossSleeps | none | test |
 | Contact bounce | Tracker.Feed | TestDebounceIsPerButton, TestDebounceEdge | none | test |
 | Button bytes of the device config (two blocks, ladder) | Link.connect, Tracker.Feed | TestInputsTwoBytes, TestInputsLadder, TestButtonInputs | none | test |

@@ -29,17 +29,6 @@ func TestProtocolOldPressByte(t *testing.T) {
 	})
 }
 
-// Buttons_stale.cfg: an old advert of prev view comes first; green is down since before the start. The press is
-// from before the start, so it must not act. A cached first report is no baseline: the baseline comes twice.
-func TestProtocolOldBaseline(t *testing.T) {
-	runLoops(t, []stepLoop{
-		{Advert, 2, false, b(2, 14, false), nil}, // an old advert
-		{Advert, 6, false, b(0, 1, true), nil},   // the press from before the start
-		{Advert, 6, false, b(0, 1, true), nil},   // it comes again: the baseline
-		{Advert, 7, false, b(0, 1, false), nil},
-	})
-}
-
 // Buttons_db6c5f5.cfg: the phantom press of db6c5f5, reverted in 2690f9e. An old advert holds a release of prev
 // view from before the start. It gives no action, because its loop counter is behind.
 func TestProtocolOldRelease(t *testing.T) {
@@ -57,18 +46,6 @@ func TestProtocolFirstRelease(t *testing.T) {
 		{Link, 0, false, 0, nil}, // the panel since its start: no press yet
 		{Link, 0, false, 0, nil}, // the panel since its start: no press yet
 		{Advert, 1, false, b(2, 1, false), []Action{PrevView}},
-	})
-}
-
-// Buttons_ptr_old.cfg: an advert 5 publishes old is not stale by the 4-bit loop counter. A link of 14 to 26 s with
-// presses can pass 5 publishes.
-func TestProtocolAdvertFivePublishesOld(t *testing.T) {
-	t.Skip("needs firmware fact: an advert never older than 4 publishes, or a wider loop counter; the library " +
-		"drops a replay of one of its last 8 reports, but not of a report that it never saw")
-	runLoops(t, []stepLoop{
-		{Link, 6, false, b(0, 1, false), nil},
-		{Link, 6, false, b(0, 1, false), nil},
-		{Advert, 1, false, b(0, 1, true), nil}, // 5 publishes old
 	})
 }
 

@@ -98,7 +98,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Full or partial refresh rule | Policy.Full, display.Changed | TestFull, TestChanged, TestFullInvalidates | none | test |
 | Battery reading stale or in a voltage sag | Battery.Take, loop.advertBattery | TestTake, TestAdvertBattery, TestSendWithNoBatteryReading, TestChemistryNeedsAdvert | none | test |
 | Command runs after a quit | loop.command | TestHookNoCommandAfterQuit | none | test |
-| Panic on the loop goroutine or a view runner | loop.Run, views run.loop | TestCrashSendsOnceWithCrashTime (watchdog side) | Loop Crash, Ends | both |
+| Panic on the loop goroutine or a view runner | loop.Run, views run.loop | TestCrashSendsOnceWithCrashTime (watchdog side), FuzzAnswer (contributions view) | Loop Crash, Ends | both |
 | Send or stop frame to an asleep panel | Link.connect | TestSleepGate, TestSendStopAsleep | Loop NoSendAsleep | both |
 | Asleep panel costs a try or ends a round | loop.send | TestSleepCountsNoTry, TestSpecWalks | Loop NoTryAsleep, RetryBound; Lean no_try_asleep, retry_bound | both |
 | Frame waits for ever on a sleeping panel | loop.Run | TestSleepFrameWaits, TestSpecWalks | Loop Converge (WakePass) | both |

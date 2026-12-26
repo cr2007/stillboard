@@ -111,12 +111,14 @@ function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>, 
 }
 /**
  * run does one queued action the way the loop does: Busy, a try, then the result. A send of the current view takes the
- * error away before its try, but not the error of a lost display.
+ * error away before its try, but not the error of a lost display. With fake.holds no try starts, and the action ends
+ * with that message.
  */
 async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>>, at: Partial<Status>) {
   await wait(150);
   const clears = (Busy === "send" || Busy === "full") && !at.View && st.Link !== "not_found";
-  set({ ...at, ...(clears && { Error: "", Detail: "" }), Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
+  set({ ...at, ...(clears && { Error: "", Detail: "" }), Busy, Link: st.Link === "connected" || fake.holds ? st.Link : "connecting" });
+  if (fake.holds) return set({ Busy: "", Error: fake.holds, Detail: "" });
   await wait(ms);
   if (st.Link === "not_found" || fake.lost) {
     set({ Busy: "", ...NOT_FOUND });
@@ -130,6 +132,7 @@ const fake = {
   set,
   lost: false,
   previews: 0, // the calls of Service.Preview
+  holds: "", // the message of a send that waits for a sleeping panel or for the first fetch: fake.frame then sends it
   asked: 0, // the requests that Fetch now and a new key send, one for each ticker
   full: scene.fail?.send ?? "", // the error of a full queue: each action fails with it until it is ""
   /** file gives the config file. */
@@ -141,7 +144,7 @@ const fake = {
   failNextSave: (text: string) => (failNext = text),
   frame: async (w: number, h: number, refresh = "full") => {
     [fw, fh, pw, ph] = [w, h, w, h];
-    set({ Frame: await frame(shown, refresh, 3.4) });
+    set({ Link: "connected", Error: "", Detail: "", Frame: await frame(shown, refresh, 3.4) });
   },
 };
 (window as unknown as { fake: typeof fake }).fake = fake;

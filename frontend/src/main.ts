@@ -135,6 +135,7 @@ let tick = 0;
 let chirpT = 0;
 let t0 = 0;
 let alertAtStart = ""; // the message in the alert when the action started
+let waits = false; // the last send that a press asked for ended with a message: its frame can go out later by itself
 
 /** label sets the text of the button of action `a`. */
 function label(a: Act, text: string) {
@@ -186,6 +187,7 @@ function finish(ok = true) {
   if (b) {
     delete b[0].dataset.state;
     label(a, b[1]);
+    if (ok && a !== "chirp") waits = !!st.Error;
     if (ok && !st.Error) {
       say(a === "chirp" ? "Chirp sent" : "Sent");
       if (a === "chirp") {
@@ -271,7 +273,7 @@ $("#quit").addEventListener("click", async (e) => {
 /** onStatus takes a new status from Go and updates the rail, the actions, the views and the preview. */
 function onStatus(s: Status) {
   if (st && st.Name !== s.Name) hideAddr(); // another display
-  const moved = st?.View !== s.View;
+  const moved = st?.View !== s.View, sent = !!st && st.Frame.At !== s.Frame.At;
   const fault = s.Link === "not_found" || s.Link === "failed";
   const back = lost && s.Link === "connected";
   lost = fault || (lost && s.Link === "connecting"); // a try in between is not yet back
@@ -281,6 +283,10 @@ function onStatus(s: Status) {
     if (s.Busy !== running) start(s.Busy as Act); // also an action from the tray
     taken = true;
   } else if (running && taken) finish();
+  if (waits && sent) {
+    waits = false;
+    say("Sent");
+  }
   bar();
   alertBox();
   buttons();

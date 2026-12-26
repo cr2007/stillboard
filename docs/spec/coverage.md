@@ -232,6 +232,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Command call rejects | main.ts act, fetchBtn handler | e2e send now, e2e change a setting step 8 | none | test |
 | Quit call rejects, or a long stop | main.ts #quit handler | none | none | gap |
 | Display not found: buttons stay open, or focus is lost | alertBox, buttons | e2e alert | none | test |
+| Send that waited goes out later, and a screen reader says nothing | main.ts finish, onStatus | e2e alert step 8 | none | test |
 | Stock key shows, or goes with one press | setKey, #key-clear handler | e2e stock key | none | test |
 | Fetch now that asks nothing (no key, no ticker, Stocks off), or many presses | fetchLock, asked | e2e stock key | none | test |
 | Preview call fails, or a late answer wins | preview.ts draw | none | none | gap |
@@ -333,4 +334,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-203 rows. 180 rows have a check: 40 both, 136 test, 4 model. 23 rows are gaps.
+204 rows. 181 rows have a check: 40 both, 137 test, 4 model. 23 rows are gaps.

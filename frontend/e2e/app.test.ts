@@ -18,7 +18,7 @@ afterAll(async () => {
 /** The part of config.json that the tests read. */
 type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean }; alerts: { chirp: boolean; gap_min: number; volume: number }; app: { theme: string }; views: { name: string; tickers?: string[] }[] };
 /** The console handle of the fake page (src/fake.ts). */
-type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number; asked: number; full: string } };
+type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number; asked: number; full: string; holds: string; frame(w: number, h: number): Promise<void> } };
 
 /** fileGap gives refresh_gap_s from the file of the fake. */
 const fileGap = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s);
@@ -1287,6 +1287,39 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   const alone = await leaves("#details", "#alert", () => page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "connected", Error: "", Detail: "" })));
   const asleep = await leaves("#details", "#details", () => page.evaluate(() => (window as unknown as Fake).fake.set({ Error: "Waits for the panel to wake.", Detail: "" })));
   expect({ back, good, bad, after, alone, asleep }).toEqual({ back: "send send", good: "send send", bad: "send send", after: "send send", alone: "send send", asleep: "retry retry" });
+  // Step 8: a send that had to wait goes out later by itself, and that is said once. No other frame of the loop is said.
+  /** frame lets the loop send a frame by itself, and gives what the status line says. */
+  const frame = async () => {
+    await page.evaluate(() => (((window as unknown as { heard: string[] }).heard = []), (window as unknown as Fake).fake.frame(800, 480)));
+    await page.waitForTimeout(150);
+    expect(await alert.isHidden()).toBe(true);
+    return (await heard()).filter((x) => x.startsWith("live"));
+  };
+  const sleeps = page.getByRole("alert").filter({ hasText: "Waits for the panel to wake." });
+  await page.evaluate(() => Object.assign((window as unknown as Fake).fake, { lost: false, holds: "Waits for the panel to wake." }));
+  const tried = await frame(); // the display comes back after the Try again that failed in Step 7
+  await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "not_found", Error: "The display does not answer." }));
+  const comes = await frame(); // and with no press
+  /** waiting presses `b` while the panel sleeps. */
+  const waiting = async (b: string) => {
+    await page.locator(b).focus();
+    await page.keyboard.press("Enter");
+    await eventually(async () => expect(await page.locator(b).getAttribute("aria-disabled")).toBeNull()); // a press locks it at once
+    await sleeps.waitFor();
+    await page.waitForTimeout(150); // the status line gets its text after 30 ms
+  };
+  await waiting("#send");
+  const wakes = await frame(), next = await frame();
+  await waiting("#chirp"); // a chirp sends no frame
+  const chirped = await frame();
+  await waiting("#send");
+  await waiting("#chirp"); // and it does not end the wait of the send before it
+  const both = await frame();
+  await page.evaluate(() => {
+    for (const Busy of ["full", ""]) (window as unknown as Fake).fake.set({ Busy, Error: "The stocks view has no data yet. Try again after its first fetch." });
+  });
+  const fetched = await frame();
+  expect({ tried, comes, wakes, next, chirped, both, fetched }).toEqual({ tried: ["live: Sent. Display connected"], comes: ["live: Display connected"], wakes: ["live: Sent"], next: [], chirped: [], both: ["live: Sent"], fetched: ["live: Sent"] });
   await ctx.close();
 }, 90_000);
 

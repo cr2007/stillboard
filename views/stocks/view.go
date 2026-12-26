@@ -398,16 +398,11 @@ func (v *View) Bar(now time.Time) (string, string) {
 		return "Stocks", word + ", data " + w
 	}
 	// Step 2: else name the day of the newest close.
-	newest := ""
-	for _, t := range v.ticks {
-		if n := len(t.dates); n > 0 && t.dates[n-1] > newest {
-			newest = t.dates[n-1]
-		}
-	}
-	if newest == "" {
+	day := newest(v.ticks)
+	if day == "" {
 		return "Stocks", ""
 	}
-	nt, _ := time.ParseInLocation("2006-01-02", newest, now.Location())
+	nt, _ := time.ParseInLocation("2006-01-02", day, now.Location())
 	return "Stocks", "close " + nt.Format("Mon 2 Jan")
 }
 

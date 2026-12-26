@@ -82,16 +82,21 @@ func pctText(t tick) string {
 	return fmt.Sprintf("%+.2f%%", p)
 }
 
-// markOld sets old on each tick whose last close is older than the newest one of ts.
-func markOld(ts []tick) {
-	newest := ""
+// newest gives the date of the newest close of ts, "" with no close.
+func newest(ts []tick) (day string) {
 	for _, t := range ts {
-		if n := len(t.dates); n > 0 && t.dates[n-1] > newest {
-			newest = t.dates[n-1]
+		if n := len(t.dates); n > 0 && t.dates[n-1] > day {
+			day = t.dates[n-1]
 		}
 	}
+	return day
+}
+
+// markOld sets old on each tick whose last close is older than the newest one of ts.
+func markOld(ts []tick) {
+	day := newest(ts)
 	for i, t := range ts {
-		if n := len(t.dates); n > 0 && t.dates[n-1] < newest {
+		if n := len(t.dates); n > 0 && t.dates[n-1] < day {
 			if d, err := time.Parse("2006-01-02", t.dates[n-1]); err == nil {
 				ts[i].old = d.Format("2 Jan")
 			}

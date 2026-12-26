@@ -925,6 +925,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   // the alert says the fault once; the head over the frame says only what the window knows
   expect(await page.getByText("not reachable").count()).toBe(0);
   expect(await page.locator("#panel-head").textContent()).toBe("Last sent frame");
+  expect(await page.getByRole("img", { name: "The last sent frame" }).count()).toBe(1); // the image says it too
   await page.setViewportSize({ width: 900, height: 800 }); // the alert spans the page
   const raw = alert.getByText("ble: display not found: no advert for 3 min");
   expect(await raw.count()).toBe(0);
@@ -983,6 +984,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
   await eventually(async () => expect(await page.locator("#live").textContent()).toBe("Sent. Display connected"), 10_000);
   expect(await page.locator("#panel-head").textContent()).toBe("On the display");
+  expect(await page.getByRole("img", { name: "The frame on the display" }).count()).toBe(1);
   await ctx.close();
 });
 

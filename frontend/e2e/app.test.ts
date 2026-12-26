@@ -102,6 +102,30 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   await sw.click();
   await over.page.getByRole("img", { name: "The frame on the display" }).waitFor();
   await over.ctx.close();
+
+  // Step 6: the replay of a full refresh never flashes black and white (WCAG 2.3.1): each image put on the panel
+  // canvas keeps some paper and some ink, and one is a half-tone.
+  const flash = await open(browser, site.url);
+  await flash.page.waitForLoadState("networkidle");
+  await flash.page.evaluate(() => {
+    const w = window as unknown as { shares: number[] };
+    w.shares = [];
+    const put = CanvasRenderingContext2D.prototype.putImageData;
+    CanvasRenderingContext2D.prototype.putImageData = function (this: CanvasRenderingContext2D, img: ImageData, x: number, y: number) {
+      let dark = 0;
+      for (let i = 0; i < img.data.length; i += 4) if (img.data[i]! < 128) dark++;
+      if (this.canvas.id === "frame") w.shares.push(dark / (img.data.length / 4));
+      put.call(this, img, x, y);
+    };
+  });
+  const shares = () => flash.page.evaluate(() => (window as unknown as { shares: number[] }).shares);
+  await flash.page.evaluate(() => (window as unknown as Fake).fake.set({}) );
+  await flash.page.evaluate(() => (window as unknown as { fake: { frame(w: number, h: number, r: string): Promise<void> } }).fake.frame(800, 480, "full"));
+  await eventually(async () => expect((await shares()).length).toBe(4)); // three steps of the replay, then the frame
+  const all = await shares();
+  expect(all.filter((s) => s < 0.02 || s > 0.85)).toEqual([]);
+  expect(Math.max(...all)).toBeGreaterThan(0.4);
+  await flash.ctx.close();
 });
 
 // The loop reads a press only between passes, so a press waits up to 100 s before the window calls it lost.

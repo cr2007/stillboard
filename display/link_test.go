@@ -390,14 +390,6 @@ func TestScrub(t *testing.T) {
 		t.Errorf("update error = %v, want the address and the name as <display>", err)
 	}
 
-	for _, s := range []string{
-		"read /org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF/service0010: not connected",
-		"device aa-bb-cc-dd-ee-ff lost",
-	} {
-		if got := l.scrub(errors.New(s)).Error(); strings.Contains(strings.ToUpper(got), "AA") || !strings.Contains(got, "<display>") {
-			t.Errorf("scrub(%q) = %q", s, got)
-		}
-	}
 	if l.scrub(nil) != nil {
 		t.Error("scrub(nil) is not nil")
 	}

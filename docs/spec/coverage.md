@@ -70,7 +70,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Display restarts (reboot flag) | loop.buttons, Link.connect | TestRebootAdvertSendsBoard, TestRebooted, TestRebootedKept | Loop Restart, TakeReboot | both |
 | Chirp fails | Link.Send, loop.send | TestFailedChirpGoesAgain, TestAnswerAfterFailedChirp, TestChirpNoDisplay | none | test |
 | Volume write, or a display with no buzzer | Link.SetVolume, loop.command | TestSetVolume, TestSetVolumeNoBuzzer, TestHookChirpVolume | none | test |
-| Volume config write or restart fails | Link.SetVolume | none | none | gap |
+| Volume config write or restart fails | Link.SetVolume | TestSetVolumeLostAnswer (display side; the loop sends the next frame only when the board changes) | none | test |
 | Upload hangs at a quit (the library ignores ctx) | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Upload or connect hangs while the app runs | loop.send, Link.Send | none | none | gap |
 | Address or name leaks in an error | display.Scrub | TestScrub, TestScrubForms, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
@@ -296,8 +296,6 @@ Each line gives a check that fits a `gap` or `model` row.
 ### BLE, loop and buttons
 
 - display.json save error: a Go test with a folder that refuses writes. The code ignores this error on purpose.
-- Volume write or restart fails: a Go test with a fake `SetBuzzerVolume` that returns an error.
-  No test has a failed write.
 - Hang while the app runs: a TLA+ action in `Loop` for a send that never ends. The one loop goroutine stops.
 - Wall clock step in the loop: a Go test with `synctest` and a stepped clock. Only the view runners have this test.
 - Old baseline after an input change: a Go test that changes `Tracker.Inputs` between reports.
@@ -337,4 +335,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-199 rows. 175 rows have a check: 39 both, 132 test, 4 model. 24 rows are gaps.
+199 rows. 176 rows have a check: 39 both, 133 test, 4 model. 23 rows are gaps.

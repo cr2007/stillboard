@@ -29,7 +29,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | tuios change | a pass with `trig`; the channel holds 1, so changes join | `Run`, `agents.Triggers` |
 | view fetch | a pass; a fetch of the shown view is a tick | `Run`, `loop.pass` |
 | timer | a pass at the earliest wake time, 60 s after the last pass at most (10 s while tuios is down): it reads the list, and a change with no event is a trigger. When no frame waits, a new age of a pane that does not wait for input waits for the tick | `Run`, `loop.wake`, `agesOnly` |
-| app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass; commands that wait join in one pass | `Run`, `loop.commandsFrom` |
+| app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass; commands that wait join in one pass. A view switch, also from a button, reads the config on disk first, so it sees a view that a waiting "config" turns on | `Run`, `loop.commandsFrom`, `loop.switchView` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
 | poll (1 s) | reads the buttons over a held link, or keeps the scan on. A pass only when the panel woke and a frame waits. With no advert and no connect for the silent limit the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
@@ -118,6 +118,9 @@ and `internal/specdiff` compares `display.SilentAfter` with it.
 
 ## Rules that no comment states
 
+- A wake reads the config once (`loop.readConfig`): a second read of a missing file gives the defaults
+  (`config.File.Get`). A "config" or "volume" command makes the next read go to the file again. `Loop.tla` does not
+  model views or the config.
 - A failed try does not change `l.st.Frame`, but it clears `l.last`: a failed try can still show its frame (a lost
   end ack, a link drop in the refresh; go-opendisplay confirmed it), so the next pass sends in full, also when the
   board goes back to the recorded frame. `Loop_lostack.cfg` checks it; before the fix it gave a Converge trace.

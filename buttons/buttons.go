@@ -19,12 +19,9 @@ const (
 	Green                      // the green button: focus a pane that needs the person, else the next page
 )
 
-// Map gives the action of each button id.
-type Map map[int]Action
-
-// DefaultMap is the mapping of the person. Seen from the front, left to right: first white (id 2), second
+// actions maps each button id to its action. Seen from the front, left to right: first white (id 2), second
 // white (id 1), green (id 0). Another panel changes it here.
-func DefaultMap() Map { return Map{2: PrevView, 1: NextView, 0: Green} }
+var actions = map[int]Action{2: PrevView, 1: NextView, 0: Green}
 
 // Debounce is the least time between two real presses of one button. The live test saw a bounce
 // 189 ms after a press.
@@ -46,12 +43,9 @@ type Report struct {
 	At     time.Time
 }
 
-// Tracker turns reports into actions. [advert.PressTracker] finds the presses from the press count of each
-// button: it takes the baseline, drops stale reports, and counts a press that shows in many reports, or in both
-// sources, once. With Inputs it reads every button byte of the config ([advert.PressTrackerFor]). Tracker gives one
-// action per press for a step of up to [maxStep] presses, and a debounce per button between reports, because the
-// firmware counts each edge, also a bounce. A deep sleep of the panel starts the counts again, which the tracker
-// reads as a new baseline.
+// Tracker turns reports into actions, with [advert.PressTracker] to find the presses. The first ReadMSD is the
+// baseline: a report before it gives nothing. A press within [Debounce] of the last one of its button is a bounce,
+// because the firmware counts each edge.
 type Tracker struct {
 	Inputs []config.BinaryInputs // the binary inputs of the device config; nil: one button byte, at index 0
 
@@ -84,7 +78,6 @@ func (t *Tracker) Feed(r Report) []Action {
 		return nil
 	}
 	// Step 2: map each press to its action and drop a bounce.
-	m := DefaultMap()
 	var out []Action
 	for _, p := range t.presses.Feed(r.Advert) { // one press per button byte: the byte holds the last-changed button
 		n, key := p.Count, [2]int{p.ByteIndex, p.ButtonID}
@@ -97,7 +90,7 @@ func (t *Tracker) Feed(r Report) []Action {
 		if older || heldRelease {
 			continue
 		}
-		a, ok := m[p.ButtonID]
+		a, ok := actions[p.ButtonID]
 		at, seen := t.acted[key]
 		bounce := seen && r.At.Sub(at) < Debounce
 		if !ok || bounce {

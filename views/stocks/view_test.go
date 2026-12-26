@@ -924,3 +924,15 @@ func TestFailedPassBacksOff(t *testing.T) {
 	v.Stale()
 	step(30 * time.Minute)
 }
+
+// A first fetch that fails leaves tickers with no close: each layout must still paint them.
+func TestPaintNoData(t *testing.T) {
+	v := New(Config{Tickers: []string{"A", "B", "C", "D", "E", "F"}}, "", nil)
+	mashup := &views.Mashup{Names: [4]string{"stocks", "stocks", "stocks", "stocks"}, Parts: [4]views.View{v, v, v, v}}
+	for _, tc := range []struct {
+		w, h int
+		v    views.View
+	}{{800, 480, v}, {296, 128, v}, {800, 480, mashup}, {480, 800, mashup}} {
+		views.Frame(screen.NewSize(tc.w, tc.h, false), tc.v, fri) // no panic
+	}
+}

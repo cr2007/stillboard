@@ -243,6 +243,8 @@ html { scroll-padding-top: calc(var(--bar-h, calc(2 * var(--control-h-s) + var(-
 .ticker-err { color: var(--color-ink); font-weight: 600; text-decoration: underline wavy; text-underline-offset: 0.25em; }
 .ticker-err:empty { display: none; }
 .adder { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: stretch; margin-top: var(--space-xs); }
+/* WCAG 1.4.10: in a narrow column the button goes under its field, so the field keeps its whole value */
+@container side (max-width: 22rem) { .adder { grid-template-columns: minmax(0, 1fr); } .adder > .btn { justify-self: start; } }
 #fetch-why:empty { display: none; }
 .quads { display: grid; gap: var(--space-xs); }
 .quads label { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: var(--space-xs); font-size: var(--text-sm); font-weight: 500; min-width: 0; }

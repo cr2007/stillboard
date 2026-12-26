@@ -898,6 +898,9 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   expect(await page.locator("#st-batt").textContent()).toBe("4% Low 3.31 V, 7 h ago");
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  // WCAG 1.4.10: in a 320 px window Fetch now goes under the time field, so the field shows its whole value
+  const [time, fetch] = [(await page.locator("#fetch-at").boundingBox())!, (await page.locator("#stocks-fetch").boundingBox())!];
+  expect(fetch.y).toBeGreaterThanOrEqual(time.y + time.height);
   expect(await page.getByRole("button", { name: /^Send/ }).isVisible()).toBe(true);
   const lines = await page.locator(".tickers__sym, .unit span").evaluateAll((els) =>
     els.map((e) => {

@@ -1,4 +1,5 @@
-/* Same paper: the window is made of the panel's own matter. One ink, one paper, no hue. */
+/* Same paper: the window is made of the panel's own matter. One ink, one paper, and one signal: key green, for the
+   primary action only. */
 @font-face { font-family: "Inter"; src: url("/fonts/Inter.ttf") format("truetype"); font-weight: 100 900; font-display: block; }
 @font-face { font-family: "Silkscreen"; src: url("/fonts/Silkscreen-Regular.ttf") format("truetype"); font-weight: 400; font-display: block; }
 
@@ -12,6 +13,9 @@
   --rule-hair: 1px; --rule-bar: 2px;
   --control-h: 40px; --control-h-s: 32px;
   --font-body: "Inter", system-ui, sans-serif;
+  /* the one signal, the same in both schemes: label 4.8:1 on it; 4.2:1 on the light paper, 3.4:1 on the dark ground */
+  --color-key: #2F7D3A;
+  --color-on-key: oklch(98% 0.004 95);
   --font-display: "Silkscreen", monospace;
 
   /* the real panel: warm grey paper and soft black ink. The preview keeps these in every scheme. */

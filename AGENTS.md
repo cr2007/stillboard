@@ -74,6 +74,8 @@
   screen copy of the panel flash can trigger a seizure (WCAG 2.3.1). A full refresh stays slower than a partial, as on the panel.
 - The title bar time, the overlay age and the age on a narrow row take a slot of `widestClock` or `widestAge` width (`clockWidth`, `ageWidth`), so a new minute moves nothing beside them. `TestBarKeepsPlace` and `TestAgeKeepsNames` check this. On a wide row the state ends at the real age.
 - A window button whose label changes keeps the width of its longest label. Fetch now puts that text in `data-wide` on its `.btn__label`; `#send`, `#full`, `#chirp` and `#copy` have a `min-width`.
+- One look for each kind of control: a tab is text with a bar, a choice is the ink thumb in a track, a button has a 1-bit
+  shadow. Key green (`--color-key`) marks only the primary action, Send now, always with its word.
 - The overlay line "N more agents need you" is the NEEDS YOU tile count less one (`Model.MoreNeedYou`), so it changes only with the tile.
 
 ## Models and checks

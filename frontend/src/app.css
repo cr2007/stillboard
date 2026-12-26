@@ -1,5 +1,5 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: custom (Same paper) · redesign: polish
- * paper: oklch(93.5% 0.008 95) · accent: none, one ink · display: Silkscreen · body: Inter
+ * paper: oklch(93.5% 0.008 95) · accent: one signal, key green, for the primary action only · display: Silkscreen · body: Inter
  * nav: rail, find bar, tabs over five panes · signature: the e-paper preview · states: connecting, connected, sending, not found, failed
  * axes: paper/pixel/ink · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H3 E3 S5 R4 V3 · weakest: H and E, tracked capital labels and raw spacings; E is cleaned here, H is a round with the judge */
@@ -100,17 +100,17 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* the refresh text changes length with each frame ("Partial refresh, 12.9 s", "Full refresh, 3.4 s"): its width is kept, so the size next to it does not move */
 #meta-how { min-width: min(10.4em, 100%); }
 
-/* buttons: ink or paper, nothing between */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: var(--control-h); padding: 0 var(--space-lg); border: var(--rule-bar) solid var(--color-ink); background: transparent; color: var(--color-ink); font: 650 var(--text-sm)/1 var(--font-body); cursor: pointer; transition: transform 160ms var(--ease-out); }
-.btn:active { transform: scale(0.97); background: var(--color-ink); color: var(--color-paper); }
-.btn:disabled { cursor: not-allowed; color: var(--color-muted); border-color: var(--color-rule); border-style: dashed; background: transparent; transform: none; }
-.btn--primary { background: var(--color-ink); color: var(--color-paper); }
-.btn--primary:active { background: var(--color-paper); color: var(--color-ink); }
+/* a button acts: a 1-bit shadow raises it, and a press sinks it into the shadow. A locked or running button is flat. */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: var(--control-h); padding: 0 var(--space-lg); border: var(--rule-bar) solid var(--color-ink); background: transparent; color: var(--color-ink); font: 650 var(--text-sm)/1 var(--font-body); cursor: pointer; box-shadow: var(--rule-bar) var(--rule-bar) 0 var(--color-ink); transition: transform 80ms var(--ease-out), box-shadow 80ms var(--ease-out); }
+.btn:active { transform: translate(var(--rule-bar), var(--rule-bar)); box-shadow: none; }
+.btn:disabled { cursor: not-allowed; color: var(--color-muted); border-color: var(--color-rule); border-style: dashed; background: transparent; transform: none; box-shadow: none; }
+/* the one primary action has the one signal colour, key green, always with its word */
+.btn--primary { background: var(--color-key); color: var(--color-on-key); }
 .btn--primary:disabled { background: var(--color-paper); border-color: var(--color-ink); color: var(--color-muted); }
 .btn--small { min-height: var(--control-h-s); padding: 0 var(--space-md); }
 /* a running action keeps its look; the label counts */
-.btn[data-state] { cursor: progress; }
-.btn--primary[data-state] { background: var(--color-ink); color: var(--color-paper); border-style: solid; }
+.btn[data-state] { cursor: progress; box-shadow: none; }
+.btn--primary[data-state] { background: var(--color-key); color: var(--color-on-key); border-style: solid; }
 .btn[data-state]:not(.btn--primary) { color: var(--color-ink); border-color: var(--color-ink); border-style: solid; }
 /* the label changes; the width does not, so nothing next to it moves */
 #send, #full { min-width: calc(12ch + 2 * var(--space-lg) + 4px); }
@@ -122,15 +122,14 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .link { border: 0; padding: var(--space-2xs) 0; background: none; color: var(--color-ink); font-weight: 500; font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; min-height: 32px; transition: transform 160ms var(--ease-out); }
 .link:active { transform: scale(0.97); }
 
-/* choice cells */
-/* the cells wrap in a narrow group; each overlaps the border before it, so every line keeps its borders */
-.cells { display: inline-flex; flex-wrap: wrap; padding: var(--rule-bar) 0 0 var(--rule-bar); }
-.cells label { position: relative; display: inline-flex; margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); }
+/* choose one: one track, and the choice is the ink thumb, as in a switch. It snaps, like e-paper. A free cell shows
+   the empty thumb on hover. The ring is paper on the thumb and ink on a free cell. */
+.cells { display: inline-flex; flex-wrap: wrap; justify-self: start; gap: var(--rule-bar); padding: var(--rule-bar); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); }
+.cells label { position: relative; display: inline-flex; }
 .cells input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.cells span { display: inline-flex; align-items: center; min-height: var(--control-h-s); padding: 0 var(--space-md); border: var(--rule-bar) solid var(--color-ink); font-weight: 500; font-size: var(--text-sm); white-space: nowrap; background: var(--color-paper-3); transition: transform 160ms var(--ease-out); }
-.cells label:active span { transform: scale(0.97); }
+.cells span { display: inline-flex; align-items: center; min-height: calc(var(--control-h-s) - 2 * var(--rule-bar)); padding: 0 var(--space-md); font-weight: 500; font-size: var(--text-sm); white-space: nowrap; }
 .cells input:checked + span { background: var(--color-ink); color: var(--color-paper); }
-.cells input:focus-visible + span { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
+.cells input:focus-visible + span { outline: 2px solid currentColor; outline-offset: -5px; position: relative; z-index: var(--z-base); }
 
 /* switch: a toggle leaves a short ghost of the old thumb, like a partial refresh */
 .switch { display: inline-flex; align-items: center; gap: var(--space-sm); font-size: var(--text-sm); font-weight: 500; cursor: pointer; position: relative; min-height: 32px; justify-self: start; }
@@ -272,10 +271,10 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
    ring: no fill and no dither, so the label never changes. Focus keeps its own outline. */
 @media (hover: hover) and (pointer: fine) {
   .eye:hover { color: var(--color-ink); border-color: var(--color-ink); }
-  .btn:not(:disabled):not([data-state]):not([aria-disabled="true"]):hover,
+  .btn:not(:disabled, [data-state], [aria-disabled="true"], :active):hover { box-shadow: var(--rule-bar) var(--rule-bar) 0 var(--color-ink), inset 0 0 0 2px var(--color-ink); }
   .cells label:hover input:not(:checked) + span { box-shadow: inset 0 0 0 2px var(--color-ink); }
-  /* on the ink fill of the main button the ring is paper, so it shows */
-  .btn--primary:not(:disabled):not([data-state]):not([aria-disabled="true"]):hover { box-shadow: inset 0 0 0 2px var(--color-paper); }
+  /* on the green of the main button the ring is the label colour, so it shows */
+  .btn--primary:not(:disabled, [data-state], [aria-disabled="true"], :active):hover { box-shadow: var(--rule-bar) var(--rule-bar) 0 var(--color-ink), inset 0 0 0 2px var(--color-on-key); }
   .quads select:hover { box-shadow: inset 0 0 0 2px var(--color-ink); }
   .switch:hover input:not(:checked) + .switch__track { box-shadow: inset 0 0 0 2px var(--color-ink); }
   .grip:hover { color: var(--color-ink); }

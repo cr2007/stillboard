@@ -968,9 +968,17 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   expect(faces.filter((f) => /Silkscreen|uppercase/.test(f))).toEqual([]);
   // a select draws its own chevron, so the system scheme gives it no native fill; axe passes in both schemes
   expect(await page.locator("#mashup select, #gap-unit").evaluateAll((s) => s.map((x) => getComputedStyle(x).appearance))).toEqual(Array(5).fill("none"));
+  // one look for each kind of control: the primary action is key green, a tab is text with a bar, a choice is a
+  // thumb in a track, and a button is raised by a 1-bit shadow
+  await pane(page, "Alerts");
   for (const colorScheme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme });
     expect({ colorScheme, faults: await axe(page) }).toEqual({ colorScheme, faults: [] });
+    const kinds = await page.evaluate(() => {
+      const cs = (s: string) => getComputedStyle(document.querySelector(s)!);
+      return { send: cs("#send").backgroundColor, tab: cs('[role="tab"][aria-selected="true"]').backgroundColor, cell: cs(".cells input:checked + span").boxShadow, button: cs("#chirp").boxShadow !== "none" };
+    });
+    expect({ colorScheme, ...kinds }).toEqual({ colorScheme, send: "rgb(47, 125, 58)", tab: "rgba(0, 0, 0, 0)", cell: "none", button: true });
   }
   // a contrast theme (forced colors) keeps the selected cell and the thumb of a switch apart from their ground.
   // Only Chromium emulates it.
@@ -981,9 +989,10 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
       const bg = (e: Element, p?: string) => getComputedStyle(e, p).backgroundColor;
       const cell = (on: boolean) => document.querySelector(`input[name="gap"]${on ? ":checked" : ":not(:checked)"} + span`)!;
       const thumb = (id: string) => { const t = document.querySelector(`#${id} + .switch__track`)!; return bg(t, "::after") !== bg(t); };
-      return { cell: bg(cell(true)) !== bg(cell(false)), on: thumb("chirp-on"), off: thumb("mask") };
+      const tab = (on: boolean) => document.querySelector(`[role="tab"][aria-selected="${on}"]`)!;
+      return { cell: bg(cell(true)) !== bg(cell(false)), on: thumb("chirp-on"), off: thumb("mask"), tab: bg(tab(true)) !== bg(tab(false)) };
     });
-    expect(looks).toEqual({ cell: true, on: true, off: true });
+    expect(looks).toEqual({ cell: true, on: true, off: true, tab: true });
     await page.emulateMedia({ forcedColors: "none" });
   }
   // a low battery has its mark, and an old reading its age

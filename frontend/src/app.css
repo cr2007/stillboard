@@ -155,6 +155,8 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 [role="tab"] { min-height: var(--control-h); padding: 0 var(--space-sm); margin-bottom: calc(-1 * var(--rule-hair)); border: 0; border-bottom: calc(var(--rule-bar) + var(--rule-hair)) solid transparent; background: none; color: var(--color-muted); font: 500 var(--text-sm)/1 var(--font-body); cursor: pointer; }
 [role="tab"][aria-selected="true"] { color: var(--color-ink); border-bottom-color: var(--color-ink); }
 [role="tab"]:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
+/* a pane with an error: its tab has the error look of a field error, a word and a shape, no colour and no dot */
+[role="tab"][data-error] { color: var(--color-ink); text-decoration: underline wavy; text-underline-offset: 0.3em; }
 /* a search shows each pane with a match under its own head; the tabs and the selection wait */
 .settings[data-find] .tabs { display: none; }
 .settings:not([data-find]) .group__head { position: absolute; }

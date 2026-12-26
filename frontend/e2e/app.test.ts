@@ -230,6 +230,8 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   expect(await gap.inputValue()).toBe("9999");
   expect(await gap.getAttribute("aria-describedby")).toBe("gap-s-err gap-help"); // the error, and the range still
   await pane(page, "Stocks");
+  // the refused value stays in a pane that is not shown: its tab says so
+  expect(await page.locator("#t-display").getAttribute("data-error")).not.toBeNull();
   const at = page.locator("#fetch-at");
   await at.fill("");
   await at.blur();
@@ -745,6 +747,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await apply.click();
   await alerts.locator('.saved[data-tone="error"]').getByText("The display does not answer.").waitFor();
   expect(await apply.isVisible()).toBe(true);
+  expect(await page.locator("#t-alerts").getAttribute("data-error")).not.toBeNull();
   // the file holds the volume that the display has, so the next status keeps Apply and the new value shown
   await eventually(async () => expect(await fileVolume(page)).toBe(10));
   await page.evaluate(() => (window as unknown as Fake).fake.set({}));
@@ -755,6 +758,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await apply.click();
   await alerts.locator(".tag").getByText("Saved, display restarts").waitFor();
   expect(await apply.isHidden()).toBe(true);
+  expect(await page.locator("#t-alerts").getAttribute("data-error")).toBeNull(); // a good Apply clears the mark
   // Step 3: with the chirp off, the cost shows before the press, and Turn on and apply turns the chirp on.
   await alerts.getByText("Chirp when an agent needs you").click();
   await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().alerts.chirp)).toBe(false));
@@ -789,6 +793,9 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await lost.page.clock.fastForward(2_000);
   await eventually(async () => expect((await markOf(lost.page, "vol")).text).toContain("the display did not answer"));
   await eventually(async () => expect(await lost.page.locator("#live").textContent()).toContain("the display did not answer"));
+  // the tab of the hidden pane shows the error and reads it
+  expect(await lost.page.locator("#t-alerts").getAttribute("data-error")).not.toBeNull();
+  await eventually(async () => expect(await lost.page.getByRole("tab", { name: "Alerts", description: /did not answer/ }).count()).toBe(1));
   await lost.ctx.close();
 });
 

@@ -30,6 +30,20 @@ export function select(t: HTMLButtonElement) {
   history.replaceState(null, "", `#${t.id.slice(2)}`);
 }
 
+/**
+ * markTabs marks the tab of each pane that holds an error: a failed save or a refused value. The error text is the
+ * description of the tab, so an error in a hidden pane still shows and is read.
+ */
+function markTabs() {
+  for (const t of tabs) {
+    const g = paneOf(t), e = g.querySelector<HTMLElement>('.tag[data-tone="error"][data-on], .ticker-err:not(:empty)');
+    const text = e?.matches(".tag") ? g.querySelector<HTMLElement>(".saved") : e;
+    t.toggleAttribute("data-error", !!e);
+    if (text?.id) t.setAttribute("aria-describedby", text.id);
+    else t.removeAttribute("aria-describedby");
+  }
+}
+
 /** keepTab selects the first tab that shows when the selected tab hides: a view that this build does not have. */
 export function keepTab() {
   if (tabs.find((t) => t.getAttribute("aria-selected") === "true")?.hidden) select(tabs.find((t) => !t.hidden)!);
@@ -52,8 +66,10 @@ export function startSections() {
     select(t);
     t.focus();
   });
-  // Step 2: the pane that the hash names, else the first
+  // Step 2: the pane that the hash names, else the first; a tab shows the errors of its pane. The tab attributes are
+  // not in the filter, so a mark cannot call the observer again.
   select(tabs.find((t) => t.id === `t-${location.hash.slice(1)}`) ?? tabs[0]!);
+  new MutationObserver(markTabs).observe(sheet, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-on", "data-tone"] });
   box.addEventListener("input", () => {
     // Step 3: the words; a bare number names no setting ("rest 2 minutes")
     const q = box.value.toLowerCase().split(/\s+/).filter((w) => /\p{L}/u.test(w));

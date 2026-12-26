@@ -120,8 +120,8 @@
     </div>
     <section class="group" id="s-views" role="tabpanel" aria-labelledby="t-views">
       <div class="group__head"><h2 class="sr" id="g-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</h2><span class="saved sr" aria-live="polite"></span></div>
-      <ol class="views" id="view-list"></ol>
-      <p class="field__help">The tray item "Next view" shows the next view that is on.</p>
+      <p class="field__label" id="views-label">Next view and Previous view go through the views that are on, in this order.</p>
+      <ol class="views" id="view-list" aria-labelledby="views-label"></ol>
       <div class="field sub" id="agents-opts" data-keys="secrets show hide mask token password key commands privacy">
         <h3 class="sub__head">Agents</h3>
         <label class="switch">

@@ -167,7 +167,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .is-lifted { z-index: calc(var(--z-sticky) - 1); background: var(--color-paper-3); outline: var(--rule-bar) solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); cursor: grabbing; }
 .is-lifted .grip { color: var(--color-ink); cursor: grabbing; }
 /* the move menu: a real menu on its row, under the grip, so the row keeps its place while the person picks */
-.move-menu { position: absolute; left: 0; top: calc(100% - var(--space-2xs)); z-index: calc(var(--z-sticky) - 1); display: grid; min-width: 12rem; padding: var(--space-2xs) 0; background: var(--color-paper); border: var(--rule-bar) solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); }
+.move-menu { position: absolute; right: 0; top: calc(100% - var(--space-2xs)); z-index: calc(var(--z-sticky) - 1); display: grid; min-width: 12rem; padding: var(--space-2xs) 0; background: var(--color-paper); border: var(--rule-bar) solid var(--color-ink); box-shadow: 4px 4px 0 var(--color-ink); }
 .move-menu [role="menuitem"] { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--control-h-s); padding: 0 var(--space-sm); border: 0; background: none; color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); text-align: left; cursor: pointer; }
 .move-menu [role="menuitem"]:focus-visible { outline: 0; background: var(--color-ink); color: var(--color-paper); }
 .move-menu [aria-disabled="true"] { color: var(--color-muted); cursor: default; }
@@ -211,13 +211,15 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 
 .views { list-style: none; margin: 0; padding: 0; display: grid; }
 /* before the script runs, the view list keeps the size of its five rows (32 px each) */
-#view-list:empty { min-height: calc(5 * 32px); }
-.views li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-xs); }
+#view-list:empty { min-height: calc(5 * (var(--control-h) + var(--rule-hair))); }
+/* a row: box, icon and name, then its state or Show, then its grip; the board's own dotted row divider */
+.views li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-xs); min-height: var(--control-h); border-bottom: var(--rule-hair) dotted var(--color-rule); }
 .views__acts { display: flex; align-items: center; gap: var(--space-sm); min-height: 32px; }
 .views__acts .link[aria-disabled] { color: var(--color-muted); text-decoration: none; cursor: progress; }
 .views__note:empty { display: none; }
 /* the note takes the place of Show: a row keeps its height when the view on the display changes */
 .views__note { font-size: var(--text-xs); color: var(--color-muted); }
+.views__note[data-on] { padding: var(--space-3xs) var(--space-2xs); background: var(--color-ink); color: var(--color-paper); font-weight: 600; line-height: 1; }
 .check { display: inline-flex; align-items: center; gap: var(--space-sm); font-weight: 500; font-size: var(--text-sm); cursor: pointer; min-height: 32px; }
 .check input { appearance: none; flex: none; margin: 0; width: 18px; height: 18px; border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); display: grid; place-content: center; cursor: pointer; }
 .check input::after { content: ""; width: 5px; height: 10px; margin-top: -3px; border: solid var(--color-paper); border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0.6); opacity: 0; }
@@ -228,7 +230,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 
 .row { display: grid; gap: var(--space-sm); justify-items: start; }
 .field { display: grid; gap: var(--space-2xs); border: 0; margin: 0; padding: 0; min-width: 0; }
-.field > label, .field > .field__label, .field legend { font-size: var(--text-sm); font-weight: 500; padding: 0; margin-bottom: var(--space-2xs); display: flex; gap: var(--space-xs); }
+.field > label, .field > .field__label, .field legend, .group > .field__label { font-size: var(--text-sm); font-weight: 500; padding: 0; margin-bottom: var(--space-2xs); display: flex; gap: var(--space-xs); }
 .field__help { font-size: var(--text-xs); color: var(--color-muted); }
 .unit { display: flex; align-items: stretch; border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); }
 .unit input { width: 100%; min-width: 0; border: 0; background: transparent; color: inherit; padding: 0 var(--space-sm); min-height: var(--control-h-s); font-weight: 500; }
@@ -279,6 +281,7 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
   .quads select:hover { box-shadow: inset 0 0 0 2px var(--color-ink); }
   .switch:hover input:not(:checked) + .switch__track { box-shadow: inset 0 0 0 2px var(--color-ink); }
   .grip:hover { color: var(--color-ink); }
+  .views li:hover { background: var(--color-paper-3); }
   [role="tab"]:hover { color: var(--color-ink); }
 }
 

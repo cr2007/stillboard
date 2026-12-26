@@ -264,13 +264,15 @@ function renderViews(own = false) {
       // static markup only: names go in through dataset and textContent, never through HTML
       li.innerHTML = `<label class="check"><input type="checkbox"><svg class="ico" aria-hidden="true"><use></use></svg><span></span></label>
         <span class="views__acts"><button class="link" type="button">Show</button><span class="views__note"></span></span>`;
-      li.prepend(grip(v.name, name));
+      li.append(grip(v.name, name)); // the box comes first: the grip never touches it
       const box = li.querySelector("input")!, show = li.querySelector<HTMLButtonElement>(".views__acts button")!;
       box.dataset.key = `${v.name}-on`;
       show.dataset.key = `${v.name}-show`;
       li.querySelector(".check span")!.textContent = name;
       li.querySelector(".check use")!.setAttribute("href", `#${ICONS[v.name] ?? "i-views"}`);
-      li.querySelector(".views__note")!.textContent = !has ? "Not built yet" : shown ? "On the display" : "";
+      const note = li.querySelector<HTMLElement>(".views__note")!;
+      note.textContent = !has ? "Not built yet" : shown ? "On the display" : "";
+      note.toggleAttribute("data-on", has && shown); // a state with a shape, as the board marks one
       box.checked = v.on && has;
       box.disabled = !has;
       box.addEventListener("change", () => {
@@ -351,7 +353,7 @@ function renderTickers(list: string[]) {
       li.dataset.sym = s;
       li.innerHTML = `<span class="tickers__sym"></span>
         <span class="views__acts"><button class="icon-btn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button></span>`;
-      li.prepend(grip(s, s));
+      li.append(grip(s, s));
       li.querySelector(".tickers__sym")!.textContent = s;
       const rm = li.querySelector<HTMLButtonElement>(".views__acts button")!;
       rm.dataset.key = `${s}-rm`;

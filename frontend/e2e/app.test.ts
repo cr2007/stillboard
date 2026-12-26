@@ -455,6 +455,14 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   // Step 1: the views list has all views; a view that is on can be shown now.
   const list = page.getByRole("list").filter({ has: page.getByRole("checkbox", { name: "Agents" }) });
   expect(await list.getByRole("listitem").count()).toBe(5);
+  // the list says what a tick and the order do; a row is box, icon and name, then its state or Show, then its grip
+  const rowTree = await page.locator("#view-list").ariaSnapshot();
+  expect(rowTree.split("\n")[0]).toBe('- list "Next view and Previous view go through the views that are on, in this order.":');
+  const [tick, state, move] = ['checkbox "Agents"', "On the display", 'button "Move Agents"'].map((x) => rowTree.indexOf(x));
+  expect(0 <= tick! && tick! < state! && state! < move!).toBe(true);
+  const name = (await page.locator('[data-key="agents-on"] ~ span').boundingBox())!, grab = (await page.getByRole("button", { name: "Move Agents" }).boundingBox())!;
+  expect(grab.x).toBeGreaterThanOrEqual(name.x + name.width);
+  expect(await page.locator(".views__note[data-on]").evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
   const on = page.getByRole("checkbox", { name: "Stocks" });
   expect(await on.isChecked()).toBe(false);
   await on.check();
@@ -520,13 +528,13 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
     if (cancel) await page.keyboard.press("Escape");
     await page.mouse.up();
   };
-  await drag("AAPL", -40, true);
+  await drag("AAPL", -48, true); // a row is 40 px: the pointer passes the middle of the next row
   expect(await rows()).toEqual(["MSFT", "AAPL"]);
   expect(await page.locator("#live").textContent()).toBe("AAPL: move cancelled, place 2 of 2.");
-  await drag("AAPL", -40);
+  await drag("AAPL", -48);
   await eventually(async () => expect(await rows()).toEqual(["AAPL", "MSFT"]));
   await eventually(async () => expect(await fileTickers(page)).toEqual(["AAPL", "MSFT"]));
-  await drag("AAPL", 40);
+  await drag("AAPL", 48);
   await eventually(async () => expect(await rows()).toEqual(["MSFT", "AAPL"]));
   // a reorder keeps a ticker that a hand edit adds between the read and the write of its save
   await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => c.views.find((v) => v.name === "stocks")!.tickers!.push("SAP.DEX")));

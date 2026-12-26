@@ -94,6 +94,8 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   await idle.page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "connected", Name: "OD-desk" }));
   await idle.page.getByText("OD-desk").waitFor();
   expect(await tops()).toEqual(before);
+  // nothing was sent: the head over the frame does not say "On the display"
+  expect(await idle.page.getByRole("heading", { level: 2, name: "Preview, not sent" }).count()).toBe(1);
   await idle.ctx.close();
 
   // Step 5: the overlay switch shows a preview that is not sent, and off shows the sent frame again.
@@ -105,9 +107,11 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   await sw.click();
   await over.page.getByRole("img", { name: "Preview of the needs you overlay" }).waitFor();
   await over.page.getByText("Preview only, not sent").waitFor();
+  expect(await over.page.locator("#panel-head").textContent()).toBe("Preview, not sent");
   await eventually(async () => expect((await pixels()) === sent).toBe(false)); // the overlay is painted
   await sw.click();
   await over.page.getByRole("img", { name: "The frame on the display" }).waitFor();
+  expect(await over.page.locator("#panel-head").textContent()).toBe("On the display");
   await over.ctx.close();
 
   // Step 6: the replay of a full refresh never flashes black and white (WCAG 2.3.1): each image put on the panel
@@ -750,6 +754,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   // at 1280 px the alert sits in the narrow rail: the message shows whole, with its remedy
   const text = page.locator("#alert-text");
   expect(await text.evaluate((e) => [e.scrollHeight <= e.clientHeight, e.textContent!.includes("charged")])).toEqual([true, true]);
+  expect(await page.locator(".panel__meta").textContent()).toContain("The display is not reachable");
   await page.setViewportSize({ width: 900, height: 800 }); // the alert spans the page
   const raw = alert.getByText("ble: display not found: no advert for 3 min");
   expect(await raw.count()).toBe(0);

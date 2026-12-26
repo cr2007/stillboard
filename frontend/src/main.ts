@@ -271,7 +271,7 @@ function onStatus(s: Status) {
   buttons();
   if (back) say("Display connected");
   if (moved) viewMoved(s.View);
-  showFrame(s.Frame);
+  showFrame(s.Frame, fault);
   void settingsStatus(s);
 }
 
@@ -298,7 +298,7 @@ try {
   onStatus(early ?? first);
   // the clamp of the alert is measured again once the fonts have loaded
   void document.fonts.ready.then(alertBox);
-  // the time texts ("2 h ago", "Since") age with no event
+  // the time texts ("2 h ago", "Sent") age with no event
   setInterval(() => (bar(), ageMeta()), 60_000);
 } catch (e) {
   off();

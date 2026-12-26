@@ -188,12 +188,13 @@
 
     <section class="group" id="s-display" role="tabpanel" aria-labelledby="t-display" hidden>
       <div class="group__head"><h2 class="sr" id="g-display"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>Display</h2><span class="saved sr" aria-live="polite"></span></div>
-      <fieldset class="field">
-        <legend data-keys="bluetooth link held always open battery mode">Connection</legend>
+      <fieldset class="field" aria-describedby="mode-help">
+        <legend data-keys="bluetooth link held always open battery mode sleep">Connection</legend>
         <div class="cells">
           <label><input type="radio" name="mode" value="per_update"><span>Per update</span></label>
           <label><input type="radio" name="mode" value="held"><span>Held link</span></label>
         </div>
+        <p class="field__help" id="mode-help">Per update connects for each frame. Held link keeps one link open: a frame goes out about 5 s sooner, but the display stays awake.</p>
       </fieldset>
       <div class="field">
         <label for="gap-s" data-keys="refresh gap rate interval rest pause between updates minutes seconds slow">Wait between updates</label>
@@ -209,7 +210,8 @@
       </div>
       <div class="field">
         <label for="full-after" data-keys="ghosting clean partial full refresh">Full frame after</label>
-        <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric" aria-describedby="full-after-unit"><span id="full-after-unit">partial refreshes</span></div>
+        <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric" aria-describedby="full-after-unit full-after-help"><span id="full-after-unit">partial refreshes</span></div>
+        <p class="field__help" id="full-after-help">A full refresh removes the marks that partial refreshes leave. 0 sets no limit.</p>
       </div>
     </section>
 

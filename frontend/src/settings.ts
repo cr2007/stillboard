@@ -21,7 +21,6 @@ let cfgErr = ""; // the error of the settings file, until it is good
 let built: string[] = []; // the views that this program can show
 let keySet = false;
 let current = ""; // the current view of the loop: the display can still show the one before it, or none
-let viewKnown = false; // a status named the current view
 
 // ---- save ----
 
@@ -29,7 +28,6 @@ let chain: Promise<void> = Promise.resolve();
 /** queue runs `job` after the jobs before it. A job that fails does not stop the jobs after it. */
 const queue = (job: () => Promise<void>) => (chain = chain.then(job).catch((e) => console.error(e)));
 
-let savedN = 0;
 /**
  * Spot is where the result of a change shows: the live region of its group for a screen reader, the visible tag, the
  * row that an error goes under, and the end of the label line (px from the group corner) where a good result shows.
@@ -41,9 +39,8 @@ type Spot = { live: HTMLElement; tag: HTMLElement; row: Element; x: number; y: n
  * Read it before a save: the save can draw the row of `el` again.
  */
 function spotOf(el: Element): Spot {
-  // Step 1: the live region (with an id for aria-describedby) and the visible tag of the group
+  // Step 1: the live region and the visible tag of the group
   const g = el.closest<HTMLElement>(".group")!, live = g.querySelector<HTMLElement>(".saved")!;
-  live.id ||= `saved-${++savedN}`;
   let tag = g.querySelector<HTMLElement>(".tag");
   if (!tag) {
     tag = g.appendChild(document.createElement("p"));
@@ -581,7 +578,7 @@ $("#vol-cancel").addEventListener("click", () => {
   if (spotOf(vol).live.dataset.by === "vol") mark(vol, "Cancelled");
 });
 // Apply is done when the display has taken the volume: the status says Busy "volume", then the result.
-let applying: { v: number; busy: boolean; end: (err: string) => void } | null = null;
+let applying: { busy: boolean; end: (err: string) => void } | null = null;
 /** applyVolume sends the volume to the display and waits until the display took it. With `chirp`, it turns the chirp on first. */
 async function applyVolume(chirp: boolean) {
   // Step 1: one press, one restart; the chirp save goes first in the queue. The buttons stay focusable while it runs.
@@ -599,7 +596,7 @@ async function applyVolume(chirp: boolean) {
   let refused = false, restored = Promise.resolve();
   try {
     const result = new Promise<string>((end) => {
-      applying = { v, busy: false, end };
+      applying = { busy: false, end };
       setTimeout(() => end(silent), LOOP_WAIT_MS);
     });
     await Service.applyVolume(v);
@@ -635,7 +632,7 @@ addEventListener("focusout", () => setTimeout(() => late && void settingsStatus(
 export async function settingsStatus(s: Status) {
   if (applying && s.Busy === "volume") applying.busy = true;
   else if (applying?.busy) applying.end(s.Error);
-  if (!cfg || !s.ConfigRev || s.ConfigRev === rev) return;
+  if (!s.ConfigRev || s.ConfigRev === rev) return;
   // A field that takes typing or a drag keeps what the person does; a checkbox or radio has nothing half done.
   const typing = document.activeElement?.matches("input:not([type=checkbox], [type=radio]), select");
   if (pending || applying || typing) return void (late = s);
@@ -685,7 +682,6 @@ $("#copy").addEventListener("click", async (e) => {
 export function startSettings(first: { cfg: Config; path: string; login: boolean; cfgErr: string; built: string[]; keySet: boolean; rev: string }) {
   ({ cfg, built, keySet, rev } = first);
   $(".settings").inert = false;
-  if (!viewKnown) current = "";
   $("#path").textContent = first.path;
   login.checked = first.login;
   fill();
@@ -695,8 +691,7 @@ export function startSettings(first: { cfg: Config; path: string; login: boolean
 /** viewMoved marks view `name` as the current view in the views list. */
 export function viewMoved(name: string) {
   current = name;
-  viewKnown = true;
-  if (cfg) renderViews(true);
+  renderViews(true);
 }
 
 // Until the first answer of Go, the views list shows its rows in the default order, so the form keeps its size

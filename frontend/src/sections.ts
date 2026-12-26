@@ -20,7 +20,7 @@ const parts = (el: Element) => [...el.children].filter((x) => !x.matches(".group
  * select shows the pane of tab `t` and hides the others (APG tabs), and keeps the pane in the URL hash, so a reload
  * opens it again. While a search runs, the panes stay as the search shows them.
  */
-export function select(t: HTMLButtonElement) {
+function select(t: HTMLButtonElement) {
   for (const x of tabs) {
     const on = x === t;
     x.setAttribute("aria-selected", String(on));
@@ -39,7 +39,7 @@ function markTabs() {
     const g = paneOf(t), e = g.querySelector<HTMLElement>('.tag[data-tone="error"][data-on], .ticker-err:not(:empty)');
     const text = e?.matches(".tag") ? g.querySelector<HTMLElement>(".saved") : e;
     t.toggleAttribute("data-error", !!e);
-    if (text?.id) t.setAttribute("aria-describedby", text.id);
+    if (text) t.setAttribute("aria-describedby", text.id);
     else t.removeAttribute("aria-describedby");
   }
 }

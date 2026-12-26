@@ -44,20 +44,16 @@ function bar() {
 // The address is personal data: the window asks Go for it only after a press of the eye button.
 const eye = $<HTMLButtonElement>("#eye"), addr = $("#st-addr");
 let addrN = 0; // a late answer must not show an address that the person hid
-/** eyeSet sets the pressed state of the eye button. Its name stays "Show the address" (APG toggle button). */
-function eyeSet(on: boolean) {
-  eye.setAttribute("aria-pressed", String(on));
-}
 /** hideAddr hides the address and drops an answer that is still on its way. */
 function hideAddr() {
   addrN++;
   addr.hidden = true;
   addr.textContent = "";
-  eyeSet(false);
+  eye.setAttribute("aria-pressed", "false");
 }
 eye.addEventListener("click", async () => {
   if (eye.getAttribute("aria-pressed") === "true") return hideAddr();
-  eyeSet(true);
+  eye.setAttribute("aria-pressed", "true"); // its name stays "Show the address" (APG toggle button)
   const n = ++addrN;
   try {
     const a = (await Service.address()) || "No address";
@@ -179,6 +175,7 @@ function finish(ok = true) {
   if (b) {
     delete b[0].dataset.state;
     label(a, b[1]);
+    const oldError = st.Error === alertText && alertText === alertAtStart; // the alert reads only a new text
     if (ok && a !== "chirp") waits = !!st.Error;
     if (ok && !st.Error) {
       say(a === "chirp" ? "Chirp sent" : "Sent");
@@ -187,7 +184,7 @@ function finish(ok = true) {
         clearTimeout(chirpT);
         chirpT = window.setTimeout(() => !running && label(a, b[1]), 1600);
       }
-    } else if (ok && st.Error === alertText && alertText === alertAtStart) say(st.Error); // the alert reads only a new text
+    } else if (ok && oldError) say(st.Error);
   }
   buttons();
 }

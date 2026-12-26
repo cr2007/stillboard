@@ -199,11 +199,17 @@ function buttons() {
     if (lock) b.setAttribute("aria-disabled", "true");
     else b.removeAttribute("aria-disabled");
   }
+  // Test chirp is far from the hint, so the hint describes it only while another action locks it
+  if (running && running !== "chirp") BTN.chirp[0].setAttribute("aria-describedby", "hint");
+  else BTN.chirp[0].removeAttribute("aria-describedby");
   $("#hint").textContent = quitting ? "Sending the stop frame"
     : running === "volume" ? "The display restarts now."
+    : running ? "The other buttons wait until this ends."
     : st.Link === "not_found" ? "Send now and Full refresh wait for the display."
-    : st.Link === "connecting" && !running ? "Connecting to the display."
-    : "The next frame goes out when an AI agent changes state.";
+    : st.Link === "connecting" ? "Connecting to the display."
+    // a frame can wait here with no change of the board: for a new try, a panel that sleeps or the first fetch of a view
+    : st.Error ? "The next frame goes out after the problem in the message ends."
+    : "The next frame goes out when the board changes.";
 }
 
 let press = 0; // counts presses, so an old guard does not stop a new action

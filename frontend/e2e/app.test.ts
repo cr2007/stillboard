@@ -168,20 +168,23 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
 test("send now: the button is busy until the result, and a press that the loop never takes ends after 100 s", async () => {
   const { ctx, page } = await open(browser, site.url);
   const send = page.getByRole("button", { name: /^Send/ }); // the label changes while it runs: "Sending 1 s"
-  // the window speaks of AI agents in general
-  expect(await page.getByRole("button", { name: "Send now", description: /when an AI agent changes state/ }).count()).toBe(1);
+  // the hint is the description of the action buttons: at rest it says when a frame goes, and in a send why the others wait
+  const says = (name: string, description: RegExp) => page.getByRole("button", { name, description }).count();
+  const atRest = await says("Send now", /when the board changes/);
+  await pane(page, "Alerts");
   await send.click();
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBe("true"));
+  expect({ atRest, full: await says("Full refresh", /wait until this ends/), chirp: await says("Test chirp", /wait until this ends/) }).toEqual({ atRest: 1, full: 1, chirp: 1 });
   await eventually(async () => expect(await send.getAttribute("aria-disabled")).toBeNull(), 10_000);
   // each action button asks for its own service: the refresh kind and the time tell them apart
   const how = page.locator("#meta-how");
   await eventually(async () => expect(await how.textContent()).toBe("Partial refresh, 2.6 s"));
   await page.getByRole("button", { name: "Full refresh" }).click();
   await eventually(async () => expect(await how.textContent()).toBe("Full refresh, 3.4 s"), 10_000);
-  await pane(page, "Alerts");
   expect(await page.getByRole("switch", { name: "Chirp when an AI agent needs you" }).count()).toBe(1);
   const chirp = page.locator("#chirp");
   await eventually(async () => expect(await chirp.getAttribute("aria-disabled")).toBeNull());
+  expect(await chirp.getAttribute("aria-describedby")).toBeNull(); // nothing locks it: the hint is not about it
   await chirp.click();
   await eventually(async () => expect(await chirp.textContent()).toBe("Chirp sent"), 10_000);
   await eventually(async () => expect(await chirp.textContent()).toBe("Test chirp"));
@@ -202,6 +205,8 @@ test("send now: the button is busy until the result, and a press that the loop n
   const lost = await open(browser, site.url, "nobar&data=worst");
   await lost.page.clock.install();
   const press = lost.page.getByRole("button", { name: /^Send/ });
+  // after a failed send the loop tries again with no change of the board, so the hint does not name one
+  expect(await lost.page.getByRole("button", { name: "Send now", description: "The next frame goes out after the problem in the message ends." }).count()).toBe(1);
   await press.click();
   await lost.page.clock.fastForward(99_000);
   expect(await press.getAttribute("aria-disabled")).toBe("true");

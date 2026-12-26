@@ -666,8 +666,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   expect(await page.getByRole("checkbox", { name: "Agents", description: "Current view" }).count()).toBe(1);
   // the list says what a tick and the order do; a row is box, icon and name, then its state or Show, then its grip
   const rowTree = await page.locator("#view-list").ariaSnapshot();
-  expect(rowTree.split("\n")[0]).toBe('- list "The display buttons, and Next view and Previous view in the tray menu, go through the views that are on, in this order.":');
-  expect(await page.getByRole("list", { name: /tray menu/ }).count()).toBe(1); // says where Next view is
+  expect(rowTree.split("\n")[0]).toBe('- list "The white buttons on the display, and Next view and Previous view in the tray menu, go through the views that are on, in this order.":');
   const [tick, state, move] = ['checkbox "Agents"', "Current view", 'button "Move Agents"'].map((x) => rowTree.indexOf(x));
   expect(0 <= tick! && tick! < state! && state! < move!).toBe(true);
   const name = (await page.locator('[data-key="agents-on"] ~ span').boundingBox())!, grab = (await page.getByRole("button", { name: "Move Agents" }).boundingBox())!;
@@ -907,7 +906,7 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   const help = (id: string) => page.locator(id).evaluate((e) => e.getAttribute("aria-describedby")!.split(" ").map((x) => document.getElementById(x)?.textContent).join(" "));
   expect(await help("#stock-key")).toMatch(/A key from Alpha Vantage/);
   expect([await help("#ticker-new"), await help("#stocks-fetch")]).toEqual([expect.stringMatching(/as Alpha Vantage writes it/), expect.stringMatching(/A free key allows 25/)]);
-  expect(await stocks.getByRole("button", { name: "Fetch now", description: /16:30 New York time/ }).count()).toBe(1); // when a US ticker comes
+  expect(await stocks.getByRole("button", { name: "Fetch now", description: /The daily fetch skips a US ticker until a new close, at 16:30 New York time/ }).count()).toBe(1); // a press asks for each ticker
   await stocks.getByRole("button", { name: "Save key" }).click();
   await stocks.locator(".tag").getByText("Type the key first.").waitFor();
   // nothing was refused or lost: the text goes by itself, marks no tab and hides no later Saved

@@ -119,7 +119,7 @@
     </div>
     <section class="group" id="s-views" role="tabpanel" aria-labelledby="t-views">
       <div class="group__head"><h2 class="sr" id="g-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</h2><span class="saved sr" aria-live="polite"></span></div>
-      <p class="field__label" id="views-label">The display buttons, and Next view and Previous view in the tray menu, go through the views that are on, in this order.</p>
+      <p class="field__label" id="views-label">The white buttons on the display, and Next view and Previous view in the tray menu, go through the views that are on, in this order.</p>
       <ol class="views" id="view-list" aria-labelledby="views-label"></ol>
       <div class="field sub" id="agents-opts" data-keys="secrets show hide mask token password key commands privacy">
         <h3 class="sub__head">Agents</h3>
@@ -235,7 +235,7 @@
         </div>
         <p class="field__help ticker-err" id="fetch-at-err" role="alert"></p>
         <p class="field__help" id="fetch-why"></p>
-        <p class="field__help" id="fetch-help">Each fetch asks at most once for each ticker. A free key allows 25 requests a day and gives one closing price a day. A US ticker is fetched only after 16:30 New York time on a weekday.</p>
+        <p class="field__help" id="fetch-help">Each fetch asks at most once for each ticker. A free key allows 25 requests a day and gives one closing price a day. The daily fetch skips a US ticker until a new close, at 16:30 New York time on a weekday.</p>
         <label for="stock-key" data-keys="api key alpha vantage token">Stock key</label>
         <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state key-help"><span id="key-state">No key</span></div>
         <div class="apply">

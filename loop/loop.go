@@ -735,7 +735,7 @@ func (l *loop) wake(now time.Time) time.Time {
 }
 
 // stopAt sends the stop frame with the time now. After a failed try that [loop.retryStop] allows, it tries again each
-// [stopEvery] until [stopTries] ends. It gives the error of the last try. A sleeping panel gives nil: the quit is clean.
+// [stopEvery] until [stopTries] ends. It gives the error of the last try. A sleeping panel gives nil: a clean quit.
 func (l *loop) stopAt(ctx context.Context, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTries)
 	defer cancel()
@@ -751,10 +751,10 @@ func (l *loop) stopAt(ctx context.Context, now time.Time) error {
 }
 
 // retryStop reports whether a new try can help after err of the stop frame. Only a panel that this run reached gets
-// one: a quit with no display, a panel not found or Bluetooth off must not wait 40 s.
+// one: a quit with no display, a panel not found or no Bluetooth must not wait 40 s.
 func (l *loop) retryStop(err error) bool {
 	reached := !l.lastSent.IsZero() && l.st.Link != "not_found"
-	hopeless := errors.Is(err, display.ErrNotMono) || errors.Is(err, display.ErrAsleep) || display.BluetoothOff(err)
+	hopeless := errors.Is(err, display.ErrNotMono) || errors.Is(err, display.ErrAsleep) || display.NoBluetooth(err)
 	return err != nil && reached && !hopeless
 }
 

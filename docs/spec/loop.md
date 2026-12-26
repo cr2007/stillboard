@@ -99,7 +99,7 @@ and `internal/specdiff` compares `display.SilentAfter` with it.
 | After a good send, the loop knows the display size. | `loop.resend` | `Loop` SizeKnown |
 | Time passes only while the panel is right or asleep, while a gap or a retry time runs, or until the next read of the list after a change with no event. | `loop.wake` | `Loop` Prompt |
 | A quit tries the stop frame each 3 s for 40 s (ErrSize resend in a try). After a good one nothing more goes out. | `loop.stopAt` | `Loop` StopOnce, NothingAfterStop |
-| A quit tries the stop frame once when this run sent no frame, the status is "not_found" or Bluetooth is off. | `loop.retryStop` | `Loop` StopQuick (not the link state or the adapter) |
+| A quit tries the stop frame once when this run sent no frame, the status is "not_found" or this computer has no Bluetooth (off, blocked, no adapter, no permission). | `loop.retryStop`, `display.NoBluetooth` | `Loop` StopQuick (not the link state or the adapter) |
 | A quit whose stop frame fails ends as a crash does: Run gives the error, and the watchdog tries next. | `Run`, `Guard.Done` | `Loop` StopShown |
 | A crash gives tries of the stop frame, 5 s apart, for 60 s, until the panel is found asleep. | `watchdog.Watch` | `Loop` action WatchdogTry, StopShown, Ends |
 | No button action without a press of that button that waits for its action. | `Tracker.Feed` | `Buttons` NoPhantom |

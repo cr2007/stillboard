@@ -252,7 +252,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Lock across processes, double release | lock.Try | TestTryAcrossProcesses, TestReleaseTwice | none | test |
 | "stillboard run" while the lock is held (no wait) | run (cmd/stillboard) | TestRunSecondInstance | none | test |
 | Stop frame fails at a quit | loop.stopAt | TestQuitTriesAgain, TestQuitSizeChange | Loop StopOnce, StopShown, Ends | both |
-| Quit waits 40 s with no display, a panel not found or Bluetooth off | loop.retryStop | TestQuitTriesOnce | Loop StopQuick (no frame sent only) | both |
+| Quit waits 40 s with no display, a panel not found or no Bluetooth (off, blocked, no adapter, no permission) | loop.retryStop, display.NoBluetooth | TestQuitTriesOnce | Loop StopQuick (no frame sent only) | both |
 | Stop send hangs at a quit | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Signals: TERM, INT, HUP twice, nohup, PIPE | serve, quitOnHangup | TestServeTwoHangups, TestSignalSequences, TestRunNohup, TestRunBrokenStderr, TestSignalsNohup | none | test |
 | Crash or kill | watchdog.Watch | TestCrashSendsOnceWithCrashTime, TestStartChildHandlesAClosedPipe | Loop WatchdogTry, StopShown | both |

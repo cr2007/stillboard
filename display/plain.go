@@ -11,21 +11,20 @@ import (
 // ownWords are the errors of stillboard that already tell the person what happened: [Plain] keeps their text.
 var ownWords = []error{ErrNotMono, ErrSize, errUnclaimed, errNoKey, errInUse, errOtherDisplay, errNoBuzzer, errBadSize}
 
-// bluetoothOff is the message of an adapter that is off. [BluetoothOff] finds it.
-const bluetoothOff = "Bluetooth is off on this computer. Turn it on. stillboard then connects by itself."
-
 // plainRules give the message of a link error: by the error is, else by a lower-case part of its text in has.
 var plainRules = []struct {
-	is   error
-	has  []string
-	text string
+	is       error
+	has      []string
+	text     string
+	computer bool // a fault of the Bluetooth of this computer: a new try fails until the person acts
 }{
-	{has: []string{"not powered", "powered off", "resource not ready", "notready"}, text: bluetoothOff},
-	{has: []string{"blocked", "rfkill"},
+	{has: []string{"not powered", "powered off", "resource not ready", "notready"}, computer: true,
+		text: "Bluetooth is off on this computer. Turn it on. stillboard then connects by itself."},
+	{has: []string{"blocked", "rfkill"}, computer: true,
 		text: "Bluetooth is blocked on this computer. Turn on its switch, or run: rfkill unblock bluetooth"},
-	{has: []string{"no default controller", "no bluetooth adapter", "adapter not found"},
+	{has: []string{"no default controller", "no bluetooth adapter", "adapter not found"}, computer: true,
 		text: "This computer has no working Bluetooth adapter. Connect one, or check its driver."},
-	{has: []string{"unauthorized", "not authorized", "permission denied"},
+	{has: []string{"unauthorized", "not authorized", "permission denied"}, computer: true,
 		text: "stillboard may not use Bluetooth on this computer. On macOS, allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again."},
 	{is: ErrAsleep, text: "Waits for the panel to wake."},
 	{is: ble.ErrNotFound,
@@ -51,6 +50,17 @@ func Plain(err error) string {
 	return "The display link failed. stillboard tries again by itself."
 }
 
-// BluetoothOff reports whether err says that Bluetooth is off on this computer: a new try fails until the person
-// turns it on.
-func BluetoothOff(err error) bool { return err != nil && Plain(err) == bluetoothOff }
+// NoBluetooth reports whether [Plain] gives err a rule of the Bluetooth of this computer: off, blocked, no adapter or
+// no permission. A new try fails until the person acts.
+func NoBluetooth(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := Plain(err)
+	for _, r := range plainRules {
+		if r.computer && r.text == text {
+			return true
+		}
+	}
+	return false
+}

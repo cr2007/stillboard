@@ -31,8 +31,8 @@
 - The live log gives each send as `sent X frame in N s, B bytes` and the battery as `battery N mV, P%`. Compare battery runs only from the same level.
 - The go-opendisplay agent (tuios mail) asks for the display before its hardware tests. Stop the live copy, reply OK, and start it again when it says so.
 - A quit tries the stop frame for up to 40 s, but only once when the run sent no frame, the panel is not found or
-  Bluetooth is off. The app then tells the crash watchdog "ok"; the watchdog sends the stop frame only after a crash
-  or a quit that hangs.
+  this computer has no Bluetooth (off, blocked, no adapter, no permission: `display.NoBluetooth`). The app then tells
+  the crash watchdog "ok"; the watchdog sends the stop frame only after a crash or a quit that hangs.
 - `bluetoothctl` prints the adapter address. Mask it: `| sed -E 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/XX:XX/g'`.
 - To show a rendered frame without the app, stop the live copy and run `opendisplay upload -exact [-state FILE] X.png` (go-opendisplay `cmd/opendisplay`) under `flock /run/user/$UID/opendisplay-device.lock`. With `-state` the next upload sends only the change, as a partial refresh.
 

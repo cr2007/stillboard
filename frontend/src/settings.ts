@@ -323,7 +323,7 @@ function renderViews(own = false) {
   $("#key-state").textContent = keySet ? "Key set" : "No key";
   $("#key-clear").hidden = !keySet;
   $("#fetch-why").textContent = keySet ? "" : "Add a stock key to fetch.";
-  fetchBtn.disabled = !keySet || Date.now() < fetchLock;
+  fetchBtn.disabled = !keySet;
 }
 
 sortable(viewList, (keys, b) => viewSave(b, (c) => c.views.sort(byKeys(keys, (v) => v.name))));
@@ -446,11 +446,11 @@ keyClear.addEventListener("click", () => {
   ask.className = "ask";
   ask.innerHTML = `<span>Remove the key?</span><button class="btn btn--small" type="button">Remove</button><button class="link" type="button">Cancel</button>`;
   const [yes, no] = ask.querySelectorAll("button");
-  /** done ends the question; `back` gives the focus back to Remove key. */
+  /** done ends the question and gives the focus back: to Remove key (`back`), else to the key field. */
   const done = (back: boolean) => {
     ask.remove();
     keyClear.hidden = !keySet;
-    if (back) keyClear.focus();
+    (back ? keyClear : keyIn).focus();
   };
   yes!.addEventListener("click", async () => (await setKey(yes!, ""), done(false)));
   no!.addEventListener("click", () => done(true));
@@ -460,17 +460,16 @@ keyClear.addEventListener("click", () => {
   no!.focus(); // the safe answer first
 });
 
-// Each press asks once per ticker, so the button rests for a minute and says so.
+// Each press asks once per ticker, so the button rests for a minute and says so. It stays focusable while it rests.
 const fetchBtn = $<HTMLButtonElement>("#stocks-fetch"), fetchLabel = fetchBtn.querySelector<HTMLElement>(".btn__label")!;
 const fetchText = fetchLabel.textContent!, waitText = fetchLabel.dataset.wide!; // both from the markup
-let fetchLock = 0;
 fetchBtn.addEventListener("click", () => {
-  fetchLock = Date.now() + 60_000;
-  fetchBtn.disabled = true;
+  if (fetchBtn.hasAttribute("aria-disabled")) return;
+  fetchBtn.setAttribute("aria-disabled", "true");
   fetchLabel.textContent = waitText;
   setTimeout(() => {
     fetchLabel.textContent = fetchText;
-    fetchBtn.disabled = !keySet;
+    fetchBtn.removeAttribute("aria-disabled");
   }, 60_000);
   Service.fetchStocks().catch((e) => mark(fetchBtn, msg(e), true));
 });
@@ -515,6 +514,7 @@ on('input[name="theme"]', (c, el) => (c.app.theme = el.value));
 const vol = $in("#vol");
 /** volume shows the saved volume `v` and hides Apply. */
 function volume(v: number) {
+  if ($("#vol-apply").contains(document.activeElement)) vol.focus(); // its row hides: the focus stays on the volume
   vol.value = String(v);
   $("#vol-out").textContent = String(v);
   $("#vol-apply").hidden = true;
@@ -544,9 +544,11 @@ $("#vol-cancel").addEventListener("click", () => {
 let applying: { v: number; busy: boolean; end: (err: string) => void } | null = null;
 /** applyVolume sends the volume to the display and waits until the display took it. With `chirp`, it turns the chirp on first. */
 async function applyVolume(chirp: boolean) {
-  // Step 1: one press, one restart; the chirp save goes first in the queue
+  // Step 1: one press, one restart; the chirp save goes first in the queue. The buttons stay focusable while it runs.
+  if (volOk.hasAttribute("aria-disabled")) return;
   const v = vol.valueAsNumber, old = cfg.alerts.volume; // before the chirp save: it reads the file, which Go may change
-  volOk.disabled = volOnly.disabled = true;
+  for (const b of [volOk, volOnly]) b.setAttribute("aria-disabled", "true");
+  volOk.dataset.state = ""; // the running look of main.ts
   if (chirp && !chirpOn.checked) {
     chirpOn.checked = true; // no change event: the cost line and the button label follow by hand
     volCost();
@@ -577,7 +579,8 @@ async function applyVolume(chirp: boolean) {
   } finally {
     applying = null;
     await restored; // Apply waits for the restore: a new press must not race it
-    volOk.disabled = volOnly.disabled = false;
+    for (const b of [volOk, volOnly]) b.removeAttribute("aria-disabled");
+    delete volOk.dataset.state;
   }
 }
 volOk.addEventListener("click", () => void applyVolume(true));

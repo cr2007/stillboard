@@ -103,7 +103,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 /* a button acts: a 1-bit shadow raises it, and a press sinks it into the shadow. A locked or running button is flat. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: var(--control-h); padding: 0 var(--space-lg); border: var(--rule-bar) solid var(--color-ink); background: transparent; color: var(--color-ink); font: 650 var(--text-sm)/1 var(--font-body); cursor: pointer; box-shadow: var(--rule-bar) var(--rule-bar) 0 var(--color-ink); transition: transform 80ms var(--ease-out), box-shadow 80ms var(--ease-out); }
 .btn:active { transform: translate(var(--rule-bar), var(--rule-bar)); box-shadow: none; }
-.btn:disabled { cursor: not-allowed; color: var(--color-muted); border-color: var(--color-rule); border-style: dashed; background: transparent; transform: none; box-shadow: none; }
+.btn:disabled, .btn[aria-disabled="true"]:not([data-state]) { cursor: not-allowed; color: var(--color-muted); border-color: var(--color-rule); border-style: dashed; background: transparent; transform: none; box-shadow: none; }
 /* the one primary action has the one signal colour, key green, always with its word */
 .btn--primary { background: var(--color-key); color: var(--color-on-key); }
 .btn--small { min-height: var(--control-h-s); padding: 0 var(--space-md); }

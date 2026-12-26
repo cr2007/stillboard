@@ -692,9 +692,12 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   expect(await why.count()).toBe(0);
   const time = () => page.locator("#fetch-at").evaluate((e) => e.getBoundingClientRect().width);
   const wide = await time();
-  await fetch.click();
+  await fetch.focus();
+  await page.keyboard.press("Enter");
   const resting = stocks.getByRole("button", { name: "Asked, wait 1 min" });
   await resting.waitFor();
+  await page.waitForTimeout(250); // a browser moves the focus off a disabled control at its next frames
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe("stocks-fetch"); // the rest keeps the focus
   expect(await time()).toBe(wide); // the longer label does not resize the field beside it
   expect(await resting.isDisabled()).toBe(true); // one press a minute: each press asks once per ticker
   // Remove key asks once: Cancel has the focus and Escape cancels; Remove removes it
@@ -706,8 +709,10 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   expect(await stocks.getByText("Remove the key?").count()).toBe(0);
   await stocks.getByText("Key set").waitFor();
   await stocks.getByRole("button", { name: "Remove key" }).click();
-  await stocks.getByRole("button", { name: "Remove", exact: true }).click();
+  await stocks.getByRole("button", { name: "Remove", exact: true }).focus();
+  await page.keyboard.press("Enter");
   await stocks.getByText("No key").waitFor();
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe("stock-key"); // the question goes: the key field has the focus
   expect(await stocks.getByRole("button", { name: "Remove key" }).isHidden()).toBe(true);
   await ctx.close();
 });
@@ -754,8 +759,12 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   expect(await apply.isHidden()).toBe(true);
   await setVolume(page, 20);
   expect(await page.locator("#vol-out").textContent()).toBe("20");
-  await alerts.getByRole("button", { name: "Cancel" }).click();
+  // a keyboard press on a button that hides leaves the focus in the pane (WCAG 2.4.3)
+  const focused = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+  await page.locator("#vol-cancel").focus();
+  await page.keyboard.press("Enter");
   expect(await page.locator("#vol").inputValue()).toBe("10");
+  await eventually(async () => expect(await focused()).toBe("vol"));
   expect(await apply.isHidden()).toBe(true);
   // Step 2: a display that is not found refuses it; the next Apply saves it.
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
@@ -771,9 +780,11 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   expect(await apply.isVisible()).toBe(true);
   expect(await page.locator("#vol").inputValue()).toBe("20");
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
-  await apply.click();
+  await apply.focus();
+  await page.keyboard.press("Enter");
   await alerts.locator(".tag").getByText("Saved, display restarts").waitFor();
   expect(await apply.isHidden()).toBe(true);
+  await eventually(async () => expect(await focused()).toBe("vol")); // Apply hides with its row
   expect(await page.locator("#t-alerts").getAttribute("data-error")).toBeNull(); // a good Apply clears the mark
   // Step 3: with the chirp off, the cost shows before the press, and Turn on and apply turns the chirp on.
   await alerts.getByText("Chirp when an agent needs you").click();
@@ -802,7 +813,10 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await lost.page.clock.install();
   await setVolume(lost.page, 33);
   await pane(lost.page, "Alerts");
-  await lost.page.locator("#vol-ok").click();
+  await lost.page.locator("#vol-ok").focus();
+  await lost.page.keyboard.press("Enter");
+  // the running Apply keeps the focus: it is aria-disabled, not disabled
+  expect(await lost.page.evaluate(() => [document.activeElement?.id, document.activeElement?.getAttribute("aria-disabled")])).toEqual(["vol-ok", "true"]);
   await lost.page.clock.fastForward(99_000);
   expect((await markOf(lost.page, "vol")).tone).not.toBe("error");
   await pane(lost.page, "Views"); // the result comes while another pane shows: the status line of the page says it

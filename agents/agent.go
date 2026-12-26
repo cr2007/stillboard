@@ -1,4 +1,4 @@
-// Package agents holds the tuios agent type and the state words.
+// Package agents reads and watches the tuios agents and builds the board [Model], with secrets masked.
 package agents
 
 import (
@@ -16,19 +16,19 @@ type Agent struct {
 	Session        string     `json:"session"`
 	Window         string     `json:"window_id"`
 	Name           string     `json:"name"`
-	State          string     `json:"state"`
+	State          string     `json:"state"`          // needs_input, errored, limit_reached, done, working, idle or none
 	StateAt        int64      `json:"agent_state_at"` // Unix nanoseconds
 	Cwd            string     `json:"cwd"`
-	Message        string     `json:"message"`
-	BlockedBy      string     `json:"blocked_by"`
-	FinishedUnread bool       `json:"finished_unread"`
+	Message        string     `json:"message"`         // needs_input: the question, or the tool call to approve
+	BlockedBy      string     `json:"blocked_by"`      // needs_input: approval or question
+	FinishedUnread bool       `json:"finished_unread"` // done, and the person has not looked at the pane since
 	Focused        bool       `json:"focused"`
-	LimitResets    string     `json:"limit_resets"`
-	Quiet          bool       `json:"quiet"`     // the lead marked the pane quiet: tuios opens no question for it
-	Subagents      int        `json:"subagents"` // running in-process subagents
+	LimitResets    string     `json:"limit_resets"` // limit_reached: the reset time, RFC3339 or free text
+	Quiet          bool       `json:"quiet"`        // the lead marked the pane quiet: tuios opens no question for it
+	Subagents      int        `json:"subagents"`    // running in-process subagents
 	SubagentList   []Subagent `json:"subagent_list"`
-	Root           *Ref       `json:"root"`
-	Sub            bool       `json:"-"` // a synthetic row (a subagent, "N subagents", "N more panes"): display only
+	Root           *Ref       `json:"root"` // the lead pane of a child pane; nil or the pane itself for a lead
+	Sub            bool       `json:"-"`    // a synthetic row (a subagent, "N subagents", "N more panes"): display only
 }
 
 // Subagent is one in-process subagent of an agent pane. The board never shows its tool fields (now, last).

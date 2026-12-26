@@ -124,7 +124,8 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// Build sorts the agents into rows and counts them.
+// Build gives the [Model] of list at now: the rows in board order, the counts and the overlay agent. [Page] cuts
+// its rows to the board.
 func Build(list []Agent, now time.Time) Model {
 	var m Model
 	// Step 1: put each agent in a tree. An agent whose root window is in the list is a child pane.
@@ -458,7 +459,7 @@ func rootOf(roots map[string]*Ref, memo map[string]string, n int, win string) st
 }
 
 // needsInput says if an agent counts for the overlay (needs_input, not focused, no question of a quiet pane) and if it is
-// held (a known time less than Hold old, and not in the future). Both Build rules use it, so they cannot drift.
+// held (a known time less than Hold old, and not in the future).
 func needsInput(a Agent, now time.Time) (waits, held bool) {
 	waits = a.State == "needs_input" && !a.Focused && !(a.Quiet && a.BlockedBy == "question")
 	age := now.UnixNano() - a.StateAt // a start in the future (the clock stepped back) counts as passed

@@ -75,7 +75,7 @@ func validServer(s string) bool {
 	return true
 }
 
-// List asks the tuios daemon at path for the agents of all sessions.
+// List asks the tuios daemon at path for the [Agent] of each pane in all sessions.
 func List(ctx context.Context, path string) ([]Agent, error) {
 	var res struct {
 		Agents json.RawMessage `json:"agents"`

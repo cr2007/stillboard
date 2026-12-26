@@ -73,7 +73,7 @@ func TestTreeShowsTwoChildren(t *testing.T) {
 	}
 }
 
-// Build gives every child pane a row, idle ones last. Fit folds them only when they do not fit.
+// Build gives every child pane a row, idle ones last. fit folds them only when they do not fit.
 func TestTreeShowsEveryChild(t *testing.T) {
 	d := child(ag("3", "D", "done", 2*time.Minute), "1")
 	d.FinishedUnread = true
@@ -296,7 +296,7 @@ func TestSubagentDecode(t *testing.T) {
 	}
 }
 
-// show gives the rows that Fit picks for slots, one string each: the name, and ":" and the state text when the
+// show gives the rows that fit picks for slots, one string each: the name, and ":" and the state text when the
 // row has one. The last string is "N more agents" when rows do not fit.
 func show(m Model, slots int) []string {
 	rows, more, _ := Page(m.Rows, slots, 0)
@@ -561,7 +561,7 @@ func TestUrgentSubagentRowGivesWayToPanes(t *testing.T) {
 	}
 }
 
-// When Fit cuts the "N subagents" row of an urgent lead, the lead row keeps the count as a note.
+// When fit cuts the "N subagents" row of an urgent lead, the lead row keeps the count as a note.
 func TestCutSubagentRowLeavesNote(t *testing.T) {
 	l := withSubs(ag("1", "L", "needs_input", time.Hour), 5*time.Minute, 2*time.Minute)
 	m := Build([]Agent{l, ag("2", "W", "working", time.Minute), ag("3", "I", "idle", time.Hour)}, now)
@@ -573,7 +573,7 @@ func TestCutSubagentRowLeavesNote(t *testing.T) {
 	}
 }
 
-// Page k+1 is Fit on the trees that page k cut. After the last page comes page 1.
+// Page k+1 is fit on the trees that page k cut. After the last page comes page 1.
 func TestPage(t *testing.T) {
 	var list []Agent
 	for i := range 7 {

@@ -88,7 +88,7 @@ func Watch(ctx context.Context, path string, from Cursor, fn func()) (Cursor, er
 	}
 }
 
-// Triggers runs Watch until ctx ends and tries again every retry after it returns.
+// Triggers runs [Watch] until ctx ends and tries again every retry after it returns.
 // It sends on the channel for each fn call and for each failed try. The channel has room
 // for one value; a send never blocks, so triggers join. logf gets each new error of Watch, masked.
 func Triggers(ctx context.Context, path string, logf func(string, ...any)) <-chan struct{} {

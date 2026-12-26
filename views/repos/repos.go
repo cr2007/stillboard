@@ -67,7 +67,7 @@ var query = fmt.Sprintf(`query {
   }
 }`, pageSize)
 
-// View is the repositories view. It satisfies the views.View interface by its method set.
+// View is the [views.View] of the repositories.
 type View struct {
 	cfg Config
 	run views.GHRunner

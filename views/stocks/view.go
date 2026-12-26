@@ -1,5 +1,5 @@
 // Package stocks is the stock prices view: end of day prices from Alpha Vantage.
-// It has the method set of views.View. Privacy: symbols, prices and changes only.
+// Its View is a views.View. Privacy: symbols, prices and changes only.
 package stocks
 
 import (
@@ -326,10 +326,11 @@ func (v *View) setState(now time.Time, s state) {
 	v.mu.Unlock()
 }
 
-// Next gives the next fetch: at start now, then each day at FetchAt, and now when an edit added a symbol. A failed
-// pass retries with a wait that doubles, from 30 min (2 min for a per-second limit) up to FetchAt. On a weekend a US symbol asks for nothing; other exchanges, and a holiday, give the
-// old close, so the frame does not change.
+// Next gives the next fetch: now at start, then each day at FetchAt. It gives now for an added symbol, and a time
+// for a late US close. A failed pass retries with a wait that doubles from 30 min (2 min for a per-second limit).
+// A weekend or a holiday gives the old close, so the frame does not change.
 func (v *View) Next(now time.Time) time.Time {
+	// Step 1: read the state. At start, fetch at once.
 	v.mu.Lock()
 	last, st, burst, retry, fails := v.last, v.st, v.burst, v.retry, v.fails
 	added := false // a symbol that the source never answered for: an edit added it
@@ -340,11 +341,13 @@ func (v *View) Next(now time.Time) time.Time {
 	if last.IsZero() {
 		return now
 	}
+	// Step 2: find the next fetch_at time.
 	h, m := v.fetchAt()
 	daily := time.Date(last.Year(), last.Month(), last.Day(), h, m, 0, 0, last.Location())
 	if !daily.After(last) {
 		daily = daily.AddDate(0, 0, 1)
 	}
+	// Step 3: back off after a failed pass.
 	if burst || st == stOffline || st == stNoKey { // a daily limit waits for fetch_at
 		wait := 30 * time.Minute
 		if burst { // a per-second limit passes soon
@@ -356,6 +359,7 @@ func (v *View) Next(now time.Time) time.Time {
 		}
 		return daily
 	}
+	// Step 4: fetch early for an added symbol or a late close.
 	if added && st == stOK {
 		return now
 	}

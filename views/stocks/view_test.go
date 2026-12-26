@@ -369,7 +369,7 @@ func TestLoadKeyModes(t *testing.T) {
 	}
 }
 
-// fixture gives a view with 6 invented tickers, one with 2 closes only, set without any call.
+// fixture gives a view with 6 invented tickers, set without any call.
 func fixture() *View {
 	v := New(Config{Tickers: []string{"AAPL", "MSFT", "NVDA", "GOOGL", "TSLA", "RELIANCE.BSE"}}, "", nil)
 	for i, s := range []float64{231, 448, 138, 176, 342, 1412} {

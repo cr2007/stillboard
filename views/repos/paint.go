@@ -97,7 +97,8 @@ func drawCounts(c *screen.Canvas, x, y int, st screen.Style, isz int, cs []count
 	}
 }
 
-// topLine gives the summary line (failures first, then runs; capped: the query hid older active repos, so no claim of all) and the sums of the open PRs, issues and stars.
+// topLine gives the summary line (failures first, then runs) and the sums of the open PRs, issues and stars.
+// With capped the query hid older active repos, so the line makes no claim of all.
 func topLine(rs []repo, capped bool) (line string, prs, issues, stars int) {
 	failing, running := 0, 0
 	for _, r := range rs {

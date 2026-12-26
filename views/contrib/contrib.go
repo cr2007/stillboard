@@ -88,7 +88,7 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// parse reads the gh output. It gives the reset time only when the rate limit is spent.
+// parse gives the days of the gh output, and the reset time only when the rate limit is spent.
 func parse(out []byte) ([]day, time.Time, error) {
 	// Step 1: decode the answer.
 	var r struct {

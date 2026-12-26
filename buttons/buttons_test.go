@@ -98,7 +98,7 @@ func TestCountJumpGivesEachPress(t *testing.T) {
 func TestCountJumpOverMaxGivesOne(t *testing.T) {
 	run(t, &Tracker{}, []step{
 		{Advert, b(1, 1, false), 0, nil},
-		{Link, b(1, 7, false), 5000, []Action{NextView}},
+		{Link, b(1, 6, false), 5000, []Action{NextView}},
 	})
 }
 

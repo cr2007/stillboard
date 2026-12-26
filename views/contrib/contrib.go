@@ -345,11 +345,12 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	}
 	cols, p := layout(area, nm, labH, gapX, gapY)
 	rows := (nm + cols - 1) / cols
-	tw, th6 := 7*p, labH+6*p
-	if gapX = 0; cols > 1 {
-		gapX = (area.Dx() - cols*tw) / (cols - 1) // the tiles spread to both ends
+	tileW, tileH := 7*p, labH+6*p
+	gapX = 0
+	if cols > 1 {
+		gapX = (area.Dx() - cols*tileW) / (cols - 1) // the tiles spread to both ends
 	}
-	oy := area.Min.Y + (area.Dy()-rows*th6-(rows-1)*gapY)/2
+	oy := area.Min.Y + (area.Dy()-rows*tileH-(rows-1)*gapY)/2
 	g := 2
 	if p < 8 {
 		g = 1
@@ -359,14 +360,14 @@ func paint(c *screen.Canvas, box image.Rectangle, days []day, now time.Time) {
 	months := lastMonths(now, nm)
 	totals := true
 	for _, m := range months {
-		totals = totals && lab.Width(m.Format("Jan"))+4+lab.Width(views.Comma(monthTotal(idx, m))) <= tw-g
+		totals = totals && lab.Width(m.Format("Jan"))+4+lab.Width(views.Comma(monthTotal(idx, m))) <= tileW-g
 	}
 	for i, m := range months {
-		x := area.Min.X + i%cols*(tw+gapX)
-		ty := oy + i/cols*(th6+gapY)
+		x := area.Min.X + i%cols*(tileW+gapX)
+		ty := oy + i/cols*(tileH+gapY)
 		c.Text(x, ty, lab, m.Format("Jan"))
 		if tot := views.Comma(monthTotal(idx, m)); totals {
-			c.Text(x+tw-g-lab.Width(tot), ty, lab, tot)
+			c.Text(x+tileW-g-lab.Width(tot), ty, lab, tot)
 		}
 		off := int(m.Weekday())
 		for d := m; d.Month() == m.Month(); d = d.AddDate(0, 0, 1) {

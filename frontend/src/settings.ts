@@ -275,7 +275,7 @@ function renderViews(own = false) {
       const name = NAMES[v.name] ?? v.name, has = built.includes(v.name), shown = current === v.name;
       // static markup only: names go in through dataset and textContent, never through HTML
       li.innerHTML = `<label class="check"><input type="checkbox"><svg class="ico" aria-hidden="true"><use></use></svg><span></span></label>
-        <span class="views__acts"><button class="link" type="button">Show</button><span class="views__note"></span></span>`;
+        <span class="views__acts"><button class="link" type="button"></button><span class="views__note"></span></span>`;
       li.append(grip(v.name, name)); // the box comes first: the grip never touches it
       const box = li.querySelector("input")!, show = li.querySelector<HTMLButtonElement>(".views__acts button")!;
       box.dataset.key = `${v.name}-on`;
@@ -294,18 +294,22 @@ function renderViews(own = false) {
         save(box, (c) => (view(c, v.name).on = now), last ? "Saved. Agents is on: one view must be on." : undefined);
       });
       show.hidden = !v.on || !has || shown;
-      show.setAttribute("aria-label", `Show ${name} now`);
+      /** free makes Show ready for a press. */
+      const free = () => {
+        show.textContent = "Show";
+        show.setAttribute("aria-label", `Show ${name} now`);
+        show.removeAttribute("aria-disabled");
+      };
+      free();
       // The display takes seconds: the press shows at once that it was heard. aria-disabled keeps the focus on the button.
       show.addEventListener("click", () => {
         if (show.getAttribute("aria-disabled")) return;
         if (!cfgErr) clear(viewList); // the error of an earlier press
         show.textContent = "Showing";
+        show.setAttribute("aria-label", `Showing ${name}`);
         show.setAttribute("aria-disabled", "true");
-        Service.showView(v.name).catch((e) => {
-          show.textContent = "Show";
-          show.removeAttribute("aria-disabled");
-          mark(viewList, msg(e), true);
-        });
+        // a new view draws the list again; none comes when the loop is stuck or the tray goes back to the old view
+        Service.showView(v.name).then(() => setTimeout(free, LOOP_WAIT_MS), (e) => (free(), mark(viewList, msg(e), true)));
       });
       return li;
     }),

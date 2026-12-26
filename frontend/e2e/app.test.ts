@@ -695,7 +695,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   const rest = await heights();
   await show.focus();
   // read in the turn of the press: the loop names the new view a moment later, and the row is drawn again
-  expect(await show.evaluate((b) => ((b as HTMLButtonElement).click(), [b.textContent, b.getAttribute("aria-disabled")]))).toEqual(["Showing", "true"]);
+  expect(await show.evaluate((b) => ((b as HTMLButtonElement).click(), [b.textContent, b.getAttribute("aria-disabled"), b.getAttribute("aria-label")]))).toEqual(["Showing", "true", "Showing Stocks"]);
   await eventually(async () => expect(await page.getByRole("checkbox", { name: "Stocks", description: "Current view" }).count()).toBe(1));
   // Show hides in the row of the current view: the focus goes to the box of that row, not to the page
   expect(await page.evaluate(() => document.activeElement?.getAttribute("data-key"))).toBe("stocks-on");
@@ -716,6 +716,17 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   expect(await gone.page.locator("#view-list").textContent()).not.toMatch(/on the display/i);
   expect(await gone.page.getByRole("checkbox", { name: "Stocks", description: "Current view" }).count()).toBe(1);
   await gone.ctx.close();
+  // a press that gives no new view is free again after the wait of the action buttons: the loop never takes it, or a
+  // Next view from the tray goes back before the frame is sent
+  const never = await open(browser, site.url, "nobar&data=worst");
+  await never.page.clock.install();
+  const stuck = never.page.locator('[data-key="stocks-show"]');
+  await stuck.click();
+  await never.page.clock.fastForward(99_000);
+  expect(await stuck.getAttribute("aria-label")).toBe("Showing Stocks");
+  await never.page.clock.fastForward(2_000);
+  expect(await stuck.evaluate((b) => [b.textContent, b.getAttribute("aria-disabled"), b.getAttribute("aria-label")])).toEqual(["Show", null, "Show Stocks now"]);
+  await never.ctx.close();
   // the mashup quadrants are a 2 x 2 board; a pick that swaps two says where the other view went
   await page.setViewportSize({ width: 1440, height: 900 });
   const corner = (name: string) => page.getByRole("combobox", { name });

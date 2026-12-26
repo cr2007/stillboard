@@ -3,13 +3,14 @@ package board
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/cr2007/go-opendisplay/screen"
 )
 
 // Class: text that does not fit its box (see docs/bug-classes.md).
-// Rule: a cut text keeps a start (Fit) or a start and an end (fitMiddle) of the input, with no space cluster next
-// to the "...", and it fits in w px.
+// Rule: a cut text keeps a start (Fit) or a start and an end (fitMiddle) of the input, cut between clusters, with no
+// space cluster next to the "...", and it fits in w px.
 
 // spaceEdge reports whether the cluster at the end (end true) or the start of s is only white space.
 func spaceEdge(s string, end bool) bool {
@@ -58,13 +59,16 @@ func FuzzFitCut(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s string, w int) {
 		w = (w%601 + 601) % 601
 		in := clean(s)
+		check := func(name string, st screen.Style, out string, middle bool) {
+			fits := textWidth(st, out) <= w
+			wholeClusters := utf8.ValidString(out) && cutAtClusters(in, out)
+			if !fits || !wholeClusters || !fitCutOK(in, out, middle) {
+				t.Errorf("%s(%q, %d) = %q", name, s, w, out)
+			}
+		}
 		for _, st := range []screen.Style{screen.LabelBase, bold21, valueSmall} {
-			if out := Fit(st, s, w); textWidth(st, out) > w || !fitCutOK(in, out, false) {
-				t.Errorf("Fit(%q, %d) = %q", s, w, out)
-			}
-			if out := fitMiddle(st, s, w); textWidth(st, out) > w || !fitCutOK(in, out, true) {
-				t.Errorf("fitMiddle(%q, %d) = %q", s, w, out)
-			}
+			check("Fit", st, Fit(st, s, w), false)
+			check("fitMiddle", st, fitMiddle(st, s, w), true)
 		}
 	})
 }

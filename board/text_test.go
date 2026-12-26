@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/cr2007/go-opendisplay/screen"
 	"github.com/rivo/uniseg"
@@ -175,36 +174,7 @@ func TestDrawText(t *testing.T) {
 	}
 }
 
-// fitOK checks the Fit rules for any input: valid UTF-8, not wider than w, cut between clusters.
-func fitOK(t *testing.T, name, s, out string, w int) {
-	t.Helper()
-	n := norm.NFC.String(strings.ToValidUTF8(s, "\uFFFD"))
-	if !utf8.ValidString(out) || textWidth(screen.LabelBase, out) > w || !cutAtClusters(n, out) {
-		t.Errorf("%s(%q, %d) = %q (width %d)", name, s, w, out, textWidth(screen.LabelBase, out))
-	}
-}
-
 var fitSeeds = []string{"", "folder-name", norm.NFD.String("\u0110\u1EB7ng"), family + "x", "\U0001F1E6\U0001F1EA\U0001F1E6", "1\uFE0F\u20E3x", "a\xffb", "e\u0301\u0302e\u0301"}
-
-func FuzzFit(f *testing.F) {
-	for _, s := range fitSeeds {
-		f.Add(s, 30)
-	}
-	f.Fuzz(func(t *testing.T, s string, w int) {
-		w = (w%601 + 601) % 601
-		fitOK(t, "Fit", s, Fit(screen.LabelBase, s, w), w)
-	})
-}
-
-func FuzzFitMiddle(f *testing.F) {
-	for _, s := range fitSeeds {
-		f.Add(s, 30)
-	}
-	f.Fuzz(func(t *testing.T, s string, w int) {
-		w = (w%601 + 601) % 601
-		fitOK(t, "fitMiddle", s, fitMiddle(screen.LabelBase, s, w), w)
-	})
-}
 
 func TestFitTrimsSpaces(t *testing.T) {
 	st := screen.LabelBase

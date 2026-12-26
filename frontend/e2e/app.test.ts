@@ -1048,7 +1048,36 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
       return { send: cs("#send").backgroundColor, tab: cs('[role="tab"][aria-selected="true"]').backgroundColor, cell: cs(".cells input:checked + span").boxShadow, button: cs("#chirp").boxShadow !== "none" };
     });
     expect({ colorScheme, ...kinds }).toEqual({ colorScheme, send: "rgb(47, 125, 58)", tab: "rgba(0, 0, 0, 0)", cell: "none", button: true });
+    // WCAG 1.4.11: at volume 1 the thumb is the one mark of the value. The pixels that differ from the shot at 50
+    // hold it; the one with the most contrast has 3:1 or more against the paper (the corner of the shot).
+    const shot = async (v: number) => (await setVolume(page, v), (await page.locator("#vol").screenshot()).toString("base64"));
+    const low = await shot(1), high = await shot(50);
+    const thumb = await page.evaluate(async ([a, b]) => {
+      const load = (s: string) => new Promise<ImageData>((ok) => {
+        const i = new Image();
+        i.onload = () => {
+          const x = Object.assign(document.createElement("canvas"), { width: i.width, height: i.height }).getContext("2d")!;
+          x.drawImage(i, 0, 0);
+          ok(x.getImageData(0, 0, i.width, i.height));
+        };
+        i.src = `data:image/png;base64,${s}`;
+      });
+      const [p, q] = await Promise.all([load(a!), load(b!)]);
+      const f = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      const lum = (k: number) => 0.2126 * f(p.data[k]!) + 0.7152 * f(p.data[k + 1]!) + 0.0722 * f(p.data[k + 2]!);
+      const paper = lum(0);
+      let best = 1;
+      for (let k = 0; k < p.data.length; k += 4) {
+        if ([0, 1, 2].every((i) => p.data[k + i] === q.data[k + i])) continue;
+        best = Math.max(best, (Math.max(lum(k), paper) + 0.05) / (Math.min(lum(k), paper) + 0.05));
+      }
+      return Math.round(best * 10) / 10;
+    }, [low, high]);
+    expect({ colorScheme, thumb: thumb >= 3 }).toEqual({ colorScheme, thumb: true });
+    await setVolume(page, 50);
   }
+  // the slider says its own value: the number beside "Volume" is not in its name
+  expect(await page.getByRole("slider", { name: "Volume", exact: true }).count()).toBe(1);
   // a contrast theme (forced colors) keeps the selected cell and the thumb of a switch apart from their ground.
   // Only Chromium emulates it.
   if ((process.env.E2E_BROWSER ?? "chromium") === "chromium") {

@@ -57,7 +57,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Device config bad or has no display | Link.connect | TestConfigErrorFreesLock | none | test |
 | Reported size out of range | Link.connect, Size.valid | TestSizeBad, FuzzLoadSize | none | test |
 | Display size changes (ErrSize, resend) | loop.resend | TestSizeChange, TestSizeChanged, TestSizeChangedHeld | Loop SizeOK, SizeKnown | both |
-| Display is not monochrome | display.Prepare | TestNotMono, TestNotMonoInRun, TestColourNotCached | none | test |
+| Display is not monochrome | display.Prepare | TestNotMonoStopsTheViews, TestNotMonoInRun, TestColourNotCached | none | test |
 | display.json missing or bad | display.LoadSize | TestSizeFile, FuzzLoadSize | none | test |
 | display.json cannot be saved (error ignored) | Link.connect, display.SaveSize | none | none | gap |
 | BLE scan does not stop | Link.stopScan | TestStopScanHung | none | test |

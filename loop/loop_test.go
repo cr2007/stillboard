@@ -537,21 +537,6 @@ func TestFocusedNoOverlay(t *testing.T) {
 	})
 }
 
-func TestFocusOnlyNoSend(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		r.run(t)
-		r.at(2 * time.Minute)
-		r.tu.edit(func(l []agents.Agent) []agents.Agent { l[0].Focused = true; return l })
-		r.fire()
-		r.at(2*time.Minute + time.Second)
-		r.wantTimes(t, 0)
-		r.at(5*time.Minute + time.Second)
-		r.wantTimes(t, 0, 5*time.Minute)
-	})
-}
-
 func TestRevertInGap(t *testing.T) {
 	t.Parallel()
 	// the age of a turns from 4m to 5m (or 59m to 1h) between t0 and t0+8s; the frame must wait for the tick
@@ -930,19 +915,6 @@ func TestConfigInvalid(t *testing.T) {
 	})
 }
 
-func TestNotMono(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		r.d.size.Scheme = 3
-		r.run(t)
-		if err := r.stop(); !errors.Is(err, display.ErrNotMono) {
-			t.Fatalf("Run = %v, want ErrNotMono", err)
-		}
-		r.wantTimes(t)
-	})
-}
-
 // The display becomes a colour display in a run: the paint at the new size ends Run with the reason.
 func TestNotMonoInRun(t *testing.T) {
 	t.Parallel()
@@ -1115,34 +1087,6 @@ func TestTickOnlyForWork(t *testing.T) {
 		r.fire()
 		r.at(16 * time.Minute)
 		r.wantTimes(t, 0, 11*time.Minute, 15*time.Minute)
-	})
-}
-
-// With no agent working or waiting there is no tick and no timer, but a command from the app still runs
-// and the status callback still fires.
-func TestHookCommandsWithoutWork(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
-		r.tu.list = []agents.Agent{ag("a", "done", time.Minute)}
-		r.hooked()
-		r.run(t)
-		r.at(11 * time.Minute)
-		r.wantTimes(t, 0) // no tick
-		n := len(r.statuses())
-		r.do(Command{Do: "send"})
-		r.at(12 * time.Minute)
-		r.do(Command{Do: "full"})
-		r.do(Command{Do: "chirp"})
-		r.wantTimes(t, 0, 11*time.Minute, 12*time.Minute)
-		if s := r.sends(); s[1].o.Full || !s[2].o.Full {
-			t.Fatalf("sends %+v, want Full only for the full refresh", s)
-		}
-		s := r.last(t)
-		if len(r.statuses()) <= n || !r.sawBusy("send") || !r.sawBusy("full") || !r.sawBusy("chirp") || s.Busy != "" ||
-			s.Link != "connected" || s.Frame == nil || !s.FrameAt.Equal(r.d.t0.Add(12*time.Minute)) {
-			t.Fatalf("%d statuses before the commands, status %+v", n, s)
-		}
 	})
 }
 

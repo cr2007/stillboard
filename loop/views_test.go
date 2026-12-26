@@ -445,7 +445,7 @@ func TestRemadeViewDoesNotHoldFrames(t *testing.T) {
 	})
 }
 
-// When Run returns ErrNotMono, its view runners end: no more gh or stock calls.
+// When Run returns ErrNotMono, it sent nothing and its view runners end: no more gh or stock calls.
 func TestNotMonoStopsTheViews(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
@@ -459,6 +459,7 @@ func TestNotMonoStopsTheViews(t *testing.T) {
 		if err := r.stop(); !errors.Is(err, display.ErrNotMono) {
 			t.Fatalf("Run = %v, want ErrNotMono", err)
 		}
+		r.wantTimes(t)
 	})
 }
 

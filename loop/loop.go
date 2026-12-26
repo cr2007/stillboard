@@ -619,7 +619,7 @@ func (l *loop) settle() { l.waiting, l.chirp, l.tickWait, l.heard = false, false
 // only error is ErrNotMono from a paint at a new size. A sleeping panel keeps the frame waiting, with no failed try.
 func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t, at time.Time,
 	f display.Frame, force string) error {
-	// Step 1: send, and count a failed try.
+	// Step 1: send.
 	l.connecting()
 	begin := time.Now()
 	full := force == "full" || l.last == nil || p.Full(l.last, f.Idx)
@@ -639,23 +639,25 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 		return err
 	}
 	l.result(ctx, err)
+	if err != nil && ctx.Err() != nil {
+		return nil // a quit, not a failure
+	}
+	// Step 2: count a failed try.
 	if err != nil {
-		if ctx.Err() == nil { // else it is a quit, not a failure
-			l.retry.Failed(l.lastTry) // the next try is 10 s after the failed send ends, not after the pass starts
-			l.log.Printf("send failed (try %d of 3): %v", l.retry.Fails, err)
-			switch {
-			case !errors.Is(err, ble.ErrNotFound):
-				l.retry.Missed = 0
-			case l.retry.Spent():
-				l.retry.Missed++
-			}
-			// The panel can show the frame of a failed try (a lost end ack, a link drop in the refresh), so what it
-			// shows is not known: the next pass sends in full, also when the board goes back to the last sent frame.
-			l.last = nil
+		l.retry.Failed(l.lastTry) // the next try is 10 s after the failed send ends, not after the pass starts
+		l.log.Printf("send failed (try %d of 3): %v", l.retry.Fails, err)
+		switch {
+		case !errors.Is(err, ble.ErrNotFound):
+			l.retry.Missed = 0
+		case l.retry.Spent():
+			l.retry.Missed++
 		}
+		// The panel can show the frame of a failed try (a lost end ack, a link drop in the refresh), so what it
+		// shows is not known: the next pass sends in full, also when the board goes back to the last sent frame.
+		l.last = nil
 		return nil
 	}
-	// Step 2: record the sent frame and log the result.
+	// Step 3: record the sent frame and log the result.
 	prev := l.lastSent
 	l.retry.Sent()
 	l.last, l.lastSent, l.shownAt, l.agentsAt, l.shown = f.Idx, l.lastTry, t, at, l.m
@@ -673,7 +675,7 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	case o.Chirp:
 		l.log.Print("chirp played")
 	}
-	// Step 3: take the battery reading of a new connect.
+	// Step 4: take the battery reading of a new connect.
 	if sent.MV > 0 { // a new connect: a battery test needs each reading; the shown value keeps the 1 h rule
 		b := display.Battery{MV: sent.MV, At: sent.Seen}
 		l.btn.chem = sent.Chemistry // for a reading from the adverts

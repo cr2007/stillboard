@@ -88,3 +88,16 @@ func TestFolder(t *testing.T) {
 		}
 	}
 }
+
+// A label is the name, else the folder, else the short id.
+func TestLabel(t *testing.T) {
+	for want, a := range map[string]Agent{
+		"claude":   {Window: "6df48c29-a41b", Name: "claude", Cwd: "/work/x"},
+		"x":        {Window: "6df48c29-a41b", Cwd: "/work/x"},
+		"6df48c29": {Window: "6df48c29-a41b"},
+	} {
+		if got := a.Label(); got != want {
+			t.Errorf("Label(%+v) = %q, want %q", a, got, want)
+		}
+	}
+}

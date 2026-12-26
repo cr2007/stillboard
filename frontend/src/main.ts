@@ -117,11 +117,14 @@ new ResizeObserver(alertBox).observe($("#alert-text"));
 
 // ---- actions ----
 
-type Act = "send" | "full" | "chirp" | "volume";
-const BTN: Partial<Record<Act, [HTMLButtonElement, string, (s: number) => string]>> = {
-  send: [$("#send"), "Send now", (s) => `Sending ${s} s`],
-  full: [$("#full"), "Full refresh", () => "Refreshing"],
-  chirp: [$("#chirp"), "Test chirp", () => "Chirping"],
+type Press = "send" | "full" | "chirp"; // an action with a button
+type Act = Press | "volume";
+/** Btn is the button of an action, its label, its label while it runs, and its call. */
+type Btn = [HTMLButtonElement, string, (s: number) => string, () => Promise<unknown>];
+const BTN: Record<Press, Btn> & { volume?: Btn } = {
+  send: [$("#send"), "Send now", (s) => `Sending ${s} s`, Service.sendNow],
+  full: [$("#full"), "Full refresh", () => "Refreshing", Service.fullRefresh],
+  chirp: [$("#chirp"), "Test chirp", () => "Chirping", Service.testChirp],
 };
 let running: Act | "" = ""; // the action that runs, from Status.Busy or a press in this window
 let taken = false; // the loop took the action
@@ -199,7 +202,7 @@ function buttons() {
 
 let press = 0; // counts presses, so an old guard does not stop a new action
 /** act runs a press of Send now, Full refresh or Test chirp. A status event with Busy then takes it over. */
-async function act(a: "send" | "full" | "chirp") {
+async function act(a: Press) {
   if (running) return;
   const n = ++press;
   callErr = "";
@@ -214,7 +217,7 @@ async function act(a: "send" | "full" | "chirp") {
     alertBox();
   }, LOOP_WAIT_MS);
   try {
-    await { send: Service.sendNow, full: Service.fullRefresh, chirp: Service.testChirp }[a]();
+    await BTN[a][3]();
   } catch (e) {
     clearTimeout(guard);
     callErr = msg(e);
@@ -222,9 +225,7 @@ async function act(a: "send" | "full" | "chirp") {
     alertBox();
   }
 }
-$("#send").addEventListener("click", () => act("send"));
-$("#full").addEventListener("click", () => act("full"));
-$("#chirp").addEventListener("click", () => act("chirp"));
+for (const a of ["send", "full", "chirp"] as const) BTN[a][0].addEventListener("click", () => act(a));
 
 // Quit waits for the stop frame, up to 45 s.
 $("#quit").addEventListener("click", async (e) => {

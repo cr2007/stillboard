@@ -1,6 +1,6 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: custom (Same paper) · redesign: polish
  * paper: oklch(93.5% 0.008 95) · accent: none, one ink · display: Silkscreen · body: Inter
- * nav: kept (rail, find bar, jump links) · signature: the e-paper preview · states: connecting, connected, sending, not found, failed
+ * nav: rail, find bar, tabs over five panes · signature: the e-paper preview · states: connecting, connected, sending, not found, failed
  * axes: paper/pixel/ink · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H3 E3 S5 R4 V3 · weakest: H and E, tracked capital labels and raw spacings; E is cleaned here, H is a round with the judge */
 /* Hallmark · waiver 54: Silkscreen capitals stay only on .mark and #st-conn, which mirror the panel; heads and labels are Inter */
@@ -148,21 +148,20 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 
 /* settings: one column of groups in the order the person uses them most */
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 40rem; }
-.group { position: relative; padding: var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; border-top: var(--rule-hair) solid var(--color-rule); }
-.jump + .group { border-top: 0; }
+.group { position: relative; padding: var(--space-md) 0; display: grid; gap: var(--space-sm); align-content: start; }
 .sub__head { font: 600 var(--text-sm)/1.3 var(--font-body); margin: 0; }
 
-/* WCAG 2.4.11: a jump or a focused field scrolls to below the sticky bar, never under it; sections.ts sets --bar-h */
-html { scroll-padding-top: calc(var(--bar-h, calc(2 * var(--control-h-s) + var(--space-sm))) + var(--space-sm)); }
-/* the section bar: a search row, then equal jump links, in more rows at a large text size; it stays on top */
-.jump { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; flex-wrap: wrap; padding: var(--rule-bar) 0 var(--space-xs) var(--rule-bar); margin-bottom: var(--space-sm); background: var(--color-paper); }
-.jump > a { flex: 1 1 3.4rem; min-width: max-content; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2xs); min-height: var(--control-h-s); padding: 0 var(--space-3xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); text-decoration: none; white-space: nowrap; overflow: hidden; cursor: pointer; transition: transform 160ms var(--ease-out); }
-.jump > a .ico { width: 14px; height: 14px; }
-.jump > a:active { transform: scale(0.97); }
-.jump > a[aria-current] { background: var(--color-ink); color: var(--color-paper); }
-.jump > a:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
-/* the section a jump went to: an ink bar on its left, at once, like the panel marks a state */
-.group:target { box-shadow: calc(-1 * var(--space-sm)) 0 0 0 var(--color-paper), calc(-1 * var(--space-sm) - var(--rule-bar) * 2) 0 0 0 var(--color-ink); }
+/* the panes: a tab row under the find bar. The selected tab has an ink bar on the rule; it snaps, like e-paper. Its
+   weight stays, so no tab changes width. The row wraps only at a large text size. */
+.tabs { display: flex; flex-wrap: wrap; border-bottom: var(--rule-hair) solid var(--color-rule); }
+[role="tab"] { min-height: var(--control-h); padding: 0 var(--space-sm); margin-bottom: calc(-1 * var(--rule-hair)); border: 0; border-bottom: calc(var(--rule-bar) + var(--rule-hair)) solid transparent; background: none; color: var(--color-muted); font: 500 var(--text-sm)/1 var(--font-body); cursor: pointer; }
+[role="tab"][aria-selected="true"] { color: var(--color-ink); border-bottom-color: var(--color-ink); }
+[role="tab"]:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
+/* a search shows each pane with a match under its own head; the tabs and the selection wait */
+.settings[data-find] .tabs { display: none; }
+.settings:not([data-find]) .group__head { position: absolute; }
+.settings[data-find] .group { border-top: var(--rule-hair) solid var(--color-rule); }
+.settings[data-find] h2.sr { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
 
 /* a row in a drag: lifted off the sheet with an ink edge and the hard shadow of the preview frame */
 [data-sortable] > * { position: relative; }
@@ -178,14 +177,11 @@ html { scroll-padding-top: calc(var(--bar-h, calc(2 * var(--control-h-s) + var(-
 .grip { display: inline-grid; place-items: center; width: 24px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--color-muted); cursor: grab; touch-action: none; }
 .grip .ico { stroke-width: 2.5; }
 .grip:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 0; color: var(--color-ink); }
-.find { flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: var(--space-xs); margin: calc(-1 * var(--rule-bar)) 0 0 calc(-1 * var(--rule-bar)); padding: 0 var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper); }
+.find { min-width: 0; display: flex; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-sm); padding: 0 var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper); }
 .find:focus-within { outline: 2px solid var(--color-ink); outline-offset: 2px; position: relative; z-index: var(--z-base); }
 .find input { flex: 1; min-width: 0; min-height: var(--control-h-s); border: 0; background: transparent; color: inherit; font: 500 var(--text-sm)/1 var(--font-body); }
 .find input:focus-visible { outline: 0; }
 .find input::placeholder { color: var(--color-muted); }
-.jump a[data-n]:not([data-n=""])::after { content: attr(data-n); margin-left: var(--space-2xs); font-variant-numeric: tabular-nums; }
-.jump a[data-n="0"] { color: var(--color-muted); }
-.jump a[data-n]:not([data-n=""]) .ico { display: none; } /* while a search runs, the count takes the place of the icon */
 .find input::-webkit-search-cancel-button { filter: grayscale(1) contrast(3); cursor: pointer; }
 .vol:has(#vol-apply:not([hidden])) #vol-help { display: none; } /* the cost line says it */
 .find__none:empty { display: none; }
@@ -215,7 +211,7 @@ html { scroll-padding-top: calc(var(--bar-h, calc(2 * var(--control-h-s) + var(-
 
 .views { list-style: none; margin: 0; padding: 0; display: grid; }
 /* before the script runs, the view list keeps the size of its five rows (32 px each) */
-#views:empty { min-height: calc(5 * 32px); }
+#view-list:empty { min-height: calc(5 * 32px); }
 .views li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-xs); }
 .views__acts { display: flex; align-items: center; gap: var(--space-sm); min-height: 32px; }
 .views__acts .link[aria-disabled] { color: var(--color-muted); text-decoration: none; cursor: progress; }
@@ -254,7 +250,7 @@ html { scroll-padding-top: calc(var(--bar-h, calc(2 * var(--control-h-s) + var(-
 .quads label { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: var(--space-xs); font-size: var(--text-sm); font-weight: 500; min-width: 0; }
 /* a large text size: the corner name goes above its list, so the view name is not cut */
 @container side (max-width: 16rem) { .quads label { grid-template-columns: minmax(0, 1fr); gap: var(--space-3xs); } }
-#repos > label:not(.switch), #stocks .field > label, #stocks .field > .field__label { margin-top: var(--space-sm); }
+#repos > label:not(.switch), #s-stocks .field > label, #s-stocks .field > .field__label { margin-top: var(--space-sm); }
 .quads select { min-height: var(--control-h-s); border: var(--rule-bar) solid var(--color-ink); border-radius: 0; background: var(--color-paper-3); color: var(--color-ink); padding: 0 var(--space-2xs); font-weight: 500; font-size: var(--text-sm); min-width: 0; }
 .quads select:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 .vol { display: grid; gap: var(--space-2xs); }
@@ -283,6 +279,7 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
   .quads select:hover { box-shadow: inset 0 0 0 2px var(--color-ink); }
   .switch:hover input:not(:checked) + .switch__track { box-shadow: inset 0 0 0 2px var(--color-ink); }
   .grip:hover { color: var(--color-ink); }
+  [role="tab"]:hover { color: var(--color-ink); }
 }
 
 @media (max-width: 70rem) {
@@ -322,7 +319,7 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 /* a contrast theme (forced colors) drops the ink fills: the selected cell, the on switch and the current link
    keep their state in system colours */
 @media (forced-colors: active) {
-  .cells input:checked + span, .jump > a[aria-current], .switch input:checked + .switch__track { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .cells input:checked + span, [role="tab"][aria-selected="true"], .switch input:checked + .switch__track { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .switch__track::after { forced-color-adjust: none; background: CanvasText; }
   .switch input:checked + .switch__track::after { background: HighlightText; }
 }
@@ -338,5 +335,3 @@ input[type="range"] { width: 100%; accent-color: var(--color-ink); margin: 0; mi
 .check .ico { color: var(--color-muted); }
 .check:has(input:checked) .ico { color: var(--color-ink); }
 .group__head h2 .ico { width: 14px; height: 14px; }
-/* a narrow settings column: the tabs keep their words and drop the icons, so no label is cut */
-@container side (max-width: 25rem) { .jump > a .ico { display: none; } }

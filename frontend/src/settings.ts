@@ -2,6 +2,7 @@
 import { Service, type Config, type Status } from "./mygo";
 import { $, $in, failed, msg, LOOP_WAIT_MS } from "./dom";
 import { grip, sortable, held, slide } from "./reorder";
+import { keepTab } from "./sections";
 
 const NAMES: Record<string, string> = {
   agents: "Agents",
@@ -220,7 +221,7 @@ const on = (sel: string, change: (c: Config, v: Pick<HTMLInputElement, "checked"
 
 // ---- views ----
 
-const viewList = $("#views");
+const viewList = $("#view-list");
 
 /** view gives the view `name` of config `c`. Parse keeps every view in the config. */
 const view = (c: Config, name: string) => c.views.find((x) => x.name === name)!;
@@ -288,8 +289,9 @@ function renderViews(own = false) {
   );
   if (key) keyed(viewList, key)?.focus();
   // Step 2: the settings of each built view; a field keeps what the person types
-  for (const id of ["stocks", "repos", "mashup"]) $(`#${id}`).hidden = !built.includes(id);
-  for (const a of document.querySelectorAll<HTMLAnchorElement>(".jump > a")) a.hidden = $(a.hash).hidden; // no link to a hidden group
+  for (const id of ["repos", "mashup"]) $(`#${id}`).hidden = !built.includes(id);
+  $("#t-stocks").hidden = !built.includes("stocks"); // a hidden pane is one that is not selected: its tab hides
+  keepTab();
   const stocks = cfg.views.find((v) => v.name === "stocks");
   const repos = cfg.views.find((v) => v.name === "repos");
   $in("#repos-private").checked = !!repos?.private;

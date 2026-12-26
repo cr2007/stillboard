@@ -34,6 +34,12 @@ const markOf = (page: Page, id: string) =>
     return { tone: s.dataset.tone, text: s.textContent };
   }, id);
 
+/** pane selects the tab `name` and gives its tabpanel. A control in another pane is hidden: select its pane first. */
+const pane = async (page: Page, name: string) => {
+  await page.getByRole("tab", { name, exact: true }).click();
+  return page.getByRole("tabpanel", { name, exact: true });
+};
+
 /** setVolume moves the volume slider to `v`, as a drag does. */
 const setVolume = (page: Page, v: number) =>
   page.locator("#vol").evaluate((el, v) => ((el as HTMLInputElement).value = String(v), el.dispatchEvent(new Event("input"))), v);
@@ -58,6 +64,7 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   for (const line of ["- banner:", '- heading "stillboard" [level=1]', "- main:", '- region "Settings":', '- switch "Hide secrets in commands"', '- heading "On the display" [level=2]'])
     expect(tree).toContain(line);
   expect(await page.getByRole("spinbutton", { name: "Pushed in the last", description: /days/ }).count()).toBe(1);
+  await pane(page, "Display");
   expect(await page.getByRole("spinbutton", { name: "Full frame after", description: /partial refreshes/ }).count()).toBe(1);
   expect(await axe(page)).toEqual([]);
   expect(problems).toEqual([]); // axe works under the page CSP
@@ -150,6 +157,7 @@ test("send now: the button is busy until the result, and a press that the loop n
   await eventually(async () => expect(await how.textContent()).toBe("Partial refresh, 2.6 s"));
   await page.getByRole("button", { name: "Full refresh" }).click();
   await eventually(async () => expect(await how.textContent()).toBe("Full refresh, 3.4 s"), 10_000);
+  await pane(page, "Alerts");
   const chirp = page.locator("#chirp");
   await eventually(async () => expect(await chirp.getAttribute("aria-disabled")).toBeNull());
   await chirp.click();
@@ -184,6 +192,7 @@ test("send now: the button is busy until the result, and a press that the loop n
   // Quit waits for the stop frame
   const quit = await open(browser, site.url, "nobar&data=slow");
   const q = quit.page.locator("#quit");
+  await pane(quit.page, "App");
   await q.click();
   expect([await q.isDisabled(), await q.textContent()]).toEqual([true, "Quitting"]);
   expect(await quit.page.locator(".hint").textContent()).toBe("Sending the stop frame");
@@ -191,10 +200,10 @@ test("send now: the button is busy until the result, and a press that the loop n
 });
 
 // A hand edit of the file shows in the open form, and a hand edit between the read and the save stays.
-// The fake cannot keep a theme over a reload, so the theme check reads the scheme that the page asks for.
+// The theme check reads the file: the real app, not the page, sets the window theme.
 test("change a setting: it saves, refuses a bad value by its field, sets the theme and keeps hand edits", async () => {
   const { ctx, page } = await open(browser, site.url);
-  const display = page.getByRole("region", { name: "Display" });
+  const display = await pane(page, "Display");
   // Step 1: a radio saves and the rail shows the new mode. The radio input lies over its label: force skips that check.
   const height = () => display.evaluate((e) => e.getBoundingClientRect().height);
   const unsaved = await height();
@@ -209,6 +218,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await page.locator("#gap-s-err").getByText("Use a number from 0 to 3600 seconds.").waitFor();
   expect(await gap.inputValue()).toBe("9999");
   expect(await gap.getAttribute("aria-describedby")).toBe("gap-s-err gap-help"); // the error, and the range still
+  await pane(page, "Stocks");
   const at = page.locator("#fetch-at");
   await at.fill("");
   await at.blur();
@@ -217,7 +227,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   expect(await at.getAttribute("aria-describedby")).toBe("fetch-at-err");
   expect(await axe(page)).toEqual([]);
   // Step 3: the theme saves; the real app sets the window theme from the file.
-  const theme = page.getByRole("group", { name: "Theme" });
+  const theme = (await pane(page, "App")).getByRole("group", { name: "Theme" });
   for (const name of ["Light", "Dark", "System"]) {
     await theme.getByRole("radio", { name }).check({ force: true });
     await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().app.theme)).toBe(name.toLowerCase()));
@@ -228,11 +238,14 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("2")); // whole minutes show as minutes
   expect(await page.locator("#gap-unit").inputValue()).toBe("60");
   await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => (c.display.refresh_gap_s = 180)));
-  await page.getByRole("region", { name: "Views" }).getByText("Hide secrets in commands").click();
+  await (await pane(page, "Views")).getByText("Hide secrets in commands").click();
   await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().board.mask_secrets)).toBe(false));
   expect(await fileGap(page)).toBe(180);
   await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("3")); // the save shows the edit that it wrote
+  // a good save keeps the help of a field in its description: what a switch does
+  expect(await page.getByRole("switch", { name: "Hide secrets in commands", description: /tokens and keys/ }).count()).toBe(1);
   // Step 5: the unit picker shows the same wait in seconds or minutes; a value in minutes saves as seconds.
+  await pane(page, "Display");
   const shownMin = Number(await gap.inputValue());
   await page.locator("#gap-unit").selectOption("1");
   expect(Number(await gap.inputValue())).toBe(shownMin * 60);
@@ -240,8 +253,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await gap.fill("4");
   await gap.press("Tab");
   await eventually(async () => expect(await fileGap(page)).toBe(240));
-  // a good save keeps the help of a field in its description: what a switch does, and the range
-  expect(await page.getByRole("switch", { name: "Hide secrets in commands", description: /tokens and keys/ }).count()).toBe(1);
+  // a good save keeps the range in the description of the field
   expect(await page.getByRole("spinbutton", { name: "Wait between updates", description: /From 0 to 60 minutes/ }).count()).toBe(1);
   // the result shows by the changed control, on the screen
   const after = page.locator("#full-after");
@@ -253,6 +265,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   expect(t.y >= 0 && t.y + t.height <= 800).toBe(true);
   expect(Math.max(f.y - (t.y + t.height), t.y - (f.y + f.height), 0)).toBeLessThanOrEqual(48);
   // Step 6: a hand edit shows while the focus is on a checkbox, and after it leaves a slider (5324b94).
+  await pane(page, "Alerts");
   await page.locator("#chirp-on").focus();
   await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.alerts.gap_min = 10)));
   await eventually(async () => expect(await page.getByRole("radio", { name: "10 min" }).isChecked()).toBe(true));
@@ -263,32 +276,38 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await ctx.close();
 
   // Step 7: the draw after a save keeps what the person has not saved: a volume not applied, a refused value, and
-  // the text and unit of a field.
+  // the text and unit of a field. The controls are in three panes; a hidden control keeps its value.
   const own = await open(browser, site.url);
   const wait = own.page.getByLabel("Wait between updates", { exact: true }), unit = own.page.locator("#gap-unit");
-  const mask = own.page.getByRole("region", { name: "Views" }).getByText("Hide secrets in commands");
+  const mask = own.page.getByRole("tabpanel", { name: "Views" }).getByText("Hide secrets in commands");
   const apply = own.page.getByRole("button", { name: "Apply and restart" });
   const full = own.page.locator("#full-after");
   /** handGap sets gap_min by hand between the read and the write of the next save. */
   const handGap = (min: number) => own.page.evaluate((m) => (window as unknown as Fake).fake.afterNextRead((c) => (c.alerts.gap_min = m)), min);
-  /** drawn waits for the radio of that hand edit: the draw after the save is done. */
-  const drawn = (min: number) => eventually(async () => expect(await own.page.getByRole("radio", { name: `${min} min` }).isChecked()).toBe(true));
+  /** drawn waits for the radio of that hand edit, also in a hidden pane: the draw after the save is done. */
+  const drawn = (min: number) => eventually(async () => expect(await own.page.locator(`input[name="gap"][value="${min}"]`).isChecked()).toBe(true));
   await setVolume(own.page, 20);
+  await pane(own.page, "Display");
   await full.fill("999");
   await full.blur();
   await handGap(10);
+  await pane(own.page, "Views");
   await mask.click();
   await drawn(10);
+  await pane(own.page, "Alerts");
   expect(await own.page.locator("#vol").inputValue()).toBe("20");
   expect(await apply.isVisible()).toBe(true);
   expect(await full.inputValue()).toBe("999");
   // with no volume of the person, a hand edit of the volume shows
   await own.page.locator("#vol-cancel").click();
   await own.page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => (c.alerts.volume = 40)));
+  await pane(own.page, "Views");
   await mask.click();
   await eventually(async () => expect(await own.page.locator("#vol").inputValue()).toBe("40"));
+  await pane(own.page, "Alerts");
   expect(await apply.isHidden()).toBe(true);
   // the field with the focus keeps its text and unit
+  await pane(own.page, "Display");
   await wait.fill("2");
   await own.page.evaluate(() => {
     (window as unknown as Fake).fake.afterNextRead((c) => ((c.display.refresh_gap_s = 120), (c.alerts.gap_min = 1)));
@@ -311,15 +330,17 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await setVolume(own.page, 25);
   await own.page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await own.page.waitForTimeout(300);
+  await pane(own.page, "Alerts");
   expect(await apply.isVisible()).toBe(true);
   await own.ctx.close();
 
   // Step 8: the error of a bad settings file shows at the start and goes after a good save.
   const bad = await open(browser, site.url, "nobar&data=slow");
+  const badViews = bad.page.getByRole("tabpanel", { name: "Views" });
   const note = bad.page.locator(".tag").getByText("The settings file has an error");
   await note.waitFor();
-  await bad.page.getByRole("region", { name: "Views" }).getByText("Hide secrets in commands").click();
-  await bad.page.getByRole("region", { name: "Views" }).locator(".tag").getByText("Saved", { exact: true }).waitFor();
+  await badViews.getByText("Hide secrets in commands").click();
+  await badViews.locator(".tag").getByText("Saved", { exact: true }).waitFor();
   await eventually(async () => expect(await note.count()).toBe(0));
   await bad.ctx.close();
 
@@ -328,19 +349,23 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   const days = kept.page.getByLabel("Pushed in the last"), fetchAt = kept.page.locator("#fetch-at");
   await days.fill("999");
   await days.blur();
+  await pane(kept.page, "Stocks");
   await fetchAt.fill("");
   await fetchAt.blur();
   /** refused checks that both fields hold what was refused. */
   const refused = async () => expect([await days.inputValue(), await fetchAt.inputValue()]).toEqual(["999", ""]);
+  await pane(kept.page, "Views");
   await kept.page.getByRole("checkbox", { name: "Stocks" }).check();
   await kept.page.getByRole("button", { name: "Show Stocks now" }).waitFor();
   await kept.page.waitForTimeout(300); // the second draw of a view save comes after the first; the error mark stays
   await refused();
+  await pane(kept.page, "Stocks");
   await kept.page.locator("#stock-key").fill("demo-key");
   await kept.page.getByRole("button", { name: "Save key" }).click();
   await kept.page.getByText("Key set").waitFor();
   await refused();
   await kept.page.evaluate(() => (window as unknown as Fake).fake.set({ View: "stocks" }));
+  await pane(kept.page, "Views");
   await kept.page.getByRole("button", { name: "Show Agents now" }).waitFor();
   await refused();
   await kept.ctx.close();
@@ -352,7 +377,7 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
 test("a failed save: the control goes back, the error stays, and the next change still saves", async () => {
   // Step 1: a read-only file refuses each save; a view row drawn again still shows its error.
   const ro = await open(browser, site.url, "nobar&data=mid");
-  const roViews = ro.page.getByRole("region", { name: "Views" });
+  const roViews = ro.page.getByRole("tabpanel", { name: "Views" });
   const mask = roViews.getByRole("switch", { name: "Hide secrets in commands" });
   expect(await mask.isChecked()).toBe(true);
   await roViews.getByText("Hide secrets in commands").click();
@@ -373,18 +398,18 @@ test("a failed save: the control goes back, the error stays, and the next change
   expect(await failed.textContent()).toMatch(/^Not saved: /);
   expect([await retry.count(), await retry.evaluate((b) => b === document.activeElement)]).toEqual([1, true]);
   await ro.page.locator('[data-key="stocks-on"] ~ span').click();
-  await ro.page.getByRole("region", { name: "Views" }).locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
+  await roViews.locator('.saved[data-tone="error"]').getByText("Not saved:").waitFor();
   await ro.ctx.close();
   // the login switch goes back, too
   const auto = await open(browser, site.url, "nobar&data=worst");
-  await auto.page.getByText("Start at login").click();
+  await (await pane(auto.page, "App")).getByText("Start at login").click();
   await eventually(async () => expect((await markOf(auto.page, "login")).text).toMatch(/^Not saved: .*permission denied$/));
   expect(await auto.page.locator("#login").isChecked()).toBe(false);
   await auto.ctx.close();
 
   // Step 2: a failed change and a fast second change: the field and the file hold the second value.
   const { ctx, page } = await open(browser, site.url);
-  const views = page.getByRole("region", { name: "Views" });
+  const views = page.locator("#s-views"); // a hidden pane: the count reads it all the same
   await page.evaluate(() => {
     const el = document.querySelector<HTMLInputElement>("#gap-s")!;
     (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device");
@@ -397,6 +422,7 @@ test("a failed save: the control goes back, the error stays, and the next change
   expect(await page.locator("#gap-s").inputValue()).toBe("50");
   expect(await fileGap(page)).toBe(50);
   // Step 3: a failed save of another control does not undo the typing in a field, and a good save does not hide it.
+  await pane(page, "Display");
   await page.locator("#gap-s").fill("45"); // the focus stays in the field
   await page.evaluate(() => {
     (window as unknown as Fake).fake.failNextSave("write config.json: no space left on device");
@@ -435,7 +461,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await show.waitFor({ state: "hidden" });
 
   // Step 2: tickers.
-  const stocks = page.getByRole("region", { name: "Stocks" });
+  const stocks = await pane(page, "Stocks");
   const field = stocks.getByRole("textbox", { name: "Add a ticker" });
   const rows = () => page.locator("#tickers li").evaluateAll((li) => li.map((l) => (l as HTMLElement).dataset.sym));
   const add = async (s: string) => (await field.fill(s), await field.press("Enter"));
@@ -503,6 +529,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
 
   // Step 3: after a press on a control that leaves the page, the next saves still go out.
   const gap = async (n: number) => {
+    await pane(page, "Display");
     await page.locator("#gap-unit").selectOption("1");
     await page.getByLabel("Wait between updates", { exact: true }).fill(String(n));
     await page.getByLabel("Wait between updates", { exact: true }).press("Tab");
@@ -513,14 +540,14 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await stocks.getByRole("button", { name: "Remove AAPL" }).click();
   await eventually(async () => expect(await rows()).toEqual(["MSFT"]));
   await gap(41);
-  await page.getByRole("region", { name: "Views" }).evaluate((el) => { // two moves before the first save ends
+  await page.locator("#s-views").evaluate((el) => { // two moves before the first save ends
     const grip = () => el.querySelector<HTMLButtonElement>('[data-key="agents-move"]')!;
     grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
   });
   await gap(42);
   // Step 4: a status that draws the views again waits for a drag to end, so the row stays under the pointer
-  const views = page.getByRole("region", { name: "Views" });
+  const views = await pane(page, "Views");
   const order = () => page.evaluate(() => (window as unknown as Fake).fake.file().views.map((v) => v.name).join());
   const before = await order();
   const mashup = views.getByRole("button", { name: "Move Mashup 2 x 2", exact: true });
@@ -531,12 +558,13 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
   await page.mouse.move(g.x + g.width / 2, g.y - 30, { steps: 6 });
   await page.evaluate(() => (window as unknown as Fake).fake.set({ View: "stocks" }));
   await page.waitForTimeout(200);
-  expect(await page.locator("#views .is-lifted").count()).toBe(1);
+  expect(await page.locator("#view-list .is-lifted").count()).toBe(1);
   await page.mouse.move(g.x + g.width / 2, g.y - 200, { steps: 6 });
   await page.mouse.up();
   await eventually(async () => expect(await order()).not.toBe(before));
   // Step 5: a status that waited for a field is taken at the press on a grip. The list draws when the press ends,
   // not under the pointer before the first move.
+  await pane(page, "Stocks");
   const msft = stocks.getByRole("button", { name: "Move MSFT", exact: true });
   /** pressWith presses the MSFT grip while a hand edit that adds ticker `added` waits for the focus. */
   const pressWith = async (added: string) => {
@@ -571,7 +599,7 @@ test("edit a list: views turn on and off, tickers add, refuse, move and remove, 
 // The page never shows the key: only whether one is set. Fetch now needs a key, then rests for a minute.
 test("the stock key saves unseen, and Fetch now asks and then rests", async () => {
   const { ctx, page } = await open(browser, site.url);
-  const stocks = page.getByRole("region", { name: "Stocks" });
+  const stocks = await pane(page, "Stocks");
   const fetch = stocks.getByRole("button", { name: "Fetch now" });
   const key = page.locator("#stock-key");
   expect(await fetch.isDisabled()).toBe(true);
@@ -645,7 +673,7 @@ test("the eye button shows and hides the display address", async () => {
 // the error shows, and Apply works again.
 test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets it apply again", async () => {
   const { ctx, page } = await open(browser, site.url);
-  const alerts = page.getByRole("region", { name: "Alerts" });
+  const alerts = await pane(page, "Alerts");
   const apply = alerts.getByRole("button", { name: "Apply and restart" });
   // Step 1: Cancel puts the saved value back.
   expect(await apply.isHidden()).toBe(true);
@@ -696,6 +724,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   const lost = await open(browser, site.url);
   await lost.page.clock.install();
   await setVolume(lost.page, 33);
+  await pane(lost.page, "Alerts");
   await lost.page.locator("#vol-ok").click();
   await lost.page.clock.fastForward(99_000);
   expect((await markOf(lost.page, "vol")).tone).not.toBe("error");
@@ -704,44 +733,76 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await lost.ctx.close();
 });
 
-// Find a setting: the bar filters the options by their words and keywords, counts the matches of each group, and
-// its jump links scroll a group to below the bar and mark it.
-test("find a setting: the bar filters by words and keywords, and the jump links mark the group in view", async () => {
+// Find a setting: the bar filters the options of all panes by their words and keywords, and shows each pane with a
+// match under its head. The tabs (APG tabs) show one pane, keep it in the URL hash, and move with the arrow keys.
+test("find a setting: the bar filters by words and keywords, and the tabs show one pane", async () => {
   const { ctx, page, problems } = await open(browser, site.url);
   const find = page.getByRole("searchbox", { name: "Find a setting" });
-  const shown = () => page.locator(".settings > .group:not([data-miss])").evaluateAll((g) => g.map((x) => x.querySelector("h2")!.textContent));
-  const count = (name: string) => page.locator(".jump a", { hasText: name }).getAttribute("data-n");
+  const shown = () => page.locator(".settings > .group:not([data-miss]):not([hidden])").evaluateAll((g) => g.map((x) => x.querySelector("h2")!.textContent));
+  /** options counts the options of pane `id` that a search shows. */
+  const options = (id: string) => page.locator(`#s-${id} > :not(.group__head, .tag, [data-miss], [hidden])`).count();
+  const tabs = page.getByRole("tablist", { name: "Setting groups" });
   // Step 1: a keyword finds an option whose label does not have the word.
   await find.fill("mute");
   expect(await shown()).toEqual(["Alerts"]);
-  expect(await count("Alerts")).toBe("2");
-  expect(await count("Views")).toBe("0");
+  expect(await options("alerts")).toBe(2);
+  expect(await options("views")).toBe(0);
   expect(await page.getByLabel("Volume").isVisible()).toBe(true);
   expect(await page.getByRole("button", { name: "Test chirp" }).isVisible()).toBe(true); // in the row that matched: the whole row shows
   expect(await axe(page)).toEqual([]);
   // Step 2: a bare number names no setting; the words find the wait.
   await find.fill("rest 2 minutes");
   expect(await page.getByLabel("Wait between updates", { exact: true }).isVisible()).toBe(true);
-  // Step 3: no match says so in a status line; Escape shows all again.
+  // Step 3: no match says so in a status line; Escape shows the selected pane again.
   await find.fill("zzz");
   await page.getByText('No setting matches "zzz". Press Escape to see all.').waitFor();
   await find.press("Escape");
   expect(await find.inputValue()).toBe("");
-  expect((await shown()).length).toBe(5);
+  expect(await shown()).toEqual(["Views"]);
   expect(await page.locator("#find-none").textContent()).toBe("");
-  // Step 4: a jump link scrolls its group to below the bar and marks it as the current one.
-  await page.locator(".jump a", { hasText: "Display" }).click();
-  await eventually(async () => expect(await page.locator(".jump a[aria-current]").textContent()).toBe("Display"));
-  const bar = (await page.locator(".jump").boundingBox())!, head = (await page.locator("#g-display").boundingBox())!;
-  expect(head.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  // Step 4: a search hides the tabs and shows each pane with a match, with its head; Escape gives one pane again.
+  await find.fill("key");
+  expect([await tabs.isHidden(), await shown()]).toEqual([true, ["Views", "Stocks"]]);
+  expect([await page.locator("#g-views").isVisible(), await page.locator("#g-stocks").isVisible()]).toEqual([true, true]);
+  await find.press("Escape");
+  expect([await tabs.isVisible(), await shown()]).toEqual([true, ["Views"]]);
+  // Step 5: the outline: one tab row of five, Views selected, and one pane.
+  const tree = await page.locator(".settings").ariaSnapshot();
+  for (const line of ['- tablist "Setting groups":', '- tab "Views" [selected]', '- tab "Alerts"', '- tab "Display"', '- tab "Stocks"', '- tab "App"', '- tabpanel "Views":'])
+    expect(tree).toContain(line);
+  expect(tree.match(/- tabpanel /g)!.length).toBe(1);
+  // Step 6: the keys move and select at once (they wrap), the hash keeps the pane, and Tab goes into the pane.
+  const selected = () => page.evaluate(() => [document.querySelector('[role="tab"][aria-selected="true"]')!.textContent, document.activeElement!.textContent, location.hash]);
+  await page.getByRole("tab", { name: "Views" }).focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await selected()).toEqual(["Alerts", "Alerts", "#alerts"]);
+  expect(await page.getByRole("tabpanel", { name: "Alerts" }).isVisible()).toBe(true);
+  await page.keyboard.press("End");
+  expect(await selected()).toEqual(["App", "App", "#app"]);
+  await page.keyboard.press("Home");
+  expect(await selected()).toEqual(["Views", "Views", "#views"]);
+  await page.keyboard.press("ArrowLeft");
+  expect(await selected()).toEqual(["App", "App", "#app"]);
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement!.id)).toBe("login");
+  // a press selects its tab; the pane shows under the tab row
+  await page.getByRole("tab", { name: "Display" }).click();
+  expect(await page.getByRole("tab", { name: "Display" }).getAttribute("aria-selected")).toBe("true");
+  const row = (await tabs.boundingBox())!, body = (await page.getByRole("tabpanel", { name: "Display" }).boundingBox())!;
+  expect(body.y).toBeGreaterThanOrEqual(row.y + row.height);
   expect(problems).toEqual([]);
   await ctx.close();
-  // Step 5: a build without the data views hides their links, and a search counts only the settings that show.
+  // Step 7: a load with a hash opens that pane.
+  const hashed = await open(browser, site.url, "nobar#display");
+  expect(await hashed.page.getByRole("tabpanel", { name: "Display" }).isVisible()).toBe(true);
+  expect(await hashed.page.getByRole("tab", { name: "Display" }).getAttribute("aria-selected")).toBe("true");
+  await hashed.ctx.close();
+  // Step 8: a build without the data views hides their tab, and a search counts only the settings that show.
   const lean = await open(browser, site.url, "data=small");
-  expect(await lean.page.locator(".jump a", { hasText: "Stocks" }).isVisible()).toBe(false);
+  expect(await lean.page.getByRole("tab", { name: "Stocks" }).count()).toBe(0);
   await lean.page.getByRole("searchbox", { name: "Find a setting" }).fill("last"); // only in an option of the hidden Repositories part
   await lean.page.getByText('No setting matches "last". Press Escape to see all.').waitFor();
-  expect(await lean.page.locator(".jump a", { hasText: "Views" }).getAttribute("data-n")).toBe("0");
+  expect(await lean.page.locator("#s-views > :not(.group__head, .tag, [data-miss], [hidden])").count()).toBe(0);
   expect(lean.problems).toEqual([]);
   await lean.ctx.close();
 });
@@ -784,7 +845,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   expect(await page.getByRole("button", { name: "Send now" }).isDisabled()).toBe(true);
   expect(await page.getByRole("button", { name: "Full refresh" }).isDisabled()).toBe(true);
   expect(await page.getByRole("button", { name: "Full refresh", description: "The display is not reachable. Try again asks it now." }).count()).toBe(1);
-  expect(await page.getByRole("button", { name: "Test chirp" }).isEnabled()).toBe(true);
+  expect(await page.locator("#chirp").isEnabled()).toBe(true); // in the Alerts pane, which is hidden
   // Step 3: a try of the loop keeps the alert: it does not hide, so a screen reader does not hear it again, and
   // Details stays open. Only Try again hides, and the state is no live region.
   await details.click();
@@ -811,7 +872,7 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
 });
 
 /** stop reads the control that has the focus, once: its name, whether a focus ring shows, whether the point at its
- * centre shows it (on the screen, not under the sticky bar), and its top. Null when the focus left the page or went round. */
+ * centre shows it (on the screen, not under another part), and its top. Null when the focus left the page or went round. */
 const stop = (page: Page) =>
   page.evaluate(async () => {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // WebKit scrolls to the focus a frame later
@@ -830,45 +891,55 @@ const stop = (page: Page) =>
     return { id: el.id || el.dataset.key || el.getAttribute("aria-label") || el.textContent!.trim(), ring: rings.length > 0, shown, top: r.top + scrollY, h: r.height };
   });
 
-// Tab and Shift+Tab reach each control with a focus ring, on the screen and not under the sticky bar: in one column,
-// in a wide window, and at a 200% text size, where the bar wraps. In one column the Tab order follows the page.
-test("Tab moves down the page and Shift+Tab back up, each control in view with a focus ring", async () => {
+// Tab and Shift+Tab reach each control with a focus ring, shown on the screen: in one column, in a wide window, and at
+// a 200% text size. The walk goes down the page and then down each other pane from its tab. In one column the Tab
+// order follows the page.
+test("Tab moves down each pane and Shift+Tab back up, each control in view with a focus ring", async () => {
   // WebKit on macOS moves Tab only between text fields; Option+Tab reaches every control, as in Safari.
   const alt = process.platform === "darwin" && process.env.E2E_BROWSER === "webkit" ? "Alt+" : "";
   for (const [width, height, font] of [[390, 844, ""], [1440, 900, ""], [390, 844, "32px"]] as const) {
     const { ctx, page } = await open(browser, site.url, "nobar", { width, height });
     if (font) await page.evaluate((f) => (document.documentElement.style.fontSize = f), font); // the page CSP refuses an added style tag
-    const where = `${width} px${font && `, ${font} text`}`;
-    // Step 1: down the page
     const seen: string[] = [];
-    let top = -Infinity;
-    for (let i = 0; i < 120; i++) {
-      await page.keyboard.press(`${alt}Tab`);
-      const at = await stop(page);
-      if (!at) break;
-      expect({ where, id: at.id, ring: at.ring, shown: at.shown }).toEqual({ where, id: at.id, ring: true, shown: true });
-      // in one column a control on the same row may sit a little higher than the one before it, never a row higher
-      if (width < 500) expect({ where, id: at.id, up: at.top + at.h / 2 < top }).toEqual({ where, id: at.id, up: false });
-      top = Math.max(top, at.top);
-      seen.push(at.id);
+    // Step 1: down the page, with the Views pane; then down each other pane from its tab
+    for (const name of ["Views", "Alerts", "Display", "Stocks", "App"]) {
+      const where = `${width} px${font && `, ${font} text`}, ${name}`;
+      if (name !== "Views") await page.getByRole("tab", { name, exact: true }).click();
+      let top = await page.evaluate(() => {
+        (window as unknown as { seen?: WeakSet<Element> }).seen = new WeakSet();
+        const el = document.activeElement!;
+        return el === document.body ? -Infinity : el.getBoundingClientRect().top + scrollY;
+      });
+      for (let i = 0; i < 120; i++) {
+        await page.keyboard.press(`${alt}Tab`);
+        const at = await stop(page);
+        if (!at) break;
+        expect({ where, id: at.id, ring: at.ring, shown: at.shown }).toEqual({ where, id: at.id, ring: true, shown: true });
+        // in one column a control on the same row may sit a little higher than the one before it, never a row higher
+        if (width < 500) expect({ where, id: at.id, up: at.top + at.h / 2 < top }).toEqual({ where, id: at.id, up: false });
+        top = Math.max(top, at.top);
+        seen.push(at.id);
+      }
     }
     expect(seen.length).toBeGreaterThan(20);
     // the time field gets no :focus-visible in WebKit (3c58ade): CI runs this test on WebKit, so it must be reached
     expect(seen).toContain("fetch-at");
-    // Step 2: back up the page; a field comes in under the sticky bar now
+    // Step 2: back up the page from the end of the App pane
     await page.evaluate(() => ((window as unknown as { seen?: WeakSet<Element> }).seen = new WeakSet()));
     let back = 0;
     for (let i = 0; i < 120; i++) {
       await page.keyboard.press(`Shift+${alt}Tab`);
       const at = await stop(page);
       if (!at) break;
+      const where = `${width} px${font && `, ${font} text`}, back`;
       expect({ where, id: at.id, ring: at.ring, shown: at.shown }).toEqual({ where, id: at.id, ring: true, shown: true });
       back++;
     }
-    expect(back).toBeGreaterThan(20);
+    expect(back).toBeGreaterThan(8); // the App pane, its tab, the find bar, the preview and the rail
     await ctx.close();
   }
-}, 120_000);
+}, 180_000);
+
 
 // Layout faults that came back before: a cut state label in a short window, settings under the preview on a wide
 // window, a horizontal scroll in a narrow window, and a ticker symbol or a unit text that wraps.
@@ -891,6 +962,7 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   // a contrast theme (forced colors) keeps the selected cell and the thumb of a switch apart from their ground.
   // Only Chromium emulates it.
   if ((process.env.E2E_BROWSER ?? "chromium") === "chromium") {
+    await pane(page, "Alerts");
     await page.emulateMedia({ forcedColors: "active" });
     const looks = await page.evaluate(() => {
       const bg = (e: Element, p?: string) => getComputedStyle(e, p).backgroundColor;
@@ -906,26 +978,30 @@ test("the layout holds in a short, a wide and a narrow window", async () => {
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   // WCAG 1.4.10: in a 320 px window Fetch now goes under the time field, so the field shows its whole value
+  await pane(page, "Stocks");
   const [time, fetch] = [(await page.locator("#fetch-at").boundingBox())!, (await page.locator("#stocks-fetch").boundingBox())!];
   expect(fetch.y).toBeGreaterThanOrEqual(time.y + time.height);
   expect(await page.getByRole("button", { name: /^Send/ }).isVisible()).toBe(true);
-  const lines = await page.locator(".tickers__sym, .unit span").evaluateAll((els) =>
-    els.map((e) => {
-      const r = document.createRange();
-      r.selectNodeContents(e);
-      return { text: e.textContent, lines: new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size, cut: e.scrollWidth > e.clientWidth };
-    }),
-  );
-  expect(lines.filter((l) => l.lines !== 1 || l.cut)).toEqual([]);
+  for (const name of ["Views", "Display", "Stocks"]) {
+    const lines = await (await pane(page, name)).locator(".tickers__sym, .unit span").evaluateAll((els) =>
+      els.map((e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        return { text: e.textContent, lines: new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size, cut: e.scrollWidth > e.clientWidth };
+      }),
+    );
+    expect(lines.filter((l) => l.lines !== 1 || l.cut)).toEqual([]);
+  }
   // the battery detail takes no style from the view options
   expect(await page.locator("#st-batt .sub").evaluate((e) => getComputedStyle(e).borderLeftWidth)).toBe("0px");
-  // no jump link and no mashup list is cut, also at a 200% text size
-  const cutLinks = () => page.locator(".jump > a").evaluateAll((as) => as.filter((a) => a.scrollWidth > a.clientWidth).map((a) => a.textContent));
+  // no tab and no mashup list is cut, also at a 200% text size
+  const cutLinks = () => page.locator('[role="tab"]').evaluateAll((as) => as.filter((a) => a.scrollWidth > a.clientWidth).map((a) => a.textContent));
   await page.setViewportSize({ width: 1440, height: 900 });
   expect(await cutLinks()).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => (document.documentElement.style.fontSize = "32px")); // the page CSP refuses an added style tag
   expect(await cutLinks()).toEqual([]);
+  await pane(page, "Views");
   expect((await page.locator("#mashup select").first().boundingBox())!.width).toBeGreaterThan(250);
   await ctx.close();
 });

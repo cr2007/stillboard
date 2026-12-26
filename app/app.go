@@ -127,8 +127,9 @@ func Run(stderr io.Writer) int {
 	mygo.App.WhenReady(func() {
 		// Step 4.1: open the log file and check the sandbox.
 		if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
-			if f, err := watchdog.OpenLog(filepath.Join(dir, "stillboard.log")); err == nil {
-				logFile = filepath.Join(dir, "stillboard.log")
+			p := filepath.Join(dir, "stillboard.log")
+			if f, err := watchdog.OpenLog(p); err == nil {
+				logFile = p
 				logger.SetOutput(io.MultiWriter(f, stderr)) // the file first: a GUI app on Windows has no stderr
 			}
 		}
@@ -219,8 +220,10 @@ func tryLock(path string, logger *log.Logger) (func(), error) {
 	end := time.Now().Add(lockWait)
 	for try := 0; ; try++ {
 		release, err := lock.Try(path)
-		watchdog := lock.Holder(path) == "watchdog"
-		if !errors.Is(err, lock.ErrBusy) || time.Now().After(end) || try > 0 && !watchdog {
+		byWatchdog := lock.Holder(path) == "watchdog"
+		otherHolder := try > 0 && !byWatchdog
+		lastTry := !errors.Is(err, lock.ErrBusy) || time.Now().After(end) || otherHolder
+		if lastTry {
 			return release, err
 		}
 		if try == 1 {

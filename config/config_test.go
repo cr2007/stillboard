@@ -47,6 +47,7 @@ func TestParseInvalid(t *testing.T) {
 		`{"display":{"full_share":1.5}}`:                    "full_share",
 		`{"battery":{"chemistry":5}}`:                       "battery",
 		`{"alerts":{"volume":0}}`:                           "alerts.volume",
+		`{"alerts":{"volume":"loud"}}`:                      "alerts.volume",
 		`{"display":{"refresh_gap_s":-1}}`:                  "refresh_gap_s",
 		`{"display":{"full_after":-1}}`:                     "full_after",
 		`{"alerts":{"gap_min":-1}}`:                         "gap_min",

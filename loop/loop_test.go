@@ -582,9 +582,9 @@ func TestTickWaitSurvivesRevert(t *testing.T) {
 		tick         time.Duration // the third send
 	}{
 		// the tick at 5m waits for the gap; then a change and its revert
-		{"TestTickWaitSurvivesRevert", 4*m + 50*s, 5*m + 5*s, 5*m + 10*s, 5*m + 20*s},
+		{"change and revert", 4*m + 50*s, 5*m + 5*s, 5*m + 10*s, 5*m + 20*s},
 		// c waits for the gap, the tick at 5m comes in that wait, then c goes
-		{"TestTickInWaitSurvivesRevert", 4*m + 40*s, 4*m + 50*s, 5*m + 5*s, 5*m + 10*s},
+		{"tick in the wait", 4*m + 40*s, 4*m + 50*s, 5*m + 5*s, 5*m + 10*s},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

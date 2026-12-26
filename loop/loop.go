@@ -33,7 +33,7 @@ const (
 	urgentGap = 30 * time.Second // the most wait of an urgent frame after a failed round: the refresh gap can be 1 h
 )
 
-// StopWait is how long the quit can take from the signal. Run gives up the stop frame after it.
+// StopWait is how long the quit can take from the signal. The caller gives up the stop frame after it.
 const StopWait = 45 * time.Second
 
 const (
@@ -41,21 +41,22 @@ const (
 	stopTries = StopWait - 5*time.Second // the tries end before the caller gives up at StopWait, which starts the watchdog
 )
 
-// Display is what the loop needs of the display. *display.Link has these methods.
+// Display is what the loop needs of the display. [display.Link] has these methods.
 type Display interface {
-	Size() display.Size
+	Size() display.Size // the display size of the last connect
+	// Send shows f and plays the chirp when o.Chirp. It gives what the connect read, such as the battery.
 	Send(ctx context.Context, f display.Frame, o display.SendOptions) (display.Sent, error)
-	Chirp(ctx context.Context) error
-	SetVolume(ctx context.Context, v int) error
-	Name() string
-	Address() string
-	Close() error
-	Buttons() <-chan buttons.Report         // the advert data for the buttons; nil: none
-	ButtonInputs() []devconfig.BinaryInputs // the binary inputs of the display
-	Poll() error                            // every 1 s: read the buttons over a held link, else keep the scan on
-	Awake() bool                            // the panel takes a connect now; false only for a panel that sleeps
-	SleepTime() time.Duration               // the deep sleep time of the panel, 0 when it does not sleep
-	SetSleepGate(on bool)                   // the wait for a sleeping panel, by display.sleep_gate
+	Chirp(ctx context.Context) error            // plays the chirp with no frame
+	SetVolume(ctx context.Context, v int) error // writes the buzzer duty v (1 to 50) and restarts the display
+	Name() string                               // the device name of the last connect, or ""
+	Address() string                            // the address of the last connect, or ""
+	Close() error                               // closes a held link, unlocks and stops the scan
+	Buttons() <-chan buttons.Report             // the advert data for the buttons; nil: none
+	ButtonInputs() []devconfig.BinaryInputs     // the binary inputs of the display
+	Poll() error                                // every 1 s: read the buttons over a held link, else keep the scan on
+	Awake() bool                                // the panel takes a connect now; false only for a panel that sleeps
+	SleepTime() time.Duration                   // the deep sleep time of the panel, 0 when it does not sleep
+	SetSleepGate(on bool)                       // the wait for a sleeping panel, by display.sleep_gate
 }
 
 // DownNotice is the frame text while tuios does not answer. The app preview shows it too.
@@ -72,9 +73,12 @@ type Hook struct {
 
 // Command is an action from the app.
 type Command struct {
-	// Do is the action. "send" and "full" send the frame now, past the gap; "chirp", "volume"; "config" reads the config
-	// again; "next", "prev" and "show" switch the view and send it at once; "fetch" makes the view View again, so it
-	// fetches at once.
+	// Do is the action:
+	//   - "send" sends the frame now, past the gap; "full" does the same with a full refresh.
+	//   - "chirp" plays the chirp; "volume" sets the buzzer duty to Volume.
+	//   - "config" reads the config again.
+	//   - "next", "prev" and "show" switch the view and send it at once.
+	//   - "fetch" makes the view View again, so it fetches at once.
 	Do     string
 	Volume int    // for "volume": the buzzer duty, 1 to 50
 	View   string // for "show" and "fetch": the view name
@@ -101,8 +105,8 @@ type Status struct {
 }
 
 // Run watches, paints and sends until ctx ends, then sends the stop frame and closes d. The green button calls focus.
-// It returns nil after a good stop frame, the error of the last try when none went out, and
-// [display.ErrNotMono] at once for a display that is not monochrome.
+// It returns nil after a good stop frame and when the panel sleeps, the error of the last try when none went out,
+// and [display.ErrNotMono] at once for a display that is not monochrome.
 func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]agents.Agent, error),
 	focus func(context.Context, agents.Agent) error, triggers <-chan struct{}, d Display, log *log.Logger, hook *Hook) error {
 	// Step 1: set up the loop state, the view runners and the timers.
@@ -250,7 +254,7 @@ func (l *loop) connecting() {
 	l.report()
 }
 
-// result records the link state after a try.
+// result records the link state after a try. [display.ErrAsleep] records a wait, not a failure.
 func (l *loop) result(ctx context.Context, err error) {
 	if errors.Is(err, display.ErrAsleep) && ctx.Err() == nil { // no try ran: a silent panel stays silent for poll
 		l.sleeps()
@@ -343,10 +347,12 @@ type loop struct {
 	shown    agents.Model    // its model
 }
 
-// pass reads the config and the agents, paints and sends by the policy. force "send" or "full" sends at once,
-// past the gap and the change checks. Its only error is from display.Prepare.
+// pass reads the config and the agents, paints and sends by the policy. trig: an event came; shown: a fetch of the
+// shown view came. force "send" or "full" sends at once, past the gap and the change checks. Its only error is from
+// [display.Prepare].
 func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force string) error {
 	// Step 1: find the triggers and read the config, the view and the agents.
+	// Step 1.1: the triggers, the config and the view.
 	force = joinForce(force, l.owed)
 	agentTick := l.ticks() && !now.Before(l.nextTick)
 	tick := agentTick || shown // a fetch of the shown view: its new data or time values do not wait for the agent tick
@@ -361,7 +367,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	l.warnHeld()
 	l.views.Sync(ctx, c.Views)
 	view := l.current()
-
+	// Step 1.2: the agent list, and a new round of tries after a trigger.
 	list, err := l.list(ctx)
 	if ctx.Err() != nil {
 		return nil
@@ -378,6 +384,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 	if event || changed || roundDue {
 		l.retry.Trigger()
 	}
+	// Step 1.3: the tuios down state and the model.
 	down := err != nil
 	if down {
 		if l.downSince.IsZero() {
@@ -401,9 +408,8 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		return nil
 	}
 	// Step 3: drop a frame that is the same as the last sent frame.
-	// a frame that waits for a real change does not go when that change goes back, unless a tick made it wait
-	// The checks compare painted canvases with the canvas of the last sent frame (set with l.last): the same canvas
-	// gives the same panel frame, so only a frame that goes out costs a Prepare.
+	// A frame that a tick made wait stays when its change goes back. The checks compare painted canvases: only a
+	// frame that goes out costs a Prepare.
 	mayDrop := force == "" && l.last != nil
 	tickHeld := l.waiting && l.tickWait
 	timesWait := mayDrop && !tick && !tickHeld // only time values changed: they wait for the tick
@@ -618,7 +624,8 @@ func (l *loop) logSkip(reason string, until time.Time) {
 func (l *loop) settle() { l.waiting, l.chirp, l.tickWait, l.heard = false, false, false, false }
 
 // send sends f, painted at t with the agent rows of the mashup at at, with a full refresh when force is "full". Its
-// only error is ErrNotMono from a paint at a new size. A sleeping panel keeps the frame waiting, with no failed try.
+// only error is [display.ErrNotMono] from a paint at a new size. A sleeping panel keeps the frame waiting, with no
+// failed try.
 func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Canvas, time.Time), t, at time.Time,
 	f display.Frame, force string) error {
 	// Step 1: send.
@@ -691,8 +698,8 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	return nil
 }
 
-// resend sends f, painted by draw at t. ErrSize paints it again at the new size and sends it again, with Full
-// true. It gives the frame that it sent last.
+// resend sends f, painted by draw at t. [display.ErrSize] paints it again at the new size and sends it again, with
+// Full true. It gives the frame that it sent last.
 func (l *loop) resend(ctx context.Context, draw func(*screen.Canvas, time.Time), t time.Time, f display.Frame,
 	o display.SendOptions) (display.Frame, display.Sent, error) {
 	sent, err := l.d.Send(ctx, f, o)
@@ -783,7 +790,8 @@ func retryStop(err error) bool {
 	return err != nil && !errors.Is(err, display.ErrNotMono) && !errors.Is(err, display.ErrAsleep)
 }
 
-// stopTry sends the stop frame with the time now once (again at a new size after ErrSize) and logs the result.
+// stopTry sends the stop frame with the time now once (again at a new size after [display.ErrSize]) and logs the
+// result.
 func (l *loop) stopTry(ctx context.Context, now time.Time) error {
 	line := func(cv *screen.Canvas, t time.Time) { board.Notice(cv, "stillboard stopped at "+t.Format("15:04"), t) }
 	f, err := l.paint(line, now)

@@ -151,7 +151,8 @@ func (l *Link) ButtonInputs() []config.BinaryInputs { return l.inputs }
 // Awake reports whether the panel takes a connect now. A panel that does not sleep always does. A sleeping panel
 // does over an open link, or less than [awakeFor] after a fresh advert.
 func (l *Link) Awake() bool {
-	if l.ungated.Load() || l.sleep == 0 || l.dev != nil {
+	noWait := l.ungated.Load() || l.sleep == 0 || l.dev != nil
+	if noWait {
 		return true
 	}
 	t := l.seen.Load()
@@ -264,7 +265,8 @@ func (l *Link) listen() error {
 	// Step 1: stop when a link is open, a scan runs, or no display is known and it does not sleep: a sleeping panel
 	// is found by its advert. Take the error of a scan that ended.
 	addr := l.Address()
-	if l.dev != nil || addr == "" && l.sleep == 0 {
+	linked, unknown := l.dev != nil, addr == "" && l.sleep == 0
+	if linked || unknown {
 		return nil
 	}
 	var err error
@@ -388,12 +390,14 @@ func (l *Link) fresh(ctx context.Context, fn func() error) (err error) {
 // link before the close, for the presses during the send.
 // Every error except ErrSize is scrubbed of the address and the name.
 func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err error) {
+	// Step 1: at the end, read the buttons, close a per update link and start the scan again.
+	held := o.Mode == "held"
 	defer func() {
-		if err == nil && o.Mode != "held" {
+		if err == nil && !held {
 			_ = l.readMSD()
 			l.reads, l.readAt = 0, time.Time{}
 		}
-		if err != nil || o.Mode != "held" {
+		if err != nil || !held {
 			_ = l.release()
 		}
 		_ = l.listen()
@@ -401,7 +405,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 			err = l.scrub(err)
 		}
 	}()
-	// Step 1: send the frame. A lost link gets one retry on a new link.
+	// Step 2: send the frame. A lost link gets one retry on a new link.
 	if o.Full {
 		l.state.Invalidate()
 	}
@@ -420,7 +424,8 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 		dev, before := l.dev, l.dev.BytesSent()
 		sent.Refresh, err = dev.Update(f.Idx, of, &l.state, uo)
 		sent.Bytes += int(dev.BytesSent() - before) // a retry adds its own bytes
-		if try > 0 || !errors.Is(err, opendisplay.ErrDisconnected) && !errors.Is(err, opendisplay.ErrSessionLost) {
+		lost := errors.Is(err, opendisplay.ErrDisconnected) || errors.Is(err, opendisplay.ErrSessionLost)
+		if try > 0 || !lost {
 			break
 		}
 		_ = l.release()
@@ -429,7 +434,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	if err != nil {
 		return sent, err
 	}
-	// Step 2: play the chirp. Its error does not fail the send.
+	// Step 3: play the chirp. Its error does not fail the send.
 	l.rebooted = false
 	if o.Chirp {
 		sent.ChirpErr = l.scrub(l.buzz())
@@ -467,7 +472,8 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	} else {
 		dev, found, err = l.open(ctx, pin)
 	}
-	if pin != "" && found.Address != "" && !strings.EqualFold(found.Address, pin) { // ble.Open also matches a name
+	otherDisplay := pin != "" && found.Address != "" && !strings.EqualFold(found.Address, pin) // ble.Open also matches a name
+	if otherDisplay {
 		if err == nil {
 			_ = dev.Close()
 		}
@@ -477,7 +483,8 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		return ble.Redact(err, found) // scrub does not know this display
 	}
 	// ble.Open skips this rule for an empty target; a target that is not the address applies it
-	if pin == "" && found.Address != "" && opendisplay.CheckNamed("first connect", found.Address) != nil {
+	firstDisplay := pin == "" && found.Address != ""
+	if firstDisplay && opendisplay.CheckNamed("first connect", found.Address) != nil {
 		_ = dev.Close()
 		return errNoKey
 	}

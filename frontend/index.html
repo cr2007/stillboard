@@ -138,7 +138,8 @@
           <span>Show private repositories</span>
         </label>
         <label for="repos-days">Pushed in the last</label>
-        <div class="unit"><input id="repos-days" type="number" min="1" max="365" step="1" required inputmode="numeric" aria-describedby="repos-days-unit"><span id="repos-days-unit">days</span></div>
+        <div class="unit"><input id="repos-days" type="number" min="1" max="365" step="1" required inputmode="numeric" aria-describedby="repos-days-err repos-days-unit"><span id="repos-days-unit">days</span></div>
+        <p class="field__help ticker-err" id="repos-days-err" role="alert"></p>
       </div>
       <fieldset class="field sub" id="mashup" data-keys="mashup quadrants four corners grid">
         <legend class="sub__head">Mashup quadrants</legend>
@@ -198,7 +199,7 @@
       <div class="field">
         <label for="gap-s" data-keys="refresh gap rate interval rest pause between updates minutes seconds slow">Wait between updates</label>
         <div class="pair">
-          <div class="unit"><input id="gap-s" type="number" min="0" max="3600" step="1" required inputmode="numeric" aria-describedby="gap-help"></div>
+          <div class="unit"><input id="gap-s" type="number" min="0" max="3600" step="1" required inputmode="numeric" aria-describedby="gap-s-err gap-help"></div>
           <div class="cells" role="radiogroup" aria-label="Unit of the wait between updates">
             <label><input type="radio" name="gap-unit" value="1"><span>seconds</span></label>
             <label><input type="radio" name="gap-unit" value="60"><span>minutes</span></label>
@@ -209,7 +210,8 @@
       </div>
       <div class="field">
         <label for="full-after" data-keys="ghosting clean partial full refresh frame">Full refresh after</label>
-        <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric" aria-describedby="full-after-unit full-after-help"><span id="full-after-unit">partial refreshes</span></div>
+        <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric" aria-describedby="full-after-err full-after-unit full-after-help"><span id="full-after-unit">partial refreshes</span></div>
+        <p class="field__help ticker-err" id="full-after-err" role="alert"></p>
         <p class="field__help" id="full-after-help">A full refresh removes the marks that partial refreshes leave. 0 sets no limit.</p>
       </div>
     </section>
@@ -221,14 +223,14 @@
         <ol class="views tickers" id="tickers" aria-labelledby="tickers-label"></ol>
         <label for="ticker-new" class="sr">Add a ticker</label>
         <div class="adder">
-          <div class="unit"><input id="ticker-new" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="AAPL" aria-describedby="ticker-err tickers-help"></div>
+          <div class="unit"><input id="ticker-new" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="AAPL" aria-describedby="ticker-new-err tickers-help"></div>
           <button class="btn btn--small" type="button" id="ticker-add"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
         </div>
-        <p class="field__help ticker-err" id="ticker-err" role="alert"></p>
+        <p class="field__help ticker-err" id="ticker-new-err" role="alert"></p>
         <p class="field__help" id="tickers-help">Type a symbol as Alpha Vantage writes it, for example AAPL or RELIANCE.BSE, and press Enter. Up to 6 symbols. The display shows them in this order.</p>
         <label for="fetch-at" data-keys="time morning daily download">Fetch time each day</label>
         <div class="adder">
-          <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
+          <div class="unit"><input id="fetch-at" type="time" required aria-describedby="fetch-at-err" data-invalid="Use a time as HH:MM, for example 06:00."></div>
           <button class="btn btn--small" type="button" id="stocks-fetch" aria-describedby="fetch-why fetch-help"><svg class="ico" aria-hidden="true"><use href="#i-fetch"/></svg><span class="btn__label" data-wide="Asked, wait 1 min">Fetch now</span></button>
         </div>
         <p class="field__help ticker-err" id="fetch-at-err" role="alert"></p>

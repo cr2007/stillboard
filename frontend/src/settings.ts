@@ -135,17 +135,32 @@ function fileError(e: string) {
   cfgErr = e;
 }
 
+/** refuse shows on the error line of field `el` why its value was not taken. */
+function refuse(el: Element, text: string) {
+  el.setAttribute("aria-invalid", "true");
+  $(`#${el.id}-err`).textContent = text;
+}
+/** accept takes the error of {@link refuse} away: field `el` holds a good value again. */
+function accept(el: Element) {
+  if (!el.hasAttribute("aria-invalid")) return;
+  el.removeAttribute("aria-invalid");
+  $(`#${el.id}-err`).textContent = "";
+}
+
 /** keeps says whether the field `el` keeps its text: it has the focus, or `own` and it holds a refused value. */
 const keeps = (el: HTMLInputElement, own: boolean) => el === document.activeElement || (own && !el.validity.valid);
+/** put writes the config value `v` into field `el`, unless the field {@link keeps} its text. */
+function put(el: HTMLInputElement, v: string | number, own: boolean) {
+  if (keeps(el, own)) return;
+  el.value = String(v);
+  accept(el);
+}
 
 /**
  * fill puts the config values into the settings controls. A field that {@link keeps} its text is not drawn. `own`
  * is the draw after a save of this window: what the person has not saved stays, also a volume that is not applied.
  */
 function fill(own = false) {
-  const num = (id: string, v: number) => {
-    if (!keeps($in(id), own)) $in(id).value = String(v);
-  };
   renderViews(own);
   $in("#chirp-on").checked = cfg.alerts.chirp;
   document.querySelectorAll<HTMLInputElement>('input[name="gap"]').forEach((r) => (r.checked = Number(r.value) === cfg.alerts.gap_min));
@@ -153,7 +168,7 @@ function fill(own = false) {
   else volume(cfg.alerts.volume);
   document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) => (r.checked = r.value === cfg.display.mode));
   if (!keeps(gapIn, own)) gapShow(cfg.display.refresh_gap_s); // the unit stays too: it gives the text its meaning
-  num("#full-after", cfg.display.full_after);
+  put($in("#full-after"), cfg.display.full_after, own);
   $in("#mask").checked = cfg.board.mask_secrets;
   document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((r) => (r.checked = r.value === cfg.app.theme));
 }
@@ -189,21 +204,12 @@ async function write(change: (c: Config) => void) {
  * `done` is the text of a good result.
  */
 function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, change: (c: Config) => void, done = "Saved") {
-  // Step 1: check the field, and show the error by the field when it has an error line for it. The help ids of the
-  // markup stay in the description, so a screen reader still hears the unit and the range.
-  const help = (el.dataset.help ??= el.getAttribute("aria-describedby") ?? "");
-  const err = document.getElementById(`${el.id}-err`);
-  if (err) err.textContent = "";
+  // Step 1: check the field
   if (!el.checkValidity()) {
-    const i = el as HTMLInputElement, text = i.dataset.invalid ?? `Use a whole number from ${i.min} to ${i.max}.`;
-    el.setAttribute("aria-invalid", "true");
-    el.setAttribute("aria-describedby", `${err?.id ?? spotOf(el).live.id} ${help}`.trim());
-    if (err) return void (err.textContent = text);
-    return mark(el, text, true);
+    const i = el as HTMLInputElement;
+    return refuse(i, i.dataset.invalid ?? `Use a whole number from ${i.min} to ${i.max}.`);
   }
-  el.removeAttribute("aria-invalid");
-  if (help) el.setAttribute("aria-describedby", help);
-  else el.removeAttribute("aria-describedby");
+  accept(el);
   // Step 2: save after the saves before it. A press can draw its row again, so `el` can be gone when the save ends.
   const at = spotOf(el);
   counted(async () => {
@@ -321,13 +327,13 @@ function renderViews(own = false) {
   const stocks = cfg.views.find((v) => v.name === "stocks");
   const repos = cfg.views.find((v) => v.name === "repos");
   $in("#repos-private").checked = !!repos?.private;
-  if (!keeps($in("#repos-days"), own)) $in("#repos-days").value = String(repos?.active_days ?? 30);
+  put($in("#repos-days"), repos?.active_days ?? 30, own);
   const show = cfg.views.find((v) => v.name === "mashup")?.show ?? FOUR;
   document.querySelectorAll<HTMLSelectElement>("#mashup select").forEach((s, q) => {
     if (!s.options.length) s.replaceChildren(...FOUR.map((n) => new Option(NAMES[n]!, n)));
     s.value = show[q]!;
   });
-  if (!keeps($in("#fetch-at"), own)) $in("#fetch-at").value = stocks?.fetch_at ?? "06:00";
+  put($in("#fetch-at"), stocks?.fetch_at ?? "06:00", own);
   renderTickers(stocks?.tickers ?? []);
   // Step 3: the stock key and Fetch now
   $("#key-state").textContent = keySet ? "Key set" : "No key";
@@ -415,16 +421,14 @@ function addTicker() {
     : !TICKER.test(s) ? `"${s}" is not a symbol. Use capital letters, digits, "." and "-", up to 20 characters.`
     : now.includes(s) ? `${s} is in the list already.`
     : now.length >= 6 ? "The list is full. It holds 6 tickers. Remove one first." : "";
-  tickerIn.setAttribute("aria-invalid", String(!!bad));
-  $("#ticker-err").textContent = bad;
-  if (bad) return;
+  if (bad) return refuse(tickerIn, bad);
   tickerIn.value = "";
-  tickerIn.removeAttribute("aria-invalid");
+  accept(tickerIn);
   tickerEdit(tickerAdd, (t) => void (t.includes(s) || t.push(s)));
 }
 tickerAdd.addEventListener("click", () => (addTicker(), tickerIn.focus()));
 tickerIn.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), addTicker()));
-tickerIn.addEventListener("input", () => (tickerIn.removeAttribute("aria-invalid"), ($("#ticker-err").textContent = "")));
+tickerIn.addEventListener("input", () => accept(tickerIn));
 
 // ---- stock key and Fetch now ----
 
@@ -529,13 +533,15 @@ function gapShow(secs: number) {
   gapIn.dataset.invalid = `Use a number from 0 to ${max} ${word}.`;
   $("#gap-range").textContent = `From 0 to ${max} ${word}.`;
   gapIn.value = String(+(secs / u).toFixed(2));
+  accept(gapIn);
 }
 for (const r of gapUnits)
   r.addEventListener("change", () => {
     const oldUnit = r.value === "1" ? 60 : 1;
     const secs = gapIn.checkValidity() ? Math.round(gapIn.valueAsNumber * oldUnit) : cfg.display.refresh_gap_s;
     gapPicked = true;
-    gapShow(secs); // the same time in the new unit: nothing to save
+    gapShow(secs); // the same time in the new unit: nothing to save, but the number in the field is another one
+    say(`The wait is ${gapIn.value} ${r.labels![0]!.textContent}`);
   });
 on("#gap-s", (c, el) => {
   gapPicked = true; // the typed number is in this unit: no later draw changes the unit

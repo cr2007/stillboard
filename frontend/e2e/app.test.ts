@@ -330,6 +330,9 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await page.evaluate(() => (window as unknown as Fake).fake.edit((c) => (c.display.refresh_gap_s = 120)));
   await eventually(async () => expect(await page.locator("#gap-s").inputValue()).toBe("2")); // whole minutes show as minutes
   expect(await page.locator('input[name="gap-unit"]:checked').inputValue()).toBe("60");
+  /** wrong gives what says that the wait holds a refused value: its error line, its state and the mark on the tab. */
+  const wrong = (p: Page) => p.evaluate(() => [document.querySelector("#gap-s-err")!.textContent, document.querySelector("#gap-s")!.getAttribute("aria-invalid"), document.querySelector("#t-display")!.getAttribute("data-error")]);
+expect(await wrong(page)).toEqual(["", null, null]); // the field holds a good value again
   await page.evaluate(() => (window as unknown as Fake).fake.afterNextRead((c) => (c.display.refresh_gap_s = 180)));
   await (await pane(page, "Views")).getByText("Hide secrets in commands").click();
   await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().board.mask_secrets)).toBe(false));
@@ -494,6 +497,9 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await kept.page.getByRole("button", { name: "Show Stocks now" }).waitFor();
   await kept.page.waitForTimeout(300); // the second draw of a view save comes after the first; the error mark stays
   await refused();
+  // the error is on the line of its field: it does not hide the Saved of another control in the pane
+  await kept.page.locator("#s-views .tag").getByText("Saved", { exact: true }).waitFor();
+  expect(await kept.page.getByRole("spinbutton", { name: "Pushed in the last", description: /^Use a whole number from 1 to 365\. days$/ }).getAttribute("aria-invalid")).toBe("true");
   await pane(kept.page, "Stocks");
   await kept.page.locator("#stock-key").fill("demo-key");
   await kept.page.getByRole("button", { name: "Save key" }).click();
@@ -514,6 +520,19 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
   await units.page.keyboard.press("ArrowRight");
   expect([await wide.getByRole("radio", { name: "minutes" }).isChecked(), await units.page.locator("#gap-s").inputValue()]).toEqual([true, "0.5"]);
   expect(await fileGap(units.page)).toBe(30);
+  // a typed number saves in the old unit first: the new unit changes the number in the field, and that is said
+  await units.page.keyboard.press("ArrowLeft");
+  await eventually(async () => expect(await units.page.locator("#live").textContent()).toEndWith("The wait is 30 seconds"));
+  await units.page.locator("#gap-s").fill("5");
+  await units.page.keyboard.press("Tab");
+  await units.page.keyboard.press("ArrowRight");
+  await eventually(async () => expect([await units.page.locator("#live").textContent(), await fileGap(units.page)]).toEqual(["The wait is 0.08 minutes", 5]));
+  // a new unit takes a refused value away, with its error
+  await units.page.locator("#gap-s").fill("9999");
+  await units.page.keyboard.press("Tab");
+  expect(await wrong(units.page)).toEqual(["Use a number from 0 to 60 minutes.", "true", ""]);
+  await units.page.keyboard.press("ArrowLeft");
+  expect([await units.page.locator("#gap-s").inputValue(), ...(await wrong(units.page))]).toEqual(["5", "", null, null]);
   await units.ctx.close();
 });
 

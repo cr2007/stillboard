@@ -284,9 +284,7 @@ func TestRetrySuccessIsFirstTrySuccess(t *testing.T) {
 			}
 			r.hooked()
 			r.run(t)
-			r.d.mu.Lock()
-			r.d.err = nil
-			r.d.mu.Unlock()
+			r.fail(nil)
 			r.at(time.Minute)
 			states[i] = r.last(t)
 			r.tu.add(ag("b", "needs_input", time.Minute))

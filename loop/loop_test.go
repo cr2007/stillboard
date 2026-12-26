@@ -162,6 +162,13 @@ func (f *fakeTuios) edit(fn func(list []agents.Agent) []agents.Agent) {
 	f.list, f.err = fn(f.list), nil
 }
 
+// fail makes each later List fail with err.
+func (f *fakeTuios) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
+}
+
 func (f *fakeTuios) add(a agents.Agent) {
 	f.edit(func(l []agents.Agent) []agents.Agent { return append(l, a) })
 }
@@ -449,14 +456,10 @@ func TestAnswerAfterFailedChirp(t *testing.T) {
 		r.at(5 * time.Second)
 		r.tu.add(ag("x", "needs_input", 0))
 		r.fire()
-		r.d.mu.Lock()
-		r.d.err = errors.New("the link is lost") // the overlay frame at the hold wake fails
-		r.d.mu.Unlock()
+		r.fail(errors.New("the link is lost")) // the overlay frame at the hold wake fails
 		r.at(30 * time.Second)
 		r.tu.edit(func(l []agents.Agent) []agents.Agent { return []agents.Agent{l[0], ag("x", "working", 0)} })
-		r.d.mu.Lock()
-		r.d.err = nil
-		r.d.mu.Unlock()
+		r.fail(nil)
 		r.fire()
 		r.at(4 * time.Minute)
 		r.wantTimes(t, 0, 5*time.Second, 25*time.Second, 35*time.Second)
@@ -990,9 +993,7 @@ func TestHookSendNowAfterTries(t *testing.T) {
 		if s := r.last(t); s.Link != "not_found" || s.Err != display.Plain(ble.ErrNotFound) || s.Detail != "ble: display not found" {
 			t.Fatalf("status %+v", s)
 		}
-		r.d.mu.Lock()
-		r.d.err = errors.New("the link is lost")
-		r.d.mu.Unlock()
+		r.fail(errors.New("the link is lost"))
 		r.do(Command{Do: "send"})
 		r.wantTimes(t, 0, 10*time.Second, 20*time.Second, time.Minute)
 		if s := r.last(t); s.Link != "failed" || s.Err != display.Plain(errors.New("")) || s.Detail != "the link is lost" {
@@ -1136,9 +1137,7 @@ func TestSkipLog(t *testing.T) {
 		if n := count("tuios event\n"); n != 1 { // the second event came while the first still waits
 			t.Fatalf("%d event lines, want 1\nlog:\n%s", n, r.log)
 		}
-		r.d.mu.Lock()
-		r.d.err = errors.New("the link is lost")
-		r.d.mu.Unlock()
+		r.fail(errors.New("the link is lost"))
 		r.at(30 * time.Second) // the send fails
 		r.at(33 * time.Second)
 		r.fire()
@@ -1250,9 +1249,7 @@ func TestTuiosBackWithNoEvent(t *testing.T) {
 			r.tu.add(ag("x", "needs_input", 0))
 			r.fire()
 			r.at(tc.down)
-			r.tu.mu.Lock()
-			r.tu.err = errors.New("tuios reply: i/o timeout")
-			r.tu.mu.Unlock()
+			r.tu.fail(errors.New("tuios reply: i/o timeout"))
 			r.at(tc.back)
 			r.tu.edit(func(l []agents.Agent) []agents.Agent { return l })
 			r.at(tc.want)

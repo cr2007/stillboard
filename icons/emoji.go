@@ -9,18 +9,11 @@ import (
 // Emoji paints an n x n smiling face, with its top-left at (x, y). It stands for any emoji.
 func Emoji(c *screen.Canvas, x, y, n int) {
 	r := float64(n) / 2
-	cx, cy := r-0.5, r-0.5
 	ring := 2.0
 	if n < 13 {
 		ring = 1
 	}
-	for py := 0; py < n; py++ {
-		for px := 0; px < n; px++ {
-			if d := math.Hypot(float64(px)-cx, float64(py)-cy); d <= r-0.3 && d >= r-0.3-ring {
-				set(c, x+px, y+py, true)
-			}
-		}
-	}
+	disc(c, x, y, r, r, r-0.3, ring)
 	w := 1
 	if n >= 16 {
 		w = 2

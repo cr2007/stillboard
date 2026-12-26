@@ -17,6 +17,18 @@ func set(c *screen.Canvas, x, y int, ink bool) {
 	c.SetColorIndex(x, y, v)
 }
 
+// disc paints a ring of w px (a filled disc when w is 0) with its centre at (cx, cy) px from (ox, oy).
+func disc(c *screen.Canvas, ox, oy int, cx, cy, r, w float64) {
+	for py := int(cy - r - 1); py <= int(cy+r+1); py++ {
+		for px := int(cx - r - 1); px <= int(cx+r+1); px++ {
+			d := math.Hypot(float64(px)+0.5-cx, float64(py)+0.5-cy)
+			if d <= r && (w == 0 || d >= r-w) {
+				set(c, ox+px, oy+py, true)
+			}
+		}
+	}
+}
+
 // line paints a w px thick line from (x0, y0) to (x1, y1), in fractions of the icon size n.
 func line(c *screen.Canvas, ox, oy, n int, x0, y0, x1, y1 float64, w int) {
 	steps := n * 2
@@ -37,22 +49,21 @@ func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
 	// Step 1: the ring. NeedsYou fills it and Idle dashes it.
 	r := float64(n) / 2
 	cx, cy := r-0.5, r-0.5
-	for py := 0; py < n; py++ {
-		for px := 0; px < n; px++ {
-			d := math.Hypot(float64(px)-cx, float64(py)-cy)
-			switch {
-			case k == agents.NeedsYou && d <= r-0.3:
-				set(c, x+px, y+py, true)
-			case d <= r-0.3 && d >= r-2.3:
-				if k == agents.Idle { // dashed ring: 12 segments, every second one left out
-					seg := int((math.Atan2(float64(py)-cy, float64(px)-cx) + math.Pi) / (2 * math.Pi) * 12)
-					if seg%2 == 1 {
-						continue
-					}
+	switch k {
+	case agents.NeedsYou:
+		disc(c, x, y, r, r, r-0.3, 0)
+	case agents.Idle: // dashed ring: 12 segments, every second one left out
+		for py := 0; py < n; py++ {
+			for px := 0; px < n; px++ {
+				d := math.Hypot(float64(px)-cx, float64(py)-cy)
+				seg := int((math.Atan2(float64(py)-cy, float64(px)-cx) + math.Pi) / (2 * math.Pi) * 12)
+				if d <= r-0.3 && d >= r-2.3 && seg%2 == 0 {
+					set(c, x+px, y+py, true)
 				}
-				set(c, x+px, y+py, true)
 			}
 		}
+	default:
+		disc(c, x, y, r, r, r-0.3, 2)
 	}
 	// Step 2: the mark inside the ring.
 	w := 2
@@ -69,14 +80,8 @@ func Draw(c *screen.Canvas, x, y, n int, k agents.Word) {
 		if k == agents.Unknown {
 			dots = 0
 		}
-		for py := 0; py < n; py++ {
-			for px := 0; px < n; px++ {
-				for k := -dots; k <= dots; k++ {
-					if math.Hypot(float64(px)-cx-float64(k*pitch), float64(py)-cy) <= rd {
-						set(c, x+px, y+py, true)
-					}
-				}
-			}
+		for i := -dots; i <= dots; i++ {
+			disc(c, x, y, r+float64(i*pitch), r, rd, 0)
 		}
 	}
 }

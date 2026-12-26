@@ -17,18 +17,6 @@ const (
 	Star
 )
 
-// disc paints a ring of w px (a filled disc when w is 0) with its centre at (cx, cy) px from (ox, oy).
-func disc(c *screen.Canvas, ox, oy int, cx, cy, r, w float64) {
-	for py := int(cy - r - 1); py <= int(cy+r+1); py++ {
-		for px := int(cx - r - 1); px <= int(cx+r+1); px++ {
-			d := math.Hypot(float64(px)+0.5-cx, float64(py)+0.5-cy)
-			if d <= r && (w == 0 || d >= r-w) {
-				set(c, ox+px, oy+py, true)
-			}
-		}
-	}
-}
-
 // inPoly reports whether (x, y) is inside the polygon p (even-odd rule).
 func inPoly(p [][2]float64, x, y float64) (in bool) {
 	for i, j := 0, len(p)-1; i < len(p); j, i = i, i+1 {

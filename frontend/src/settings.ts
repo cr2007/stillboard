@@ -17,7 +17,7 @@ const ICONS: Record<string, string> = { agents: "i-agents", contributions: "i-co
 const TICKER = /^[A-Z0-9][A-Z0-9.-]{0,19}$/; // the same rule as config.Parse
 
 let cfg: Config;
-let cfgErr = ""; // the error of the settings file at start, until a good save
+let cfgErr = ""; // the error of the settings file, until it is good
 let built: string[] = []; // the views that this program can show
 let keySet = false;
 let current = ""; // the current view of the loop: the display can still show the one before it, or none
@@ -130,6 +130,13 @@ function clear(el: Element) {
   tag.removeAttribute("data-on");
 }
 
+/** fileError shows the error `e` of the settings file on the Views pane, or takes the old one away when `e` is "". */
+function fileError(e: string) {
+  if (e) mark(viewList, `The settings file has an error: ${e}. The file takes no change until it is good.`, true);
+  else if (cfgErr) clear(viewList);
+  cfgErr = e;
+}
+
 /** keeps says whether the field `el` keeps its text: it has the focus, or `own` and it holds a refused value. */
 const keeps = (el: HTMLInputElement, own: boolean) => el === document.activeElement || (own && !el.validity.valid);
 
@@ -204,10 +211,7 @@ function save(el: HTMLInputElement | HTMLButtonElement | HTMLSelectElement, chan
   counted(async () => {
     try {
       await write(change);
-      if (cfgErr) { // the file is good now: the old file error is stale
-        cfgErr = "";
-        clear(viewList);
-      }
+      fileError(""); // Go saves only to a good file
       if (at.live.dataset.tone !== "error" || at.live.dataset.by === me) mark(at, done); // the error of another control stays
     } catch (e) {
       cfg = await Service.config().catch(() => cfg);
@@ -639,7 +643,7 @@ export async function settingsStatus(s: Status) {
   rev = now;
   cfg = await Service.config().catch(() => cfg);
   fill();
-  if (cfgErr && !(await Service.configError())) (cfgErr = "", clear(viewList)); // the hand edit made the file good
+  fileError(await Service.configError()); // the hand edit can break the file or correct it
 }
 
 const login = $in("#login");
@@ -676,13 +680,13 @@ $("#copy").addEventListener("click", async (e) => {
 
 /** startSettings fills the form from the first answers of Go and shows an error of the settings file. */
 export function startSettings(first: { cfg: Config; path: string; login: boolean; cfgErr: string; built: string[]; keySet: boolean; rev: string }) {
-  ({ cfg, cfgErr, built, keySet, rev } = first);
+  ({ cfg, built, keySet, rev } = first);
   $(".settings").inert = false;
   if (!viewKnown) current = "";
   $("#path").textContent = first.path;
   login.checked = first.login;
   fill();
-  if (cfgErr) mark(viewList, `The settings file has an error: ${cfgErr}. The file takes no change until it is good.`, true);
+  fileError(first.cfgErr);
 }
 
 /** viewMoved marks view `name` as the current view in the views list. */

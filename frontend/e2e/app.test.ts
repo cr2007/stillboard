@@ -18,7 +18,7 @@ afterAll(async () => {
 /** The part of config.json that the tests read. */
 type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean }; alerts: { chirp: boolean; gap_min: number; volume: number }; app: { theme: string }; views: { name: string; tickers?: string[] }[] };
 /** The console handle of the fake page (src/fake.ts). */
-type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number; asked: number; full: string; holds: string; frame(w: number, h: number): Promise<void> } };
+type Fake = { fake: { file(): File; edit(f: (c: File) => void, error?: string): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number; asked: number; full: string; holds: string; frame(w: number, h: number): Promise<void> } };
 
 /** fileGap gives refresh_gap_s from the file of the fake. */
 const fileGap = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s);
@@ -444,6 +444,19 @@ test("change a setting: it saves, refuses a bad value by its field, sets the the
     expect((await markOf(bad.page, "mask")).tone).toBe("");
     await bad.ctx.close();
   }
+  // a hand edit that breaks the file while the window runs shows its error, a second one the new error, a good one none
+  const broken = await open(browser, site.url);
+  await pane(broken.page, "App");
+  const note = broken.page.locator('#s-views .tag[data-on][data-tone="error"] > span');
+  const tab = () => broken.page.locator("#t-views").getAttribute("data-error");
+  for (const error of ["display.tick_min must be 5 to 60", "display.full_share must be 0 to 1"]) {
+    await broken.page.evaluate((error) => (window as unknown as Fake).fake.edit(() => {}, error), error);
+    const text = `The settings file has an error: ${error}. The file takes no change until it is good.`;
+    await eventually(async () => expect({ text: await note.allTextContents(), marked: (await tab()) !== null, said: await broken.page.locator("#live").textContent() }).toEqual({ text: [text], marked: true, said: text }));
+  }
+  await broken.page.evaluate(() => (window as unknown as Fake).fake.edit(() => {}));
+  await eventually(async () => expect({ text: await note.count(), marked: (await tab()) !== null }).toEqual({ text: 0, marked: false }));
+  await broken.ctx.close();
   // the error of a full queue goes with the next press of the same button, which the loop takes
   const queue = await open(browser, site.url);
   await queue.page.clock.install();

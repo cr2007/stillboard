@@ -90,7 +90,7 @@ let cfg: Config = complete(scene.config ?? {
 });
 let rev = 0; // the revision of the config file: a save, a volume or a hand edit makes the next one
 let afterConfig: (() => void) | undefined; // runs once after the next Config call, as a hand edit in between does
-let cfgError = scene.configError ?? ""; // the error of the file, until a hand edit
+let cfgError = scene.configError ?? ""; // the error of the file, until the next hand edit
 let failNext = ""; // the next SaveConfig fails with this text
 let login = false;
 let shown = 0;
@@ -137,7 +137,8 @@ const fake = {
   full: scene.fail?.send ?? "", // the error of a full queue: each action fails with it until it is ""
   /** file gives the config file. */
   file: () => structuredClone(cfg),
-  edit: (f: (c: Config) => void) => (f(cfg), (cfgError = ""), set({ ConfigRev: String(++rev) })),
+  /** edit changes the file as a hand edit does. With `error` the edit broke the file: Go keeps the last good config. */
+  edit: (f: (c: Config) => void, error = "") => (f(cfg), (cfgError = error), set({ ConfigRev: String(++rev) })),
   /** afterNextRead runs `f` right after the next Config call: a hand edit between the read and the save. */
   afterNextRead: (f: (c: Config) => void) => (afterConfig = () => fake.edit(f)),
   /** failNextSave makes the next SaveConfig fail with `text`. */

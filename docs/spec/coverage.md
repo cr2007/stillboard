@@ -208,7 +208,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Save fails (read-only file), Retry fails again | save, mark | e2e a failed save step 1 | Settings HonestMark | both |
 | Later change lost after a failed save | queue, write | e2e a failed save steps 2 and 3; e2e edit a list step 3 | Settings HonestMark | both |
 | "file changed" stops the save after 3 retries | write | none | none | gap |
-| Bad settings file at start, then a good save | startSettings, save | e2e change a setting step 7 | none | test |
+| Bad settings file at start, then a good save | startSettings, save | e2e change a setting step 8 | none | test |
+| Bad hand edit while the window runs shows no error | settingsStatus, fileError | e2e change a setting step 8 | none | test |
 | Hand edit with the focus on a checkbox or a slider | settingsStatus | e2e change a setting step 6 | Settings SettingsConverge | both |
 | Hand edit with the focus on a typed field | settingsStatus, fill | none | Settings SettingsConverge | model |
 | Hand edit that changes no loop status | Service.watch, Service.publish | TestWatch; run case themeedit (e521886, cb24069) | Settings SettingsConverge | both |
@@ -334,4 +335,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-204 rows. 181 rows have a check: 40 both, 137 test, 4 model. 23 rows are gaps.
+205 rows. 182 rows have a check: 40 both, 138 test, 4 model. 23 rows are gaps.

@@ -88,7 +88,8 @@ function alertBox() {
   // the ResizeObserver can call this before the first status; onStatus calls it again
   if (!st) return;
   const text = callErr || st.Error;
-  const box = $("#alert-text"), more = $("#details");
+  const box = $("#alert-text"), more = $("#details"), retry = $("#retry");
+  const at = document.activeElement!, inBox = $("#alert").contains(at); // a hidden control loses the focus, so read it first
   $("#alert").hidden = !text;
   $("#alert").toggleAttribute("data-call", !!callErr); // only a call error is clamped: a link error says its remedy whole
   if (alertText !== text) {
@@ -102,11 +103,9 @@ function alertBox() {
   if (box.textContent !== full) box.textContent = full;
   // a long call error shows 4 lines; Details shows the rest
   more.hidden = !open && !detail && box.scrollHeight <= box.clientHeight;
-  const retry = $("#retry");
-  const had = document.activeElement === retry; // a hidden control loses the focus, so read it first
   retry.hidden = !!callErr || !!running || st.Link === "connecting";
-  // the focus must not drop to BODY: it goes to Details, else to Send
-  if (had && retry.hidden) ($("#alert").hidden || more.hidden ? $("#send") : more).focus();
+  // the focus must not drop to BODY: it goes to the other control of the box, else to Send now, which also tries again
+  if (inBox && at.closest("[hidden]")) ([more, retry].find((b) => !b.closest("[hidden]")) ?? $("#send")).focus();
 }
 $("#details").addEventListener("click", (e) => {
   const b = e.currentTarget as HTMLButtonElement, open = b.getAttribute("aria-expanded") !== "true";

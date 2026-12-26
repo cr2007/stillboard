@@ -1200,13 +1200,24 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
   });
   await page.waitForTimeout(150);
   expect(await heard()).toEqual(["childList alert-text"]);
+  // Step 5: Try again keeps the focus on the page: on Details while the box shows, then on Send now, which sends again.
+  // The display that comes back is said once, with the send.
+  /** focus gives the id of the focus now and after 200 ms: a browser moves the focus off a hidden control late. */
+  const focus = async () => {
+    const id = () => page.evaluate(() => document.activeElement!.id || document.activeElement!.tagName);
+    const now = await id();
+    await page.waitForTimeout(200);
+    return `${now} ${await id()}`;
+  };
+  await answer(retry);
+  expect(await focus()).toBe("details details"); // the try failed: the box still shows
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
-  // Step 5: Try again keeps the focus on the page; the display that comes back is said once, with the send.
   await retry.focus();
   await page.keyboard.press("Enter");
   await eventually(async () => expect(await retry.isHidden()).toBe(true));
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
   await eventually(async () => expect(await page.locator("#live").textContent()).toBe("Sent. Display connected"), 10_000);
+  const back = await focus();
   expect(await page.locator("#panel-head").textContent()).toBe("On the display");
   expect(await page.getByRole("img", { name: "The frame on the display" }).count()).toBe(1);
   // Step 6: a try of the loop locks Send now, and the focus stays on it: also when Try again hides and no Details
@@ -1220,8 +1231,28 @@ test("the alert: a display that is not found locks Send now, and a keyboard Try 
     return page.evaluate(() => `${document.activeElement?.id} ${document.activeElement?.getAttribute("aria-disabled")}`);
   };
   expect([await kept("#send"), await kept("#retry")]).toEqual(["send true", "send true"]);
+  // Step 7: on a failed link the loop takes the error away before its try, so the box hides at the press.
+  /** leaves focuses `el` on a failed link, does `act`, waits until `gone` hides, and gives the {@link focus}. */
+  const leaves = async (el: string, gone: string, act: () => Promise<unknown>) => {
+    await page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "failed", Error: "The display link failed.", Detail: "write failed" }));
+    await page.locator(el).focus();
+    await act();
+    await eventually(async () => expect(await page.locator(gone).isHidden()).toBe(true));
+    return focus();
+  };
+  const press = () => page.keyboard.press("Enter"), sent = () => eventually(async () => expect(await page.locator("#send").textContent()).toBe("Send now"), 10_000);
+  const good = await leaves("#retry", "#alert", press);
+  await sent();
+  await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
+  const bad = await leaves("#retry", "#alert", press);
+  await sent();
+  const after = await focus();
+  // the loop gets the display back by itself, or finds that the panel sleeps: that message has no Details
+  const alone = await leaves("#details", "#alert", () => page.evaluate(() => (window as unknown as Fake).fake.set({ Link: "connected", Error: "", Detail: "" })));
+  const asleep = await leaves("#details", "#details", () => page.evaluate(() => (window as unknown as Fake).fake.set({ Error: "Waits for the panel to wake.", Detail: "" })));
+  expect({ back, good, bad, after, alone, asleep }).toEqual({ back: "send send", good: "send send", bad: "send send", after: "send send", alone: "send send", asleep: "retry retry" });
   await ctx.close();
-});
+}, 90_000);
 
 /** stop reads the control that has the focus, once: its name, whether a focus ring shows, whether the point at its
  * centre shows it (on the screen, not under another part), its top and its size. Null when the focus left the page or went round. */

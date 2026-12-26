@@ -109,10 +109,14 @@ function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>, 
   if (fake.full) throw new Error(fake.full);
   if (!scene.hang) void run(Busy, ms, done, at);
 }
-/** run does one queued action the way the loop does: Busy, a try, then the result. */
+/**
+ * run does one queued action the way the loop does: Busy, a try, then the result. A send of the current view takes the
+ * error away before its try, but not the error of a lost display.
+ */
 async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>>, at: Partial<Status>) {
   await wait(150);
-  set({ ...at, Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
+  const clears = (Busy === "send" || Busy === "full") && !at.View && st.Link !== "not_found";
+  set({ ...at, ...(clears && { Error: "", Detail: "" }), Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
   await wait(ms);
   if (st.Link === "not_found" || fake.lost) {
     set({ Busy: "", ...NOT_FOUND });

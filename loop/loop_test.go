@@ -994,6 +994,31 @@ func TestHookStatus(t *testing.T) {
 	})
 }
 
+// One failed read of tuios must not turn "needs you" off in the tray: the counts stay as long as the rows of the board.
+func TestHookCountsWhileTuiosDown(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.add(ag("b", "needs_input", 0))
+		r.hooked()
+		r.run(t)
+		want := [3]int{agents.NeedsYou: 1, agents.Working: 1}
+		r.at(time.Minute)
+		r.tu.fail(errors.New("tuios is down"))
+		r.fire()
+		for _, at := range []time.Duration{time.Minute, 5 * time.Minute} {
+			r.at(at)
+			if got := r.last(t).Counts; got != want {
+				t.Fatalf("counts %v at %v, want %v", got, at, want)
+			}
+		}
+		r.at(7 * time.Minute) // the board shows its notice
+		if got := r.last(t).Counts; got != [3]int{} {
+			t.Fatalf("counts %v after the notice, want none", got)
+		}
+	})
+}
+
 // The tray needs the agents most when the display cannot show them: a change of the agents alone gives a status.
 func TestHookCountsWithNoDisplay(t *testing.T) {
 	t.Parallel()

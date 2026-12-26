@@ -124,6 +124,7 @@ async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>
 const fake = {
   set,
   lost: false,
+  previews: 0, // the calls of Service.Preview
   /** file gives the config file. */
   file: () => structuredClone(cfg),
   edit: (f: (c: Config) => void) => (f(cfg), set({ ConfigRev: String(++rev) })),
@@ -226,7 +227,8 @@ const service: Record<string, (...a: never[]) => unknown> = {
     if (/\s/.test(key.trim())) throw new Error("the key has a space or a character that is not in a key");
     keySet = !!key.trim();
   },
-  "Service.Preview": async (ov: boolean) => ({ PNG: await png(ov ? 1 : shown, pw, ph), W: pw, H: ph, At: Date.now(), Refresh: "", Secs: 0 }),
+  // the picture follows the view, as in Go: the overlay mockup stands for each view but the agent board
+  "Service.Preview": async (ov: boolean) => (fake.previews++, { PNG: await png(ov || st.View !== "agents" ? 1 : shown, pw, ph), W: pw, H: ph, At: Date.now(), Refresh: "", Secs: 0 }),
 };
 
 // The data switch: plain chrome, not part of the page under test. A pick reloads with ?data=, so a reload keeps it.

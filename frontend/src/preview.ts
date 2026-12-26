@@ -14,6 +14,7 @@ const panel = new Panel(canvas);
 let sent: Frame; // the last sent frame
 let shown: [Frame, boolean] | undefined; // what meta shows, so the time texts can age
 let drawN = 0; // a slow preview call must not win over a newer draw
+let drawn = ""; // the PNG on the canvas
 let lost = false; // the display is not reachable: the sent frame can be old
 
 /**
@@ -92,19 +93,22 @@ async function draw(refresh: string) {
     canvas.height = f.H;
     fit();
   }
-  // Step 3: paint it, with the refresh replay
-  if (f.PNG) await panel.show(f.PNG, refresh);
+  // Step 3: paint it, with the refresh replay. The same picture with no refresh is on the canvas already.
+  if (!f.PNG || (!refresh && f.PNG === drawn)) return;
+  drawn = f.PNG;
+  await panel.show(f.PNG, refresh);
 }
 ov.addEventListener("change", () => draw("")); // a preview is not sent, so no refresh replay
 
 /**
- * showFrame draws the sent frame `f` with its refresh replay, when it is not the frame on the canvas already.
+ * showFrame draws the sent frame `f` with its refresh replay, when it is not the frame on the canvas already. While no
+ * frame was sent, each status asks for the preview again: the view, the settings or the agents can differ.
  * `off` says that the display is not reachable.
  */
 export function showFrame(f: Frame, off: boolean) {
   const was = lost;
   lost = off;
-  if (f.At === sent?.At) return void (was !== off && ageMeta());
+  if (f.PNG && f.At === sent?.At) return void (was !== off && ageMeta());
   sent = f;
   void draw(f.Refresh);
 }

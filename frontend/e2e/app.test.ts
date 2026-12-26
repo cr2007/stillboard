@@ -18,7 +18,7 @@ afterAll(async () => {
 /** The part of config.json that the tests read. */
 type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean }; alerts: { chirp: boolean; gap_min: number; volume: number }; app: { theme: string }; views: { name: string; tickers?: string[] }[] };
 /** The console handle of the fake page (src/fake.ts). */
-type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean } };
+type Fake = { fake: { file(): File; edit(f: (c: File) => void): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number } };
 
 /** fileGap gives refresh_gap_s from the file of the fake. */
 const fileGap = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s);
@@ -162,6 +162,42 @@ test("start: the page loads, draws the frame, waits for a slow status and says w
   await sweep.page.emulateMedia({ reducedMotion: "reduce" });
   expect(ran).toBe(await rest());
   await sweep.ctx.close();
+
+  // Step 8: with no frame sent yet, the preview follows the statuses, the settings and the view. The same picture is
+  // not painted again, so the panel is still while the loop tries.
+  const blind = await open(browser, site.url, "nobar&data=empty");
+  await blind.page.waitForLoadState("networkidle");
+  const picture = () => blind.page.locator("#frame").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  const asked = () => blind.page.evaluate(() => (window as unknown as Fake).fake.previews);
+  const board = await picture();
+  await blind.page.evaluate(() => {
+    const w = window as unknown as Fake & { paints: number }, put = CanvasRenderingContext2D.prototype.putImageData;
+    w.fake.lost = true;
+    w.paints = 0;
+    CanvasRenderingContext2D.prototype.putImageData = function (this: CanvasRenderingContext2D, img: ImageData, x: number, y: number) {
+      if (this.canvas.id === "frame") w.paints++;
+      Reflect.apply(put, this, [img, x, y]);
+    };
+  });
+  const start = await asked();
+  // one minute of a lost display: 4 tries, each with a status at its start and at its end
+  await blind.page.evaluate(() => {
+    for (let i = 0; i < 4; i++) for (const Link of ["connecting", "not_found"]) (window as unknown as Fake).fake.set({ Link });
+  });
+  await blind.page.waitForTimeout(500);
+  const minute = { asked: (await asked()) - start, paints: await blind.page.evaluate(() => (window as unknown as { paints: number }).paints) };
+  await blind.page.getByText("Hide secrets in commands").click();
+  await blind.page.locator(".tag").getByText("Saved", { exact: true }).waitFor();
+  await blind.page.waitForTimeout(100); // the status of a save comes after its call returns
+  const saved = (await asked()) - start - minute.asked;
+  await blind.page.getByRole("checkbox", { name: "Stocks" }).check();
+  await blind.page.getByRole("button", { name: "Show Stocks now" }).click();
+  await blind.page.getByRole("button", { name: "Show Agents now" }).waitFor();
+  await eventually(async () => expect(await blind.page.locator("#st-conn").textContent()).toBe("Not found"), 10_000);
+  await blind.page.waitForTimeout(300);
+  expect({ minute, saved, moved: (await picture()) !== board }).toEqual({ minute: { asked: 8, paints: 0 }, saved: 1, moved: true });
+  expect(await blind.page.locator("#panel-head").textContent()).toBe("Preview, not sent");
+  await blind.ctx.close();
 });
 
 // The loop reads a press only between passes, so a press waits up to 100 s before the window calls it lost.

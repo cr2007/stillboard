@@ -167,7 +167,7 @@ func TestSleepCommand(t *testing.T) {
 				t.Fatalf("link %q", s.Link)
 			}
 		}
-		if s := r.last(t); s.Err != display.ErrAsleep.Error() || s.Busy != "" {
+		if s := r.last(t); s.Err != waitsForWake || s.Detail != "" || s.Busy != "" {
 			t.Fatalf("status %+v", s)
 		}
 		idle := newRig(t)
@@ -422,6 +422,14 @@ func TestSleepSilentStatus(t *testing.T) {
 		r.at(time.Minute + 2*time.Second)
 		if s := r.last(t); s.Link != "not_found" {
 			t.Fatalf("status %+v", s)
+		}
+		from := len(r.statuses())
+		r.do(Command{Do: "chirp"}) // the panel sleeps: the not found message stays
+		r.do(Command{Do: "send"})
+		for _, s := range r.statuses()[from:] {
+			if s.Link != "not_found" || s.Err != display.Plain(ble.ErrNotFound) || s.Detail != ble.ErrNotFound.Error() {
+				t.Fatalf("status %+v", s)
+			}
 		}
 		d.silent.Store(false)
 		r.d.setAsleep(false)

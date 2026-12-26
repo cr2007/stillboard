@@ -17,6 +17,7 @@ import (
 	"github.com/cr2007/go-opendisplay/transport/ble"
 	"github.com/cr2007/stillboard/agents"
 	"github.com/cr2007/stillboard/buttons"
+	"github.com/cr2007/stillboard/display"
 )
 
 // The fakeDisplay has no buttons.
@@ -324,23 +325,28 @@ func TestSilentDisplayStatus(t *testing.T) {
 		r.tu.list = []agents.Agent{ag("a", "idle", m)}
 		r.hooked()
 		r.run(t)
-		want := func(at time.Duration, link, text string) {
+		want := func(at time.Duration, link string, cause error) {
 			t.Helper()
 			r.at(at)
-			if s := r.last(t); s.Link != link || s.Err != text {
-				t.Fatalf("status %q %q at %v, want %q %q", s.Link, s.Err, at, link, text)
+			var text, raw string
+			if cause != nil {
+				text, raw = display.Plain(cause), cause.Error()
+			}
+			if s := r.last(t); s.Link != link || s.Err != text || s.Detail != raw {
+				t.Fatalf("status %q %q %q at %v, want %q %q %q", s.Link, s.Err, s.Detail, at, link, text, raw)
 			}
 		}
 		r.setPollErr(ble.ErrNotFound)
-		want(10*m, "not_found", ble.ErrNotFound.Error())
+		want(10*m, "not_found", ble.ErrNotFound)
 		r.setPollErr(nil)
-		want(20*m, "connected", "")
-		r.fail(errors.New("the link is lost"))
+		want(20*m, "connected", nil)
+		lost := errors.New("the link is lost")
+		r.fail(lost)
 		r.do(Command{Do: "send"})
 		r.setPollErr(ble.ErrNotFound)
-		want(20*m+5*time.Second, "failed", "the link is lost")
+		want(20*m+5*time.Second, "failed", lost)
 		r.setPollErr(nil)
-		want(20*m+9*time.Second, "failed", "the link is lost")
+		want(20*m+9*time.Second, "failed", lost)
 	})
 }
 

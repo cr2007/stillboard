@@ -164,6 +164,14 @@ func Run(stderr io.Writer) int {
 		ctx, stop = context.WithCancel(context.Background())
 		running = true
 		watched.Go(func() { s.watch(ctx) })
+		lost := mygo.NewNotification(mygo.NotificationOptions{ID: "display-lost", Title: "The display does not answer",
+			Body: fmt.Sprintf("stillboard has not reached it for %d minutes. Make sure that it is on, charged and near this computer.",
+				lostAfter/time.Minute)})
+		s.lost = &lostAlarm{close: lost.Close, show: func() { // set before the loop starts: update reads it
+			if err := lost.Show(); err != nil {
+				logger.Printf("notification: %v", err)
+			}
+		}}
 		hook := &loop.Hook{Status: s.update, Commands: s.cmds}
 		go func() {
 			focus := func(ctx context.Context, a agents.Agent) error { return agents.Focus(ctx, sock, a) }

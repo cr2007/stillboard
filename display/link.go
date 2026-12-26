@@ -124,6 +124,14 @@ var errUnclaimed = errors.New(`the display says it is not claimed, but it has a 
 // address, unlike the error of [opendisplay.CheckNamed].
 var errNoKey = errors.New("a display with no key file answered, but another display has one; wake your display")
 
+// The other failures of a link that already tell the person what to do: see [Plain].
+var (
+	errInUse        = errors.New("the display is in use by another program")
+	errOtherDisplay = errors.New("another display answered; restart stillboard to use it")
+	errNoBuzzer     = errors.New("this display has no buzzer")
+	errBadSize      = errors.New("stillboard supports 1 to 4000 px")
+)
+
 // refused gives the error of a failed open: err, or [errUnclaimed] in its place. The library closed the link.
 func refused(err error) error {
 	if errors.Is(err, opendisplay.ErrUnclaimed) {
@@ -337,7 +345,7 @@ func (l *Link) SetVolume(ctx context.Context, v int) error {
 			return err
 		}
 		if len(c.Buzzers) == 0 {
-			return errors.New("this display has no buzzer")
+			return errNoBuzzer
 		}
 		l.state.Invalidate()               // the restart clears the panel memory: the next frame goes full
 		return l.dev.SetBuzzerVolume(c, v) // writes the config and restarts the display
@@ -429,7 +437,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	if l.lockPath != "" {
 		unlock, err := devicelock.Try(l.lockPath)
 		if errors.Is(err, devicelock.ErrBusy) {
-			return errors.New("the display is in use by another program")
+			return errInUse
 		}
 		if err != nil {
 			return err
@@ -449,7 +457,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		if err == nil {
 			_ = dev.Close()
 		}
-		return errors.New("another display answered; restart stillboard to use it")
+		return errOtherDisplay
 	}
 	if err != nil {
 		return ble.Redact(err, found) // scrub does not know this display
@@ -496,7 +504,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	s := Size{Width: int(caps.Width), Height: int(caps.Height), Rotation: caps.Rotation, Scheme: int(caps.ColorScheme),
 		Buttons: len(cfg.BinaryInputs) > 0}
 	if !s.valid() {
-		return fmt.Errorf("the display reports a size of %d x %d px; stillboard supports 1 to 4000 px", s.Width, s.Height)
+		return fmt.Errorf("the display reports a size of %d x %d px; %w", s.Width, s.Height, errBadSize)
 	}
 	resized := s != l.size
 	l.size = s

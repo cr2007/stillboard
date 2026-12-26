@@ -14,12 +14,26 @@ This message shows when another copy holds the display, for example `stillboard 
 
 After a crash, the crash watchdog holds the lock for a short time. A new start of the app waits up to 60 s for it.
 
-## The display is not found
+## The window shows a link message
 
-- Turn on Bluetooth, and keep the display in range.
-- Close other programs that connect to the display.
-- A panel that sleeps shows "Not found" only after 2 sleeps and 1 minute with no advert, and not before 3 minutes.
-  See [A panel that sleeps](usage.md#a-panel-that-sleeps).
+Details in the window shows the error text. The log has it too.
+
+| Message | Fix |
+|---|---|
+| "Bluetooth is off on this computer." | Turn it on. |
+| "Bluetooth is blocked on this computer." | Turn on its switch, or run `rfkill unblock bluetooth`. |
+| "This computer has no working Bluetooth adapter." | Connect one, or check its driver. |
+| "stillboard may not use Bluetooth on this computer." | On macOS, allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again. |
+| "Waits for the panel to wake." | Nothing to do. |
+| "The display does not answer." | Make sure that it is on, charged and near this computer. |
+| "The Bluetooth link broke." | If this continues, turn Bluetooth off and on. |
+| "The display link failed." | Close other programs that connect to the display. Read the error text in Details. |
+
+The window is often closed. When the display is not found for 10 minutes, the app shows one desktop notification.
+It closes when the display answers again. The next loss gives a new one.
+
+A panel that sleeps is not found only after 2 sleeps and 1 minute with no advert, and not before 3 minutes.
+See [A panel that sleeps](usage.md#a-panel-that-sleeps).
 
 ## The tray icon does not show
 

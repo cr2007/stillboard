@@ -34,7 +34,8 @@ import (
 type Status struct {
 	Link       string // "idle" (no try yet), "connecting", "connected", "not_found", "failed"
 	Busy       string // "", "send", "full", "chirp", "volume": the action that runs now
-	Error      string // the last failure, scrubbed; "" after a good try
+	Error      string // the last failure in plain words; "" after a good try
+	Detail     string // the scrubbed error text behind Error; "" when Error has no other text
 	Name       string // display name; "" before the first connect
 	Mode       string // config display.mode
 	BatteryMV  int    // 0 for no reading
@@ -75,6 +76,7 @@ type Service struct {
 	frame *image.Paletted // the frame of st.Frame
 	views *views.Set      // the data views of the loop; nil before its first status
 	page  int             // the board page on the display
+	lost  *lostAlarm      // nil in the tests that do not need it
 }
 
 // newService makes the service of the config file path. list gives the agents for the preview.
@@ -349,7 +351,7 @@ func (s *Service) queue(c loop.Command) error {
 func (s *Service) update(ls loop.Status) {
 	rev := fileRev(s.path) // before s.mu: no file read under the lock
 	s.mu.Lock()
-	st := Status{Link: ls.Link, Busy: ls.Busy, Error: ls.Err, Name: ls.Name, Mode: ls.Mode,
+	st := Status{Link: ls.Link, Busy: ls.Busy, Error: ls.Err, Detail: ls.Detail, Name: ls.Name, Mode: ls.Mode,
 		BatteryMV: ls.Battery.MV, BatteryPct: ls.BatteryPct, Frame: s.st.Frame, View: ls.View, ConfigRev: rev}
 	if !ls.Battery.At.IsZero() {
 		st.BatteryAt = ls.Battery.At.UnixMilli()
@@ -360,6 +362,9 @@ func (s *Service) update(ls loop.Status) {
 	}
 	s.st, s.size, s.addr, s.views, s.page = st, ls.Size, ls.Address, ls.Views, ls.Page
 	s.mu.Unlock()
+	if s.lost != nil {
+		s.lost.link(st.Link)
+	}
 	s.publish()
 }
 
@@ -400,7 +405,7 @@ func (s *Service) publish() {
 // fail shows an error that ended the loop.
 func (s *Service) fail(err error) {
 	s.mu.Lock()
-	s.st.Link, s.st.Busy, s.st.Error = "failed", "", err.Error()
+	s.st.Link, s.st.Busy, s.st.Error, s.st.Detail = "failed", "", err.Error(), ""
 	s.mu.Unlock()
 	s.publish()
 }

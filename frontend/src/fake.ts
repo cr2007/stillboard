@@ -50,11 +50,18 @@ let startMs = Number(q.get("startms")) || 0;
 const listeners = new Set<(s: Status) => void>();
 const first = scene.frame || size ? await frame(0, "partial", 12.9) : { PNG: "", W: 0, H: 0, At: 0, Refresh: "", Secs: 0 };
 if (scene.frameAgeH) first.At -= scene.frameAgeH * 3_600_000;
+// NOT_FOUND is the status of a display that is not found, as Go gives it.
+const NOT_FOUND = {
+  Link: "not_found",
+  Error: "The display does not answer. Make sure that it is on, charged and near this computer. stillboard tries again by itself.",
+  Detail: "ble: display not found: no advert for 3 min",
+};
 let st: Status = {
-  Link: "connected", Busy: "", Error: "", Name: "OD-desk", Mode: "per_update",
+  Link: "connected", Busy: "", Error: "", Detail: "", Name: "OD-desk", Mode: "per_update",
   BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, View: "agents", ConfigRev: "0", ...scene.status,
   ...(q.get("link") ? { Link: q.get("link")! } : {}), // ?link=not_found starts in that state
 };
+if (q.get("link") === "not_found") Object.assign(st, NOT_FOUND);
 // VIEWS are the view names in the default order of config.Default.
 const VIEWS = ["agents", "contributions", "repos", "stocks", "mashup"];
 /**
@@ -106,10 +113,10 @@ async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>
   set({ Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
   await wait(ms);
   if (st.Link === "not_found" || (fake.lost && Busy !== "")) {
-    set({ Busy: "", Link: "not_found", Error: "display not found" });
+    set({ Busy: "", ...NOT_FOUND });
     return;
   }
-  set({ Busy: "", Link: "connected", Error: "", ...(await done()) });
+  set({ Busy: "", Link: "connected", Error: "", Detail: "", ...(await done()) });
 }
 
 /** fake is the console handle; its `edit` changes the config like a hand edit of the file does. */

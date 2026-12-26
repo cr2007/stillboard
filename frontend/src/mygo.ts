@@ -71,8 +71,10 @@ export interface Status {
   Link: string;
   /** "", "send", "full", "chirp", "volume": the action that runs now */
   Busy: string;
-  /** the last failure, scrubbed; "" after a good try */
+  /** the last failure in plain words; "" after a good try */
   Error: string;
+  /** the scrubbed error text behind Error; "" when Error has no other text */
+  Detail: string;
   /** display name; "" before the first connect */
   Name: string;
   /** config display.mode */

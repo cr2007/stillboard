@@ -134,9 +134,10 @@ func (l *loop) poll() (woke bool) {
 	}
 	switch {
 	case errors.Is(err, ble.ErrNotFound) && (l.st.Link == "connected" || l.st.Link == "idle"):
-		l.silent, l.st.Link, l.st.Err = true, "not_found", err.Error()
+		l.silent, l.st.Link = true, "not_found"
+		l.failure(err)
 	case err == nil && l.silent:
-		l.silent, l.st.Link, l.st.Err = false, "connected", ""
+		l.silent, l.st.Link, l.st.Err, l.st.Detail = false, "connected", "", ""
 		l.btn.pollErr = "" // the same error can come again: it gets a new log line
 	}
 	l.report()

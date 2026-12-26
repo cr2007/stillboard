@@ -31,8 +31,9 @@ export const scenes: Record<string, Scene> = {
     label: "Worst case",
     status: {
       Link: "failed",
+      Error: "The display link failed. stillboard tries again by itself.",
       // a real reply dump from go-opendisplay upload.go:102, after scrub
-      Error:
+      Detail:
         "waiting for refresh: unexpected reply 00 72 ff 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
       Name: "OD-Kitchen-Hallway-Display-02", // 29 bytes: the longest name in a legacy BLE advert
       Mode: "held",
@@ -122,7 +123,7 @@ export const scenes: Record<string, Scene> = {
 
   mid: {
     label: "400 x 300",
-    status: { Link: "not_found", Busy: "chirp", Name: "Jo", Error: "display not found", BatteryMV: 3010, BatteryPct: 1, BatteryAt: Date.now() - 30 * 60_000 },
+    status: { Link: "not_found", Busy: "chirp", Name: "Jo", Error: "The display does not answer.", Detail: "ble: display not found", BatteryMV: 3010, BatteryPct: 1, BatteryAt: Date.now() - 30 * 60_000 },
     frame: [400, 300],
     preview: [400, 300],
     path: longPath,

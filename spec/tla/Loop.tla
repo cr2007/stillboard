@@ -119,7 +119,8 @@ Change ==
           /\ waits' = w /\ waitN' = IF w /\ ~waits THEN waitN + 1 ELSE waitN
           /\ waitLeft' = IF w /\ ~waits THEN Hold ELSE IF w THEN waitLeft ELSE 0
           /\ busy' = (b \/ w)             \* loop.ticks: an agent works or waits
-    /\ trigQ' \in {trigQ, TRUE} /\ stale' = TRUE
+    /\ trigQ' \in {trigQ, TRUE}
+    /\ stale' = (stale \/ <<ver', waits', busy'>> # <<ver, waits, busy>>) \* loop.pass: an equal list is no change
     /\ UNCHANGED <<reach, drops, flag, psize, phase, shown, lvars, panel>>
 
 Drop ==
@@ -169,8 +170,9 @@ Quit ==
                    lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
                    tryAfter, sendAtLeft, wakeLeft, fly, resent, stops, wdTries, sinceSend, sinceTry, missed, panel>>
 
+(* A crash, also in the quit, or a quit that hangs past StopWait: the app ends with no "ok" to the watchdog. *)
 Crash ==
-    /\ phase = "run"
+    /\ phase \in {"run", "quit"}
     /\ phase' = "crashed" /\ inflight' = "none"
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, trigQ, stale, shown,
                    lsize, belief, everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft,
@@ -292,8 +294,8 @@ SendEnd ==
 
 (* loop.stopAt: tries until one is good or the time ends, each with an ErrSize resend. loop.retryStop gives no new try
    in a run with no good send. The link state and the adapter are not in the model: after a good send, any failed try
-   can be the last too. Then Run gives its error, the app tells the watchdog no "ok", and its end starts the watchdog
-   as a crash does. *)
+   can be the last too. Then Run gives its error, and the app still tells the watchdog "ok" (app.Run): the quit ends
+   with no stop frame and no watchdog try. *)
 StopSend ==
     /\ phase = "quit" /\ inflight = "none" /\ Up
     /\ inflight' = "stop" /\ fly' = Stop(lsize) /\ resent' = FALSE
@@ -318,15 +320,15 @@ StopEnd ==
           /\ UNCHANGED <<lsize, fly, resent, stops>>
        \/ /\ ~reach \/ (fly.sz # psize /\ resent)
           /\ stops' = stops + 1
-          /\ phase' \in IF stops + 1 >= StopTries \/ sinceSend = None THEN {"crashed"} ELSE {"quit", "crashed"}
+          /\ phase' \in IF stops + 1 >= StopTries \/ sinceSend = None THEN {"done"} ELSE {"quit", "done"}
           /\ inflight' = "none"
           /\ UNCHANGED <<shown, lsize, fly, resent>>
     /\ UNCHANGED <<ver, changes, waits, waitN, waitLeft, busy, reach, drops, flag, psize, trigQ, stale, belief,
                    everSent, shownOv, shownWt, holdLeft, waiting, fails, retryLeft, gapLeft, tryLeft, tryAfter, sendAtLeft, wakeLeft, wdTries,
                    sinceSend, sinceTry, missed, panel>>
 
-(* watchdog.Watch: after a crash, or a quit with no stop frame, the tries of the stop frame (SendStop, with
-   its ErrSize resend). *)
+(* watchdog.Watch: after a crash or a quit that hangs, the tries of the stop frame (SendStop, with its ErrSize
+   resend). *)
 WatchdogTry ==
     /\ phase = "crashed" /\ inflight = "none"
     /\ IF ~Up                            \* an asleep panel: no send and no more tries (stops = None, as StopAsleep)
@@ -379,9 +381,9 @@ Stopped == shown.ver = None /\ shown # Boot
 StopOnce == [][Stopped => inflight' = "none" /\ shown' = shown]_vars
 NothingAfterStop == Stopped => phase # "run"
 
-(* The app or the watchdog ends with no stop frame only after all its tries failed, or on an
-   asleep panel. *)
-StopShown == phase = "done" => Stopped \/ wdTries = StopTries \/ stops = None
+(* The app ends with no stop frame only after a failed try (stops > 0) or on an asleep panel (stops = None), and
+   the watchdog only after all its tries failed. *)
+StopShown == phase = "done" => Stopped \/ stops # 0 \/ wdTries = StopTries
 
 (* A quit in a run with no good send tries the stop frame once: no wait for a panel that this run never reached. *)
 StopQuick == phase = "quit" /\ sinceSend = None => stops = 0

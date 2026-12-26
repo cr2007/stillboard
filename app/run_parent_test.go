@@ -182,7 +182,7 @@ func want(t *testing.T, out string, has []string, hasNot ...string) {
 	}
 }
 
-// A quit waits for the stop frame, then says ok to the watchdog (A26, A35). Quit signals do the same.
+// A quit waits for the stop frame, then says ok to the watchdog. Quit signals do the same.
 func TestRunQuits(t *testing.T) {
 	t.Parallel()
 	t.Run("tray", func(t *testing.T) {
@@ -209,7 +209,7 @@ func TestRunQuits(t *testing.T) {
 	}
 }
 
-// A hung send at the quit ends the app after stopWait with exit 1 and no ok (A27, L43).
+// A hung send at the quit ends the app after stopWait with exit 1 and no ok.
 func TestRunStopTimeout(t *testing.T) {
 	t.Parallel()
 	code, out := start(t, "stopwait").wait(t)
@@ -219,7 +219,7 @@ func TestRunStopTimeout(t *testing.T) {
 	}
 }
 
-// A second start shows the window of the first (A30).
+// A second start shows the window of the first.
 func TestRunSecondStartShowsWindow(t *testing.T) {
 	t.Parallel()
 	p := start(t, "close")
@@ -234,7 +234,7 @@ func TestRunSecondStartShowsWindow(t *testing.T) {
 	}
 }
 
-// A second start while the app stops starts it again after the stop frame, also when the stop frame hangs (A29, A30).
+// A second start while the app stops starts it again after the stop frame, also when the stop frame hangs.
 func TestRunSecondStartWhileStopping(t *testing.T) {
 	t.Parallel()
 	for c, pipe := range map[string]string{"slowstop": `"ok"`, "stopwait": `""`} { // a hung stop frame goes to the watchdog
@@ -251,7 +251,7 @@ func TestRunSecondStartWhileStopping(t *testing.T) {
 	}
 }
 
-// An instance lock that another copy holds gives a dialog and exit 1 at once (A32). Only the watchdog gets the wait (A31).
+// An instance lock that another copy holds gives a dialog and exit 1 at once. Only the watchdog gets the wait.
 func TestRunLockBusy(t *testing.T) {
 	t.Parallel()
 	childBinary(t) // the build is not part of the wait
@@ -266,7 +266,7 @@ func TestRunLockBusy(t *testing.T) {
 	}
 }
 
-// A blocked sandbox gives a dialog and exit 1 (A42). A fake bwrap in PATH refuses the namespace.
+// A blocked sandbox gives a dialog and exit 1. A fake bwrap in PATH refuses the namespace.
 func TestRunSandboxDialog(t *testing.T) {
 	t.Parallel()
 	bin := t.TempDir()
@@ -289,15 +289,15 @@ func TestRunCases(t *testing.T) {
 		want []string
 	}{
 		{"tray", []string{`tray ["stillboard" "" "Show window"`, "enabled false"}}, // the menu names the app (28f8aa3)
-		// the Go side of the window keeps to its page (A19)
+		// the Go side of the window keeps to its page
 		{"navigate", []string{"own page agrees: true", "other site agrees: false", "new window opens: false"}},
-		{"loopdead", []string{"status link failed"}}, // an error that ends the loop shows (A34)
-		// MyGo ends the process when the event loop goes on after a quit: the watchdog must have its ok by then (A40)
+		{"loopdead", []string{"status link failed"}}, // an error that ends the loop shows
+		// MyGo ends the process when the event loop goes on after a quit: the watchdog must have its ok by then
 		{"stuckloop", []string{`WATCHDOG pipe ended with "ok"`}},
-		// a save of the theme does not hold the service mutex while the main thread changes the theme (A23)
+		// a save of the theme does not hold the service mutex while the main thread changes the theme
 		{"deadlock", []string{"NO DEADLOCK"}},
-		{"themeedit", []string{"theme after the hand edit: dark"}},  // a hand edit of app.theme shows (A9)
-		{"pagecrash", []string{"page loads after the crash: true"}}, // a dead page process loads again (A16)
+		{"themeedit", []string{"theme after the hand edit: dark"}},  // a hand edit of app.theme shows
+		{"pagecrash", []string{"page loads after the crash: true"}}, // a dead page process loads again
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -307,7 +307,7 @@ func TestRunCases(t *testing.T) {
 	}
 }
 
-// Run makes the folders private and the runtime folder (A45, A46).
+// Run makes the folders private and the runtime folder.
 func TestRunFolders(t *testing.T) {
 	t.Parallel()
 	_, out := start(t, "folders", "XDG_RUNTIME_DIR=").wait(t)
@@ -318,7 +318,7 @@ func TestRunFolders(t *testing.T) {
 	}
 }
 
-// A SIGHUP that nohup ignores does not quit the app (A49).
+// A SIGHUP that nohup ignores does not quit the app.
 func TestRunNohup(t *testing.T) {
 	t.Parallel()
 	bin := childBinary(t)
@@ -374,7 +374,7 @@ func fakeMyGo(dir string) (string, error) {
 	return work, os.WriteFile(work, []byte(text), 0o600)
 }
 
-// A closed reader of stderr (a tee that ended, a parent that died) must not kill the app at its next log line (A36).
+// A closed reader of stderr (a tee that ended, a parent that died) must not kill the app at its next log line.
 func TestRunBrokenStderr(t *testing.T) {
 	t.Parallel()
 	r, w, err := os.Pipe()
@@ -398,8 +398,7 @@ func TestRunBrokenStderr(t *testing.T) {
 	}
 }
 
-// A start just after a crash waits for the watchdog, which holds the instance lock while it sends, and then runs
-// (A31, L49).
+// A start just after a crash waits for the watchdog, which holds the instance lock while it sends, and then runs.
 func TestRunStartAfterCrash(t *testing.T) {
 	t.Parallel()
 	release := filepath.Join(t.TempDir(), "release")

@@ -56,7 +56,7 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 
 ## A sleeping panel
 
-The panel sleeps when its config has `power_mode` 1 and `deep_sleep_time_seconds` above 0 (`display.sleepTime`).
+The panel sleeps when its config has `power_mode` 1 and `deep_sleep_time_seconds` above 0 (`display.sleepTimes`).
 `display.json` keeps the sleep time and the awake hold, so the first connect of a run also waits (`SaveSize`, `LoadSleep`).
 
 | Rule | Code |

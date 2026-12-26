@@ -2,6 +2,7 @@ package watchdog
 
 import (
 	"context"
+	"flag"
 	"io"
 	"log"
 	"os"
@@ -47,6 +48,15 @@ func Main(args []string) int {
 	}
 	// Step 3: watch stdin with the real lock and display.
 	return Watch(os.Stdin, realDeps(logger, path, cfgPath))
+}
+
+// parseArgs reads the arguments after "watchdog" and gives the log file path, or "".
+func parseArgs(args []string) (string, error) {
+	fs := flag.NewFlagSet("watchdog", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	p := fs.String("log", "", "log file")
+	err := fs.Parse(args)
+	return *p, err
 }
 
 // exit ends the child. A test replaces it.

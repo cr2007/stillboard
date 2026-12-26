@@ -52,7 +52,7 @@ func Start(logger *log.Logger, logPath string) *Guard {
 
 // childCmd gives the command of the child, in its own session.
 func childCmd(exe, logPath string) *exec.Cmd {
-	cmd := exec.Command(exe, childArgs(logPath)...)
+	cmd := exec.Command(exe, "watchdog", "-log", logPath) // "" parses to no log file
 	cmd.Stderr = os.Stderr
 	detach(cmd)
 	return cmd

@@ -98,6 +98,7 @@ type Status struct {
 	Secs          float64         // its send time
 	View          string          // the view on the display, or the view that waits for its first fetch
 	Page          int             // the board page of the green button, 0 for page 1
+	Counts        [3]int          // the tiles of the board: [agents.Model] Counts; all 0 while tuios is down
 	Views         *views.Set      // the data views of the loop, for the app preview; the same for the whole run
 }
 
@@ -397,7 +398,7 @@ func (l *loop) pass(ctx context.Context, now time.Time, trig, shown bool, force 
 		}
 		l.m = l.paged(agents.Build(list, now), view, now)
 	}
-	l.st.Page = l.m.Page
+	l.st.Page, l.st.Counts = l.m.Page, l.m.Counts
 	l.logOverlay()
 	// Step 2: choose what to draw for the view, or settle with no frame.
 	draw, at := l.content(view, down, force, now, agentTick)

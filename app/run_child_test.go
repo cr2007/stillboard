@@ -7,13 +7,17 @@ package app
 // fake MyGo backend and a fake display: no window, no Bluetooth.
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,6 +89,31 @@ func until(done func() bool) bool {
 	return true
 }
 
+// serveAgent is a tuios at the socket path with one agent, in the state that set gives.
+func serveAgent(path string) (set func(state string), err error) {
+	if err := os.Chmod(filepath.Dir(path), 0o700); err != nil { // the client refuses a folder that others can read
+		return nil, err
+	}
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	var state atomic.Value
+	state.Store("idle")
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = bufio.NewReader(c).ReadBytes('\n')
+			fmt.Fprintf(c, `{"id":1,"result":{"agents":[{"window_id":"w","state":%q}]}}`+"\n", state.Load())
+			c.Close()
+		}
+	}()
+	return func(s string) { state.Store(s) }, nil
+}
+
 // TestMain runs the case of SB_CASE, or is the watchdog child that [watchdog.Start] makes.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "watchdog" { // report the end of the pipe, and hold the lock as Watch does
@@ -134,7 +163,7 @@ func runCase(name string) {
 		}
 		mygo.RunOnMain(func() {})
 	}
-	started := func() { // the tray is the last part that Run makes
+	started := func() { // Run makes the tray near the end of its start
 		if !until(func() bool { return len(fb.TrayStates()) > 0 }) {
 			say("the app did not start")
 			os.Exit(3)
@@ -203,6 +232,8 @@ func runCase(name string) {
 			until(func() bool { return runService.Status().Link == "failed" })
 			st := runService.Status()
 			say("status link %s error %q", st.Link, st.Error)
+			until(func() bool { return fb.TrayStates()[0].ToolTip == trayTips["nodisplay"] })
+			say("tray tip %q", fb.TrayStates()[0].ToolTip)
 			click("Quit")
 		},
 		"tray": func() {
@@ -213,6 +244,30 @@ func runCase(name string) {
 				labels = append(labels, it.Label)
 			}
 			say("tray %q enabled %v", labels, items[0].Enabled)
+			click("Quit")
+		},
+		"trayneeds": func() {
+			started()
+			set, err := serveAgent(os.Getenv("TUIOS_SOCKET"))
+			say("agent server: %v", err)
+			menuText := func() string { // the newest text of the first menu item
+				if up := fb.MenuUpdates(); len(up) > 0 {
+					return up[len(up)-1].Label
+				}
+				return ""
+			}
+			for _, s := range [][2]string{{"working", "working"}, {"needs_input", "needs"}} {
+				set(s[0])
+				mygo.RunOnMain(func() {
+					_ = runService.SendNow() // a pass: it reads the agents, then the tray waits for this thread
+					time.Sleep(300 * time.Millisecond)
+					_ = runService.SendNow() // a click must not wait for the loop: that is a deadlock
+				})
+				want, _ := trayIcons.ReadFile("tray/" + s[1] + ".png")
+				until(func() bool { return menuText() == trayTips[s[1]] }) // the app sets it last
+				tray := fb.TrayStates()[0]
+				say("tray %s: picture %v tip %q menu %q", s[1], bytes.Equal(tray.Image, want), tray.ToolTip, menuText())
+			}
 			click("Quit")
 		},
 		"navigate": func() {

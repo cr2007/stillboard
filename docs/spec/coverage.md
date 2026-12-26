@@ -277,6 +277,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Navigation or window.open off the origin | app.sameOrigin | TestSameOrigin, FuzzSameOrigin, TestRunCases navigate | none | test |
 | CSP violation | index.html | e2e start step 1 | none | test |
 | Tray fails (desktop with no tray) | mygo.NewTray | none | none | gap |
+| Tray shows an old state, or flickers at each try | app.trayState | TestTrayState, TestHookCountsWithNoDisplay, TestRunCases trayneeds | none | test |
 | Folder and crash log modes | app.private | TestPrivate, TestPrivateProp, TestRunFolders | none | test |
 | XDG_RUNTIME_DIR not set | app.runtimeDir | TestRuntimeDir | none | test |
 | AppImage child path | watchdog.childPath | TestChildPath | none | test |
@@ -336,4 +337,4 @@ Each line gives a check that fits a `gap` or `model` row.
 
 ## Count
 
-198 rows. 174 rows have a check: 39 both, 131 test, 4 model. 24 rows are gaps.
+199 rows. 175 rows have a check: 39 both, 132 test, 4 model. 24 rows are gaps.

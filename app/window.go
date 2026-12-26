@@ -1,7 +1,6 @@
 package app
 
 import (
-	_ "embed"
 	"log"
 	"net/url"
 	"os"
@@ -9,9 +8,6 @@ import (
 
 	"github.com/egoist/mygo"
 )
-
-//go:embed tray/done.png
-var trayIcon []byte
 
 // openWindow opens the app window, keeps it on its page and loads a dead page again. A close only hides the window
 // while running reports true: the app stays in the tray.
@@ -39,11 +35,15 @@ func openWindow(logger *log.Logger, running func() bool) *mygo.Window {
 	return win
 }
 
-// addTray adds the tray icon and its menu. show shows the window; the other items call s.
-func addTray(s *Service, show func(), logger *log.Logger) {
-	if _, err := mygo.NewTray(mygo.TrayOptions{Icon: trayIcon, IconIsTemplate: true, ToolTip: "stillboard",
+// addTray adds the tray icon and its menu, and gives its state, or nil when there is no tray. show shows the window;
+// the other items call s.
+func addTray(s *Service, show func(), logger *log.Logger) *trayState {
+	const first = "done"
+	icon, _ := trayIcons.ReadFile("tray/" + first + ".png")
+	name := &mygo.MenuItem{Label: trayTips[first], Disabled: true} // GNOME shows no tooltip: the menu has its text
+	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: icon, IconIsTemplate: true, ToolTip: trayTips[first],
 		Menu: mygo.NewMenu([]*mygo.MenuItem{
-			{Label: "stillboard", Disabled: true}, // GNOME shows no tooltip: the menu names the app
+			name,
 			mygo.Separator(),
 			{Label: "Show window", Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
 			{Label: "Send now", Click: func(*mygo.MenuItem, *mygo.Window) { _ = s.SendNow() }},
@@ -51,9 +51,19 @@ func addTray(s *Service, show func(), logger *log.Logger) {
 			{Label: "Next view", Click: func(*mygo.MenuItem, *mygo.Window) { _ = s.NextView() }},
 			mygo.Separator(),
 			{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
-		})}); err != nil {
+		})})
+	if err != nil {
 		logger.Printf("tray: %v", err)
+		return nil
 	}
+	return &trayState{shown: first, set: func(state string) { // each call waits for the main thread by itself
+		icon, _ := trayIcons.ReadFile("tray/" + state + ".png")
+		if err := tray.SetIcon(icon, true); err != nil {
+			logger.Printf("tray: %v", err)
+		}
+		tray.SetToolTip(trayTips[state])
+		name.SetLabel(trayTips[state])
+	}}
 }
 
 // appOrigin is the origin the window loads "/" from: MyGo's dev server in `mygo dev`, else its frontend scheme.

@@ -77,6 +77,7 @@ type Service struct {
 	views *views.Set      // the data views of the loop; nil before its first status
 	page  int             // the board page on the display
 	lost  *lostAlarm      // nil in the tests that do not need it
+	tray  *trayState      // nil when there is no tray
 }
 
 // newService makes the service of the config file path. list gives the agents for the preview.
@@ -366,6 +367,9 @@ func (s *Service) update(ls loop.Status) {
 		s.lost.link(st.Link)
 	}
 	s.publish()
+	if s.tray != nil { // not under s.mu: the tray waits for the main thread, and a tray click waits for s.mu
+		s.tray.update(ls)
+	}
 }
 
 // watch reads config.json each second until ctx ends. A new rev goes to the window and the loop at once, because the
@@ -402,12 +406,15 @@ func (s *Service) publish() {
 	_ = sendStatus(s.Status())
 }
 
-// fail shows an error that ended the loop.
+// fail shows an error that ended the loop. It runs on the goroutine of the loop, after its end.
 func (s *Service) fail(err error) {
 	s.mu.Lock()
 	s.st.Link, s.st.Busy, s.st.Error, s.st.Detail = "failed", "", err.Error(), ""
 	s.mu.Unlock()
 	s.publish()
+	if s.tray != nil { // no loop: the counts of the agents are not known any more
+		s.tray.update(loop.Status{Link: "failed"})
+	}
 }
 
 // frameOf encodes p, a frame as painted, as a PNG data URL. A nil p gives an empty Frame.

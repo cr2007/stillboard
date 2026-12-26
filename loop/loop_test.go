@@ -994,6 +994,40 @@ func TestHookStatus(t *testing.T) {
 	})
 }
 
+// The tray needs the agents most when the display cannot show them: a change of the agents alone gives a status.
+func TestHookCountsWithNoDisplay(t *testing.T) {
+	t.Parallel()
+	for name, lose := range map[string]func(*rig){
+		"not found": func(r *rig) { r.fail(ble.ErrNotFound) },
+		"asleep":    func(r *rig) { r.d.setAsleep(true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t)
+				lose(r)
+				r.hooked()
+				r.run(t)
+				r.at(time.Minute)
+				before := r.last(t)
+				if before.Counts != [3]int{agents.Working: 1} {
+					t.Fatalf("counts %v, want one working", before.Counts)
+				}
+				r.tu.add(ag("b", "needs_input", 0))
+				r.fire()
+				after := r.last(t)
+				if after.Counts != [3]int{agents.NeedsYou: 1, agents.Working: 1} {
+					t.Fatalf("counts %v after the change, want one that needs you and one working", after.Counts)
+				}
+				after.Counts = before.Counts
+				if after != before {
+					t.Fatalf("status %+v, want only other counts than %+v", after, before)
+				}
+			})
+		})
+	}
+}
+
 func TestHookSendNow(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

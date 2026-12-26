@@ -141,7 +141,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Root cycle or orphan child | agents.Build, agents.rootOf | TestOrphanChildIsTopLevel, TestBuildLongChain, FuzzBuild, TestBuildProp | none | test |
 | Unknown state or unknown start time | agents.WordOf, agents.Build | TestUnknownState, TestUnknownTime, TestChirpUnknownStart | none | test |
 | More agents than the board holds | agents.fit, agents.Page | TestFitProp, TestFitPanes, TestFoldCounts | none | test |
-| Secret or home path in a pane name or command | agents.Mask | TestMaskTable, FuzzMaskSecret, TestNameMasked | none | test |
+| Secret or home path in a pane name or command | agents.Mask, loop.logOverlay | TestMaskTable, FuzzMaskSecret, TestNameMasked, TestEventLog | none | test |
 
 ## Board frame
 

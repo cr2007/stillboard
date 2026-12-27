@@ -18,7 +18,7 @@ afterAll(async () => {
 /** The part of config.json that the tests read. */
 type File = { display: { refresh_gap_s: number }; board: { mask_secrets: boolean }; alerts: { chirp: boolean; gap_min: number; volume: number }; app: { theme: string }; views: { name: string; tickers?: string[] }[] };
 /** The console handle of the fake page (src/fake.ts). */
-type Fake = { fake: { file(): File; edit(f: (c: File) => void, error?: string): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; previews: number; asked: number; full: string; holds: string; frame(w: number, h: number): Promise<void> } };
+type Fake = { fake: { file(): File; edit(f: (c: File) => void, error?: string): void; afterNextRead(f: (c: File) => void): void; failNextSave(t: string): void; set(s: object): void; lost: boolean; refuses: string; previews: number; asked: number; full: string; holds: string; frame(w: number, h: number): Promise<void> } };
 
 /** fileGap gives refresh_gap_s from the file of the fake. */
 const fileGap = (page: Page) => page.evaluate(() => (window as unknown as Fake).fake.file().display.refresh_gap_s);
@@ -227,6 +227,22 @@ test("send now: the button is busy until the result, and a press that the loop n
   await chirp.click();
   await eventually(async () => expect(await chirp.textContent()).toBe("Chirp sent"), 10_000);
   await eventually(async () => expect(await chirp.textContent()).toBe("Test chirp"));
+  // a chirp that did not play gives an error box under its button, and a refusal leaves the link connected
+  const box = page.locator("#chirp-err");
+  expect(await box.isHidden()).toBe(true);
+  await page.evaluate(() => ((window as unknown as Fake).fake.refuses = "This display has no buzzer."));
+  await chirp.click();
+  await box.getByText("This display has no buzzer.").waitFor();
+  await eventually(async () => expect(await page.locator("#live").textContent()).toBe("The chirp did not play. This display has no buzzer."));
+  const refusal = { link: await page.locator("#st-conn").textContent(), rail: await page.locator("#alert").isVisible(), label: await chirp.textContent(), why: await chirp.getAttribute("aria-describedby") };
+  expect(refusal).toEqual({ link: "Connected", rail: false, label: "Test chirp", why: "chirp-why" });
+  expect(await axe(page)).toEqual([]);
+  // the next press hides the box at once; a lost display shows there too
+  await page.evaluate(() => Object.assign((window as unknown as Fake).fake, { refuses: "", lost: true }));
+  await chirp.click();
+  expect(await box.isHidden()).toBe(true);
+  await box.getByText("The display does not answer.").waitFor();
+  await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
   await ctx.close();
 
   // an action that only the status reports, as from the tray, locks its button; a refused call frees it again

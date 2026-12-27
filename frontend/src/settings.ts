@@ -633,7 +633,7 @@ addEventListener("focusout", () => setTimeout(() => late && void settingsStatus(
  */
 export async function settingsStatus(s: Status) {
   if (applying && s.Busy === "volume") applying.busy = true;
-  else if (applying?.busy) applying.end(s.Error);
+  else if (applying?.busy) applying.end(s.Error || s.Refused);
   if (!s.ConfigRev || s.ConfigRev === rev) return;
   // A field that takes typing or a drag keeps what the person does; a checkbox or radio has nothing half done.
   const typing = document.activeElement?.matches("input:not([type=checkbox], [type=radio]), select");

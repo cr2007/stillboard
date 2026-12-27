@@ -14,6 +14,7 @@
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
+  <symbol id="i-warn" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5v4.5M8 11v1"/></symbol>
   <symbol id="i-send" viewBox="0 0 16 16"><path d="M14.5 1.5 7 9M14.5 1.5 10 14.5 7 9 1.5 6z"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 1.8v3.5H10"/></symbol>
   <symbol id="i-bell" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14.5h3"/></symbol>
@@ -162,6 +163,7 @@
           <span>Chirp when an AI agent needs you</span>
         </label>
         <button class="btn btn--small" type="button" id="chirp"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="btn__label">Test chirp</span></button>
+        <p class="alert" id="chirp-err" hidden><strong><svg class="ico" aria-hidden="true"><use href="#i-warn"/></svg>The chirp did not play</strong><span class="alert__text" id="chirp-why"></span></p>
       </div>
       <fieldset class="field">
         <legend data-keys="sound beep alert minutes often">Gap between chirps</legend>

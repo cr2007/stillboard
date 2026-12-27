@@ -67,6 +67,7 @@ body { font-variant-numeric: tabular-nums; font-size: 15px; min-height: 100dvh; 
 .alert[data-call]:has(#details[aria-expanded="false"]) .alert__text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 /* the row keeps its height when Try again hides; Details keeps its width as its label changes */
 .alert__acts { display: flex; gap: var(--space-md); min-height: 32px; }
+.alert strong { display: flex; align-items: center; gap: var(--space-xs); }
 #details { min-width: 7ch; text-align: start; }
 
 .actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-sm); }

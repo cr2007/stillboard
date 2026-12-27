@@ -75,6 +75,8 @@ export interface Status {
   Error: string;
   /** the scrubbed error text behind Error; "" when Error has no other text */
   Detail: string;
+  /** why the display refused the last chirp or volume, in plain words; "" when it did not */
+  Refused: string;
   /** display name; "" before the first connect */
   Name: string;
   /** config display.mode */

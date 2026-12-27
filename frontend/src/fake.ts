@@ -58,7 +58,7 @@ const NOT_FOUND = {
   Detail: "ble: display not found: no advert for 3 min",
 };
 let st: Status = {
-  Link: "connected", Busy: "", Error: "", Detail: "", Name: "OD-desk", Mode: "per_update",
+  Link: "connected", Busy: "", Error: "", Detail: "", Refused: "", Name: "OD-desk", Mode: "per_update",
   BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, View: "agents", ConfigRev: "0", ...scene.status,
   ...(q.get("link") ? { Link: q.get("link")! } : {}), // ?link=not_found starts in that state
 };
@@ -117,7 +117,7 @@ function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>, 
 async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>>, at: Partial<Status>) {
   await wait(150);
   const clears = (Busy === "send" || Busy === "full") && !at.View && st.Link !== "not_found";
-  set({ ...at, ...(clears && { Error: "", Detail: "" }), Busy, Link: st.Link === "connected" || fake.holds ? st.Link : "connecting" });
+  set({ ...at, ...(clears && { Error: "", Detail: "" }), Refused: "", Busy, Link: st.Link === "connected" || fake.holds ? st.Link : "connecting" });
   if (fake.holds) return set({ Busy: "", Error: fake.holds, Detail: "" });
   await wait(ms);
   if (st.Link === "not_found" || fake.lost) {
@@ -132,6 +132,7 @@ const fake = {
   set,
   lost: false,
   previews: 0, // the calls of Service.Preview
+  refuses: "", // the answer of a display that refuses a chirp
   holds: "", // the message of a send that waits for a sleeping panel or for the first fetch: fake.frame then sends it
   asked: 0, // the requests that Fetch now and a new key send, one for each ticker
   full: scene.fail?.send ?? "", // the error of a full queue: each action fails with it until it is ""
@@ -226,7 +227,7 @@ const service: Record<string, (...a: never[]) => unknown> = {
   "Service.Quit": () => wait(scene.slowMs ?? 0),
   "Service.SendNow": () => action("send", 2600, async () => ({ Frame: await frame((shown ^= 1), "partial", 2.6) })),
   "Service.FullRefresh": () => action("full", 3400, async () => ({ Frame: await frame(shown, "full", 3.4) })),
-  "Service.TestChirp": () => action("chirp", 1200, async () => ({})),
+  "Service.TestChirp": () => action("chirp", 1200, async () => ({ Refused: fake.refuses })),
   "Service.ApplyVolume": (v: number) => {
     if (scene.fail?.volume) throw new Error(scene.fail.volume);
     cfg.alerts.volume = v;

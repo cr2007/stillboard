@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"log"
 	"os"
@@ -1030,6 +1031,33 @@ func TestHookChirpVolume(t *testing.T) {
 			t.Fatalf("sends %v, want a second send after the volume", r.sends())
 		}
 	})
+}
+
+// A display that refuses a chirp or a volume answered: the link stays good, and the next command clears the refusal.
+func TestHookRefused(t *testing.T) {
+	t.Parallel()
+	for _, c := range []Command{{Do: "chirp"}, {Do: "volume", Volume: 20}} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.hooked()
+			r.run(t)
+			refuse := func(err error) {
+				r.d.mu.Lock()
+				defer r.d.mu.Unlock()
+				r.d.actErr = err
+			}
+			refuse(fmt.Errorf("%w: this display has no buzzer", display.ErrRefused))
+			r.do(c)
+			if s := r.last(t); s.Link != "connected" || s.Err != "" || s.Detail != "" || s.Refused != "This display has no buzzer." {
+				t.Fatalf("%s refused: status %+v", c.Do, s)
+			}
+			refuse(nil)
+			r.do(c)
+			if s := r.last(t); s.Link != "connected" || s.Refused != "" {
+				t.Fatalf("%s taken: status %+v", c.Do, s)
+			}
+		})
+	}
 }
 
 // The window saves the config, then wakes the loop with "config", or with "volume" after it wrote alerts.volume.

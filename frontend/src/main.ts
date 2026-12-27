@@ -146,6 +146,7 @@ function start(a: Act) {
     label(running as Act, old[1]);
   }
   running = a;
+  if (a === "chirp") chirpBox("");
   alertAtStart = alertText;
   t0 = performance.now();
   clearInterval(tick);
@@ -166,6 +167,12 @@ function start(a: Act) {
   buttons();
 }
 
+/** chirpBox shows under Test chirp why the chirp did not play; "" hides the box. The status line or the alert reads it. */
+function chirpBox(why: string) {
+  $("#chirp-err").hidden = !why;
+  $("#chirp-why").textContent = why;
+}
+
 /** finish ends the running action. When `ok`, it says the result once; a chirp also shows "Chirp sent" for a short time. */
 function finish(ok = true) {
   const a = running;
@@ -177,7 +184,9 @@ function finish(ok = true) {
     label(a, b[1]);
     const oldError = st.Error === alertText && alertText === alertAtStart; // the alert reads only a new text
     if (ok && a !== "chirp") waits = !!st.Error;
-    if (ok && !st.Error) {
+    if (a === "chirp") chirpBox(ok ? st.Refused || st.Error : callErr);
+    if (ok && a === "chirp" && st.Refused) say(`The chirp did not play. ${st.Refused}`);
+    else if (ok && !st.Error) {
       say(a === "chirp" ? "Chirp sent" : "Sent");
       if (a === "chirp") {
         label(a, "Chirp sent");
@@ -200,6 +209,7 @@ function buttons() {
   }
   // Test chirp is far from the hint, so the hint describes it only while another action locks it
   if (running && running !== "chirp") BTN.chirp[0].setAttribute("aria-describedby", "hint");
+  else if (!$("#chirp-err").hidden) BTN.chirp[0].setAttribute("aria-describedby", "chirp-why");
   else BTN.chirp[0].removeAttribute("aria-describedby");
   $("#hint").textContent = quitting ? "Sending the stop frame"
     : running === "volume" ? "The display restarts now."
@@ -223,8 +233,8 @@ async function act(a: Press) {
   // A press that the loop did not take in this time failed before the send: free the buttons.
   const guard = setTimeout(() => {
     if (press !== n || running !== a || taken) return;
-    finish(false);
     callErr = "The display did not start the command. Try again.";
+    finish(false);
     alertBox();
   }, LOOP_WAIT_MS);
   try {

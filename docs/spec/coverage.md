@@ -68,6 +68,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | No button baseline after a failed read | Link.Poll | TestPollReadsAgain | none | test |
 | Mode change from held to per_update keeps the link | Link.Send | TestHeldToPerUpdate | none | test |
 | Display restarts (reboot flag) | loop.buttons, Link.connect | TestRebootAdvertSendsBoard, TestRebooted, TestRebootedKept | Loop Restart, TakeReboot | both |
+| Display refuses a chirp or a volume | Link.buzz, Link.SetVolume, loop.result | TestChirpRefused, TestSetVolumeNoBuzzer, TestHookRefused | none | test |
 | Chirp fails | Link.Send, loop.send | TestFailedChirpGoesAgain, TestAnswerAfterFailedChirp, TestChirpNoDisplay | none | test |
 | Volume write, or a display with no buzzer | Link.SetVolume, loop.command | TestSetVolume, TestSetVolumeNoBuzzer, TestHookChirpVolume | none | test |
 | Volume config write or restart fails | Link.SetVolume | none | none | gap |

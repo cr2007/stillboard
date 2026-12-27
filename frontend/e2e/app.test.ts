@@ -457,6 +457,9 @@ expect(await wrong(page)).toEqual(["", null, null]); // the field holds a good v
     const text = `The settings file has an error: ${error}. The file takes no change until it is good.`;
     await eventually(async () => expect({ text: await note.allTextContents(), marked: (await tab()) !== null, said: await broken.page.locator("#live").textContent() }).toEqual({ text: [text], marked: true, said: text }));
   }
+  // a good file of a newer stillboard is not an error of the file
+  await broken.page.evaluate(() => (window as unknown as Fake).fake.edit(() => {}, "config made by a newer stillboard; read only"));
+  await eventually(async () => expect(await note.allTextContents()).toEqual(["A newer stillboard made the settings file. This version reads it but does not change it."]));
   await broken.page.evaluate(() => (window as unknown as Fake).fake.edit(() => {}));
   await eventually(async () => expect({ text: await note.count(), marked: (await tab()) !== null }).toEqual({ text: 0, marked: false }));
   await broken.ctx.close();

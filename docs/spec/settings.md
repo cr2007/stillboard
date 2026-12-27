@@ -25,7 +25,7 @@ The model is the wanted behaviour. A green run does not prove that the code is r
 | Event | Effect | Code |
 |---|---|---|
 | hand edit | the file changes, then a status goes to the window | `Service.update`, `Service.watch` |
-| status with a new rev | read the config and draw it; it waits while a save or an apply runs, or a field has the focus. An edit that breaks the file shows its error, and the error goes when the file is good | `settingsStatus`, `fileError` |
+| status with a new rev | read the config and draw it; it waits while a save or an apply runs, or a field has the focus. An edit that breaks the file shows its error, and the error goes when the file is good. A file of a newer stillboard has its own text | `settingsStatus`, `fileError` |
 | focus leaves a control | the status that waits is taken again | the `focusout` listener |
 | value change | one save job | `save` |
 | drop at a new place | the list draws at once, then a save job | `tickerEdit`, `save` |

@@ -125,9 +125,11 @@ function clear(el: Element) {
   tag.removeAttribute("data-on");
 }
 
-/** fileError shows the error `e` of the settings file on the Views pane, or takes the old one away when `e` is "". */
+/** fileError shows on the Views pane why the settings file takes no change, or takes the old text away when `e` is "". */
 function fileError(e: string) {
-  if (e) mark(viewList, `The settings file has an error: ${e}. The file takes no change until it is good.`, true);
+  const newer = e.includes("newer stillboard"); // config.NewerText: the file is good
+  if (newer) mark(viewList, "A newer stillboard made the settings file. This version reads it but does not change it.", true);
+  else if (e) mark(viewList, `The settings file has an error: ${e}. The file takes no change until it is good.`, true);
   else if (cfgErr) clear(viewList);
   cfgErr = e;
 }

@@ -49,7 +49,7 @@ func TestPlain(t *testing.T) {
 		{text("connect <display>: Software caused connection abort"), broke},
 		{text("connect <display>: le-connection-abort-by-local"), broke},
 		{errNoBuzzer, "This display has no buzzer."},
-		{fmt.Errorf("%w: buzzer command refused: the buzzer has no drive pin in the config", ErrRefused), "The configuration of the display gives no pin for the buzzer."},
+		{fmt.Errorf("%w: buzzer command refused: the buzzer has no drive pin in the config", ErrRefused), "The display configuration has no buzzer pin."},
 		{fmt.Errorf("%w: command 0x0077 refused (0xff)", ErrRefused), "The display refused the command."},
 		{text("write to the display: EOF"), other},
 		{ErrNotMono, ErrNotMono.Error()},

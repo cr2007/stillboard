@@ -162,8 +162,10 @@
           <span class="switch__track" aria-hidden="true"></span>
           <span>Chirp when an AI agent needs you</span>
         </label>
-        <button class="btn btn--small" type="button" id="chirp"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="btn__label">Test chirp</span></button>
-        <p class="alert" id="chirp-err" hidden><strong><svg class="ico" aria-hidden="true"><use href="#i-warn"/></svg>The chirp did not play</strong><span class="alert__text" id="chirp-why"></span></p>
+        <div class="try">
+          <button class="btn btn--small" type="button" id="chirp"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="btn__label">Test chirp</span></button>
+          <p class="fault" id="chirp-err" hidden><span class="fault__mark" aria-hidden="true"><svg class="ico"><use href="#i-warn"/></svg></span><strong>The chirp did not play</strong><span class="fault__why" id="chirp-why"></span></p>
+        </div>
       </div>
       <fieldset class="field">
         <legend data-keys="sound beep alert minutes often">Gap between chirps</legend>

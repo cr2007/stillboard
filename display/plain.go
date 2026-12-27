@@ -26,7 +26,7 @@ var plainRules = []struct {
 	{has: []string{"unauthorized", "not authorized", "permission denied"},
 		text: "stillboard may not use Bluetooth on this computer. On macOS, allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again."},
 	{has: []string{"no buzzer"}, text: "This display has no buzzer."},
-	{has: []string{"no drive pin"}, text: "The configuration of the display gives no pin for the buzzer."},
+	{has: []string{"no drive pin"}, text: "The display configuration has no buzzer pin."},
 	{is: ErrRefused, text: "The display refused the command."},
 	{is: ErrAsleep, text: "Waits for the panel to wake."},
 	{is: ble.ErrNotFound,

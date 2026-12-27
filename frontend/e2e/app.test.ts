@@ -227,16 +227,31 @@ test("send now: the button is busy until the result, and a press that the loop n
   await chirp.click();
   await eventually(async () => expect(await chirp.textContent()).toBe("Chirp sent"), 10_000);
   await eventually(async () => expect(await chirp.textContent()).toBe("Test chirp"));
-  // a chirp that did not play gives an error box under its button, and a refusal leaves the link connected
+  // a chirp that did not play gives an error box by its button, and a refusal leaves the link connected
   const box = page.locator("#chirp-err");
   expect(await box.isHidden()).toBe(true);
+  // the answer comes seconds after the press: in a wide and a narrow window it moves nothing below the button
+  const below = async () => {
+    const tops: number[] = [];
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      tops.push(await page.locator("#vol").evaluate((e) => e.getBoundingClientRect().top - document.querySelector("#chirp")!.getBoundingClientRect().top));
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    return tops;
+  };
+  const rest = await below();
   await page.evaluate(() => ((window as unknown as Fake).fake.refuses = "This display has no buzzer."));
   await chirp.click();
   await box.getByText("This display has no buzzer.").waitFor();
   await eventually(async () => expect(await page.locator("#live").textContent()).toBe("The chirp did not play. This display has no buzzer."));
   const refusal = { link: await page.locator("#st-conn").textContent(), rail: await page.locator("#alert").isVisible(), label: await chirp.textContent(), why: await chirp.getAttribute("aria-describedby") };
   expect(refusal).toEqual({ link: "Connected", rail: false, label: "Test chirp", why: "chirp-why" });
-  expect(await axe(page)).toEqual([]);
+  expect(await below()).toEqual(rest);
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect({ colorScheme, faults: await axe(page) }).toEqual({ colorScheme, faults: [] });
+  }
   // the next press hides the box at once; a lost display shows there too
   await page.evaluate(() => Object.assign((window as unknown as Fake).fake, { refuses: "", lost: true }));
   await chirp.click();

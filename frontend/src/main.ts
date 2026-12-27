@@ -167,10 +167,10 @@ function start(a: Act) {
   buttons();
 }
 
-/** chirpBox shows under Test chirp why the chirp did not play; "" hides the box. The status line or the alert reads it. */
+/** chirpBox shows by Test chirp the first sentence of why it did not play; "" hides the box. The status line or the alert gives it whole. */
 function chirpBox(why: string) {
   $("#chirp-err").hidden = !why;
-  $("#chirp-why").textContent = why;
+  $("#chirp-why").textContent = why.replace(/\. .*$/s, ".");
 }
 
 /** finish ends the running action. When `ok`, it says the result once; a chirp also shows "Chirp sent" for a short time. */

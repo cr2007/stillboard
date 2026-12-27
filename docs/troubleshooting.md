@@ -55,9 +55,9 @@ The GitHub views need `gh` on your computer, logged in with `gh auth login`.
 
 ## The stock view shows no new prices
 
-- Check that the app shows "Key set" in Views, then Stocks.
+- Check that the app shows "Key set" in the Stocks tab.
 - The free key allows 25 requests a day. stillboard stops at 25 until the next day in New York.
-- A US ticker (no exchange suffix) is asked only after a new New York close (16:30 on a weekday).
+- The daily fetch asks for a US ticker (no exchange suffix) only after a new New York close (16:30 on a weekday).
 
 ## A hand edit of config.json has no effect
 

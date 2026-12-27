@@ -33,6 +33,7 @@ type fakeView struct {
 	val     int  // the data that it shows
 	last    time.Time
 	fetches int
+	stale   bool // Restart asked for all data at once
 }
 
 func (v *fakeView) Name() string { return v.name }
@@ -51,6 +52,8 @@ func (v *fakeView) Fetch(ctx context.Context, now time.Time) error {
 	v.fetches++
 	return nil
 }
+
+func (v *fakeView) Stale() { v.stale = true }
 
 func (v *fakeView) Next(time.Time) time.Time {
 	v.mu.Lock()
@@ -212,6 +215,24 @@ func TestSwitchAfterConfig(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A fetch during a send reaches a view that the config before it turns on.
+func TestFetchAfterConfig(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "agents")
+		r.d.block = 10 * time.Second // the first send
+		r.hooked()
+		r.run(t)
+		r.writeViews(t, "agents", "stocks")
+		r.cmds <- Command{Do: "config"}
+		r.cmds <- Command{Do: "fetch", View: "stocks"}
+		r.at(time.Minute)
+		if v := testView("stocks"); v.count() != 1 || !v.stale {
+			t.Fatalf("%d fetches, all data asked: %v", v.count(), v.stale)
+		}
+	})
 }
 
 // A config file that is missing for one read keeps the views: the switch and its pass read it once.

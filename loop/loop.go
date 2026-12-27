@@ -216,6 +216,8 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		l.st.Busy = "full"
 		return "full"
 	case "fetch":
+		l.readConfig() // a "config" before c can turn c.View on
+		l.views.Sync(ctx, l.c.Views)
 		l.views.Restart(ctx, c.View)
 		return ""
 	}

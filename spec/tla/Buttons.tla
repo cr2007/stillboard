@@ -75,7 +75,8 @@ Publish(e, f, l, k) ==
     /\ hist' = {p \in hist \cup {Pub(e, f, l, pubs + 1, k)} : Stale /\ p.seq + StaleAge >= pubs + 1}
 Now == Pub(cur, rf, loop, pubs, curK)
 
-(* advert.PressTracker.Feed of go-opendisplay 27e727c. The key of a report is its loop counter, reboot flag and
+(* advert.PressTracker.Feed of go-opendisplay 27e727c. Later versions keep a report with the reboot flag for 45 s,
+   which the model does not have. The key of a report is its loop counter, reboot flag and
    byte. The baseline is the first report whose key comes twice in a row; a report before it does nothing. A
    report is stale when its key is one of the last 8 kept keys but not the last, or (unless the reboot flag rises)
    when it is 1 to 4 loop steps behind the last. A stale report changes nothing. Raw 0 (not after the down byte

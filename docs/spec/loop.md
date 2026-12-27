@@ -152,10 +152,11 @@ and `internal/specdiff` compares `display.SilentAfter` with it.
 ## The tracker rules (spec/tla/Buttons.tla)
 
 Rule `pt2mr` is the live rule. It is `advert.PressTracker` of go-opendisplay: the baseline is the first report that
-comes twice in a row; a report 1 to 4 loop steps behind, or equal to one of the last 8 kept reports, changes nothing; a
-later raw 0 makes the other counts unknown and counts no press. A count step of 2 to 4 gives one action for each press,
-a step of 5 or more gives one action. stillboard adds rule A (below). Rule `pt2m` is `pt2mr` without rule A.
-NoPhantom counts each action: the actions of a report are at most the presses that wait for an action.
+comes twice in a row; a report 1 to 4 loop steps behind, or equal to one of the last 8 kept reports, changes nothing
+(with the reboot flag: equal to a flag report of the last 45 s, a rule that the model does not have); a later raw 0
+makes the other counts unknown and counts no press. A count step of 2 to 4 gives one action for each press, a step of 5
+or more gives one action. stillboard adds rule A (below). Rule `pt2m` is `pt2mr` without rule A. NoPhantom counts each
+action: the actions of a report are at most the presses that wait for an action.
 
 | Config | Old adverts | Result | Trace |
 |---|---|---|---|

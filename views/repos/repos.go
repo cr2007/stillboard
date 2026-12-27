@@ -202,9 +202,6 @@ func (v *View) Fetch(ctx context.Context, now time.Time) error {
 	// Step 2: on an error, keep the data and set the state.
 	if err != nil {
 		v.st = views.GHFailure(err, out)
-		if v.st == views.GHRateLimit {
-			v.retryAt = now.Add(every) // the reset time is not known here
-		}
 		return err
 	}
 	// Step 3: keep the new data. A spent rate limit waits for its reset.

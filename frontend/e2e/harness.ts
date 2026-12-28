@@ -58,6 +58,9 @@ export async function open(browser: Browser, url: string, query = "nobar", size 
   return { ctx, page, problems };
 }
 
+/** TAB moves to the next control. WebKit on macOS moves Tab only between text fields and Option+Tab to all, as Safari. */
+export const TAB = process.platform === "darwin" && process.env.E2E_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
+
 /** eventually runs `check` again until it passes or `ms` ends. playwright (the library) has no web-first expect. */
 export async function eventually(check: () => unknown | Promise<unknown>, ms = 5000) {
   const end = Date.now() + ms;

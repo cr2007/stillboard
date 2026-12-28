@@ -2,7 +2,7 @@
 // Each test runs on the fake page (src/fake.ts); `window.fake` changes its file and its next answers.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Browser, Page } from "playwright";
-import { axe, eventually, launch, open, startPage } from "./harness";
+import { axe, eventually, launch, open, startPage, TAB } from "./harness";
 
 let browser: Browser;
 let site: Awaited<ReturnType<typeof startPage>>;
@@ -557,12 +557,12 @@ expect(await wrong(page)).toEqual(["", null, null]); // the field holds a good v
   await units.page.keyboard.press("ArrowLeft");
   await eventually(async () => expect(await units.page.locator("#live").textContent()).toEndWith("The wait is 30 seconds"));
   await units.page.locator("#gap-s").fill("5");
-  await units.page.keyboard.press("Tab");
+  await units.page.keyboard.press(TAB);
   await units.page.keyboard.press("ArrowRight");
   await eventually(async () => expect([await units.page.locator("#live").textContent(), await fileGap(units.page)]).toEqual(["The wait is 0.08 minutes", 5]));
   // a new unit takes a refused value away, with its error
   await units.page.locator("#gap-s").fill("9999");
-  await units.page.keyboard.press("Tab");
+  await units.page.keyboard.press(TAB);
   expect(await wrong(units.page)).toEqual(["Use a number from 0 to 60 minutes.", "true", ""]);
   await units.page.keyboard.press("ArrowLeft");
   expect([await units.page.locator("#gap-s").inputValue(), ...(await wrong(units.page))]).toEqual(["5", "", null, null]);
@@ -591,7 +591,7 @@ test("a failed save: the control goes back, the error stays, and the next change
     w.said = 0;
     new MutationObserver(() => w.said++).observe(document.querySelector("#s-views .saved")!, { childList: true });
   });
-  await retry.click();
+  await retry.press("Enter"); // a key, not a click: Safari gives a clicked button no focus
   await eventually(async () => expect(await said()).toBeGreaterThanOrEqual(2)); // emptied, then said again
   expect(await failed.textContent()).toMatch(/^Not saved: /);
   expect([await retry.count(), await retry.evaluate((b) => b === document.activeElement)]).toEqual([1, true]);
@@ -1024,7 +1024,7 @@ test("the stock key saves unseen, and Fetch now asks and then rests", async () =
   await eventually(async () => expect(await again()).toEqual({ asked: 1, label: "Asked, wait 1 min" }));
   await slow.page.clock.runFor(40_000);
   await slow.page.locator("#stock-key").fill("demo-key-2");
-  await slow.page.keyboard.press("Tab");
+  await slow.page.keyboard.press(TAB);
   await slow.page.keyboard.press("Enter");
   await eventually(async () => expect((await again()).asked).toBe(2));
   await slow.page.clock.runFor(40_000);
@@ -1241,7 +1241,7 @@ test("find a setting: the bar filters by words and keywords, and the tabs show o
   expect(await selected()).toEqual(["Views", "Views", "#views"]);
   await page.keyboard.press("ArrowLeft");
   expect(await selected()).toEqual(["App", "App", "#app"]);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(TAB);
   expect(await page.evaluate(() => document.activeElement!.id)).toBe("login");
   // a press selects its tab; the pane shows under the tab row
   await page.getByRole("tab", { name: "Display" }).click();
@@ -1489,8 +1489,6 @@ const stop = (page: Page) =>
 // a 200% text size. The walk goes down the page and then down each other pane from its tab. In one column the Tab
 // order follows the page.
 test("Tab moves down each pane and Shift+Tab back up, each control in view with a focus ring", async () => {
-  // WebKit on macOS moves Tab only between text fields; Option+Tab reaches every control, as in Safari.
-  const alt = process.platform === "darwin" && process.env.E2E_BROWSER === "webkit" ? "Alt+" : "";
   for (const [width, height, font] of [[390, 844, ""], [1440, 900, ""], [390, 844, "32px"]] as const) {
     const { ctx, page } = await open(browser, site.url, "nobar", { width, height });
     if (font) await page.evaluate((f) => (document.documentElement.style.fontSize = f), font); // the page CSP refuses an added style tag
@@ -1505,7 +1503,7 @@ test("Tab moves down each pane and Shift+Tab back up, each control in view with 
         return el === document.body ? -Infinity : el.getBoundingClientRect().top + scrollY;
       });
       for (let i = 0; i < 120; i++) {
-        await page.keyboard.press(`${alt}Tab`);
+        await page.keyboard.press(TAB);
         const at = await stop(page);
         if (!at) break;
         expect({ where, id: at.id, ring: at.ring, shown: at.shown }).toEqual({ where, id: at.id, ring: true, shown: true });
@@ -1526,7 +1524,7 @@ test("Tab moves down each pane and Shift+Tab back up, each control in view with 
     await page.evaluate(() => ((window as unknown as { seen?: WeakSet<Element> }).seen = new WeakSet()));
     let back = 0;
     for (let i = 0; i < 120; i++) {
-      await page.keyboard.press(`Shift+${alt}Tab`);
+      await page.keyboard.press(`Shift+${TAB}`);
       const at = await stop(page);
       if (!at) break;
       const where = `${width} px${font && `, ${font} text`}, back`;

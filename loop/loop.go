@@ -59,9 +59,6 @@ type Display interface {
 	SetSleepGate(on bool)                       // the wait for a sleeping panel, by display.sleep_gate
 }
 
-// DownNotice is the frame text while tuios does not answer. The app preview shows it too.
-const DownNotice = "tuios is not running"
-
 // waitsForWake is the status text of a frame that waits for a sleeping panel.
 var waitsForWake = display.Plain(display.ErrAsleep)
 
@@ -482,7 +479,7 @@ func (l *loop) content(view string, down bool, force string, now time.Time, agen
 	case noticeWaits:
 		l.settle() // while tuios is down, the agents send no frame but the notice
 	case view == "agents" || l.lost:
-		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, DownNotice, t) }
+		draw = func(cv *screen.Canvas, t time.Time) { board.Notice(cv, board.DownNotice, t) }
 	case noData:
 		l.settle() // no frame until the first fetch of the view ends, but an overlay opens and closes
 		l.logSkip(view+" view has no data yet", time.Time{})
@@ -772,14 +769,14 @@ func (l *loop) wake(now time.Time) time.Time {
 	return w
 }
 
-// stopAt sends the stop frame with the time now. After a failed try it tries again each [stopEvery] until [stopTries]
-// ends, then it gives the error of the last try. A sleeping panel gets no new try and gives nil: the quit is clean.
+// stopAt sends the stop frame with the time now. After a failed try that [loop.retryStop] allows, it tries again each
+// [stopEvery] until [stopTries] ends. It gives the error of the last try. A sleeping panel gives nil: a clean quit.
 func (l *loop) stopAt(ctx context.Context, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTries)
 	defer cancel()
 	end := time.Now().Add(stopTries)
 	err := l.stopTry(ctx, now)
-	for ; retryStop(err) && time.Until(end) > stopEvery; err = l.stopTry(ctx, now) {
+	for ; l.retryStop(err) && time.Until(end) > stopEvery; err = l.stopTry(ctx, now) {
 		time.Sleep(stopEvery)
 	}
 	if errors.Is(err, display.ErrAsleep) {
@@ -788,9 +785,12 @@ func (l *loop) stopAt(ctx context.Context, now time.Time) error {
 	return err
 }
 
-// retryStop reports whether a new try can help after err of the stop frame.
-func retryStop(err error) bool {
-	return err != nil && !errors.Is(err, display.ErrNotMono) && !errors.Is(err, display.ErrAsleep)
+// retryStop reports whether a new try can help after err of the stop frame. Only a panel that this run reached gets
+// one: a quit with no display, a panel not found or no Bluetooth must not wait 40 s.
+func (l *loop) retryStop(err error) bool {
+	reached := !l.lastSent.IsZero() && l.st.Link != "not_found"
+	hopeless := errors.Is(err, display.ErrNotMono) || errors.Is(err, display.ErrAsleep) || display.NoBluetooth(err)
+	return err != nil && reached && !hopeless
 }
 
 // stopTry sends the stop frame with the time now once (again at a new size after [display.ErrSize]) and logs the

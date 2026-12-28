@@ -32,3 +32,4 @@ PROPERTY NoSendAsleep	start == go /\ Up	start == go
 PROPERTY NoSendAsleep	inflight = "none" /\ Up	inflight = "none"
 PROPERTY NoSendAsleep	IF ~Up 	IF ~Up /\ ~reach 
 PROPERTY NoTryAsleep	fails' = f1 /\ retryLeft' = r1	fails' = (IF go /\ ~Up THEN f1 + 1 ELSE f1) /\ retryLeft' = r1
+INVARIANT StopQuick	StopTries \/ sinceSend = None THEN	StopTries THEN

@@ -8,6 +8,9 @@ import (
 	"github.com/cr2007/stillboard/agents"
 )
 
+// DownNotice is the frame text while tuios does not answer: the loop, the app preview and the mashup show it.
+const DownNotice = "tuios is not running"
+
 // Notice paints a one-line frame: the board title bar ("Agents", "updated HH:MM") and line in the middle.
 func Notice(c *screen.Canvas, line string, now time.Time) {
 	bar, lay := fullFrame(c)

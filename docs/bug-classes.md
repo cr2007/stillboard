@@ -10,7 +10,7 @@ Run a fuzz target: `go test -run '^$' -fuzz '^FuzzX$' -fuzztime 3m ./pkg`. A rap
 
 | Class | Commits | Rule | Property test | Fails at |
 |---|---|---|---|---|
-| A. Text cut | 3: 535c81e c647d6b 2cf3795 | A cut text keeps the start (and the end for `FitMiddle`) of the input, fits in w px, and has no space cluster next to "...". | `board/fit_prop_test.go` `FuzzFitCut` | 535c81e^ |
+| A. Text cut | 3: 535c81e c647d6b 2cf3795 | A cut text keeps the start (and the end for `fitMiddle`) of the input, fits in w px, and has no space cluster next to "...". | `board/fit_prop_test.go` `FuzzFitCut` | 535c81e^ |
 | B. Parts out of their box | 16: d28c891 52f9a91 ad5f044 3e5ab4f a982139 cad886f f88410c 9187ea5 264f843 c203635 5390439 23f2e09 61258fe f09e603 623c430 508964e | For any panel size and agents, a frame does not depend on the old canvas, the board keeps its ink in the frame margin, and the NEEDS YOU box keeps its ink in the box. | `board/layout_prop_test.go` `TestPaintPropClears`, `TestPaintPropMargin`, `TestOverlayPropInBox` | 52f9a91^, ad5f044^ |
 | C. Labels | 4: 04aded7 c7a4a57 8001f4e c5317b6 | Each row, subagent rows too, shows a label with ink in its font, and no two pane rows show the same label. | `board/label_prop_test.go` `TestLabelProp` | 8001f4e^, c7a4a57^ |
 | D. Message forms | 4: 7e1f8c1 043e505 8477498 7328105 | Any message gives a trimmed one-line question and command. The hook form gives the tool and the detail with any space round the colon. A path start or one token with "/" is a path. | `board/message_prop_test.go` `FuzzParseMessage` | 043e505^, 7328105^, 8477498^ |
@@ -37,7 +37,7 @@ Run a fuzz target: `go test -run '^$' -fuzz '^FuzzX$' -fuzztime 3m ./pkg`. A rap
 
 Each one has its input as a seed or in `testdata/fuzz`, and a fix commit.
 
-- A: `FitMiddle` kept a tab or another white space cluster next to the dots (`FuzzFitCut`).
+- A: `fitMiddle` kept a tab or another white space cluster next to the dots (`FuzzFitCut`).
 - B: the compact top line got 2 px too much room and ran into the right margin (`TestPaintPropMargin`).
 - E: a paragraph separator such as `\r` in a line turned the numbers after it (`FuzzShape`).
 - G: a device name with invalid UTF-8 made `scrub` panic, in the link and in the button test tool (`FuzzScrub`).

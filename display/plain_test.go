@@ -43,6 +43,8 @@ func TestPlain(t *testing.T) {
 		{fmt.Errorf("%w: <display> did not answer the scan", ble.ErrNotFound), silent},
 		{fmt.Errorf("%w: %w", ble.ErrNotFound, text("no advert for 3 min")), silent},
 		{fmt.Errorf("%w: %w", ble.ErrNotFound, text("bluetooth adapter is powered off")), off}, // the first rule wins
+		// The scrub hid the word in the outer text.
+		{ble.Redact(text("scan: bluetooth adapter is powered off"), ble.Found{Name: "Powered"}), off},
 		{text("connect <display>: no answer from BlueZ in 20s"), broke},
 		{text(`connect <display>: Method "Get" with signature "ss" on interface "org.freedesktop.DBus.Properties" doesn't exist`), broke},
 		{text("connect <display>: Operation already in progress"), broke},

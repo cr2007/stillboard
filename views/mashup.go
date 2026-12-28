@@ -12,7 +12,7 @@ import (
 )
 
 // Agents is the agent board as a view, for a mashup quadrant: the compact rows in the box. With Down set it paints
-// "tuios is not running" in their place. At, when set, is the paint time of the rows and of "updated": the loop keeps
+// [board.DownNotice] in their place. At, when set, is the paint time of the rows and of "updated": the loop keeps
 // the time of the last agent tick or change, so a fetch of another quadrant paints the same rows.
 type Agents struct {
 	M    agents.Model
@@ -34,7 +34,7 @@ func (a Agents) Bar(now time.Time) (string, string) {
 // Paint draws the compact agent rows in box, or the tuios notice when Down is set.
 func (a Agents) Paint(c *screen.Canvas, box image.Rectangle, now time.Time) {
 	if a.Down {
-		board.NoticeIn(c, box, "tuios is not running")
+		board.NoticeIn(c, box, board.DownNotice)
 		return
 	}
 	board.PaintRows(c, box, a.M, a.at(now))

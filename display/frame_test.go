@@ -48,6 +48,11 @@ func TestSizeFile(t *testing.T) {
 			t.Errorf("%s: %+v, want DefaultSize", bad, got)
 		}
 	}
+	for _, scheme := range []int{99, 256, -1} { // LoadSize refuses each colour scheme before the scheme rule counts
+		if (Size{Width: 800, Height: 480, Scheme: scheme}).valid() {
+			t.Errorf("scheme %d is valid, want not valid", scheme)
+		}
+	}
 }
 
 // frameCanvas is a white canvas of w x h with ink at each point.

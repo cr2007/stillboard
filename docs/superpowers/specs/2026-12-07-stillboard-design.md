@@ -1,7 +1,7 @@
 # stillboard: design
 
-Date: 2026-12-07. Status: approved by the person on 2026-12-07. Source of the decisions: `docs/BRIEF.md`,
-section "Answers from the brainstorming session".
+Date: 2026-12-07. Status: approved by the person on 2026-12-07. Source of the decisions: `docs/BRIEF.md`
+of that day, section "Answers from the brainstorming session" (now only in the git history).
 
 ## Intent
 

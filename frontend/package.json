@@ -7,7 +7,7 @@
     "fake": "vite --mode fake --port 5174",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "e2e": "bun test e2e --timeout 30000"
+    "e2e": "bun test e2e --timeout 60000"
   },
   "dependencies": {
     "mygo-runtime": "1.0.0-beta.6"

@@ -84,6 +84,7 @@ type conn struct {
 	display.Device
 	b       *bench
 	start   time.Time
+	due     time.Time // the due time of the last Warm for it, or the end of its connect when that is later
 	free    time.Time // since when no config read and no frame runs on the link; the time of the other calls is taken out
 	up      bool
 	closing bool

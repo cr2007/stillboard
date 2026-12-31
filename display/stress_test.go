@@ -33,8 +33,8 @@ import (
 //
 //	R1 each change reaches the glass in time, and the glass shows a whole frame, the newest one at the end.
 //	R2 from a picture to the start of the next data: at least the pause, but for an urgent change or a hold end.
-//	R3 no idle link: a per_update link with nothing on it closes at once, or in warmLimit on a build with an early
-//	   connect, and each good connect carries a frame.
+//	R3 no idle link: a per_update link with nothing on it closes at the next poll, or at the first poll 5 s after the
+//	   last due time of an early connect, and each good connect carries a frame.
 //	R5 a frame holds the board of the time when its send starts.
 //	R6 each press gives one action.
 //	R7 one link at a time, no connect in a close or a scan, and the device lock is held for a link, else free.
@@ -44,13 +44,9 @@ import (
 const (
 	pause     = 30 * time.Second // display.refresh_gap_s
 	pressSkip = 10 * time.Second // a frame this soon after a green press skips the pause
-	warmLimit = 16 * time.Second // R3 with the early connect: from 10 s before the due time to 5 s after it, and 1 poll
+	pollEvery = time.Second
+	spare     = 5 * time.Second // R3: an early link waits this long after its due time
 )
-
-// early reports whether this build connects before a send is due.
-var _, early = any((*display.Link)(nil)).(interface {
-	Warm(context.Context, time.Time) error
-})
 
 // row is one real send.
 type row struct {
@@ -167,7 +163,7 @@ func (b *bench) need(d time.Duration) {
 	if open {
 		return
 	}
-	if early && d < agents.Hold {
+	if d < agents.Hold {
 		b.mu.Lock()
 		b.ended++
 		b.mu.Unlock()
@@ -278,12 +274,12 @@ func (b *bench) lockFree(after string) {
 // busy ends an idle time of the link: a frame or the close starts.
 func (c *conn) busy() {
 	b := c.b
-	limit := time.Duration(0)
+	limit := max(c.due.Add(spare).Sub(c.free), 0) + pollEvery + b.msdTime // the last read can start just in time
 	switch {
 	case b.c.held:
 		limit = math.MaxInt64
-	case early && b.sleep == 0:
-		limit = warmLimit
+	case b.sleep > 0:
+		limit = 0
 	}
 	idle := time.Since(c.free)
 	known := !c.free.IsZero() && !c.lost // the link code learns of a drop at its next call
@@ -435,6 +431,20 @@ func (w watched) Send(ctx context.Context, f display.Frame, o display.SendOption
 	return sent, err
 }
 
+// Warm records the due time on the link, for R3.
+func (w watched) Warm(ctx context.Context, due time.Time) error {
+	err := w.Link.Warm(ctx, due)
+	w.b.mu.Lock()
+	defer w.b.mu.Unlock()
+	if c := w.b.link; c != nil {
+		c.due = due
+		if now := time.Now(); now.After(due) {
+			c.due = now
+		}
+	}
+	return err
+}
+
 // Poll polls the link.
 func (w watched) Poll() error {
 	err := w.Link.Poll()
@@ -497,7 +507,6 @@ func (b *bench) replay() bool {
 
 // result is the JSON line of a case.
 type result struct {
-	Build    string  `json:"build"`
 	Case     string  `json:"case"`
 	Sends    int     `json:"sends"`    // the good sends
 	Count    int     `json:"count"`    // the pictures that show a change
@@ -596,7 +605,8 @@ func play(t *testing.T, c stressCase, seed uint64, r *result, mu *sync.Mutex) {
 	// Step 3: the rules for the whole run.
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if err != nil || b.link != nil || b.scans > 0 {
+	cut := c.slow && errors.Is(err, context.DeadlineExceeded) // the 40 s for the stop frame end in a slow connect
+	if err != nil && !cut || b.link != nil || b.scans > 0 {
 		b.fault("R7", "the loop ended with error %v, open link %t, %d scans", err, b.link != nil, b.scans)
 	}
 	if last := len(b.versions) - 1; b.shown != last {
@@ -605,12 +615,11 @@ func play(t *testing.T, c stressCase, seed uint64, r *result, mu *sync.Mutex) {
 	if b.focused != b.press {
 		b.fault("R6", "%d actions for %d presses (%v)", b.focused, b.press, b.phases)
 	}
-	slowPoll := early && c.slow // the polls of 3 s can hold back the frame until the link closes again
+	slowPoll := c.slow // the polls of 3 s can hold back the frame until the link closes again
 	if b.empty > b.ended && !slowPoll {
 		b.fault("R3", "%d good connects carried no frame, want at most %d", b.empty, b.ended)
 	}
-	canDrop := c.drop != "" && (c.drop != inIdle || early || c.held)
-	if canDrop && b.dropped < len(c.rows)/4 {
+	if c.drop != "" && b.dropped < len(c.rows)/4 {
 		t.Errorf("%d links dropped in %d rows: the case tests too little", b.dropped, len(c.rows))
 	}
 	mu.Lock()
@@ -727,16 +736,12 @@ func TestStress(t *testing.T) {
 		}
 	}})
 	// Step 2: run them.
-	build := "main"
-	if early {
-		build = "early connect"
-	}
 	var mu sync.Mutex
 	var results []*result
 	t.Run("runs", func(t *testing.T) {
 		for i, c := range cases {
 			if len(results) == 0 || results[len(results)-1].Case != c.name {
-				results = append(results, &result{Build: build, Case: c.name, presses: map[string]int{}})
+				results = append(results, &result{Case: c.name, presses: map[string]int{}})
 			}
 			r := results[len(results)-1]
 			t.Run(c.name, func(t *testing.T) {

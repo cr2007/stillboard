@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -11,17 +12,26 @@ import (
 	"github.com/cr2007/stillboard/agents"
 )
 
-// wantWarms fails the test when the early connects did not come at want, since t0.
-func (r *rig) wantWarms(t *testing.T, want ...time.Duration) {
+// polls gives a Warm for due at each poll from first to last. The polls run at each full second since t0.
+func polls(first, last, due time.Duration) (w []fakeWarm) {
+	for at := first; at <= last; at += time.Second {
+		w = append(w, fakeWarm{at, due})
+	}
+	return w
+}
+
+// wantWarms fails the test when the calls of Warm are not want.
+func (r *rig) wantWarms(t *testing.T, want ...[]fakeWarm) {
 	t.Helper()
 	r.d.mu.Lock()
 	defer r.d.mu.Unlock()
-	if !slices.Equal(r.d.warms, want) {
-		t.Fatalf("early connects at %v, want %v\nlog:\n%s", r.d.warms, want, r.log)
+	if w := slices.Concat(want...); !slices.Equal(r.d.warms, w) {
+		t.Fatalf("early connects at %v, want %v\nlog:\n%s", r.d.warms, w, r.log)
 	}
 }
 
-// A frame that waits for the refresh gap gets one early connect 10 s before it goes, also when more changes join it.
+// A frame that waits for the refresh gap gets an early connect at each poll in the 10 s before it goes, also when more
+// changes join it: Warm can find a link that closes before the frame.
 func TestWarmBeforeGapEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -34,7 +44,8 @@ func TestWarmBeforeGapEnd(t *testing.T) {
 		}
 		r.at(time.Minute)
 		r.wantTimes(t, 0, 30*time.Second)
-		r.wantWarms(t, 20*time.Second)
+		first := polls(20*time.Second, 29*time.Second, 30*time.Second)
+		r.wantWarms(t, first)
 		// the next frame has a new due time
 		r.tu.add(ag("x", "working", 0))
 		r.fire()
@@ -42,11 +53,11 @@ func TestWarmBeforeGapEnd(t *testing.T) {
 		r.fire()
 		r.at(2 * time.Minute)
 		r.wantTimes(t, 0, 30*time.Second, time.Minute, 90*time.Second)
-		r.wantWarms(t, 20*time.Second, 80*time.Second)
+		r.wantWarms(t, first, polls(80*time.Second, 89*time.Second, 90*time.Second))
 	})
 }
 
-// An agent that starts to wait gives a frame at once and an early connect 10 s before its overlay. A second agent that
+// An agent that starts to wait gives a frame at once and an early connect in the 10 s before its overlay. A second agent that
 // waits while the overlay is open moves nothing at its hold end, so it gets none.
 func TestWarmBeforeHoldEnd(t *testing.T) {
 	t.Parallel()
@@ -58,12 +69,13 @@ func TestWarmBeforeHoldEnd(t *testing.T) {
 		r.fire()
 		r.at(2 * time.Minute)
 		r.wantTimes(t, 0, time.Minute, 80*time.Second)
-		r.wantWarms(t, 70*time.Second)
+		overlay := polls(70*time.Second, 79*time.Second, 80*time.Second)
+		r.wantWarms(t, overlay)
 		r.tu.add(ag("c", "needs_input", 0))
 		r.fire()
 		r.at(4 * time.Minute)
 		r.wantTimes(t, 0, time.Minute, 80*time.Second, 2*time.Minute)
-		r.wantWarms(t, 70*time.Second)
+		r.wantWarms(t, overlay)
 	})
 }
 
@@ -81,11 +93,11 @@ func TestWarmHoldInGap(t *testing.T) {
 		r.fire()
 		r.at(3 * time.Minute)
 		r.wantTimes(t, 0, time.Minute, 80*time.Second)
-		r.wantWarms(t, 70*time.Second)
+		r.wantWarms(t, polls(70*time.Second, 79*time.Second, 80*time.Second))
 	})
 }
 
-// A failed early connect gives one log line. It costs no try, changes no status, and the frame goes at its time.
+// A failed early connect gives one log line and no second try for that due time. It costs no try, changes no status, and the frame goes at its time.
 func TestWarmFailure(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -104,7 +116,7 @@ func TestWarmFailure(t *testing.T) {
 		r.fail(errors.New("the link is lost"))
 		r.at(time.Minute)
 		r.wantTimes(t, 0, 30*time.Second, 40*time.Second, 50*time.Second) // the full round of 3 tries
-		r.wantWarms(t, 20*time.Second)
+		r.wantWarms(t, polls(20*time.Second, 20*time.Second, 30*time.Second))
 		if n := strings.Count(r.log.String(), "early connect failed: the display did not answer\n"); n != 1 {
 			t.Fatalf("%d log lines, want 1\nlog:\n%s", n, r.log)
 		}
@@ -143,7 +155,7 @@ func TestNoWarm(t *testing.T) {
 		add(r, 4*time.Minute, "working")
 		add(r, 4*time.Minute+5*time.Second, "working")
 		r.at(5 * time.Minute)
-		r.wantWarms(t, 4*time.Minute+20*time.Second)
+		r.wantWarms(t, polls(260*time.Second, 269*time.Second, 270*time.Second))
 	})
 	synctest.Test(t, func(t *testing.T) { // no frame waits: a change that goes back in the gap, then a quiet board
 		r := newRig(t)
@@ -156,6 +168,37 @@ func TestNoWarm(t *testing.T) {
 		r.at(time.Hour)
 		r.wantTimes(t, 0)
 		r.wantWarms(t)
+	})
+}
+
+// polled records the order of the calls of Warm and Poll.
+type polled struct {
+	*fakeDisplay
+	calls []string
+}
+
+func (d *polled) Warm(context.Context, time.Time) error {
+	d.calls = append(d.calls, "warm")
+	return nil
+}
+func (d *polled) Poll() error { d.calls = append(d.calls, "poll"); return nil }
+
+// With a gap of 10 s, the first poll after a picture comes in the time of the early connect. Warm runs before that Poll,
+// which else closes the link that the next frame needs.
+func TestWarmBeforePoll(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r, d := newRig(t), &polled{}
+		r.writeCfg(t, `{"display":{"refresh_gap_s":10}}`)
+		d.fakeDisplay = r.d
+		r.start(t, nil, d)
+		r.tu.add(ag("b", "working", 0))
+		r.fire()
+		r.at(2 * time.Second)
+		r.stop()
+		if want := []string{"warm", "poll", "warm", "poll"}; !slices.Equal(d.calls, want) {
+			t.Fatalf("calls %v, want %v", d.calls, want)
+		}
 	})
 }
 

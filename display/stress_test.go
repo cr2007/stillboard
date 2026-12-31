@@ -44,11 +44,13 @@ import (
 const (
 	pause     = 30 * time.Second // display.refresh_gap_s
 	pressSkip = 10 * time.Second // a frame this soon after a green press skips the pause
-	warmLimit = 16 * time.Second // R3 with the early connect: the longer of linger and warmFor, and 1 poll
+	warmLimit = 16 * time.Second // R3 with the early connect: from 10 s before the due time to 5 s after it, and 1 poll
 )
 
 // early reports whether this build connects before a send is due.
-var _, early = any((*display.Link)(nil)).(interface{ Warm(context.Context) error })
+var _, early = any((*display.Link)(nil)).(interface {
+	Warm(context.Context, time.Time) error
+})
 
 // row is one real send.
 type row struct {
@@ -511,12 +513,12 @@ type result struct {
 	presses    map[string]int // by the state of the link
 }
 
-// play runs the loop for case c in a synctest bubble, checks the rules and adds its numbers to r.
-func play(t *testing.T, c stressCase, seed uint64, r *result, mu *sync.Mutex) {
-	// Step 1: the panel, the script and the link.
-	defer time.Sleep(time.Minute) // a call that wrong code left behind ends in the bubble
+// launch runs the real loop with the real link on the radio of case c, in a synctest bubble. stop quits it and gives its
+// error. Read out, its log, after stop.
+func launch(t *testing.T, c stressCase, seed uint64) (b *bench, out *bytes.Buffer, stop func() error) {
+	t.Helper()
 	dir, start := t.TempDir(), time.Now()
-	b := &bench{t: t, c: c, lock: filepath.Join(dir, "run", "device.lock"), rng: rand.New(rand.NewPCG(seed, 1)),
+	b = &bench{t: t, c: c, lock: filepath.Join(dir, "run", "device.lock"), rng: rand.New(rand.NewPCG(seed, 1)),
 		trig: make(chan struct{}, 1), seen: make(chan struct{}, 1), shown: -1}
 	b.panel = panel{size: display.Size{Width: 296, Height: 128, Buttons: true}, connectTime: c.rows[0].connect,
 		closeTime: closeTime, freeAt: start, pubAt: start, phases: map[string]int{}}
@@ -533,7 +535,7 @@ func play(t *testing.T, c stressCase, seed uint64, r *result, mu *sync.Mutex) {
 			b.list = append(b.list, agents.Agent{Window: w, Name: w, State: "errored", StateAt: start.UnixNano()})
 		}
 	}
-	first := b.change(false, nil)
+	b.change(false, nil)
 	if err := display.SaveSize(filepath.Join(dir, "display.json"), b.size, b.sleep, b.hold); err != nil {
 		t.Fatal(err)
 	}
@@ -550,15 +552,22 @@ func play(t *testing.T, c stressCase, seed uint64, r *result, mu *sync.Mutex) {
 		defer b.mu.Unlock()
 		return slices.Clone(b.list), nil
 	}
-	// Step 2: run the loop and replay the sends.
-	var out bytes.Buffer
+	out = &bytes.Buffer{}
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- loop.Run(ctx, cfg, list, b.focus, b.trig, watched{link, b}, log.New(&out, "", log.Ltime), nil)
+		done <- loop.Run(ctx, cfg, list, b.focus, b.trig, watched{link, b}, log.New(out, "", log.Ltime), nil)
 	}()
-	good := b.wait(first, c.within) && b.replay()
+	return b, out, func() error { cancel(); return <-done }
+}
+
+// play runs the loop for case c in a synctest bubble, checks the rules and adds its numbers to r.
+func play(t *testing.T, c stressCase, seed uint64, r *result, mu *sync.Mutex) {
+	// Step 1: run the loop and replay the sends.
+	defer time.Sleep(time.Minute) // a call that wrong code left behind ends in the bubble
+	start := time.Now()
+	b, out, stop := launch(t, c, seed)
+	good := b.wait(0, c.within) && b.replay()
 	b.mu.Lock()
 	mu.Lock()
 	r.Sends, r.Connects, r.Failed = r.Sends+b.sends, r.Connects+b.connects, r.Failed+b.failed
@@ -569,7 +578,7 @@ func play(t *testing.T, c stressCase, seed uint64, r *result, mu *sync.Mutex) {
 	}
 	mu.Unlock()
 	b.mu.Unlock()
-	// Step 3: a last change after all the others, then a quiet time.
+	// Step 2: a last change after all the others, then a quiet time.
 	if good {
 		time.Sleep(5 * time.Minute) // the scripts of each end
 		b.mu.Lock()
@@ -582,10 +591,9 @@ func play(t *testing.T, c stressCase, seed uint64, r *result, mu *sync.Mutex) {
 	b.mu.Lock()
 	b.stopping = true
 	b.mu.Unlock()
-	cancel()
-	err := <-done
+	err := stop()
 	b.lockFree("the end")
-	// Step 4: the rules for the whole run.
+	// Step 3: the rules for the whole run.
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err != nil || b.link != nil || b.scans > 0 {
@@ -614,6 +622,14 @@ func play(t *testing.T, c stressCase, seed uint64, r *result, mu *sync.Mutex) {
 		lines := strings.Split(out.String(), "\n")
 		t.Logf("the first lines of the log:\n%s", strings.Join(lines[:min(len(lines), 60)], "\n"))
 	}
+}
+
+// noKeys sets a temp home folder, so that a test never reads the key files of the person.
+func noKeys(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 }
 
 // realSends reads the times of the real sends. The connect time is the total time less the other stages.
@@ -650,9 +666,7 @@ func realSends(t *testing.T) []row {
 // case: "go test ./display -run TestStress -v | sed -n 's/.*stress {/{/p'".
 func TestStress(t *testing.T) {
 	// Step 1: the cases. Each one takes the next real sends.
-	home := t.TempDir()
-	t.Setenv("HOME", home) // no key file of the person
-	t.Setenv("USERPROFILE", home)
+	noKeys(t)
 	all := realSends(t)
 	at := 0
 	take := func(n int) []row {

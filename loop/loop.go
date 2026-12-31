@@ -49,7 +49,8 @@ type Display interface {
 	Size() display.Size // the display size of the last connect
 	// Send shows f and plays the chirp when o.Chirp. It gives what the connect read, such as the battery.
 	Send(ctx context.Context, f display.Frame, o display.SendOptions) (display.Sent, error)
-	Warm(ctx context.Context) error             // opens the link for a frame that goes soon
+	// Warm opens the link for a frame that goes at due, or keeps the open one for it.
+	Warm(ctx context.Context, due time.Time) error
 	Chirp(ctx context.Context) error            // plays the chirp with no frame
 	SetVolume(ctx context.Context, v int) error // writes the buzzer duty v (1 to 50) and restarts the display
 	Name() string                               // the device name of the last connect, or ""
@@ -169,9 +170,8 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			}
 			trig, shown = true, false
 		case <-poll.C:
-			woke := l.poll()
-			l.warm(ctx, time.Now())
-			if !woke {
+			l.warm(ctx, time.Now()) // first: the poll closes a link that no frame needs
+			if !l.poll() {
 				goto wait
 			}
 			trig, shown = false, false // the panel woke: the frame that waits goes now
@@ -340,7 +340,7 @@ type loop struct {
 	rechirp        bool // the chirp of the last sent frame failed: it goes with the next one, once
 	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
 	sendAt         time.Time
-	warmed         time.Time // the due time of the last early connect
+	coldFor        time.Time // the due time of the last early connect that failed
 	owed           string    // the force of a send that found the panel asleep: it goes at the wake
 	awake          bool      // d.Awake at the last poll
 	warnedHeld     bool
@@ -771,9 +771,9 @@ func (l *loop) prepare(cv *image.Paletted) (display.Frame, error) {
 	return f, err
 }
 
-// warm opens the link [lead] before the next frame is due, one time for each due time: the end of the refresh gap, or of
-// a hold that opens the overlay. A failure is only logged: the send connects again. Held mode has its link, and after
-// a failed try the panel can be out of reach.
+// warm opens the link, or keeps it open, in the [lead] before the next frame is due: the end of the refresh gap, or of a
+// hold that opens the overlay. A failure is only logged and ends it for that due time: the send connects again. Held
+// mode has its link, and after a failed try the panel can be out of reach.
 func (l *loop) warm(ctx context.Context, now time.Time) {
 	lastFailed := l.lastTry.After(l.lastSent)
 	if l.c.Display.Mode == "held" || lastFailed {
@@ -788,11 +788,11 @@ func (l *loop) warm(ctx context.Context, now time.Time) {
 		due = l.sendAt
 	}
 	soon := now.Before(due) && !now.Before(due.Add(-lead))
-	if !soon || due.Equal(l.warmed) {
+	if !soon || due.Equal(l.coldFor) {
 		return
 	}
-	l.warmed = due
-	if err := l.d.Warm(ctx); err != nil {
+	if err := l.d.Warm(ctx, due); err != nil {
+		l.coldFor = due
 		l.log.Printf("early connect failed: %v", err)
 	}
 }

@@ -78,7 +78,8 @@ func TestLinkProp(t *testing.T) {
 				over = false
 			},
 			"warm": func(rt *rapid.T) {
-				_ = l.Warm(context.Background())
+				_ = l.Warm(context.Background(), time.Now().Add(10*time.Second))
+				over = false // it keeps the open link for the next frame
 				if pin == "" {
 					pin = l.Address()
 				}

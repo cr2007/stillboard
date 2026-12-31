@@ -42,10 +42,11 @@ const silentFor = 3 * time.Minute
 // awakeFor is how long after a fresh advert a sleeping panel still takes a connect.
 const awakeFor = 5 * time.Second
 
-// Poll closes a per update link this long after a good send (linger), or after a Warm that got no send (warmFor).
+// Poll closes a per update link this long after a good send (linger), or after the due time of a frame that Warm opened
+// or kept it for (spare).
 const (
-	linger  = 0 * time.Second // 45 s would keep the link for the next frame, but it costs panel battery
-	warmFor = 15 * time.Second
+	linger = 0 * time.Second // 45 s would keep the link for the next frame, but it costs panel battery
+	spare  = 5 * time.Second
 )
 
 // device is what Link uses of *opendisplay.Device.
@@ -443,22 +444,27 @@ func (l *Link) fresh(ctx context.Context, fn func() error) (err error) {
 	return fn()
 }
 
-// Warm opens the link for a frame that goes soon: the next [Link.Send] uses it. It does nothing with an open link, a
-// panel that sleeps or no fresh scan report. A new size is no error: the caller paints at [Link.Size] anyway. A failed
-// connect gives its scrubbed error and starts the scan again.
-func (l *Link) Warm(ctx context.Context) error {
-	if l.dev != nil || l.sleep > 0 || !l.reported() {
-		return nil
+// Warm opens the link for a frame that goes at due, or keeps an open one for it: the next [Link.Send] uses it. It opens
+// none to a panel that sleeps or with no fresh scan report. A new size is no error: the caller paints at [Link.Size]
+// anyway. A failed connect gives its scrubbed error and starts the scan again.
+func (l *Link) Warm(ctx context.Context, due time.Time) error {
+	if l.dev == nil {
+		if l.sleep > 0 || !l.reported() {
+			return nil
+		}
+		err := l.connect(ctx, &l.early)
+		if err == ErrSize {
+			l.state.Invalidate() // the first frame at the new size goes in full
+		} else if err != nil {
+			_ = l.release()
+			_ = l.listen()
+			return l.scrub(err)
+		}
+		l.until = time.Now().Add(spare)
 	}
-	err := l.connect(ctx, &l.early)
-	if err == ErrSize {
-		l.state.Invalidate() // the first frame at the new size goes in full
-	} else if err != nil {
-		_ = l.release()
-		_ = l.listen()
-		return l.scrub(err)
+	if end := due.Add(spare); !l.until.IsZero() && end.After(l.until) { // zero: a held link
+		l.until = end
 	}
-	l.until = time.Now().Add(warmFor)
 	return nil
 }
 

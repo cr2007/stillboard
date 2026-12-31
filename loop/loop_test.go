@@ -57,6 +57,7 @@ type fakeDisplay struct {
 	warms    []fakeWarm
 	warmTime time.Duration // how long a Warm with no open link takes
 	linked   bool          // Warm opened a link, and no Send used it
+	rebooted bool          // Rebooted, until a good Send
 	warmErr  error         // each Warm fails with it
 }
 
@@ -71,6 +72,12 @@ func (d *fakeDisplay) Warm(_ context.Context, due time.Time) error {
 	d.mu.Unlock()
 	time.Sleep(took)
 	return err
+}
+
+func (d *fakeDisplay) Rebooted() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.rebooted
 }
 
 func (d *fakeDisplay) SetSleepGate(on bool) {
@@ -150,6 +157,9 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 	if err = cmp.Or(ctx.Err(), err); err != nil {
 		return display.Sent{}, err
 	}
+	d.mu.Lock()
+	d.rebooted = false
+	d.mu.Unlock()
 	sent := display.Sent{MV: 3730, Seen: time.Now(), Chemistry: chem}
 	if d.deaf && o.Chirp {
 		sent.ChirpErr = errors.New("no response in time")

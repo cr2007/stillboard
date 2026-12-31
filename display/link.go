@@ -200,6 +200,10 @@ func (l *Link) Awake() bool {
 // SetSleepGate turns the wait for a sleeping panel on (the default) or off, by display.sleep_gate.
 func (l *Link) SetSleepGate(on bool) { l.ungated.Store(!on) }
 
+// Rebooted reports whether a connect after the last good [Link.Send] saw the reboot flag of the display. That connect
+// cleared the flag, so the later adverts do not have it.
+func (l *Link) Rebooted() bool { return l.rebooted }
+
 // SleepTime is the deep sleep time of the panel, 0 when it does not sleep.
 func (l *Link) SleepTime() time.Duration { return l.sleep }
 

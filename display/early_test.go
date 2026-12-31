@@ -1,6 +1,7 @@
 package display_test
 
 import (
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -42,6 +43,36 @@ func TestEarlyLinkAfterAnswer(t *testing.T) {
 		defer b.mu.Unlock()
 		if wait := b.good.data.Sub(asked.picture); b.good == asked || wait != pause {
 			t.Errorf("the data of the answer starts %v after the picture of the question, want %v", wait, pause)
+		}
+	})
+}
+
+// The display restarts while a change waits. The early connect clears its reboot flag, and then the change goes back: a
+// frame must still replace the start screen.
+func TestRestartBeforeEarlyConnect(t *testing.T) {
+	earlyBench(t, func(t *testing.T, b *bench, at func(time.Duration), _ func() error) {
+		at(20 * time.Second) // the first picture came at 15 s
+		b.mu.Lock()
+		old := slices.Clone(b.list)
+		b.mu.Unlock()
+		b.change(false, nil)
+		at(28 * time.Second)
+		b.mu.Lock()
+		b.restart()
+		b.mu.Unlock()
+		at(44 * time.Second)
+		b.mu.Lock()
+		if b.rebooted || b.link == nil {
+			t.Error("no early link is open")
+		}
+		b.list, b.versions = old, append(b.versions, version{time.Now(), old, false})
+		b.mu.Unlock()
+		b.trig <- struct{}{}
+		at(time.Hour)
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.glass == nil {
+			t.Error("the start screen is still on the display after 1 h")
 		}
 	})
 }

@@ -56,18 +56,19 @@ type panel struct {
 	msdTime     time.Duration
 	drop        stage // the next link that comes to this stage drops in it
 
-	link    *conn     // the link that is not closed yet
-	freeAt  time.Time // the end of the last link: a sleeping panel counts its times from here
-	scans   int       // the scans that run
-	button  byte
-	loop    int       // the publish counter of the adverts
-	pubAt   time.Time // the last publish
-	heard   []byte    // the last advert that a scan gave
-	glass   *image.Paletted
-	glasses int // the restarts of the panel: a refresh does not go on after one
-	etag    uint32
-	press   int // the presses after the first ReadMSD
-	pressAt time.Time
+	link     *conn     // the link that is not closed yet
+	freeAt   time.Time // the end of the last link: a sleeping panel counts its times from here
+	scans    int       // the scans that run
+	button   byte
+	loop     int       // the publish counter of the adverts
+	pubAt    time.Time // the last publish
+	heard    []byte    // the last advert that a scan gave
+	glass    *image.Paletted
+	glasses  int  // the restarts of the panel: a refresh does not go on after one
+	rebooted bool // the reboot flag of the adverts: a connect clears it
+	etag     uint32
+	press    int // the presses after the first ReadMSD
+	pressAt  time.Time
 
 	connects int
 	dropped  int            // the links that dropped in their stage
@@ -109,6 +110,9 @@ func (b *bench) msd() []byte {
 	}
 	p := make([]byte, 14)
 	p[0], p[12], p[13] = b.button, 0x75, byte(b.loop&15)<<4|1
+	if b.rebooted {
+		p[13] |= 2
+	}
 	return p
 }
 
@@ -238,6 +242,7 @@ func (b *bench) dial(ble.Found) (display.Device, error) {
 	b.mu.Lock()
 	bad = bad || b.gone()
 	c.up = !bad
+	b.rebooted = b.rebooted && bad
 	b.mu.Unlock()
 	err := errors.New("the connect failed")
 	if !bad {
@@ -431,14 +436,20 @@ func (c *conn) Close() error {
 	return nil
 }
 
-// resize gives the panel another size, as a new device config does. The panel restarts with an empty glass.
-func (b *bench) resize() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.size.Width, b.size.Height = 696-b.size.Width, 428-b.size.Height // 296 x 128 and 400 x 300
-	b.glass, b.etag, b.resized = nil, 0, true
+// restart restarts the panel: its glass is empty and an open link drops. The caller holds the lock.
+func (b *bench) restart() {
+	b.glass, b.etag, b.rebooted = nil, 0, true
 	b.glasses++
 	if b.link != nil {
 		b.link.lost = true
 	}
+}
+
+// resize gives the panel another size, as a new device config does. The panel restarts.
+func (b *bench) resize() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.size.Width, b.size.Height = 696-b.size.Width, 428-b.size.Height // 296 x 128 and 400 x 300
+	b.resized = true
+	b.restart()
 }

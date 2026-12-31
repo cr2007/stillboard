@@ -60,6 +60,7 @@ type Display interface {
 	ButtonInputs() []devconfig.BinaryInputs     // the binary inputs of the display
 	Poll() error                                // every 1 s: read the buttons over an open link, else keep the scan on
 	Awake() bool                                // the panel takes a connect now; false only for a panel that sleeps
+	Rebooted() bool                             // a connect after the last good Send saw that the display restarted
 	SleepTime() time.Duration                   // the deep sleep time of the panel, 0 when it does not sleep
 	SetSleepGate(on bool)                       // the wait for a sleeping panel, by display.sleep_gate
 }
@@ -174,7 +175,7 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			if !l.poll() {
 				goto wait
 			}
-			trig, shown = false, false // the panel woke: the frame that waits goes now
+			trig, shown = false, false
 		}
 	}
 }

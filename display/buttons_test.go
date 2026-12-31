@@ -219,6 +219,8 @@ func TestPollReadsAgain(t *testing.T) {
 		send()
 		polls(1 + 3) // one over the link of the send, then the new connects
 		polls(0)
+		send() // it gives 3 new tries
+		polls(1 + 3)
 		send()
 		d.msdErr, d.msd = nil, pressAdvert(0x11)
 		polls(1)

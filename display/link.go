@@ -127,9 +127,12 @@ func NewLink(dir, lockPath string) *Link {
 	return l
 }
 
+// openWith is a variable for the test of login: the real one needs Bluetooth.
+var openWith = ble.OpenWith
+
 // login connects to f, which the scan for target found, and opens it with its key file. It sets l.linked.
 func (l *Link) login(ctx context.Context, f ble.Found, target string) (device, error) {
-	o, err := ble.OpenWith(ctx, f, ble.OpenOptions{Target: target, Connected: func(*ble.Conn) { l.linked = time.Now() }})
+	o, err := openWith(ctx, f, ble.OpenOptions{Target: target, Connected: func(*ble.Conn) { l.linked = time.Now() }})
 	if err != nil {
 		return nil, refused(err) // not a nil *Device in a non-nil interface
 	}

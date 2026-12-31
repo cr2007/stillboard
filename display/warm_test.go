@@ -1,6 +1,7 @@
 package display
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -68,6 +69,9 @@ func TestWarm(t *testing.T) {
 		sent, err := l.Send(t.Context(), linkFrame(), linkPer)
 		if err != nil || d.dials != 1 || d.opens != 0 {
 			t.Fatalf("Send = %v, %d dials, %d opens, want one dial of Warm", err, d.dials, d.opens)
+		}
+		if !d.sawLast[len(d.sawLast)-1] {
+			t.Error("the frame over the early link does not know the last frame: it goes in full")
 		}
 		if sent.MV != 3720 || sent.Chemistry != 5 || !sent.Seen.Equal(seen) {
 			t.Errorf("MV %d, Chemistry %d, Seen %v, want 3720 mV at the start of Send, %v", sent.MV, sent.Chemistry, sent.Seen, seen)
@@ -321,5 +325,66 @@ func TestSleepClosesInSend(t *testing.T) {
 			t.Fatalf("calls %v, want %v", d.calls, want)
 		}
 		linkLockFree(t, lockPath)
+	})
+}
+
+// The scan report before an early connect has the reboot flag. A good Send clears it in the link, also with no new
+// report: else the loop sends the board in full one more time.
+func TestRebootedUntilSend(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, d, _ := warmable(t)
+		defer l.Close()
+		d.adverts <- ble.Found{Address: linkAddr, MSD: linkAdvert(0x03)}
+		synctest.Wait()
+		if err := l.Warm(t.Context(), soon()); err != nil || !l.Rebooted() {
+			t.Fatalf("Warm = %v, Rebooted %v, want true", err, l.Rebooted())
+		}
+		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || l.Rebooted() {
+			t.Fatalf("Send = %v, Rebooted %v, want false", err, l.Rebooted())
+		}
+	})
+}
+
+// The Poll that closes the link of a send gives the error of its read: a press can be lost, and the log must say why.
+func TestClosingPollError(t *testing.T) {
+	l, d, _ := linkKnown(t)
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	d.msdErr = opendisplay.ErrDisconnected
+	if err := l.Poll(); !errors.Is(err, opendisplay.ErrDisconnected) || l.dev != nil {
+		t.Fatalf("Poll = %v, open link %t, want the read error and a close", err, l.dev != nil)
+	}
+}
+
+// The connect of a real Link names the display by its address, so a key file of another display does not refuse it. It
+// times the link apart from the login, ends with its ctx, and tells the person how to claim a display again.
+func TestLogin(t *testing.T) {
+	linkHome(t)
+	defer func(f func(context.Context, ble.Found, ble.OpenOptions) (ble.Opened, error)) { openWith = f }(openWith)
+	synctest.Test(t, func(t *testing.T) {
+		var openErr error
+		openWith = func(ctx context.Context, f ble.Found, o ble.OpenOptions) (ble.Opened, error) {
+			if o.Target != f.Address {
+				t.Errorf("target %q, want the address", o.Target)
+			}
+			time.Sleep(slowConnect)
+			o.Connected(nil)
+			time.Sleep(slowLogin)
+			return ble.Opened{Device: &opendisplay.Device{}}, cmp.Or(ctx.Err(), openErr)
+		}
+		l, begin := NewLink(t.TempDir(), ""), time.Now()
+		if _, err := l.dial(t.Context(), ble.Found{Address: linkAddr}); err != nil || l.linked.Sub(begin) != slowConnect {
+			t.Errorf("dial = %v, link after %v, want %v", err, l.linked.Sub(begin), slowConnect)
+		}
+		openErr = opendisplay.ErrUnclaimed
+		if _, err := l.dial(t.Context(), ble.Found{Address: linkAddr}); err != errUnclaimed {
+			t.Errorf("dial = %v, want %v", err, errUnclaimed)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := l.dial(ctx, ble.Found{Address: linkAddr}); !errors.Is(err, context.Canceled) {
+			t.Errorf("dial after a quit = %v, want the end of the ctx", err)
+		}
 	})
 }

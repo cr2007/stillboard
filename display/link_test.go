@@ -38,6 +38,7 @@ type linkFake struct {
 	calls   []string // "update", "buzzer", "write", "reboot", "close"
 	opts    []opendisplay.UploadOptions
 	sawLast []bool // state.Last() != nil at each Update
+	atClose func() // runs in Close
 	bytes   uint64 // BytesSent: each Update adds 100
 	buzz    []byte // the instance of each Buzzer call
 	written []byte // the config of the last SetBuzzerVolume
@@ -77,7 +78,13 @@ func (d *linkFake) Config() (*config.Config, error) {
 	return config.Parse(d.cfg, false)
 }
 func (d *linkFake) BytesSent() uint64 { return d.bytes }
-func (d *linkFake) Close() error      { d.calls = append(d.calls, "close"); return d.closeErr }
+func (d *linkFake) Close() error {
+	d.calls = append(d.calls, "close")
+	if d.atClose != nil {
+		d.atClose()
+	}
+	return d.closeErr
+}
 
 // SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
 func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
@@ -199,6 +206,7 @@ var linkHeld = SendOptions{Mode: "held", FullAfter: 5}
 // The link stays open after a good send, and the next Poll closes it.
 func TestPerUpdate(t *testing.T) {
 	l, d, lockPath := linkNew(t)
+	d.atClose = func() { linkLocked(t, lockPath) } // a connect of another program in the close gives a link that drops
 	for i := range 2 {
 		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 			t.Fatal(err)

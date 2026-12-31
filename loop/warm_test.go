@@ -79,6 +79,21 @@ func TestWarmBeforeHoldEnd(t *testing.T) {
 	})
 }
 
+// The overlay opens on a data view too, so its hold end gets the early connect there.
+func TestWarmOnDataView(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.views(t, "contributions")
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("x", "needs_input", 0))
+		r.fire()
+		r.at(time.Minute)
+		r.wantTimes(t, 0, 25*time.Second)
+		r.wantWarms(t, polls(15*time.Second, 24*time.Second, 25*time.Second))
+	})
+}
+
 // The earlier of the two due times counts: the hold ends in the refresh gap, then the frame of the gap end is gone. With
 // a gap of 15 s the frame goes first, and the hold is next.
 func TestWarmHoldInGap(t *testing.T) {
@@ -134,6 +149,9 @@ func TestWarmFailure(t *testing.T) {
 		r.at(time.Minute)
 		r.wantTimes(t, 0, 30*time.Second, 40*time.Second, 50*time.Second) // the full round of 3 tries
 		r.wantWarms(t, polls(20*time.Second, 20*time.Second, 30*time.Second))
+		if r.sends()[1].o.Full {
+			t.Error("the frame after a failed early connect goes in full, but the panel still shows the last one")
+		}
 		if n := strings.Count(r.log.String(), "early connect failed: the display did not answer\n"); n != 1 {
 			t.Fatalf("%d log lines, want 1\nlog:\n%s", n, r.log)
 		}

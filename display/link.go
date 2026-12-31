@@ -265,8 +265,12 @@ func (l *Link) needsBaseline() bool {
 
 // readBaseline reads the buttons on a new link. A sleeping panel gets no connect: that is no error and no try.
 func (l *Link) readBaseline() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	ctx := context.Background()
+	if !l.reported() { // a scan ends after 10 s, but a connect that is slow is still good
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+	}
 	err := l.fresh(ctx, l.readMSD)
 	if errors.Is(err, ErrAsleep) {
 		return nil

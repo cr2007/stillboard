@@ -357,6 +357,28 @@ func TestClosingPollError(t *testing.T) {
 	}
 }
 
+// A connect from a scan report can take 12 s. The read of the button baseline must live through it.
+func TestBaselineSlowConnect(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l, d, _ := linkKnown(t)
+		defer l.Close()
+		advertise(d, false)
+		<-l.Buttons()
+		l.size.Buttons, d.msd = true, pressAdvert(0x11)
+		l.dial = func(ctx context.Context, _ ble.Found) (device, error) {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(12 * time.Second):
+				return d, nil
+			}
+		}
+		if err := l.Poll(); err != nil || !l.based {
+			t.Fatalf("Poll = %v, baseline %t, want the baseline", err, l.based)
+		}
+	})
+}
+
 // The connect of a real Link names the display by its address, so a key file of another display does not refuse it. It
 // times the link apart from the login, ends with its ctx, and tells the person how to claim a display again.
 func TestLogin(t *testing.T) {

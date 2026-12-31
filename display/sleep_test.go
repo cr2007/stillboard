@@ -117,6 +117,7 @@ func TestSleepTime(t *testing.T) {
 		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 			t.Fatal(err)
 		}
+		hangUp(t, l) // an open link is awake
 		if got := l.SleepTime(); got != c.want || c.want == 0 && !l.Awake() {
 			t.Errorf("mode %d, %d s: SleepTime %v, Awake %v, want %v", c.mode, c.secs, got, l.Awake(), c.want)
 		}

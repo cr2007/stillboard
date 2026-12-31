@@ -28,12 +28,12 @@ type slowDev struct {
 	sent []int
 }
 
-func (d slowDev) Config() (*config.Config, error) {
+func (d *slowDev) Config() (*config.Config, error) {
 	time.Sleep(slowConfig)
 	return d.linkFake.Config()
 }
 
-func (d slowDev) Update(p *image.Paletted, f opendisplay.Frame, s *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error) {
+func (d *slowDev) Update(p *image.Paletted, f opendisplay.Frame, s *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error) {
 	for _, n := range d.sent {
 		time.Sleep(700 * time.Millisecond)
 		o.Progress(n, 100)
@@ -42,7 +42,7 @@ func (d slowDev) Update(p *image.Paletted, f opendisplay.Frame, s *imaging.Parti
 	return d.linkFake.Update(p, f, s, o)
 }
 
-func (d slowDev) Close() error {
+func (d *slowDev) Close() error {
 	time.Sleep(slowClose)
 	return d.linkFake.Close()
 }
@@ -56,7 +56,7 @@ func slowLink(t *testing.T, sent ...int) (*Link, *linkFake, string) {
 		time.Sleep(slowConnect)
 		l.linked = time.Now()
 		time.Sleep(slowLogin)
-		return slowDev{d, sent}
+		return &slowDev{d, sent}
 	}
 	l.open = func(context.Context, string) (device, ble.Found, error) { d.opens++; return up(), d.found, nil }
 	l.dial = func(ble.Found) (device, error) { d.dials++; return up(), nil }
@@ -64,7 +64,8 @@ func slowLink(t *testing.T, sent ...int) (*Link, *linkFake, string) {
 }
 
 // Send gives the time of each stage. The data ends at the last progress call, also when it goes backwards: a refused
-// partial goes full. With no progress call, all of the Update time is the panel. A retry adds its stages.
+// partial goes full. With no progress call, all of the Update time is the panel. A retry adds its stages. The close is
+// the last one before the return of Send: for a send with no retry, that of the send before it.
 func TestStages(t *testing.T) {
 	one := Stages{Connect: slowConnect, Login: slowLogin, Config: slowConfig, Data: 1400 * time.Millisecond, Panel: slowPanel,
 		Close: slowClose}
@@ -84,6 +85,10 @@ func TestStages(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				l, d, _ := slowLink(t, c.sent...)
 				defer l.Close()
+				if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+					t.Fatal(err)
+				}
+				hangUp(t, l)
 				d.updateErrs = c.errs
 				sent, err := l.Send(t.Context(), linkFrame(), linkPer)
 				if err != nil || sent.Stages != c.want {

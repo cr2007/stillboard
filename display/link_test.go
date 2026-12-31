@@ -196,12 +196,18 @@ func linkLockFree(t *testing.T, path string) {
 var linkPer = SendOptions{Mode: "per_update", FullAfter: 5}
 var linkHeld = SendOptions{Mode: "held", FullAfter: 5}
 
+// The link stays open after a good send, and the next Poll closes it.
 func TestPerUpdate(t *testing.T) {
 	l, d, lockPath := linkNew(t)
 	for i := range 2 {
 		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 			t.Fatal(err)
 		}
+		linkLocked(t, lockPath)
+		if d.opens != i+1 || d.count("close") != i {
+			t.Fatalf("send %d: %d opens, %d closes, want %d, %d", i+1, d.opens, d.count("close"), i+1, i)
+		}
+		hangUp(t, l)
 		linkLockFree(t, lockPath)
 		if d.opens != i+1 || d.count("close") != i+1 {
 			t.Fatalf("send %d: %d opens, %d closes, want %d", i+1, d.opens, d.count("close"), i+1)
@@ -249,13 +255,31 @@ func TestHeldToPerUpdate(t *testing.T) {
 	if _, err := l.Send(t.Context(), linkFrame(), linkHeld); err != nil {
 		t.Fatal(err)
 	}
+	if err := l.Poll(); err != nil || d.count("close") != 0 {
+		t.Fatalf("Poll of a held link = %v, %d closes", err, d.count("close"))
+	}
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
+	hangUp(t, l)
 	if d.opens != 1 || d.count("close") != 1 {
 		t.Fatalf("%d opens, %d closes, want 1, 1", d.opens, d.count("close"))
 	}
 	linkLockFree(t, lockPath)
+}
+
+// A held send takes over the open link of a per update send: Poll does not close it.
+func TestPerUpdateToHeld(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	for _, o := range []SendOptions{linkPer, linkHeld} {
+		if _, err := l.Send(t.Context(), linkFrame(), o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := l.Poll(); err != nil || d.opens != 1 || d.count("close") != 0 {
+		t.Fatalf("Poll = %v, %d opens, %d closes, want 1, 0", err, d.opens, d.count("close"))
+	}
+	linkLocked(t, lockPath)
 }
 
 func TestFullInvalidates(t *testing.T) {
@@ -283,6 +307,7 @@ func TestLostLink(t *testing.T) {
 		if sent.Bytes != 200 { // the fake adds 100 per Update: the lost try and the retry
 			t.Errorf("%v: %d bytes, want 200", lost, sent.Bytes)
 		}
+		hangUp(t, l)
 		if want := []string{"update", "close", "update", "msd", "close"}; d.opens != 2 || !slices.Equal(d.calls, want) {
 			t.Errorf("%v: %d opens, calls %v, want 2, %v", lost, d.opens, d.calls, want)
 		}
@@ -417,6 +442,7 @@ func TestChirp(t *testing.T) {
 	if err != nil || sent.ChirpErr != nil {
 		t.Fatalf("Send = %v, ChirpErr %v", err, sent.ChirpErr)
 	}
+	hangUp(t, l)
 	if want := []string{"update", "buzzer", "msd", "close"}; !slices.Equal(d.calls, want) || !slices.Equal(d.buzz, []byte{0}) {
 		t.Errorf("calls %v, buzzer instances %v, want %v, [0]", d.calls, d.buzz, want)
 	}
@@ -510,6 +536,7 @@ func TestPinnedKeylessKept(t *testing.T) {
 	if err := opendisplay.SaveKey(opendisplay.KeyPath(linkAddr), make([]byte, 16)); err != nil { // a dummy key
 		t.Fatal(err)
 	}
+	hangUp(t, l)
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatalf("the second send = %v", err)
 	}
@@ -533,6 +560,7 @@ func TestRebooted(t *testing.T) {
 func TestRebootedKept(t *testing.T) {
 	l, d, _ := linkNew(t)
 	for i := range 3 {
+		hangUp(t, l)
 		d.found.MSD = linkAdvert(0x01)
 		if i == 1 {
 			d.found.MSD = linkAdvert(0x03)
@@ -572,6 +600,7 @@ func TestBattery(t *testing.T) {
 		if sent.MV != c.mv || sent.Chemistry != c.ch || (c.mv > 0) == sent.Seen.Before(before) {
 			t.Errorf("send %d (%s): MV %d, Chemistry %d, Seen %v, want %d, %d", i+1, c.o.Mode, sent.MV, sent.Chemistry, sent.Seen, c.mv, c.ch)
 		}
+		_ = l.Poll() // closes the per update link, keeps the held one
 	}
 }
 
@@ -669,6 +698,7 @@ func TestBusyKeepsState(t *testing.T) {
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
+	hangUp(t, l)
 	release, err := devicelock.Try(lockPath)
 	if err != nil {
 		t.Fatal(err)

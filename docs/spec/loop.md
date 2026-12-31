@@ -129,7 +129,9 @@ and `internal/specdiff` compares `display.SilentAfter` with it.
 - The firmware clears the reboot flag at each connect, so the link keeps it until a good Update (`Link.connect`,
   `Link.Send`). The loop ignores the flag for 1 min after a try: an advert can be older than the try. An early
   connect, a chirp or a baseline read can take the flag in that time, so the loop also asks the link at each poll
-  (`Link.Rebooted`, `loop.poll`).
+  (`Link.Rebooted`, `loop.poll`). Known limit: the link reads the flag from its last scan report. It misses a restart
+  between that report and the end of the connect. When the change then goes back, the start screen stays until the
+  next frame.
 - The baseline comes from the first ReadMSD, fed twice. Each advert before it does nothing (`Tracker.Feed`).
   When the read over the link of a send fails before there is a baseline, `Link.Poll` connects and reads again: at
   once, then each minute, 3 times for a send.

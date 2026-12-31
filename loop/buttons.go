@@ -122,7 +122,7 @@ func (l *loop) advertBattery(r buttons.Report) {
 	}
 }
 
-// poll reads the buttons over a held link, or keeps the scan on. It logs each new error once. A display that went silent
+// poll reads the buttons over an open link, or keeps the scan on. It logs each new error once. A display that went silent
 // must not look connected: its status is "not_found" until it is there again. It reports whether a pass must run: a
 // sleeping panel woke while a frame waits, or a connect with no frame found that the display restarted.
 func (l *loop) poll() (pass bool) {

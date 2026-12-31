@@ -332,6 +332,9 @@ func TestRebootSeenByConnect(t *testing.T) {
 		if !r.sends()[1].o.Full {
 			t.Fatalf("send %+v, want Full", r.sends()[1])
 		}
+		if n := strings.Count(r.log.String(), "the display restarted"); n != 1 {
+			t.Fatalf("%d log lines, want 1\nlog:\n%s", n, r.log)
+		}
 	})
 }
 

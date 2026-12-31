@@ -62,6 +62,8 @@ type Link struct {
 	scan          func(ctx context.Context, fn func(ble.Found)) error                 // ble.Scan
 
 	dev      device
+	linked   time.Time     // when open or dial got the link, before the login
+	closing  time.Duration // how long the last close took, until a Send reports it
 	unlock   func()
 	addr     string // the address of the last good connect, in memory only
 	name     string // the device name of the last good connect, in memory only, for scrub
@@ -99,21 +101,27 @@ func NewLink(dir, lockPath string) *Link {
 	if l.sleep > 0 {
 		l.hear() // the silent limit runs from the start: a sleeping panel that never wakes must show
 	}
-	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
-		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
+	l.open = func(ctx context.Context, target string) (device, ble.Found, error) { // ble.Open, with the time of the link
+		f, err := ble.FindTarget(ctx, target) // target "": the only OpenDisplay device in range
 		if err != nil {
-			return nil, f, refused(err) // not a nil *Device in a non-nil interface
+			return nil, f, err
 		}
-		return d, f, nil
+		d, err := l.login(ctx, f, target)
+		return d, f, err
 	}
-	l.dial = func(f ble.Found) (device, error) { // what ble.Open does after its scan
-		d, err := ble.OpenFound(f, "")
-		if err != nil {
-			return nil, refused(err)
-		}
-		return d, nil
+	l.dial = func(f ble.Found) (device, error) { // ble.OpenFound, with the time of the link
+		return l.login(context.Background(), f, f.Address)
 	}
 	return l
+}
+
+// login connects to f, which the scan for target found, and opens it with its key file. It sets l.linked.
+func (l *Link) login(ctx context.Context, f ble.Found, target string) (device, error) {
+	o, err := ble.OpenWith(ctx, f, ble.OpenOptions{Target: target, Connected: func(*ble.Conn) { l.linked = time.Now() }})
+	if err != nil {
+		return nil, refused(err) // not a nil *Device in a non-nil interface
+	}
+	return o.Device, nil
 }
 
 // errUnclaimed tells the person what to do when the display has a key file but answers as unclaimed: the frame
@@ -422,6 +430,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 		if err != nil || !held {
 			_ = l.release()
 		}
+		sent.Stages.Close, l.closing = l.closing, 0
 		_ = l.listen()
 		if err != ErrSize {
 			err = l.scrub(err)
@@ -444,7 +453,12 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 			of.Compressed = imaging.Compress(f.Data)
 		}
 		dev, before := l.dev, l.dev.BytesSent()
+		begin := time.Now()
+		out := begin // the last time that data went out; a refused partial that goes full starts the count again
+		uo.Progress = func(int, int) { out = time.Now() }
 		sent.Refresh, err = dev.Update(f.Idx, of, &l.state, uo)
+		sent.Stages.Data += out.Sub(begin)
+		sent.Stages.Panel += time.Since(out)
 		sent.Bytes += int(dev.BytesSent() - before) // a retry adds its own bytes
 		lost := errors.Is(err, opendisplay.ErrDisconnected) || errors.Is(err, opendisplay.ErrSessionLost)
 		if try > 0 || !lost {
@@ -464,7 +478,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	return sent, nil
 }
 
-// connect takes the device lock, opens the display and reads its config. It fills the battery fields of sent.
+// connect takes the device lock, opens the display and reads its config. It fills the battery and stages of sent.
 // It connects from the last scan report when that is less than 1 min old, else with ble.Open. A panel that is not
 // [Link.Awake] gives [ErrAsleep] before the scan stops.
 func (l *Link) connect(ctx context.Context, sent *Sent) error {
@@ -472,6 +486,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		return ErrAsleep
 	}
 	// Step 1: stop the scan and take the device lock.
+	begin := time.Now()
 	if err := l.stopScan(); err != nil {
 		return err
 	}
@@ -484,10 +499,15 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	var dev device
 	pin := l.Address() // after the first connect of the run, only that display
 	found := l.found
+	l.linked = time.Time{}
 	if found.Address != "" && time.Since(l.foundAt) < foundFor {
 		dev, err = l.dial(found)
 	} else {
 		dev, found, err = l.open(ctx, pin)
+	}
+	if !l.linked.IsZero() {
+		sent.Stages.Connect += l.linked.Sub(begin)
+		sent.Stages.Login += time.Since(l.linked)
 	}
 	otherDisplay := pin != "" && found.Address != "" && !strings.EqualFold(found.Address, pin) // ble.Open also matches a name
 	// ble.Open applies the key rule for an empty target, but its text has the address; l.dial does not apply it
@@ -516,7 +536,9 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		sent.MV, sent.Seen = a.BatteryMV, time.Now()
 	}
 	// Step 4: read the device config and set the upload options from it. Config also sets the session timeout.
+	begin = time.Now()
 	cfg, err := dev.Config()
+	sent.Stages.Config += time.Since(begin)
 	if err != nil {
 		return Scrub(err, found.Address, found.Name) // l.scrub does not know this display
 	}
@@ -582,8 +604,9 @@ func (l *Link) Close() error {
 func (l *Link) release() error {
 	var err error
 	if l.dev != nil {
+		begin := time.Now()
 		err = l.scrub(l.dev.Close())
-		l.dev = nil
+		l.dev, l.closing = nil, time.Since(begin)
 	}
 	if l.unlock != nil {
 		l.unlock()

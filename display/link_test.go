@@ -30,6 +30,7 @@ type linkFake struct {
 	cfgErr     error
 	updateErrs []error // returned by Update in order; nil means success
 	buzzErr    error
+	volErr     error // SetBuzzerVolume writes, then gives it: the answer is lost
 	closeErr   error
 
 	opens   int
@@ -89,7 +90,7 @@ func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
 	}
 	d.calls = append(d.calls, "write", "reboot")
 	d.written = b
-	return nil
+	return d.volErr
 }
 
 func (d *linkFake) Update(p *image.Paletted, _ opendisplay.Frame, s *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error) {
@@ -757,6 +758,33 @@ func TestSetVolume(t *testing.T) {
 	}
 	linkLockFree(t, lockPath)
 	// the restart clears the panel memory: the next frame is full
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if want := []bool{false, false}; !slices.Equal(d.sawLast, want) {
+		t.Errorf("Update saw a last frame: %v, want %v", d.sawLast, want)
+	}
+}
+
+// The display can restart although the answer is lost: the panel memory is then empty, so the next frame is full.
+func TestSetVolumeLostAnswer(t *testing.T) {
+	l, d, lockPath := linkNew(t)
+	b, err := config.Serialize(&config.Config{
+		System: &config.SystemConfig{}, Manufacturer: &config.ManufacturerData{}, Power: &config.PowerOption{},
+		Displays: []config.DisplayConfig{{PixelWidth: 800, PixelHeight: 480, TransmissionModes: 0x11, PartialUpdateSupport: 1}},
+		Buzzers:  []config.PassiveBuzzer{{DutyPercent: 50}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.cfg, d.volErr = b, errors.New("no answer")
+	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetVolume(t.Context(), 10); err == nil {
+		t.Error("a lost answer gives no error")
+	}
+	linkLockFree(t, lockPath)
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}

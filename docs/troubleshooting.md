@@ -63,7 +63,7 @@ The GitHub views need `gh` on your computer, logged in with `gh auth login`.
 
 An invalid file is not used: stillboard keeps the last good settings and logs the error. An unknown field, or a field
 on the wrong view, is an error. In a file of a higher version, from a newer stillboard, this build ignores the
-fields it does not know, and the app does not save the file.
+fields it does not know, uses the default for a value that it refuses, and does not save the file.
 See [Settings](config.md) for each field and its limits.
 
 ## The display keeps an old frame after a quit or a crash

@@ -70,7 +70,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Display restarts (reboot flag) | loop.buttons, Link.connect | TestRebootAdvertSendsBoard, TestRebooted, TestRebootedKept | Loop Restart, TakeReboot | both |
 | Chirp fails | Link.Send, loop.send | TestFailedChirpGoesAgain, TestAnswerAfterFailedChirp, TestChirpNoDisplay | none | test |
 | Volume write, or a display with no buzzer | Link.SetVolume, loop.command | TestSetVolume, TestSetVolumeNoBuzzer, TestHookChirpVolume | none | test |
-| Volume config write or restart fails | Link.SetVolume | none | none | gap |
+| Volume config write or restart fails | Link.SetVolume | TestSetVolumeLostAnswer (display side; the loop sends the next frame only when the board changes) | none | test |
 | Upload hangs at a quit (the library ignores ctx) | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Upload or connect hangs while the app runs | loop.send, Link.Send | none | none | gap |
 | Address or name leaks in an error | display.Scrub | TestScrub, TestScrubForms, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
@@ -98,7 +98,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Full or partial refresh rule | Policy.Full, display.Changed | TestFull, TestChanged, TestFullInvalidates | none | test |
 | Battery reading stale or in a voltage sag | Battery.Take, loop.advertBattery | TestTake, TestAdvertBattery, TestSendWithNoBatteryReading, TestChemistryNeedsAdvert | none | test |
 | Command runs after a quit | loop.command | TestHookNoCommandAfterQuit | none | test |
-| Panic on the loop goroutine or a view runner | loop.Run, views run.loop | TestCrashSendsOnceWithCrashTime (watchdog side) | Loop Crash, Ends | both |
+| Panic on the loop goroutine or a view runner | loop.Run, views run.loop | TestCrashSendsOnceWithCrashTime (watchdog side), FuzzAnswer (contributions view) | Loop Crash, Ends | both |
 | Send or stop frame to an asleep panel | Link.connect | TestSleepGate, TestSendStopAsleep | Loop NoSendAsleep | both |
 | Asleep panel costs a try or ends a round | loop.send | TestSleepCountsNoTry, TestSpecWalks | Loop NoTryAsleep, RetryBound; Lean no_try_asleep, retry_bound | both |
 | Frame waits for ever on a sleeping panel | loop.Run | TestSleepFrameWaits, TestSpecWalks | Loop Converge (WakePass) | both |
@@ -189,6 +189,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
 | Bad JSON, unknown field, bad value, trailing data | config.Parse | TestParseInvalid, TestRangeEdges, FuzzConfigParse, TestParseViewsInvalid | none | test |
+| Config file of a newer stillboard, with unknown, changed or refused fields | config.Parse, knownViews | TestNewerVersion, TestNewerFileLosesOnlyTheChangedField, TestNewerConfigReadOnly | none | test |
+| New or renamed field with no higher version | config.Version | TestNewFieldRaisesVersion | none | test |
 | Bad hand edit while the app runs | File.Get | TestFileGetBadKeepsGood, TestConfigInvalid, TestFileProp | none | test |
 | File missing once (editor rename) or deleted, also after Stale | File.Get, File.Stale | TestFileGet, TestFileProp | none | test |
 | File unreadable or stat error | File.Get | TestFileGetReadErrorRetried, TestFileGetStatErrorOnce | none | test |
@@ -296,8 +298,6 @@ Each line gives a check that fits a `gap` or `model` row.
 ### BLE, loop and buttons
 
 - display.json save error: a Go test with a folder that refuses writes. The code ignores this error on purpose.
-- Volume write or restart fails: a Go test with a fake `SetBuzzerVolume` that returns an error.
-  No test has a failed write.
 - Hang while the app runs: a TLA+ action in `Loop` for a send that never ends. The one loop goroutine stops.
 - Wall clock step in the loop: a Go test with `synctest` and a stepped clock. Only the view runners have this test.
 - Old baseline after an input change: a Go test that changes `Tracker.Inputs` between reports.
@@ -334,7 +334,3 @@ Each line gives a check that fits a `gap` or `model` row.
 - Power loss or suspend: no automatic check fits. The panel keeps its image with no power.
 - Early quit or session end: a `TestRunCases` case. The stop frame path differs at session end.
 - Tray fails: a `TestRunCases` case with a fake tray error. The window must still open.
-
-## Count
-
-197 rows. 173 rows have a check: 39 both, 130 test, 4 model. 24 rows are gaps.

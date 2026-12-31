@@ -4,6 +4,7 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -119,16 +120,21 @@ func withDefaults(v View) View {
 // ticker is a symbol in the form of the source: "AAPL", "RELIANCE.BSE", "BRK-B".
 var ticker = regexp.MustCompile(`^[A-Z0-9][A-Z0-9.-]{0,19}$`)
 
-// knownViews gives vs with no view that this program does not know, for a file of a newer [Version]. A mashup that
-// shows such a view gets its default quadrants.
+// knownViews gives the views of vs that this program knows, each one once, for a file of a newer [Version]. A view with
+// a setting that this program refuses keeps its place and its switch, and gets its default settings.
 func knownViews(vs []View) []View {
-	vs = slices.DeleteFunc(vs, func(v View) bool { return !slices.Contains(ViewNames, v.Name) })
-	for i := range vs {
-		if checkShow(vs[i].Show) != nil {
-			vs[i].Show = nil
+	var out []View
+	for _, v := range vs {
+		again := slices.ContainsFunc(out, func(o View) bool { return o.Name == v.Name })
+		if again || !slices.Contains(ViewNames, v.Name) {
+			continue
 		}
+		if _, err := checkViews([]View{v}); err != nil {
+			v = View{Name: v.Name, On: v.On}
+		}
+		out = append(out, v)
 	}
-	return vs
+	return out
 }
 
 // checkViews gives vs with the defaults filled and the missing views added at the end, off. When no view is on,
@@ -231,47 +237,62 @@ func Path() (string, error) {
 	return filepath.Join(d, "stillboard", "config.json"), nil
 }
 
-// Parse decodes b over [Default]. Unknown fields and bad values are errors. A file of a newer [Version] keeps its
-// known fields: its unknown fields and views are dropped.
+// Parse decodes b over [Default]. Unknown fields and bad values are errors. In a file of a newer [Version], this
+// program ignores what it does not know, and a field with a form or a value that it refuses gets its default.
 func Parse(b []byte) (Config, error) {
 	// Step 1: decode one JSON value over the defaults.
-	c := Default()
+	c, def := Default(), Default()
 	c.Views = nil // json decodes into the old elements of a slice: the defaults of one view would stay on another
 	dec := json.NewDecoder(bytes.NewReader(b))
 	var head struct {
 		Version int `json:"version"`
 	}
-	if json.Unmarshal(b, &head) != nil || head.Version <= Version { // a bad file fails in the decode below
+	newer := json.Unmarshal(b, &head) == nil && head.Version > Version // a bad file fails in the decode below
+	if !newer {
 		dec.DisallowUnknownFields()
 	}
-	if err := dec.Decode(&c); err != nil {
+	var form *json.UnmarshalTypeError // json skips such a field and decodes the others
+	if err := dec.Decode(&c); err != nil && !(newer && errors.As(err, &form)) {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		return Config{}, fmt.Errorf("config: data after the JSON value")
 	}
 	// Step 2: check the value ranges.
-	switch {
-	case c.Display.Mode != "per_update" && c.Display.Mode != "held":
-		return Config{}, fmt.Errorf("config: display.mode must be per_update or held, got %q", c.Display.Mode)
-	case c.Display.RefreshGapS < 0 || c.Display.RefreshGapS > 3600:
-		return Config{}, fmt.Errorf("config: display.refresh_gap_s must be 0 to 3600")
-	case c.Display.FullAfter < 0 || c.Display.FullAfter > 100:
-		return Config{}, fmt.Errorf("config: display.full_after must be 0 to 100")
-	case c.Display.TickMin < 5 || c.Display.TickMin > 60:
-		return Config{}, fmt.Errorf("config: display.tick_min must be 5 to 60")
-	case c.Alerts.GapMin != 1 && c.Alerts.GapMin != 5 && c.Alerts.GapMin != 10:
-		return Config{}, fmt.Errorf("config: alerts.gap_min must be 1, 5 or 10")
-	case c.Display.FullShare < 0 || c.Display.FullShare > 1:
-		return Config{}, fmt.Errorf("config: display.full_share must be 0 to 1")
-	case c.App.Theme != "light" && c.App.Theme != "dark" && c.App.Theme != "system":
-		return Config{}, fmt.Errorf("config: app.theme must be light, dark or system, got %q", c.App.Theme)
-	case c.Alerts.Volume < 1 || c.Alerts.Volume > 50:
-		return Config{}, fmt.Errorf("config: alerts.volume must be 1 to 50")
+	d, a := &c.Display, &c.Alerts
+	for _, r := range []struct {
+		bad   bool
+		rule  string
+		reset func()
+	}{
+		{d.Mode != "per_update" && d.Mode != "held", fmt.Sprintf("display.mode must be per_update or held, got %q", d.Mode),
+			func() { d.Mode = def.Display.Mode }},
+		{d.RefreshGapS < 0 || d.RefreshGapS > 3600, "display.refresh_gap_s must be 0 to 3600",
+			func() { d.RefreshGapS = def.Display.RefreshGapS }},
+		{d.FullAfter < 0 || d.FullAfter > 100, "display.full_after must be 0 to 100",
+			func() { d.FullAfter = def.Display.FullAfter }},
+		{d.TickMin < 5 || d.TickMin > 60, "display.tick_min must be 5 to 60",
+			func() { d.TickMin = def.Display.TickMin }},
+		{a.GapMin != 1 && a.GapMin != 5 && a.GapMin != 10, "alerts.gap_min must be 1, 5 or 10",
+			func() { a.GapMin = def.Alerts.GapMin }},
+		{d.FullShare < 0 || d.FullShare > 1, "display.full_share must be 0 to 1",
+			func() { d.FullShare = def.Display.FullShare }},
+		{c.App.Theme != "light" && c.App.Theme != "dark" && c.App.Theme != "system",
+			fmt.Sprintf("app.theme must be light, dark or system, got %q", c.App.Theme),
+			func() { c.App.Theme = def.App.Theme }},
+		{a.Volume < 1 || a.Volume > 50, "alerts.volume must be 1 to 50",
+			func() { a.Volume = def.Alerts.Volume }},
+	} {
+		if r.bad && !newer {
+			return Config{}, errors.New("config: " + r.rule)
+		}
+		if r.bad {
+			r.reset()
+		}
 	}
 	// Step 3: check the views and fill their defaults.
 	c.Version = max(c.Version, Version) // 0 is a missing version
-	if c.Newer() {
+	if newer {
 		c.Views = knownViews(c.Views)
 	}
 	vs, err := checkViews(c.Views)

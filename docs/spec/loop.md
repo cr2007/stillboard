@@ -85,6 +85,45 @@ Liveness needs that the panel wakes again, and that the 1 s poll and the scan mi
 has strong fairness on WakePass and TakeReboot. The loop model has no silent limit: `spec/lean/Sleep.lean` proves it,
 and `internal/specdiff` compares `display.SilentAfter` with it.
 
+## The early connect
+
+The design of the early connect: `Link.Warm` opens the link up to 10 s before a frame is due, and `Link.Poll` closes a
+link that nobody uses. `Link.tla` models one link with it, and `spec/lean/Link.lean` proves its times. The code places
+marked with (design) are not in this tree yet. R1 to R9 are the rules of the design.
+
+| Event | Code | TLA+ |
+|---|---|---|
+| a pass sends: over the open link at once, else after a connect | `loop.pass`, `loop.send`, `Link.connect` | `Link` Pass, ConnGood, ConnFail |
+| the picture is there: Send returns, the pause starts, and the link stays open for `linger` (0 s) | `Link.Send`, `loop.send` (design) | `Link` Picture |
+| the link drops: a send gets one new link, the poll closes it | `Link.Send`, `Link.Poll` | `Link` Lose, DataLost, Poll |
+| the 1 s poll reads the buttons, then closes a link after its `until`; Close returns when BlueZ ended the link | `Link.Poll`, `Link.release` (design) | `Link` Poll, RadioDown, CloseEnd |
+| after the poll, an early connect for the earliest of `sendAt` and `NextHold` | `loop.warm`, `Link.Warm` (design) | `Link` Warm, WarmGood, WarmFail |
+| another program takes the device lock | `display.TryLock` | `Link` TakeLock, GiveLock |
+
+| Rule | Model |
+|---|---|
+| R1: the panel shows the newest board in the end. | `Link` Converge |
+| R2: the pause runs from the picture to the next data. Only an urgent frame does not wait. | `Link` PauseKept |
+| R3: an open link with no send ends after the longer of `linger` and `warmFor`, at the next poll. | `Link` NoIdleLink |
+| R4: a frame is not later than with no early connect and the same connect time, but in the three cases below. | `Link` NeverLater, LateBound; Lean never_later, gain |
+| R5: a send paints the board that is there when it starts. With an open link that is the start of the data. | `Link` Fresh |
+| R6: each press acts once. | `Link` PressOnce, PressActs |
+| R7: no connect while a link is open or closes, no close in a send, and the device lock is held only for a link. | `Link` OneLink, NoCutSend, LockKept |
+| R8: a sleeping panel gets no early connect, and its link closes at the first poll after the picture. | `Link` NoWarmAsleep |
+| R9: a failed early connect costs no try, and the frame still goes. | `Link` WarmNoTry, Converge |
+
+A frame can be later than with no early connect in three cases:
+
+- The early connect fails after the frame is due, or while an urgent change waits (`Link_late.cfg`, `Link_urgent.cfg`).
+  The frame is later by the rest of the failed connect. The library stops one link attempt after 20 s: then a frame with
+  the whole lead comes 10 s later, and an urgent change at most 20 s (Lean failed_late, failed_due, failed_20).
+- The early link drops before the send. The frame is later by at most that connect and the time to see the loss.
+- A link that nobody used closes as a frame gets due (`Link_close.cfg`, `Link_linger.cfg`): at most one close, 2.1 s.
+
+`Link_noop.cfg` shows a lost gain: with one call of Warm for each due time, a call that finds an older link open does
+nothing, that link closes, and the frame gets no early link. `Link_ask.cfg` has the corrected rule: call Warm with no
+link open, until it fails for that due time.
+
 ## Invariants
 
 | Rule | Code | TLA+ |

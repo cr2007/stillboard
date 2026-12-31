@@ -12,7 +12,7 @@ A model is a TLA+ property in `spec/tla` or a Lean theorem in `spec/lean`.
 
 ## Names
 
-- `Loop`, `Buttons` and `Settings` names are TLA+ properties or actions. CI runs the models with `scripts/tlc.sh`.
+- `Loop`, `Link`, `Buttons` and `Settings` names are TLA+ properties or actions. CI runs the models with `scripts/tlc.sh`.
 - `Lean` names are theorems. They prove a hand copy of the rule, not the code. CI runs them with `scripts/lean.sh`.
 - `e2e` names are short forms of the tests in `frontend/e2e/app.test.ts`. A step is a `// Step N:` comment.
 
@@ -85,6 +85,18 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Upload hangs at a quit (the library ignores ctx) | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Upload or connect hangs while the app runs | loop.send, Link.Send | none | none | gap |
 | Address or name leaks in an error | display.Scrub | TestScrub, TestScrubForms, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
+| Early connect fails or its link drops, and the frame is late | Link.Warm, loop.warm (design) | none | Link NeverLater, LateBound (Link_late and Link_urgent show the cases); Lean failed_late, failed_due | model |
+| A link that nobody used closes as a frame gets due | Link.Poll (design) | none | Link NeverLater (Link_close and Link_linger show the cases) | model |
+| Early connect costs a try or stops the frame | loop.warm (design) | none | Link WarmNoTry, Converge | model |
+| Early connect does nothing because an older link is open | loop.warm (design) | none | Link_noop Primed (shows the fault), Link_ask Primed | model |
+| Early link closes before its frame | Link.Warm (design) | none | Link NeverLater; Lean until_covers | model |
+| Early connect to a sleeping panel, or a longer link | Link.Warm, Link.Send (design) | none | Link NoWarmAsleep | model |
+| Link stays open with no send | Link.Poll (design) | none | Link NoIdleLink; Lean idle_lead | model |
+| Connect while the old link closes, or a close in a send | Link.release, Link.Poll (design) | none | Link OneLink, NoCutSend | model |
+| Device lock stays held after a failed early connect | Link.Warm (design) | none | Link LockKept | model |
+| Press while a link opens, is open or closes | Link.Poll, Link.listen | none | Link PressOnce, PressActs | model |
+| Old board goes over an early link | loop.pass | none | Link Fresh (Link_fresh: a send with no open link misses a change in its connect) | model |
+| Pause counted from the start of a send | loop.send (design) | none | Link PauseKept | model |
 
 ## Send loop and timing
 

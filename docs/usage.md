@@ -32,6 +32,13 @@ key file is refused. With no key file, stillboard cannot tell your display from 
 
 The board redraws only when something changes.
 
+## The tray icon
+
+- The tall pane is solid: an agent needs you. This comes before all other states.
+- A slash goes through the panes: stillboard cannot reach the display.
+- A block is in the tall pane: an agent works.
+- All panes are empty: no agent needs you, and no agent works.
+
 ## Views
 
 The display shows one view at a time. A view switch is a full refresh.

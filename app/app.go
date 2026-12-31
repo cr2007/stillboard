@@ -144,7 +144,7 @@ func Run(stderr io.Writer) int {
 			refuse(msg)
 			return
 		}
-		// Step 4.2: take the instance lock and start the loop.
+		// Step 4.2: take the instance lock and start the crash watchdog and the config watch.
 		var err error
 		release, err = tryLock(path, logger) // here, not before Run: mygo generate runs main up to Run
 		if errors.Is(err, lock.ErrBusy) {
@@ -167,6 +167,9 @@ func Run(stderr io.Writer) int {
 				logger.Printf("notification: %v", err)
 			}
 		}}
+		// Step 4.3: open the window and add the tray icon, then start the loop: update reads s.tray.
+		win = openWindow(logger, func() bool { return running })
+		s.tray = addTray(s, show, logger)
 		hook := &loop.Hook{Status: s.update, Commands: s.cmds}
 		go func() {
 			focus := func(ctx context.Context, a agents.Agent) error { return agents.Focus(ctx, sock, a) }
@@ -187,10 +190,6 @@ func Run(stderr io.Writer) int {
 				}
 			})
 		}()
-
-		// Step 4.3: open the window and add the tray icon.
-		win = openWindow(logger, func() bool { return running })
-		addTray(s, show, logger)
 	})
 	// Step 5: make the folders private, run the app until it quits, then stop the config watch and the watchdog.
 	if logs, err := mygo.App.Path(mygo.PathLogs); err == nil {

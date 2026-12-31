@@ -281,6 +281,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Navigation or window.open off the origin | app.sameOrigin | TestSameOrigin, FuzzSameOrigin, TestRunCases navigate | none | test |
 | CSP violation | index.html | e2e start step 1 | none | test |
 | Tray fails (desktop with no tray) | mygo.NewTray | none | none | gap |
+| Tray shows an old state, or flickers at each try | app.trayState | TestTrayState, TestHookCountsWithNoDisplay, TestHookCountsWhileTuiosDown, TestRunCases trayneeds | none | test |
 | Folder and crash log modes | app.private | TestPrivate, TestPrivateProp, TestRunFolders | none | test |
 | XDG_RUNTIME_DIR not set | app.runtimeDir | TestRuntimeDir | none | test |
 | AppImage child path | watchdog.childPath | TestChildPath | none | test |
@@ -289,6 +290,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Packaged binary differs or does not start | release.yml, scripts/verify | release verify jobs; TestRenderFixtureGolden | none | test |
 | Packaged binary cannot send to real hardware | scripts/hil-check.sh | release.yml hardware job (tag push only) | none | test |
 | Bindings mygo.ts out of date | ci.yml | CI bindings check | none | test |
+| Icon files older than their generator | icons/gen_app.go | TestFilesFresh | none | test |
 | render: bad flags or bad agents file | render (cmd/stillboard) | TestRenderArgs, TestRenderBadFixture, TestRenderNoTuios | none | test |
 
 ## Gaps

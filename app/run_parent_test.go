@@ -291,7 +291,10 @@ func TestRunCases(t *testing.T) {
 		{"tray", []string{`tray ["stillboard" "" "Show window"`, "enabled false"}}, // the menu names the app (28f8aa3)
 		// the Go side of the window keeps to its page
 		{"navigate", []string{"own page agrees: true", "other site agrees: false", "new window opens: false"}},
-		{"loopdead", []string{"status link failed"}}, // an error that ends the loop shows
+		// an agent that starts to need the person changes the tray
+		{"trayneeds", []string{`tray working: picture true tip "stillboard: AI agents work" menu "stillboard: AI agents work"`,
+			`tray needs: picture true tip "stillboard: an AI agent needs you" menu "stillboard: an AI agent needs you"`}},
+		{"loopdead", []string{"status link failed", `tray tip "stillboard: no display"`}}, // an error that ends the loop shows
 		// MyGo ends the process when the event loop goes on after a quit: the watchdog must have its ok by then
 		{"stuckloop", []string{`WATCHDOG pipe ended with "ok"`}},
 		// a save of the theme does not hold the service mutex while the main thread changes the theme

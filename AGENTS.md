@@ -112,9 +112,10 @@
 - A new push to `main` cancels the older CI run. Check the newest commit with its full SHA: `gh run list -w CI -c "$(git rev-parse HEAD)" -L 1`. A short SHA finds nothing.
 
 ## Icons
-- Centre an icon on whole pixels: even widths on an even size. `icons.TestMarksCentred` keeps each mark within half a pixel; a change to an icon shape must pass it, then update the goldens.
+- Centre a board icon on whole pixels: even widths on an even size. `icons.TestMarksCentred` keeps each mark within half a pixel; a change to an icon shape must pass it, then update the goldens.
 - MyGo makes the Windows `.ico` (16 to 256 px) itself from `resources/icon.png` (1024 px) with a box average. The master must read well after that shrink.
 - That box average takes whole-pixel blocks. An edge on a multiple of 64 px stays whole at 16, 32, 48 and 64 px. At 24 px (blocks of 42 or 43 px) only multiples of 128 do. Check with the mygo-icon-shrink-check skill.
 - Hand-fitted small sizes ship only through `macos.icon` (an `.icns`) and by adding PNGs to the Linux packages. The `.deb` gets only 256 and 512 px from MyGo.
-- `Tray.SetIcon(png, template)` changes the tray icon at run time, so the tray can show the state.
+- The tray shows the state by shape: `trayState` in `app/tray.go` has the order, `app/tray/*.png` the pictures.
+- `icons/app.go` draws the app icon and the tray pictures. After a change run `go run icons/gen_app.go`; `TestFilesFresh` compares the files.
 - The icon concept lab is outside the repo: `~/.local/share/stillboard-design/icon-lab`.

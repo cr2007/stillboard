@@ -49,26 +49,28 @@ func linkLocked(t *testing.T, path string) {
 	}
 }
 
-// Warm connects one time. The next Send uses that link, and gives the battery reading and the stages of its connect.
+// Warm connects one time. The next Send uses that link and gives the stages of its connect. It reads the battery again:
+// the reading of Warm can be from less than 2 min after the last upload, and then the loop refuses it.
 func TestWarm(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l, d, lockPath := warmable(t)
 		defer l.Close()
-		begin := time.Now()
 		for range 2 {
 			if err := l.Warm(t.Context(), soon()); err != nil {
 				t.Fatal(err)
 			}
 		}
 		linkLocked(t, lockPath)
-		seen := begin.Add(slowConnect + slowLogin)
 		time.Sleep(3 * time.Second)
+		d.msd = linkAdvert(0x01)
+		d.msd[12]-- // 10 mV less than at the connect
+		seen := time.Now()
 		sent, err := l.Send(t.Context(), linkFrame(), linkPer)
 		if err != nil || d.dials != 1 || d.opens != 0 {
 			t.Fatalf("Send = %v, %d dials, %d opens, want one dial of Warm", err, d.dials, d.opens)
 		}
-		if sent.MV != 3730 || sent.Chemistry != 5 || !sent.Seen.Equal(seen) {
-			t.Errorf("MV %d, Chemistry %d, Seen %v, want the reading of Warm at %v", sent.MV, sent.Chemistry, sent.Seen, seen)
+		if sent.MV != 3720 || sent.Chemistry != 5 || !sent.Seen.Equal(seen) {
+			t.Errorf("MV %d, Chemistry %d, Seen %v, want 3720 mV at the start of Send, %v", sent.MV, sent.Chemistry, sent.Seen, seen)
 		}
 		want := Stages{slowConnect, slowLogin, slowConfig, 1400 * time.Millisecond, slowPanel, slowClose}
 		if sent.Stages != want {
@@ -181,10 +183,11 @@ func TestWarmLinkDrops(t *testing.T) {
 					t.Fatalf("Poll = %v, want an error and a close", err)
 				}
 			} else {
-				d.updateErrs = []error{opendisplay.ErrDisconnected}
+				d.msdErr, d.updateErrs = opendisplay.ErrDisconnected, []error{opendisplay.ErrDisconnected}
 			}
-			if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil || d.dials != 2 {
-				t.Fatalf("%s: Send = %v, %d dials, want 2", in, err, d.dials)
+			sent, err := l.Send(t.Context(), linkFrame(), linkPer)
+			if err != nil || d.dials != 2 || sent.MV != 3730 {
+				t.Fatalf("%s: Send = %v, %d dials, want 2, MV %d", in, err, d.dials, sent.MV)
 			}
 		})
 	}

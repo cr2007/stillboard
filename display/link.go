@@ -496,7 +496,13 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 			err = l.scrub(err)
 		}
 	}()
-	// Step 2: send the frame. A lost link gets one retry on a new link.
+	// Step 2: read the battery again over a link of Warm: its reading can be too soon after the last upload.
+	if sent.MV > 0 {
+		if msd, err := l.dev.ReadMSD(); err == nil {
+			sent.battery(msd)
+		}
+	}
+	// Step 3: send the frame. A lost link gets one retry on a new link.
 	if o.Full {
 		l.state.Invalidate()
 	}
@@ -530,12 +536,19 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	if err != nil {
 		return sent, err
 	}
-	// Step 3: play the chirp. Its error does not fail the send.
+	// Step 4: play the chirp. Its error does not fail the send.
 	l.rebooted = false
 	if o.Chirp {
 		sent.ChirpErr = l.scrub(l.buzz())
 	}
 	return sent, nil
+}
+
+// battery takes the battery reading of the advert data msd, seen now.
+func (s *Sent) battery(msd []byte) {
+	if a, err := advert.Parse(msd); err == nil {
+		s.MV, s.Seen = a.BatteryMV, time.Now()
+	}
 }
 
 // connect takes the device lock, opens the display and reads its config. It fills the battery and stages of sent.
@@ -592,9 +605,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	// Step 3: read the advert of the connect for the reboot flag and the battery.
 	l.dev = dev
 	l.rebooted = l.rebooted || found.Rebooted() // the connect clears the flag of the display: keep it until a good Update
-	if a, err := advert.Parse(found.MSD); err == nil {
-		sent.MV, sent.Seen = a.BatteryMV, time.Now()
-	}
+	sent.battery(found.MSD)
 	// Step 4: read the device config and set the upload options from it. Config also sets the session timeout.
 	begin = time.Now()
 	cfg, err := dev.Config()

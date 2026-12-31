@@ -119,8 +119,8 @@ type SendOptions struct {
 // Sent is the result of Link.Send.
 type Sent struct {
 	Refresh   opendisplay.UpdateResult
-	MV        int       // battery from the advert of a new connect; 0 when Send made no new connect
-	Seen      time.Time // when that advert was seen
+	MV        int       // battery of a link that opened for this send, also by Warm; 0 over an older link
+	Seen      time.Time // when that reading was seen
 	Chemistry int       // power.capacity_estimator of that connect, for Battery.Text; 0 with MV 0
 	ChirpErr  error     // a failed chirp does not fail the send
 	Bytes     int       // bytes written to the link for the frame, after encryption

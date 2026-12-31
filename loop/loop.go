@@ -172,7 +172,9 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			trig, shown = true, false
 		case <-poll.C:
 			l.warm(ctx, time.Now()) // first: the poll closes a link that no frame needs
-			if !l.poll() {
+			pass := l.poll()
+			poll.Reset(time.Second) // no second read at once after a long call: a real press would look like a bounce
+			if !pass {
 				goto wait
 			}
 			trig, shown = false, false

@@ -219,6 +219,39 @@ func TestWarmBeforePoll(t *testing.T) {
 	})
 }
 
+// pollTimes records the time of each Poll.
+type pollTimes struct {
+	*fakeDisplay
+	at []time.Duration
+}
+
+func (d *pollTimes) Poll() error { d.at = append(d.at, time.Since(d.t0)); return nil }
+
+// After an early connect or a send that blocks the loop, the next two polls stay 1 s apart. Two reads of the buttons
+// inside [buttons.Debounce] make a real press look like a bounce: the first one can show a press of some seconds ago.
+func TestPollsApart(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r, d := newRig(t), &pollTimes{}
+		d.fakeDisplay = r.d
+		r.d.warmTime, r.d.block = 4950*time.Millisecond, 3950*time.Millisecond
+		r.start(t, nil, d)
+		r.at(5 * time.Second)
+		r.tu.add(ag("b", "working", 0))
+		r.fire()
+		r.at(time.Minute)
+		r.stop()
+		if len(r.d.warms) == 0 {
+			t.Fatal("no early connect")
+		}
+		for i := 1; i < len(d.at); i++ {
+			if gap := d.at[i] - d.at[i-1]; gap < time.Second {
+				t.Errorf("polls at %v and %v, want 1 s or more between them", d.at[i-1], d.at[i])
+			}
+		}
+	})
+}
+
 // An urgent change in the gap goes at once, also over the link of an early connect, and at the end of one that runs. An
 // early connect that takes longer than the lead delays the frame only up to its end.
 func TestWarmUrgent(t *testing.T) {

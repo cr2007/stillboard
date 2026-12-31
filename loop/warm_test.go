@@ -1,0 +1,193 @@
+package loop
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cr2007/stillboard/agents"
+)
+
+// wantWarms fails the test when the early connects did not come at want, since t0.
+func (r *rig) wantWarms(t *testing.T, want ...time.Duration) {
+	t.Helper()
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	if !slices.Equal(r.d.warms, want) {
+		t.Fatalf("early connects at %v, want %v\nlog:\n%s", r.d.warms, want, r.log)
+	}
+}
+
+// A frame that waits for the refresh gap gets one early connect 10 s before it goes, also when more changes join it.
+func TestWarmBeforeGapEnd(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		for i, at := range []time.Duration{5, 15, 25} {
+			r.at(at * time.Second)
+			r.tu.add(ag(string(rune('b'+i)), "working", 0))
+			r.fire()
+		}
+		r.at(time.Minute)
+		r.wantTimes(t, 0, 30*time.Second)
+		r.wantWarms(t, 20*time.Second)
+		// the next frame has a new due time
+		r.tu.add(ag("x", "working", 0))
+		r.fire()
+		r.tu.add(ag("y", "working", 0))
+		r.fire()
+		r.at(2 * time.Minute)
+		r.wantTimes(t, 0, 30*time.Second, time.Minute, 90*time.Second)
+		r.wantWarms(t, 20*time.Second, 80*time.Second)
+	})
+}
+
+// An agent that starts to wait gives a frame at once and an early connect 10 s before its overlay. A second agent that
+// waits while the overlay is open moves nothing at its hold end, so it gets none.
+func TestWarmBeforeHoldEnd(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(time.Minute)
+		r.tu.add(ag("b", "needs_input", 0))
+		r.fire()
+		r.at(2 * time.Minute)
+		r.wantTimes(t, 0, time.Minute, 80*time.Second)
+		r.wantWarms(t, 70*time.Second)
+		r.tu.add(ag("c", "needs_input", 0))
+		r.fire()
+		r.at(4 * time.Minute)
+		r.wantTimes(t, 0, time.Minute, 80*time.Second, 2*time.Minute)
+		r.wantWarms(t, 70*time.Second)
+	})
+}
+
+// The earlier of the two due times counts: the hold ends in the refresh gap, then the frame of the gap end is gone.
+func TestWarmHoldInGap(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.run(t)
+		r.at(time.Minute)
+		r.tu.add(ag("b", "needs_input", 0)) // its frame starts a gap up to 90 s; its hold ends at 80 s
+		r.fire()
+		r.at(65 * time.Second)
+		r.tu.add(ag("c", "working", 0))
+		r.fire()
+		r.at(3 * time.Minute)
+		r.wantTimes(t, 0, time.Minute, 80*time.Second)
+		r.wantWarms(t, 70*time.Second)
+	})
+}
+
+// A failed early connect gives one log line. It costs no try, changes no status, and the frame goes at its time.
+func TestWarmFailure(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.d.warmErr = errors.New("the display did not answer")
+		r.hooked()
+		r.run(t)
+		r.at(5 * time.Second)
+		r.tu.add(ag("b", "working", 0))
+		r.fire()
+		before := len(r.statuses())
+		r.at(29 * time.Second)
+		if n := len(r.statuses()) - before; n != 0 {
+			t.Fatalf("%d new statuses, the last %+v", n, r.last(t))
+		}
+		r.fail(errors.New("the link is lost"))
+		r.at(time.Minute)
+		r.wantTimes(t, 0, 30*time.Second, 40*time.Second, 50*time.Second) // the full round of 3 tries
+		r.wantWarms(t, 20*time.Second)
+		if n := strings.Count(r.log.String(), "early connect failed: the display did not answer\n"); n != 1 {
+			t.Fatalf("%d log lines, want 1\nlog:\n%s", n, r.log)
+		}
+	})
+}
+
+// No early connect in held mode, after a failed try up to the next good send, or with no frame that waits.
+func TestNoWarm(t *testing.T) {
+	t.Parallel()
+	add := func(r *rig, at time.Duration, state string) {
+		r.at(at)
+		r.tu.add(ag(at.String(), state, 0))
+		r.fire()
+	}
+	synctest.Test(t, func(t *testing.T) { // held
+		r := newRig(t)
+		r.writeCfg(t, `{"display":{"mode":"held"}}`)
+		r.run(t)
+		add(r, 5*time.Second, "working")
+		add(r, time.Minute, "needs_input")
+		r.at(3 * time.Minute)
+		r.wantTimes(t, 0, 30*time.Second, time.Minute, 80*time.Second)
+		r.wantWarms(t)
+	})
+	synctest.Test(t, func(t *testing.T) { // after a failed try
+		r := newRig(t)
+		r.run(t)
+		r.at(time.Minute)
+		r.fail(errors.New("the link is lost"))
+		add(r, time.Minute, "working")    // the tries at 60, 70 and 80 s fail
+		add(r, 90*time.Second, "working") // a new round after the gap, at 110 s
+		add(r, 95*time.Second, "needs_input")
+		r.at(3 * time.Minute)
+		r.wantWarms(t)
+		r.fail(nil)
+		add(r, 4*time.Minute, "working")
+		add(r, 4*time.Minute+5*time.Second, "working")
+		r.at(5 * time.Minute)
+		r.wantWarms(t, 4*time.Minute+20*time.Second)
+	})
+	synctest.Test(t, func(t *testing.T) { // no frame waits: a change that goes back in the gap, then a quiet board
+		r := newRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}
+		r.run(t)
+		add(r, 5*time.Second, "working")
+		r.at(10 * time.Second)
+		r.tu.edit(func(l []agents.Agent) []agents.Agent { return l[:1] })
+		r.fire()
+		r.at(time.Hour)
+		r.wantTimes(t, 0)
+		r.wantWarms(t)
+	})
+}
+
+// An urgent change in the gap goes at once, also over the link of an early connect, and at the end of one that runs. An
+// early connect that takes longer than the lead delays the frame only up to its end.
+func TestWarmUrgent(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name               string
+		took, urgent, sent time.Duration
+	}{
+		{"before it", 0, 15 * time.Second, 15 * time.Second},
+		{"after it", 0, 25 * time.Second, 25 * time.Second},
+		{"in it", 4 * time.Second, 22 * time.Second, 24 * time.Second},
+		{"slow connect", 13 * time.Second, 0, 33 * time.Second},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			r.d.warmTime = c.took
+			r.run(t)
+			r.at(5 * time.Second)
+			r.tu.add(ag("b", "working", 0))
+			r.fire()
+			if c.urgent > 0 {
+				time.Sleep(time.Until(r.d.t0.Add(c.urgent)))
+				r.tu.add(ag("c", "needs_input", time.Minute))
+				r.fire()
+			}
+			r.at(40 * time.Second)
+			if got := r.sends(); len(got) != 2 || got[1].at != c.sent {
+				t.Fatalf("%s: sends %+v, want the second at %v", c.name, got, c.sent)
+			}
+		})
+	}
+}

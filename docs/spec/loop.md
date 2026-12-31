@@ -13,10 +13,10 @@ type names, so they stay right when lines move.
 | Panel | the frame that the last finished send showed; the boot screen before it | `loop.send` |
 | Wait | `waiting` (a frame waits), `chirp`, `tickWait`, `sendAt` | `loop` struct |
 | Retry | `Fails` 0 to 3 and `At` (the next try) | `display.Retry` |
-| Times | `lastSent`, `lastTry`, `shownAt`, `agentsAt` | `loop` struct |
+| Times | `lastSent` (the picture is there: the refresh gap runs from it), `lastTry`, `shownAt`, `agentsAt` | `loop` struct |
 | Model | the last built model `m`, the model of the shown frame `shown` | `loop` struct |
 | Buttons | tracker counts, last focus press, board page | `presses`, `buttons.Tracker` |
-| Link | closed (scan runs), or open (held mode, or during a send) | `display.Link` |
+| Link | closed (scan runs), or open: in held mode, in a send, after a per_update send up to the next poll, or from an early connect up to its frame (15 s and one poll at most) | `display.Link` |
 | Sleep | the panel sleeps or not; awake or not; `owed` (the force of a send that waits for the wake) | `Link.Awake`, `loop` struct |
 
 ## Events
@@ -32,7 +32,8 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass; commands that wait join in one pass. A view switch, also from a button, reads the config on disk first, so it sees a view that a waiting "config" turns on. "fetch" does the same | `Run`, `loop.commandsFrom`, `loop.switchView` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
-| poll (1 s) | reads the buttons over a held link, or keeps the scan on. A pass only when the panel woke and a frame waits. With no advert and no connect for the silent limit the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
+| poll (1 s) | reads the buttons over an open link, then closes a per_update link whose time is over. With no link it keeps the scan on. A pass only when the panel woke and a frame waits. With no advert and no connect for the silent limit the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
+| early connect | at a poll 10 s or less before a frame is due, the loop opens the link, one time for each due time. Due is the end of the refresh gap of a frame that waits, or of a hold that opens the overlay, the earlier of the two. None in held mode, after a failed try, for a panel that sleeps, or with no scan report under 1 min old. A failure gives a log line, costs no try and changes no status | `Run`, `loop.warm`, `Link.Warm` |
 | quit (ctx ends) | the stop frame, with new tries for 40 s only after a good send in this run, then Run returns | `Run`, `loop.stopAt` |
 | send result | ok, failed try, ErrAsleep, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
 
@@ -65,6 +66,7 @@ The panel sleeps when its config has `power_mode` 1 and `deep_sleep_time_seconds
 | No scan stop and no connect for a panel that is not awake. | `Link.connect` |
 | A link that was open a moment ago counts as awake: a chirp on a held link, a lost link in an upload, ErrSize, and the button baseline read. | `Link.fresh`, `Link.Send`, `Link.connect`, `Link.Poll` |
 | The poll counts no baseline read on ErrAsleep. | `Link.Poll` |
+| No early connect, and a per_update send closes its link itself: an open link keeps the panel awake. | `Link.Warm`, `Link.Send` |
 | The silent limit is the larger of 3 min and 2 x (sleep + `sleep_timeout_ms`) + 1 min. It also runs from the start of a run. | `display.SilentAfter`, `NewLink` |
 | The stop frame goes only to an awake panel. Else the log says so and Run returns nil. The watchdog stops at its first try on an asleep panel. | `loop.stopTry`, `loop.stopAt`, `watchdog.Watch` |
 | Held mode with a sleeping panel gets one warning. | `loop.warnHeld` |
@@ -127,14 +129,17 @@ and `internal/specdiff` compares `display.SilentAfter` with it.
 - The firmware clears the reboot flag at each connect, so the link keeps it until a good Update (`Link.connect`,
   `Link.Send`). The loop ignores the flag for 1 min after a try: an advert can be older than the try.
 - The baseline comes from the first ReadMSD, fed twice. Each advert before it does nothing (`Tracker.Feed`).
-  When the read at the end of a send fails before there is a baseline, `Link.Poll` connects and reads again: at once,
-  then each minute, 3 times for a send.
+  When the read over the link of a send fails before there is a baseline, `Link.Poll` connects and reads again: at
+  once, then each minute, 3 times for a send.
 - A count difference of 9 to 15 is "older", so a tracker count that is ahead of the panel drops up to 8 later
   presses of that button (`Tracker.Feed`).
 - The scan reports a new advert only when its data changed since the start of that scan; each new scan reports
   its first advert again, also an old one (`Link.listen`).
 - A full report channel (64) drops a report (`Link.report`).
-- Only the per_update mode reads the buttons at the end of a send (`Link.Send`).
+- Each close of a good per_update link, but at a quit, comes after a read of the buttons: in the poll (`Link.Poll`),
+  in a send to a panel that sleeps (`Link.Send`), and before a chirp or a volume (`Link.fresh`).
+- The battery reading and the stage times of an early connect go out with the next send over that link. With no send,
+  they go with the link (`Link.release`).
 - The green button never focuses the pane that has the focus (`buttons.GreenTarget`).
 - Run gives up the stop frame 45 s after the quit (`StopWait`, `loop.stopAt`) and gives its last error.
 

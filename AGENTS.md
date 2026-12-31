@@ -30,7 +30,8 @@
 - A live display test needs the person. Say when to press.
 - Check `MemAvailable` first.
 - The live log gives each send as `sent X frame in N s, B bytes (connect S, login S, config S, data S, panel S, close S)`
-  (`display.Stages`) and the battery as `battery N mV, P%`. Compare battery runs only from the same level.
+  (`display.Stages`) and the battery as `battery N mV, P%`. An early connect ran before the N s, and the close is that
+  of the link before. Compare battery runs only from the same level.
 - The go-opendisplay agent (tuios mail) asks for the display before its hardware tests. Stop the live copy, reply OK, and start it again when it says so.
 - A quit tries the stop frame for up to 40 s, but only once when the run sent no frame, the panel is not found or
   this computer has no Bluetooth (off, blocked, no adapter, no permission: `display.NoBluetooth`). The app then tells

@@ -50,6 +50,19 @@ type fakeDisplay struct {
 	sleep   time.Duration // SleepTime
 	refused int           // Sends that found the panel asleep
 	gate    []bool        // each SetSleepGate
+
+	warms    []time.Duration // each Warm, since t0
+	warmTime time.Duration   // how long a Warm takes
+	warmErr  error           // each Warm fails with it
+}
+
+func (d *fakeDisplay) Warm(context.Context) error {
+	d.mu.Lock()
+	d.warms = append(d.warms, time.Since(d.t0))
+	took, err := d.warmTime, d.warmErr
+	d.mu.Unlock()
+	time.Sleep(took)
+	return err
 }
 
 func (d *fakeDisplay) SetSleepGate(on bool) {

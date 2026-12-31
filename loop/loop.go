@@ -33,6 +33,9 @@ const (
 	urgentGap = 30 * time.Second // the most wait of an urgent frame after a failed round: the refresh gap can be 1 h
 )
 
+// lead is how long before its due time a frame gets the early connect: a connect takes 4.8 s at p50 and up to 9.8 s.
+const lead = 10 * time.Second
+
 // StopWait is how long the quit can take from the signal. The caller gives up the stop frame after it.
 const StopWait = 45 * time.Second
 
@@ -46,14 +49,15 @@ type Display interface {
 	Size() display.Size // the display size of the last connect
 	// Send shows f and plays the chirp when o.Chirp. It gives what the connect read, such as the battery.
 	Send(ctx context.Context, f display.Frame, o display.SendOptions) (display.Sent, error)
+	Warm(ctx context.Context) error             // opens the link for a frame that goes soon
 	Chirp(ctx context.Context) error            // plays the chirp with no frame
 	SetVolume(ctx context.Context, v int) error // writes the buzzer duty v (1 to 50) and restarts the display
 	Name() string                               // the device name of the last connect, or ""
 	Address() string                            // the address of the last connect, or ""
-	Close() error                               // closes a held link, unlocks and stops the scan
+	Close() error                               // closes the link, unlocks and stops the scan
 	Buttons() <-chan buttons.Report             // the advert data for the buttons; nil: none
 	ButtonInputs() []devconfig.BinaryInputs     // the binary inputs of the display
-	Poll() error                                // every 1 s: read the buttons over a held link, else keep the scan on
+	Poll() error                                // every 1 s: read the buttons over an open link, else keep the scan on
 	Awake() bool                                // the panel takes a connect now; false only for a panel that sleeps
 	SleepTime() time.Duration                   // the deep sleep time of the panel, 0 when it does not sleep
 	SetSleepGate(on bool)                       // the wait for a sleeping panel, by display.sleep_gate
@@ -165,7 +169,9 @@ func Run(ctx context.Context, cfg *config.File, list func(context.Context) ([]ag
 			}
 			trig, shown = true, false
 		case <-poll.C:
-			if !l.poll() {
+			woke := l.poll()
+			l.warm(ctx, time.Now())
+			if !woke {
 				goto wait
 			}
 			trig, shown = false, false // the panel woke: the frame that waits goes now
@@ -334,8 +340,9 @@ type loop struct {
 	rechirp        bool // the chirp of the last sent frame failed: it goes with the next one, once
 	tickWait       bool // a tick pass made the frame wait: its time change must not be dropped
 	sendAt         time.Time
-	owed           string // the force of a send that found the panel asleep: it goes at the wake
-	awake          bool   // d.Awake at the last poll
+	warmed         time.Time // the due time of the last early connect
+	owed           string    // the force of a send that found the panel asleep: it goes at the wake
+	awake          bool      // d.Awake at the last poll
 	warnedHeld     bool
 	skip           string // the last skip in the log, so a skip that goes on logs once
 	heard          bool   // the log has a tuios event since the last settle (a send settles too)
@@ -345,7 +352,7 @@ type loop struct {
 	btn            presses
 
 	last     *image.Paletted // the last sent frame
-	lastSent time.Time       // when its send ended
+	lastSent time.Time       // when its send ended: the picture is there, the refresh gap starts
 	lastTry  time.Time       // when the last try ended, good or failed
 	shownAt  time.Time       // its paint time
 	agentsAt time.Time       // the paint time of its agent rows in the mashup
@@ -762,6 +769,32 @@ func (l *loop) prepare(cv *image.Paletted) (display.Frame, error) {
 	f, err := display.Prepare(cv, l.d.Size())
 	f.Canvas = cv
 	return f, err
+}
+
+// warm opens the link [lead] before the next frame is due, one time for each due time: the end of the refresh gap, or of
+// a hold that opens the overlay. A failure is only logged: the send connects again. Held mode has its link, and after
+// a failed try the panel can be out of reach.
+func (l *loop) warm(ctx context.Context, now time.Time) {
+	lastFailed := l.lastTry.After(l.lastSent)
+	if l.c.Display.Mode == "held" || lastFailed {
+		return
+	}
+	var due time.Time
+	if l.m.Overlay == nil { // an open overlay stays at a hold end: no frame comes
+		due = l.m.NextHold
+	}
+	frameFirst := due.IsZero() || l.sendAt.Before(due)
+	if l.waiting && frameFirst {
+		due = l.sendAt
+	}
+	soon := now.Before(due) && !now.Before(due.Add(-lead))
+	if !soon || due.Equal(l.warmed) {
+		return
+	}
+	l.warmed = due
+	if err := l.d.Warm(ctx); err != nil {
+		l.log.Printf("early connect failed: %v", err)
+	}
 }
 
 // wake gives the earliest wake time after now, or zero for none.

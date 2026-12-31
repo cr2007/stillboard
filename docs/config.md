@@ -36,7 +36,7 @@ backticks is the default of the code. A `views` default in words is not checked.
 | `alerts.chirp` | `true` | `true` or `false` | Chirp when the overlay opens. |
 | `alerts.gap_min` | `5` | `1`, `5` or `10` | Minimum minutes between two chirps. |
 | `alerts.volume` | `10` | 1 to 50 | Chirp volume. |
-| `display.mode` | `"per_update"` | `"per_update"` or `"held"` | `per_update` connects, sends and disconnects for each frame. `held` keeps one link. |
+| `display.mode` | `"per_update"` | `"per_update"` or `"held"` | `per_update` connects for each frame, up to 10 s before the frame is due, and disconnects after it. `held` keeps one link. |
 | `display.refresh_gap_s` | `30` | 0 to 3600 | Minimum seconds between two sends. |
 | `display.full_after` | `5` | 0 to 100 | Partial refreshes in a row before a full refresh. |
 | `display.full_share` | `0.2` | 0 to 1 | Share of changed pixels above which stillboard does a full refresh. |

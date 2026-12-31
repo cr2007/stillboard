@@ -66,7 +66,15 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Cached BlueZ advert | Link.listen | TestScanSkipsCached, TestCachedAdvertIsNoBaseline | Buttons PressActs, NoPhantom | both |
 | Held link stale or ReadMSD fails | Link.Poll, Link.Send | TestHeldPoll, TestHeld | none | test |
 | No button baseline after a failed read | Link.Poll | TestPollReadsAgain | none | test |
-| Mode change from held to per_update keeps the link | Link.Send | TestHeldToPerUpdate | none | test |
+| Mode change between held and per_update keeps the link | Link.Send, Link.Poll | TestHeldToPerUpdate, TestPerUpdateToHeld | none | test |
+| Link of a per_update send or an early connect stays open | Link.Poll | TestPerUpdate, TestWarmWithNoSend, TestLinkProp | none | test |
+| Press lost at the close of a per_update link | Link.Poll, Link.Send, Link.fresh | TestPerUpdateReadsBeforeClose, TestSleepClosesInSend, TestChirpReadsOpenLink | none | test |
+| Early connect with no fresh report, to a panel that sleeps, or over an open link | Link.Warm | TestWarmDoesNothing | none | test |
+| Early connect fails | Link.Warm, loop.warm | TestWarmFails, TestWarmFailure | none | test |
+| Early link drops before its frame | Link.Poll, Link.Send | TestWarmLinkDrops | none | test |
+| Early connect finds a new size | Link.Warm | TestWarmNewSize | none | test |
+| Early connect reads the scan report while the scan writes it | Link.reported | TestWarmDuringScan (race detector) | none | test |
+| Battery reading or stage times lost, given twice or stale | Link.Send, Link.connect, Link.release | TestWarm, TestWarmWithNoSend, TestStages, TestStagesOpenLink, TestSendLogsStages | none | test |
 | Display restarts (reboot flag) | loop.buttons, Link.connect | TestRebootAdvertSendsBoard, TestRebooted, TestRebootedKept | Loop Restart, TakeReboot | both |
 | Display refuses a chirp or a volume | Link.buzz, Link.SetVolume, loop.result | TestChirpRefused, TestSetVolumeNoBuzzer, TestHookRefused | none | test |
 | Chirp fails | Link.Send, loop.send | TestFailedChirpGoesAgain, TestAnswerAfterFailedChirp, TestChirpNoDisplay | none | test |
@@ -82,6 +90,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 |---|---|---|---|---|
 | Two sends at once | loop.Run, watchdog.Watch | TestBusy, TestCrashWaitsForTheInstanceLock | Loop OneSender | both |
 | Frames closer than the refresh gap | Policy.SendAt | TestSendAt, TestGapJoins, TestSendGapProp, TestSpecWalks | Loop GapKept; Lean gap_kept | both |
+| Early connect at the wrong time, twice, in held mode, after a failed try or with no frame | loop.warm | TestWarmBeforeGapEnd, TestWarmBeforeHoldEnd, TestWarmHoldInGap, TestNoWarm | none | test |
+| Early connect delays an urgent frame, or ends after the due time | loop.warm | TestWarmUrgent | none | test |
 | Urgent frame waits for the refresh gap | display.Urgent, loop.pass | TestUrgent, TestNeedsYouSkipsGap | Loop GapKept; Lean urgent_bound | both |
 | Retry round, 3 tries, 10 s apart | display.Retry | TestRetry, TestRetrySpent, TestRetryAfterSlowSend, TestSpecWalks | Loop RetryBound, TriesApart | both |
 | Failed round, then an urgent frame | loop.pass | TestUrgentAfterFailedRound, TestFailedTriesKeepGap | Loop TriesApart; Lean urgent_bound | both |

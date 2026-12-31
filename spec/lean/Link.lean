@@ -56,13 +56,36 @@ theorem link_time (wait lead conn p rest : Nat) :
   unfold early start
   omega
 
-/-- Link.until of an early link: display.warmFor after the end of the connect. -/
-def untilAt (s conn warmFor : Nat) : Nat := s + conn + warmFor
+/-- Link.until after a good Warm for the time `due`: `extra` (5 s) after the later of the due time and the end of the
+connect. -/
+def untilAt (due connEnd extra : Nat) : Nat := max due connEnd + extra
 
-/-- With warmFor longer than the lead, no poll closes the link before its frame, for each connect time. -/
-theorem until_covers (wait lead conn p warmFor : Nat) (h : lead < warmFor) :
-    early wait (start wait lead p) conn < untilAt (start wait lead p) conn warmFor := by
-  unfold early start untilAt
+/-- Link.until after a Warm for the time `due` that finds the link open. -/
+def extended (old due extra : Nat) : Nat := max old (due + extra)
+
+/-- A frame that goes at its due time, or at the end of a connect that is later, finds the link open, for each connect
+time and each start. That also holds when the frame goes up to `extra` after that: no poll closes the link before. -/
+theorem link_waits (due s conn extra d : Nat) (h : d < extra) :
+    early due s conn + d < untilAt due (s + conn) extra := by
+  unfold early untilAt
+  omega
+
+/-- The same for a frame that goes over a link that was open before its Warm. -/
+theorem extended_waits (old due extra d : Nat) (h : d < extra) : due + d < extended old due extra := by
+  unfold extended
+  omega
+
+/-- An early link that no send uses is open for at most the lead, `extra` and one poll. -/
+theorem idle_unused (due lead conn p extra poll : Nat) :
+    untilAt due (start due lead p + conn) extra + poll - (start due lead p + conn) ≤ lead + extra + poll := by
+  unfold untilAt start
+  omega
+
+/-- Each later due time makes that longer by at most the lead, `extra` and one poll: its Warm runs at `now` in its lead
+time, before the poll that would close the link. -/
+theorem idle_next (old now due lead extra poll : Nat) (hopen : now < old + poll) (hdue : due ≤ now + lead) :
+    extended old due extra ≤ old + lead + extra + poll := by
+  unfold extended
   omega
 
 /-! ## An open link after a send (display.linger) -/

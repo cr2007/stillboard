@@ -7,7 +7,11 @@ gain	wait - lead + p	wait + p
 full_gain	wait - lead + p	wait + p
 idle_lead	wait - lead + p	wait - 2 * lead + p
 link_time	wait - lead + p	wait - 2 * lead + p
-until_covers	s + conn + warmFor	s + warmFor
+link_waits	max due connEnd + extra	due + extra
+link_waits	max due connEnd + extra	connEnd + extra
+extended_waits	max old (due + extra)	old
+idle_unused	max due connEnd + extra	max due connEnd + 2 * extra
+idle_next	max old (due + extra)	old + (due + extra)
 linger_helps	t < linger + poll	t < linger + 2 * poll
 linger_longer	t < linger + poll	t + poll < linger
 linger_15	t < linger + poll	t < 2 * linger + poll

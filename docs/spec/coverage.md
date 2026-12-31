@@ -67,13 +67,13 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Held link stale or ReadMSD fails | Link.Poll, Link.Send | TestHeldPoll, TestHeld | none | test |
 | No button baseline after a failed read | Link.Poll | TestPollReadsAgain | none | test |
 | Mode change between held and per_update keeps the link | Link.Send, Link.Poll | TestHeldToPerUpdate, TestPerUpdateToHeld | none | test |
-| Link of a per_update send or an early connect stays open | Link.Poll | TestPerUpdate, TestWarmWithNoSend, TestLinkProp | none | test |
-| Press lost at the close of a per_update link | Link.Poll, Link.Send, Link.fresh | TestPerUpdateReadsBeforeClose, TestSleepClosesInSend, TestChirpReadsOpenLink | none | test |
-| Early connect with no fresh report, to a panel that sleeps, or over a held link | Link.Warm | TestWarmDoesNothing | none | test |
-| Early connect fails | Link.Warm, loop.warm | TestWarmFails, TestWarmFailure | none | test |
-| Early link closes before the frame that needs it | Link.Warm, loop.warm, Run | TestEarlyLinkAfterAnswer, TestWarmWithNoSend, TestWarmBeforePoll | none | test |
+| Link of a per_update send or an early connect stays open | Link.Poll | TestPerUpdate, TestWarmWithNoSend, TestLinkProp, TestStress | Link NoIdleLink; Lean idle_unused, idle_next | both |
+| Press lost while a per_update link opens, is open or closes | Link.Poll, Link.Send, Link.fresh, Link.listen | TestPerUpdateReadsBeforeClose, TestSleepClosesInSend, TestChirpReadsOpenLink, TestStress | Link PressOnce, PressActs | both |
+| Early connect with no fresh report, to a panel that sleeps, or over a held link | Link.Warm, Link.Send | TestWarmDoesNothing, TestSleepClosesInSend, TestStress | Link NoWarmAsleep (the panel that sleeps) | both |
+| Early connect fails: it costs no try, the frame still goes, and the lock is free | Link.Warm, loop.warm | TestWarmFails, TestWarmFailure, TestStress | Link WarmNoTry, Converge, LockKept | both |
+| Early link closes before the frame that needs it | Link.Warm, loop.warm, Run | TestEarlyLinkAfterAnswer, TestWarmWithNoSend, TestWarmBeforePoll | Link Primed, NoReopen, NeverLater; Lean link_waits, extended_waits | both |
 | Quit during a connect takes longer than StopWait | Link.connect, loop.warm | TestQuitInEarlyConnect | none | test |
-| Early link drops before its frame | Link.Poll, Link.Send | TestWarmLinkDrops | none | test |
+| Early link drops before its frame | Link.Poll, Link.Send | TestWarmLinkDrops, TestStress | Link NeverLater, LateBound | both |
 | Early connect finds a new size | Link.Warm | TestWarmNewSize | none | test |
 | Early connect reads the scan report while the scan writes it | Link.reported | TestWarmDuringScan (race detector) | none | test |
 | Battery reading or stage times lost, given twice or stale | Link.Send, Link.connect, Link.release | TestWarm, TestWarmWithNoSend, TestStages, TestStagesOpenLink, TestSendLogsStages | none | test |
@@ -85,18 +85,11 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Upload hangs at a quit (the library ignores ctx) | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Upload or connect hangs while the app runs | loop.send, Link.Send | none | none | gap |
 | Address or name leaks in an error | display.Scrub | TestScrub, TestScrubForms, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
-| Early connect fails or its link drops, and the frame is late | Link.Warm, loop.warm (design) | none | Link NeverLater, LateBound (Link_late and Link_urgent show the cases); Lean failed_late, failed_due | model |
-| An open link closes just as an unexpected change comes | Link.Poll (design) | none | Link NeverLater (Link_close and Link_linger show the cases) | model |
-| Early connect costs a try or stops the frame | loop.warm (design) | none | Link WarmNoTry, Converge | model |
-| Early link is not there at the due time: one Warm for each due time, or an open link that closes first | loop.warm, Link.Warm (design) | none | Link Primed, NoReopen; Lean link_waits, extended_waits | model |
-| Early link closes before its frame | Link.Warm (design) | none | Link NeverLater; Lean link_waits | model |
-| Early connect to a sleeping panel, or a longer link | Link.Warm, Link.Send (design) | none | Link NoWarmAsleep | model |
-| Link stays open with no send | Link.Poll (design) | none | Link NoIdleLink; Lean idle_unused, idle_next | model |
-| Connect while the old link closes, or a close in a send | Link.release, Link.Poll (design) | none | Link OneLink, NoCutSend | model |
-| Device lock stays held after a failed early connect | Link.Warm (design) | none | Link LockKept | model |
-| Press while a link opens, is open or closes | Link.Poll, Link.listen | none | Link PressOnce, PressActs | model |
-| Old board goes over an early link | loop.pass | none | Link Fresh (Link_fresh: a send with no open link misses a change in its connect, as before) | model |
-| Pause counted from the start of a send | loop.send (design) | none | Link PauseKept | model |
+| Early connect that fails late makes the frame late (accepted) | Link.Warm, loop.warm | none | Link NeverLater, LateBound (Link_late and Link_urgent show the cases); Lean failed_late, failed_due | model |
+| An open link closes just as an unexpected change comes (accepted) | Link.Poll | none | Link NeverLater (Link_close and Link_linger show the cases) | model |
+| Connect while the old link closes, or a close in a send | Link.release, Link.Poll | TestStress | Link OneLink, NoCutSend | both |
+| Old board goes over an early link | loop.pass | TestStress | Link Fresh (Link_fresh: a send with no open link misses a change in its connect, as before) | both |
+| Pause counted from the start of a send | loop.send | TestStress | Link PauseKept | both |
 
 ## Send loop and timing
 

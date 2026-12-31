@@ -91,19 +91,19 @@ The design of the early connect: `Link.Warm` opens the link up to 10 s before a 
 link that nobody uses. The due time is the earlier of `sendAt` of a waiting frame with no failed try and `NextHold` with
 no open overlay. The loop calls Warm at each 1 s tick in the 10 s before it, but not again after a Warm that failed for
 that due time. A Warm that finds the link open keeps it open until 5 s after the due time. Warm comes before Poll in a
-tick, so Poll closes no link that the next Warm opens again. A connect clears the reboot flag of the display, so Warm
-tells the loop about the flag, and the loop sends the board in full (not in the model).
+tick, so Poll closes no link that the next Warm opens again. A connect clears the reboot flag of the display, so the
+loop asks for it at each poll (`Link.Rebooted`) and sends the board in full (not in the model).
 
-`Link.tla` models one link with it, and `spec/lean/Link.lean` proves its times. The code places marked with (design) are
-not in this tree yet. R1 to R9 are the rules of the design.
+`Link.tla` models one link with it, and `spec/lean/Link.lean` proves its times. R1 to R9 are its rules. `TestStress`
+checks them on the real loop and link with a fake radio, but for R4 and R9.
 
 | Event | Code | TLA+ |
 |---|---|---|
 | a pass sends: over the open link at once, else after a connect | `loop.pass`, `loop.send`, `Link.connect` | `Link` Pass, ConnGood, ConnFail |
-| the picture is there: Send returns, the pause starts, and the link stays open for `linger` (0 s). For a sleeping panel Send closes the link first | `Link.Send`, `loop.send` (design) | `Link` Picture |
+| the picture is there: Send returns, the pause starts, and the link stays open for `linger` (0 s). For a sleeping panel Send closes the link first | `Link.Send`, `loop.send` | `Link` Picture |
 | the link drops: a send gets one new link, the poll closes it | `Link.Send`, `Link.Poll` | `Link` Lose, DataLost, Poll |
-| the 1 s poll reads the buttons, then closes a link after its `until`; Close returns when BlueZ ended the link | `Link.Poll`, `Link.release` (design) | `Link` Poll, RadioDown, CloseEnd |
-| before the poll, an early connect for the due time, or a longer time for the open link | `loop.warm`, `Link.Warm` (design) | `Link` Warm, WarmGood, WarmFail |
+| the 1 s poll reads the buttons, then closes a link after its `until`; Close returns when BlueZ ended the link | `Link.Poll`, `Link.release` | `Link` Poll, RadioDown, CloseEnd |
+| before the poll, an early connect for the due time, or a longer time for the open link | `loop.warm`, `Link.Warm` | `Link` Warm, WarmGood, WarmFail |
 | another program takes the device lock | `display.TryLock` | `Link` TakeLock, GiveLock |
 
 | Rule | Model |
@@ -195,9 +195,6 @@ question at least each 15 s, each with its answer in less than 20 s, keeps the l
 - The stage times of an early connect go out with the next send over that link, and that send reads the battery again:
   a reading less than 2 min after the last upload does not count (`Battery.Take`). With no send, they go with the link
   (`Link.release`).
-- Two accepted cases make a frame later than with no early connect. An urgent frame can wait up to 2.1 s for the close
-  of an early link that no frame used. An early connect that fails after the due time moves the frame by at most the
-  rest of that connect (the library stops it after 20 s).
 - The green button never focuses the pane that has the focus (`buttons.GreenTarget`).
 - Run gives up the stop frame 45 s after the quit (`StopWait`, `loop.stopAt`) and gives its last error.
 

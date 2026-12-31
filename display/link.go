@@ -124,10 +124,13 @@ var errUnclaimed = errors.New(`the display says it is not claimed, but it has a 
 // address, unlike the error of [opendisplay.CheckNamed].
 var errNoKey = errors.New("a display with no key file answered, but another display has one; wake your display")
 
+// ErrRefused is the error of a command that the display answered with a refusal: the link is good.
+var ErrRefused = errors.New("the display refused the command")
+
 // The other failures of a link that already tell the person what to do: see [Plain].
 var (
 	errOtherDisplay = errors.New("another display answered; restart stillboard to use it")
-	errNoBuzzer     = errors.New("this display has no buzzer")
+	errNoBuzzer     = fmt.Errorf("%w: this display has no buzzer", ErrRefused)
 	errBadSize      = errors.New("stillboard supports 1 to 4000 px")
 )
 
@@ -364,7 +367,11 @@ func (l *Link) buzz() error {
 	if err != nil {
 		return err
 	}
-	return l.dev.Buzzer(0, m)
+	err = l.dev.Buzzer(0, m)
+	if err != nil && strings.Contains(err.Error(), "refused") { // the library has no error type for a refusal
+		return fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	return err
 }
 
 // SetVolume writes the buzzer duty v (1 to 50) into the device config and restarts the display, as the opendisplay

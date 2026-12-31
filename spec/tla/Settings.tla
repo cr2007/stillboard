@@ -1,7 +1,7 @@
 ------------------------------ MODULE Settings ------------------------------
 (***************************************************************************)
 (* The save flow of the settings window: frontend/src/settings.ts (write,  *)
-(* save, viewSave, settingsStatus, applyVolume, tickerEdit),               *)
+(* save, settingsStatus, applyVolume, tickerEdit),                         *)
 (* frontend/src/reorder.ts (sortable) and app/service.go (SaveConfig,      *)
 (* ApplyVolume, update). docs/spec/settings.md maps each rule to its code. *)
 (*                                                                         *)
@@ -43,10 +43,10 @@ NoApply == [v |-> 0, old |-> 0]
 NoDrag == [item |-> "none", lifted |-> FALSE]
 NoMark == [text |-> "", tone |-> "ok", who |-> "none"]
 
-(* The save queue. A "reread" job is the second job of viewSave: it reads the file and draws the lists. *)
+(* The save queue. *)
 Job(k, val, keys, old) == [k |-> k, val |-> val, keys |-> keys, old |-> old]
-Pending == \E i \in DOMAIN q : q[i].k # "reread"               \* pending > 0
-LastSave == \A i \in 2..Len(q) : q[i].k = "reread"             \* pending = 1 at the job that runs
+Pending == q # <<>>                              \* pending > 0
+LastSave == Len(q) = 1                           \* pending = 1 at the job that runs
 RestoreWaits == \E i \in DOMAIN q : q[i].k = "restore"
 
 (* The controls: "val" (a checkbox or a number), "order" (the grips of a list) and "vol". *)
@@ -162,7 +162,7 @@ Drop ==
            mine == Sorted(copy.items, keys)
        IN /\ copy' = [copy EXCEPT !.items = mine]
           /\ shown' = [shown EXCEPT !.items = mine]
-          /\ q' = q \o <<Job("order", FALSE, keys, 0), Job("reread", FALSE, <<>>, 0)>>
+          /\ q' = Append(q, Job("order", FALSE, keys, 0))
     /\ drag' = NoDrag /\ held' = FALSE /\ rowGone' = FALSE
     /\ UNCHANGED <<file, dvol, owed, wrev, late, run, apply, focus, marks, wrote, cfgErr, added, drift, counts>>
 
@@ -179,16 +179,15 @@ DragEnd == Release \/ Drop
 ---------------------------------------------------------------------------
 (* The save queue: write reads the file, changes it and saves with the rev of the read. *)
 
-Saving == q # <<>> /\ Head(q).k # "reread"
 Changed == file # run.snap                       \* Go SaveConfig: rev != fileRev
 
 Read ==
-    /\ Saving /\ run.snap = NoRev /\ run' = [run EXCEPT !.snap = file]
+    /\ Pending /\ run.snap = NoRev /\ run' = [run EXCEPT !.snap = file]
     /\ UNCHANGED <<file, dvol, owed, drawn, copy, wrev, late, q, apply, focus, drag, marks, wrote, cfgErr, added,
                    drift, counts>>
 
 Again ==
-    /\ Saving /\ run.snap # NoRev /\ Changed /\ run.tries < Retries
+    /\ Pending /\ run.snap # NoRev /\ Changed /\ run.tries < Retries
     /\ run' = [snap |-> NoRev, tries |-> run.tries + 1]
     /\ UNCHANGED <<file, dvol, owed, drawn, copy, wrev, late, q, apply, focus, drag, marks, wrote, cfgErr, added,
                    drift, counts>>
@@ -201,7 +200,7 @@ Applied(snap, job) ==
 (* A good write. When it is the last save, the window draws what it wrote. The volume slider keeps its value. The *)
 (* restore of a volume is silent: the error of the Apply stays.                                                   *)
 WriteOk ==
-    /\ Saving /\ run.snap # NoRev /\ ~Changed /\ ~file.bad
+    /\ Pending /\ run.snap # NoRev /\ ~Changed /\ ~file.bad
     /\ LET job == Head(q)
            next == Applied(run.snap, job)
            c == Ctl(job)
@@ -216,7 +215,7 @@ WriteOk ==
 (* A failed write: no try left, a file with an error, or the disk. When it is the last save, fill puts the values *)
 (* of the file back.                                                                                              *)
 WriteFail ==
-    /\ Saving /\ run.snap # NoRev
+    /\ Pending /\ run.snap # NoRev
     /\ \/ Changed /\ run.tries = Retries /\ UNCHANGED fails
        \/ ~Changed /\ file.bad /\ UNCHANGED fails
        \/ ~Changed /\ ~file.bad /\ fails < MaxFail /\ fails' = fails + 1
@@ -231,13 +230,7 @@ WriteFail ==
     /\ q' = Tail(q) /\ run' = NoRun
     /\ UNCHANGED <<file, dvol, owed, wrev, late, apply, focus, drag, cfgErr, added, hands, acts>>
 
-Reread ==
-    /\ q # <<>> /\ Head(q).k = "reread" /\ q' = Tail(q)
-    /\ copy' = Content(file)
-    /\ Draw(file.items, shown.val, shown.vol, drag)
-    /\ UNCHANGED <<file, dvol, owed, wrev, late, run, apply, focus, drag, marks, wrote, cfgErr, added, drift, counts>>
-
-SaveStep == Read \/ Again \/ WriteOk \/ WriteFail \/ Reread
+SaveStep == Read \/ Again \/ WriteOk \/ WriteFail
 
 ---------------------------------------------------------------------------
 (* The volume. Apply writes the file first; then the display takes the volume or refuses it. *)

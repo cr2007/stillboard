@@ -67,17 +67,19 @@
 - Compare `gremlins unleash ./PKG` on both trees mutant by mutant, not only the efficacy. A "not viable" or errored mutant with "package X is not in std" is a fault of the Go install: run it again.
 - A test that sets `time.Local` cannot call `t.Parallel()`: it races with the other tests.
 - Strip the monotonic clock with `Round(0)` from a time whose age must include a suspend. The monotonic clock stops while the machine sleeps.
-- The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved".
+- The window e2e tests (`frontend/e2e/app.test.ts`) have one test for each task of a person, with `// Step N:` parts. Add a new check as a step of its task. A control in another pane is hidden: `pane(page, name)` selects its tab first. Each task has one step that scans with `axe(page)` (WCAG 2.2 A and AA). Match "Saved" with `{ exact: true }`: as a substring it matches "Not saved". The visible result is the `.tag` by the control; the `.saved` of the group is the live region.
 - A step that waits for an error text must wait for a text that no earlier step shows. Else the wait passes at once (the Chromium "a failed save" race).
 - `bun run e2e` runs the window tests in Chromium only. `E2E_BROWSER=webkit bun run e2e` runs them in WebKit.
   The fake page sends the status of a save after the call returns, as the Go loop does.
 - `agents.Mask` is one table of rules: add a secret form there, with a case in `TestMaskTable` and a word that must
   stay. A false mask is better than a leak. Pane names are always masked; the setting covers the commands.
-- Shared code: `views.RunGH` runs `gh` for every view and `views.GHState` gives its bar and notice texts; `views.Compact` is the small-box rule of a view box, `board.Compact` that of the board. `board.DownNotice` is the tuios notice text. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `sections.ts` (the find bar and jump links), `reorder.ts` (grips: drag, keys, move menu), `dom.ts`. A new option gets `data-keys` with the words people may search for.
+- Shared code: `views.RunGH` runs `gh` for every view and `views.GHState` gives its bar and notice texts; `views.Compact` is the small-box rule of a view box, `board.Compact` that of the board. `board.DownNotice` is the tuios notice text. The window code is split by job: `main.ts` (state rail, alert, actions), `preview.ts`, `settings.ts`, `sections.ts` (the find bar and the tabs of the five panes; the hash keeps the pane), `reorder.ts` (grips: drag, keys, move menu), `dom.ts`. A new option gets `data-keys` with the words people may search for.
 - The preview replays a panel refresh with a dithered half-tone (`panel.ts`). Never draw a black and white flash: a
   screen copy of the panel flash can trigger a seizure (WCAG 2.3.1). A full refresh stays slower than a partial, as on the panel.
 - The title bar time, the overlay age and the age on a narrow row take a slot of `widestClock` or `widestAge` width (`clockWidth`, `ageWidth`), so a new minute moves nothing beside them. `TestBarKeepsPlace` and `TestAgeKeepsNames` check this. On a wide row the state ends at the real age.
 - A window button whose label changes keeps the width of its longest label. Fetch now puts that text in `data-wide` on its `.btn__label`; `#send`, `#full`, `#chirp` and `#copy` have a `min-width`.
+- One look for each kind of control: a tab is text with a bar, a choice is the ink thumb in a track, a button has a 1-bit
+  shadow. Key green (`--color-key`) marks only the primary action, Send now, always with its word.
 - The overlay line "N more agents need you" is the NEEDS YOU tile count less one (`Model.MoreNeedYou`), so it changes only with the tile.
 
 ## Models and checks

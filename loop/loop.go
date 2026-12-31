@@ -87,6 +87,7 @@ type Status struct {
 	Busy          string // the command that runs now: "", "send", "full", "chirp", "volume"
 	Err           string // the last failure in plain words (see [display.Plain]); "" after a good try
 	Detail        string // the scrubbed error text behind Err; "" when Err has no other text
+	Refused       string // why the display refused the last chirp or volume, in plain words; "" when it did not
 	Name, Address string // of the last connect: show them only in the app window
 	Mode          string // display.mode in use
 	Size          display.Size
@@ -223,7 +224,7 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		return ""
 	}
 	// Step 2: the commands that use the display now.
-	l.st.Busy = c.Do
+	l.st.Busy, l.st.Refused = c.Do, ""
 	l.connecting()
 	var err error
 	switch c.Do {
@@ -266,6 +267,8 @@ func (l *loop) result(ctx context.Context, err error) {
 	case err == nil:
 		l.st.Link, l.st.Err, l.st.Detail = "connected", "", ""
 	case ctx.Err() != nil: // a quit, not a failure
+	case errors.Is(err, display.ErrRefused): // the display answered: the link is good
+		l.st.Link, l.st.Err, l.st.Detail, l.st.Refused = "connected", "", "", display.Plain(err)
 	case errors.Is(err, ble.ErrNotFound):
 		l.st.Link = "not_found"
 		l.failure(err)

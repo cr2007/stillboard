@@ -797,6 +797,8 @@ func TestSetVolumeNoBuzzer(t *testing.T) {
 	l, d, lockPath := linkNew(t)
 	if err := l.SetVolume(t.Context(), 10); err == nil || !strings.Contains(err.Error(), "no buzzer") {
 		t.Fatalf("SetVolume = %v, want \"no buzzer\"", err)
+	} else if !errors.Is(err, ErrRefused) {
+		t.Errorf("SetVolume = %v, want ErrRefused", err)
 	}
 	if d.count("write") != 0 || d.count("reboot") != 0 {
 		t.Errorf("calls %v, want no write and no reboot", d.calls)
@@ -834,6 +836,21 @@ func TestChirpNoDisplay(t *testing.T) {
 	d.openErr = errors.New("no display")
 	if err := l.Chirp(t.Context()); err == nil || d.count("buzzer") != 0 {
 		t.Fatalf("Chirp = %v, calls %v; want the error and no buzzer", err, d.calls)
+	}
+}
+
+// A chirp that the display refuses is ErrRefused; a chirp that fails on the link is not.
+func TestChirpRefused(t *testing.T) {
+	for text, refused := range map[string]bool{
+		"buzzer command refused: this display has no buzzer": true,
+		"command 0x0077 refused (0xff)":                      true,
+		"no response in time":                                false,
+	} {
+		l, d, _ := linkNew(t)
+		d.buzzErr = errors.New(text)
+		if err := l.Chirp(t.Context()); err == nil || errors.Is(err, ErrRefused) != refused {
+			t.Errorf("%q: Chirp = %v, want ErrRefused %v", text, err, refused)
+		}
 	}
 }
 

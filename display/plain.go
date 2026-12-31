@@ -9,7 +9,7 @@ import (
 )
 
 // ownWords are the errors of stillboard that already tell the person what happened: [Plain] keeps their text.
-var ownWords = []error{ErrNotMono, ErrSize, errUnclaimed, errNoKey, ErrInUse, errOtherDisplay, errNoBuzzer, errBadSize}
+var ownWords = []error{ErrNotMono, ErrSize, errUnclaimed, errNoKey, ErrInUse, errOtherDisplay, errBadSize}
 
 // plainRules give the message of a link error: by the error is, else by a lower-case part of its text in has.
 var plainRules = []struct {
@@ -26,6 +26,9 @@ var plainRules = []struct {
 		text: "This computer has no working Bluetooth adapter. Connect one, or check its driver."},
 	{has: []string{"unauthorized", "not authorized", "permission denied"}, computer: true,
 		text: "stillboard may not use Bluetooth on this computer. On macOS, allow it in System Settings, Privacy and Security, Bluetooth. Then start stillboard again."},
+	{has: []string{"no buzzer"}, text: "This display has no buzzer."},
+	{has: []string{"no drive pin"}, text: "The display configuration has no buzzer pin."},
+	{is: ErrRefused, text: "The display refused the command."},
 	{is: ErrAsleep, text: "Waits for the panel to wake."},
 	{is: ble.ErrNotFound,
 		text: "The display does not answer. Make sure that it is on, charged and near this computer. stillboard tries again by itself."},

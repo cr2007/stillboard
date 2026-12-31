@@ -1,33 +1,88 @@
-// The settings sheet: one bar on top finds a setting by its words and jumps to a group, and marks the group in view.
+// The settings sheet: a find bar over five panes, and a tab shows one pane. A search shows the matches of all panes.
 import { $, $in } from "./dom";
 
 const groups = [...document.querySelectorAll<HTMLElement>(".settings > .group")];
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+const sheet = $(".settings");
+/** paneOf gives the pane of tab `t`. */
+const paneOf = (t: Element) => document.getElementById(t.getAttribute("aria-controls")!)!;
+/** tabOf gives the tab of pane `g`. */
+const tabOf = (g: Element) => document.getElementById(g.getAttribute("aria-labelledby")!)!;
 
 /** words gives the text and the keywords (data-keys) of `el` and of all in it, in lower case. */
 const words = (el: Element) =>
   `${el.textContent} ${[el, ...el.querySelectorAll("[data-keys]")].map((x) => (x as HTMLElement).dataset.keys ?? "").join(" ")}`.toLowerCase();
 
-/** parts gives the options of a group, or of a sub part: its children less the head. */
-const parts = (el: Element) => [...el.children].filter((x) => !x.matches(".group__head, .sub__head, legend"));
+/** parts gives the options of a group, or of a sub part: its children less the head and the result tag (settings.ts). */
+const parts = (el: Element) => [...el.children].filter((x) => !x.matches(".group__head, .sub__head, legend, .tag"));
 
 /**
- * startSections starts the bar. A search hides the options that do not match ({@link words}), and each jump link
- * counts the matches of its group. The link of the group at the top of the sheet gets aria-current.
+ * select shows the pane of tab `t` and hides the others (APG tabs), and keeps the pane in the URL hash, so a reload
+ * opens it again. While a search runs, the panes stay as the search shows them.
+ */
+function select(t: HTMLButtonElement) {
+  for (const x of tabs) {
+    const on = x === t;
+    x.setAttribute("aria-selected", String(on));
+    x.tabIndex = on ? 0 : -1;
+    if (!sheet.hasAttribute("data-find")) paneOf(x).hidden = !on;
+  }
+  history.replaceState(null, "", `#${t.id.slice(2)}`);
+}
+
+/**
+ * markTabs marks the tab of each pane that holds an error: a failed save or a refused value. The error text is the
+ * description of the tab, so an error in a hidden pane still shows and is read.
+ */
+function markTabs() {
+  for (const t of tabs) {
+    const g = paneOf(t), e = g.querySelector<HTMLElement>('.tag[data-tone="error"][data-on], .ticker-err:not(:empty)');
+    const text = e?.matches(".tag") ? g.querySelector<HTMLElement>(".saved") : e;
+    t.toggleAttribute("data-error", !!e);
+    if (text) t.setAttribute("aria-describedby", text.id);
+    else t.removeAttribute("aria-describedby");
+  }
+}
+
+/** keepTab selects the first tab that shows when the selected tab hides: a view that this build does not have. */
+export function keepTab() {
+  if (tabs.find((t) => t.getAttribute("aria-selected") === "true")?.hidden) select(tabs.find((t) => !t.hidden)!);
+}
+
+/**
+ * startSections starts the tabs and the find bar. A search hides the tabs and shows each pane with a match, with only
+ * its options that match ({@link words}). An empty box shows the selected pane again.
  */
 export function startSections() {
-  const box = $in("#find"), none = $("#find-none"), links = [...document.querySelectorAll<HTMLAnchorElement>(".jump > a")];
+  // Step 1: a press selects a tab; the arrow keys (they wrap), Home and End move and select at once
+  const box = $in("#find"), none = $("#find-none");
+  for (const t of tabs) t.addEventListener("click", () => select(t));
+  $(".tabs").addEventListener("keydown", (e) => {
+    const on = tabs.filter((t) => !t.hidden), i = on.indexOf(e.target as HTMLButtonElement);
+    const to = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: on.length - 1 } as Record<string, number>)[e.key];
+    if (i < 0 || to === undefined) return;
+    e.preventDefault();
+    const t = on[(to + on.length) % on.length]!;
+    select(t);
+    t.focus();
+  });
+  // Step 2: the pane that the hash names, else the first; a tab shows the errors of its pane. The tab attributes are
+  // not in the filter, so a mark cannot call the observer again.
+  select(tabs.find((t) => t.id === `t-${location.hash.slice(1)}`) ?? tabs[0]!);
+  new MutationObserver(markTabs).observe(sheet, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-on", "data-tone"] });
   box.addEventListener("input", () => {
-    // Step 1: the words; a bare number names no setting ("rest 2 minutes")
+    // Step 3: the words; a bare number names no setting ("rest 2 minutes")
     const q = box.value.toLowerCase().split(/\s+/).filter((w) => /\p{L}/u.test(w));
     const hit = (text: string) => q.every((w) => text.includes(w));
     const miss = (el: Element, off: boolean) => el.toggleAttribute("data-miss", !!q.length && off);
-    // Step 2: mark each option; a sub part that matches by its head shows whole, else only its options that match
+    sheet.toggleAttribute("data-find", !!q.length);
+    // Step 4: mark each option; a sub part that matches by its head shows whole, else only its options that match
     let all = 0;
-    groups.forEach((g, i) => {
-      const head = words(g.querySelector(".group__head")!);
+    for (const g of groups) {
+      const head = words(g.querySelector(".group__head")!), absent = tabOf(g).hidden; // a view not in this build
       let n = 0;
       for (const part of parts(g)) {
-        const shows = !g.hidden && !(part as HTMLElement).hidden; // a view not in this build hides its settings
+        const shows = !absent && !(part as HTMLElement).hidden;
         const byOption = part.matches(".sub") && !hit(`${head} ${words(part.querySelector(".sub__head, legend") ?? part)} ${(part as HTMLElement).dataset.keys ?? ""}`);
         if (byOption) {
           let found = 0;
@@ -46,11 +101,18 @@ export function startSections() {
         }
       }
       miss(g, !n);
-      links[i]!.dataset.n = q.length ? String(n) : "";
       all += n;
-    });
-    // Step 3: say only when nothing matches; a count on each key press is noise for a screen reader
+    }
+    // Step 5: a search shows each pane with a match; an empty box gives the tabs and the selected pane again
+    if (q.length) for (const g of groups) g.hidden = false;
+    else select(tabs.find((t) => t.getAttribute("aria-selected") === "true")!);
+    // Step 6: say only when nothing matches; a count on each key press is noise for a screen reader
     none.textContent = q.length && !all ? `No setting matches "${box.value.trim()}". Press Escape to see all.` : "";
+  });
+  // Step 7: in a search, the pane where the person acts becomes the selected one, so Escape keeps it in view
+  sheet.addEventListener("focusin", (e) => {
+    const g = (e.target as Element).closest(".group");
+    if (g && sheet.hasAttribute("data-find")) select(tabOf(g) as HTMLButtonElement);
   });
   box.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !box.value) return;
@@ -58,15 +120,4 @@ export function startSections() {
     box.value = "";
     box.dispatchEvent(new Event("input"));
   });
-  // Step 4: the link of the first group whose body is in view below the bar is the current one
-  const seen = new Map<Element, boolean>();
-  const spy = new IntersectionObserver(
-    (es) => {
-      for (const e of es) seen.set(e.target, e.isIntersecting);
-      const k = groups.findIndex((g) => seen.get(g));
-      links.forEach((a, i) => (i === k ? a.setAttribute("aria-current", "location") : a.removeAttribute("aria-current")));
-    },
-    { rootMargin: "-25% 0px -60% 0px" }, // a band near the top of the sheet
-  );
-  for (const g of groups) spy.observe(g);
 }

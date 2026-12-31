@@ -51,7 +51,7 @@ The display shows one view at a time. A view switch is a full refresh.
 | `stocks` | Stock prices at the end of the day, with the change and a 30-day line. |
 | `mashup` | Four views at once, in a 2x2 grid. |
 
-In the app, open the Views group.
+In the app, open the Views tab.
 Each view has a switch to turn it on.
 Use Up and Down to set the order. Use Show to put a view on the display at once.
 At least one view stays on. The overlay shows over every view.
@@ -67,7 +67,7 @@ They show a notice when `gh` is missing or not logged in.
 
 1. Get a free key from Alpha Vantage (alphavantage.co). The free key allows 25 requests a day.
    stillboard counts its requests in `stocks.calls` and stops at 25 until the next day in New York.
-2. In the app, open Views, then Stocks. Type the key in the Stocks key field. Click Save key.
+2. In the app, open the Stocks tab. Type the key in the Stock key field. Click Save key.
 
 stillboard saves the key in `stocks.key`, in the folder of `config.json`, with mode 0600.
 It never writes the key to `config.json` or to a log.

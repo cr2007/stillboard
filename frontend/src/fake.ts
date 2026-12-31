@@ -7,6 +7,7 @@
 // a rotation or size change of the display does while the window is open.
 // ?startms=800 delays the first status, as the slower calls of the real app do at start.
 // ?nostart makes the first status call fail, as when the Go side cannot start.
+// The theme is not shown: the real app sets the window theme, which a page cannot. Emulate the scheme in the browser.
 import type { Config, Frame, Status } from "./mygo";
 import { scenes } from "./fixtures";
 import board from "../../board/testdata/board-800x480.png?url";
@@ -57,7 +58,7 @@ const NOT_FOUND = {
   Detail: "ble: display not found: no advert for 3 min",
 };
 let st: Status = {
-  Link: "connected", Busy: "", Error: "", Detail: "", Name: "OD-desk", Mode: "per_update",
+  Link: "connected", Busy: "", Error: "", Detail: "", Refused: "", Name: "OD-desk", Mode: "per_update",
   BatteryMV: 3730, BatteryPct: 47, BatteryAt: Date.now(), Frame: first, View: "agents", ConfigRev: "0", ...scene.status,
   ...(q.get("link") ? { Link: q.get("link")! } : {}), // ?link=not_found starts in that state
 };
@@ -89,11 +90,9 @@ let cfg: Config = complete(scene.config ?? {
 });
 let rev = 0; // the revision of the config file: a save, a volume or a hand edit makes the next one
 let afterConfig: (() => void) | undefined; // runs once after the next Config call, as a hand edit in between does
+let cfgError = scene.configError ?? ""; // the error of the file, until the next hand edit
 let failNext = ""; // the next SaveConfig fails with this text
 let login = false;
-// scheme shows the theme choice: the real app sets the window theme.
-const scheme = () => (document.documentElement.style.colorScheme = cfg.app.theme === "system" ? "light dark" : cfg.app.theme);
-scheme();
 let shown = 0;
 
 /** set changes the status and sends it to the listeners, as a status event does. Like Go (Service.update), each status carries the file rev. */
@@ -102,15 +101,24 @@ function set(p: Partial<Status>) {
   listeners.forEach((l) => l(st));
 }
 
-/** action queues one action. The call answers at once, like the Go queue: a full queue rejects, a stopped loop never answers. */
-function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>) {
-  if (scene.fail?.send) throw new Error(scene.fail.send);
-  if (!scene.hang) void run(Busy, ms, done);
+/**
+ * action queues one action. The call answers at once, like the Go queue: a full queue rejects, a stopped loop never
+ * answers. `at` is what the loop sets when it takes the action, before the send: it stays when the send fails.
+ */
+function action(Busy: string, ms: number, done: () => Promise<Partial<Status>>, at: Partial<Status> = {}) {
+  if (fake.full) throw new Error(fake.full);
+  if (!scene.hang) void run(Busy, ms, done, at);
 }
-/** run does one queued action the way the loop does: Busy, a try, then the result. */
-async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>>) {
+/**
+ * run does one queued action the way the loop does: Busy, a try, then the result. A send of the current view takes the
+ * error away before its try, but not the error of a lost display. With fake.holds no try starts, and the action ends
+ * with that message.
+ */
+async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>>, at: Partial<Status>) {
   await wait(150);
-  set({ Busy, Link: st.Link === "connected" ? "connected" : "connecting" });
+  const clears = (Busy === "send" || Busy === "full") && !at.View && st.Link !== "not_found";
+  set({ ...at, ...(clears && { Error: "", Detail: "" }), Refused: "", Busy, Link: st.Link === "connected" || fake.holds ? st.Link : "connecting" });
+  if (fake.holds) return set({ Busy: "", Error: fake.holds, Detail: "" });
   await wait(ms);
   if (st.Link === "not_found" || fake.lost) {
     set({ Busy: "", ...NOT_FOUND });
@@ -123,16 +131,22 @@ async function run(Busy: string, ms: number, done: () => Promise<Partial<Status>
 const fake = {
   set,
   lost: false,
+  previews: 0, // the calls of Service.Preview
+  refuses: "", // the answer of a display that refuses a chirp
+  holds: "", // the message of a send that waits for a sleeping panel or for the first fetch: fake.frame then sends it
+  asked: 0, // the requests that Fetch now and a new key send, one for each ticker
+  full: scene.fail?.send ?? "", // the error of a full queue: each action fails with it until it is ""
   /** file gives the config file. */
   file: () => structuredClone(cfg),
-  edit: (f: (c: Config) => void) => (f(cfg), set({ ConfigRev: String(++rev) })),
+  /** edit changes the file as a hand edit does. With `error` the edit broke the file: Go keeps the last good config. */
+  edit: (f: (c: Config) => void, error = "") => (f(cfg), (cfgError = error), set({ ConfigRev: String(++rev) })),
   /** afterNextRead runs `f` right after the next Config call: a hand edit between the read and the save. */
   afterNextRead: (f: (c: Config) => void) => (afterConfig = () => fake.edit(f)),
   /** failNextSave makes the next SaveConfig fail with `text`. */
   failNextSave: (text: string) => (failNext = text),
   frame: async (w: number, h: number, refresh = "full") => {
     [fw, fh, pw, ph] = [w, h, w, h];
-    set({ Frame: await frame(shown, refresh, 3.4) });
+    set({ Link: "connected", Error: "", Detail: "", Frame: await frame(shown, refresh, 3.4) });
   },
 };
 (window as unknown as { fake: typeof fake }).fake = fake;
@@ -161,6 +175,16 @@ function parse(c: Config) {
   if (!["light", "dark", "system"].includes(c.app.theme)) throw new Error("config: app.theme must be light, dark or system, got \"" + c.app.theme + "\"");
 }
 
+/**
+ * ask counts the requests of a stocks fetch. As in Go, a fetch asks only for a view that runs: Stocks is on, or an on
+ * mashup shows it.
+ */
+function ask() {
+  const on = (name: string) => cfg.views.find((v) => v.name === name && v.on);
+  const runs = on("stocks") || on("mashup")?.show?.includes("stocks");
+  if (keySet && runs) fake.asked += cfg.views.find((v) => v.name === "stocks")!.tickers?.length ?? 0;
+}
+
 const service: Record<string, (...a: never[]) => unknown> = {
   "Service.Status": async () => {
     if (q.has("nostart")) throw new Error("the service did not answer");
@@ -179,11 +203,12 @@ const service: Record<string, (...a: never[]) => unknown> = {
   "Service.ConfigPath": () => scene.path ?? "/home/you/.config/stillboard/config.json",
   "Service.Address": () => scene.address ?? "C4:4F:33:1A:2B:3C",
   "Service.OpenAtLogin": () => login,
-  "Service.SetOpenAtLogin": (on: boolean) => {
+  "Service.SetOpenAtLogin": async (on: boolean) => {
+    await wait(scene.slowMs ?? 0);
     if (scene.fail?.login) throw new Error(scene.fail.login);
     login = on;
   },
-  "Service.ConfigError": () => scene.configError ?? "",
+  "Service.ConfigError": () => cfgError,
   "Service.SaveConfig": async (c: Config, at: string) => {
     await wait(scene.slowMs ?? 0);
     if (failNext) {
@@ -192,17 +217,17 @@ const service: Record<string, (...a: never[]) => unknown> = {
       throw new Error(e);
     }
     if (at !== String(rev)) throw new Error("the settings file changed; try again");
+    if (cfgError) throw new Error(`The settings file has an error: ${cfgError}. Fix the file, then try again.`);
     parse(c);
     if (scene.fail?.save) throw new Error(scene.fail.save);
-    cfg = complete(c);
+    cfg = complete(structuredClone(c)); // the page keeps its own object, as with Go
     rev++;
-    scheme();
     setTimeout(() => set({ Mode: c.display.mode })); // like the loop of Go: the status comes after the call returns
   },
   "Service.Quit": () => wait(scene.slowMs ?? 0),
   "Service.SendNow": () => action("send", 2600, async () => ({ Frame: await frame((shown ^= 1), "partial", 2.6) })),
   "Service.FullRefresh": () => action("full", 3400, async () => ({ Frame: await frame(shown, "full", 3.4) })),
-  "Service.TestChirp": () => action("chirp", 1200, async () => ({})),
+  "Service.TestChirp": () => action("chirp", 1200, async () => ({ Refused: fake.refuses })),
   "Service.ApplyVolume": (v: number) => {
     if (scene.fail?.volume) throw new Error(scene.fail.volume);
     cfg.alerts.volume = v;
@@ -210,21 +235,22 @@ const service: Record<string, (...a: never[]) => unknown> = {
     action("volume", 2000, async () => ({ ConfigRev: String(rev) }));
   },
   "Service.BuiltViews": () => scene.built ?? VIEWS,
-  "Service.NextView": () => {
-    const on = cfg.views.filter((v) => v.on && (scene.built ?? VIEWS).includes(v.name)).map((v) => v.name);
-    const next = on[(on.indexOf(st.View) + 1) % on.length]!;
-    if (next !== st.View) action("full", 3400, async () => ({ View: next, Frame: await frame((shown ^= 1), "full", 4.8) }));
-  },
   "Service.ShowView": (name: string) => {
-    if (name !== st.View) action("full", 3400, async () => ({ View: name, Frame: await frame((shown ^= 1), "full", 4.8) }));
+    if (name !== st.View) action("full", 3400, async () => ({ Frame: await frame((shown ^= 1), "full", 4.8) }), { View: name });
   },
   "Service.StockKeySet": () => keySet,
-  "Service.FetchStocks": () => {},
-  "Service.SetStockKey": (key: string) => {
+  "Service.FetchStocks": () => {
+    if (fake.full) throw new Error(fake.full);
+    ask();
+  },
+  "Service.SetStockKey": async (key: string) => {
+    await wait(scene.slowMs ?? 0);
     if (/\s/.test(key.trim())) throw new Error("the key has a space or a character that is not in a key");
     keySet = !!key.trim();
+    if (!fake.full) ask(); // Go fetches with a new key by itself
   },
-  "Service.Preview": async (ov: boolean) => ({ PNG: await png(ov ? 1 : shown, pw, ph), W: pw, H: ph, At: Date.now(), Refresh: "", Secs: 0 }),
+  // the picture follows the view, as in Go: the overlay mockup stands for each view but the agent board
+  "Service.Preview": async (ov: boolean) => (fake.previews++, { PNG: await png(ov || st.View !== "agents" ? 1 : shown, pw, ph), W: pw, H: ph, At: Date.now(), Refresh: "", Secs: 0 }),
 };
 
 // The data switch: plain chrome, not part of the page under test. A pick reloads with ?data=, so a reload keeps it.

@@ -14,6 +14,8 @@ const panel = new Panel(canvas);
 let sent: Frame; // the last sent frame
 let shown: [Frame, boolean] | undefined; // what meta shows, so the time texts can age
 let drawN = 0; // a slow preview call must not win over a newer draw
+let drawn = ""; // the PNG on the canvas
+let lost = false; // the display is not reachable: the sent frame can be old
 
 /**
  * fit scales the panel into the stage: its width and the window height. At 1 or more the scale is a whole
@@ -21,7 +23,7 @@ let drawN = 0; // a slow preview call must not win over a newer draw
  */
 export function fit() {
   // the room is the stage less its padding, the glass padding and border, and the settings column when app.css
-  // puts it beside a tall panel
+  // puts it beside the panel
   const st = getComputedStyle(stage), g = getComputedStyle(canvas.parentElement!);
   const sh = getComputedStyle(sheet), beside = sh.getPropertyValue("--beside").trim() === "1";
   const sum = (...v: string[]) => v.reduce((a, x) => a + parseFloat(x), 0);
@@ -42,7 +44,10 @@ export function watchScale() {
   matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => (fit(), watchScale()), { once: true });
 }
 
-/** meta writes the time, the refresh kind and the size of frame `f` under the panel. */
+/**
+ * meta writes the head and the image name of frame `f`, and its time, refresh kind and size under it. A lost display
+ * makes the sent frame the last one: the window cannot know what the display shows now.
+ */
 function meta(f: Frame, preview: boolean) {
   shown = [f, preview];
   const how: Record<string, string> = {
@@ -50,12 +55,15 @@ function meta(f: Frame, preview: boolean) {
     partial: `Partial refresh, ${f.Secs.toFixed(1)} s`,
     unchanged: "No change",
   };
-  $("#meta-when").textContent = !f.PNG ? "No frame yet" : preview ? "Preview only, not sent" : `Since ${when(f.At)}`;
+  $("#meta-when").textContent = !f.PNG ? "No frame yet" : preview ? "Preview only, not sent" : `Sent ${when(f.At)}`;
   $("#meta-how").textContent = preview ? "" : (how[f.Refresh] ?? "");
   $("#meta-size").textContent = f.PNG ? `${f.W} x ${f.H}, 1 bit` : "";
+  $("#panel-head").textContent = preview ? "Preview, not sent" : lost ? "Last sent frame" : "On the display";
+  // the image says what the head says
+  canvas.setAttribute("aria-label", ov.checked ? 'Preview of the "needs you" overlay' : preview ? "Preview of the board" : lost ? "The last sent frame" : "The frame on the display");
 }
 
-/** ageMeta writes the frame texts again, so "Since" follows the date with no new frame. */
+/** ageMeta writes the frame texts again, so "Sent" follows the date with no new frame. */
 export const ageMeta = () => shown && meta(...shown);
 
 /** draw shows the sent frame, or a preview when the overlay switch is on or nothing was sent yet. */
@@ -75,7 +83,6 @@ async function draw(refresh: string) {
   if (n !== drawN) return;
   // Step 2: label it and size the canvas
   const preview = f !== sent;
-  canvas.setAttribute("aria-label", ov.checked ? "Preview of the needs you overlay" : preview ? "Preview of the board" : "The frame on the display");
   meta(f, preview);
   canvas.hidden = !f.PNG;
   $("#no-frame").hidden = !!f.PNG;
@@ -86,14 +93,22 @@ async function draw(refresh: string) {
     canvas.height = f.H;
     fit();
   }
-  // Step 3: paint it, with the refresh replay
-  if (f.PNG) await panel.show(f.PNG, refresh);
+  // Step 3: paint it, with the refresh replay. The same picture with no refresh is on the canvas already.
+  if (!f.PNG || (!refresh && f.PNG === drawn)) return;
+  drawn = f.PNG;
+  await panel.show(f.PNG, refresh);
 }
 ov.addEventListener("change", () => draw("")); // a preview is not sent, so no refresh replay
 
-/** showFrame draws the sent frame `f` with its refresh replay, when it is not the frame on the canvas already. */
-export function showFrame(f: Frame) {
-  if (f.At === sent?.At) return;
+/**
+ * showFrame draws the sent frame `f` with its refresh replay, when it is not the frame on the canvas already. While no
+ * frame was sent, each status asks for the preview again: the view, the settings or the agents can differ.
+ * `off` says that the display is not reachable.
+ */
+export function showFrame(f: Frame, off: boolean) {
+  const was = lost;
+  lost = off;
+  if (f.PNG && f.At === sent?.At) return void (was !== off && ageMeta());
   sent = f;
   void draw(f.Refresh);
 }

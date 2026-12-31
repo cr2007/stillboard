@@ -14,6 +14,7 @@
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
+  <symbol id="i-warn" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" stroke="none" d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM7 3h2v6H7ZM7 11h2v2H7Z"/></symbol>
   <symbol id="i-send" viewBox="0 0 16 16"><path d="M14.5 1.5 7 9M14.5 1.5 10 14.5 7 9 1.5 6z"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 1.8v3.5H10"/></symbol>
   <symbol id="i-bell" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14.5h3"/></symbol>
@@ -31,7 +32,6 @@
   <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1"/></symbol>
   <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z"/></symbol>
   <symbol id="i-monitor" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="9"/><path d="M5.5 14.5h5M8 11.5v3"/></symbol>
-  <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.5 9.5l3-3M7 4.5l1.5-1.5a2.8 2.8 0 0 1 4 4L11 8.5M9 11.5 7.5 13a2.8 2.8 0 0 1-4-4L5 7.5"/></symbol>
   <symbol id="i-views" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="4"/><rect x="2.5" y="9.5" width="11" height="4"/></symbol>
   <symbol id="i-chart" viewBox="0 0 16 16"><path d="M1.5 13.5h13M2.5 11 6 7l3 2.5L13.5 4"/></symbol>
   <symbol id="i-panel" viewBox="0 0 16 16"><rect x="1.5" y="3.5" width="13" height="9"/><path d="M4 6.5h8M4 9.5h5"/></symbol>
@@ -43,7 +43,7 @@
 </svg>
 
 <header class="rail">
-  <span class="mark">stillboard</span>
+  <h1 class="mark">stillboard</h1>
   <div class="state">
     <svg class="state__icon" viewBox="0 0 40 40" aria-hidden="true">
       <circle class="i-idle" cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="6 6"/>
@@ -51,7 +51,7 @@
       <g class="i-connected"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="4"/><path d="M12 20.5l5.5 5.5L28.5 14" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square"/></g>
       <g class="i-error"><circle cx="20" cy="20" r="18"/><rect class="cut" x="18" y="9" width="4" height="14"/><rect class="cut" x="18" y="27" width="4" height="4"/></g>
     </svg>
-    <span id="st-conn" aria-live="polite">Starting</span>
+    <span id="st-conn">Starting</span>
   </div>
   <dl class="facts">
     <div class="who">
@@ -68,187 +68,35 @@
       </dd>
     </div>
     <div><dt>Battery</dt><dd id="st-batt" class="num">No reading</dd></div>
-    <div><dt>Mode</dt><dd id="st-mode"></dd></div>
+    <div><dt>Connection</dt><dd id="st-mode"></dd></div>
   </dl>
-  <p class="alert" id="alert" role="alert" hidden>
-    <span class="alert__text" id="alert-text"></span>
+  <div class="actions">
+    <button class="btn btn--primary" type="button" id="send" aria-describedby="hint"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg><span class="btn__label">Send now</span></button>
+    <button class="btn" type="button" id="full" aria-describedby="hint"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Full refresh</span></button>
+    <span class="sr" id="live" role="status"></span>
+    <span class="sr" id="grip-help">Drag, press an arrow key, or press to open the move menu.</span>
+    <p class="hint" id="hint">The next frame goes out when the board changes.</p>
+  </div>
+  <p class="alert fault" id="alert" hidden>
+    <span class="fault__mark" aria-hidden="true"><svg class="ico"><use href="#i-warn"/></svg></span>
+    <span class="alert__text" id="alert-text" role="alert"></span>
     <span class="alert__acts">
       <button class="link" type="button" id="details" aria-expanded="false" aria-controls="alert-text" hidden>Details</button>
       <button class="link" type="button" id="retry"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Try again</button>
     </span>
   </p>
-  <div class="actions">
-    <button class="btn btn--primary" type="button" id="send"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg><span class="btn__label">Send now</span></button>
-    <button class="btn" type="button" id="full"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Full refresh</span></button>
-    <span class="sr" id="live" role="status"></span>
-    <span class="sr" id="grip-help">Drag, press an arrow key, or press to open the move menu.</span>
-    <p class="hint">The next frame goes out when an agent changes state.</p>
-  </div>
 </header>
 
 <main class="stage">
  <div class="stage__ruler"></div>
  <div class="sheet">
-  <aside class="side" aria-label="Settings"><div class="settings" inert>
-    <nav class="jump" id="jump" aria-label="Settings sections">
-      <div class="find" role="search"><label class="sr" for="find">Find a setting</label><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Find a setting: volume, dark, secrets" aria-describedby="find-none"></div>
-      <a href="#s-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</a>
-      <a href="#s-alerts"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</a>
-      <a href="#s-display"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>Display</a>
-      <a href="#stocks"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>Stocks</a>
-      <a href="#s-app"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>App</a>
-    </nav>
-    <section class="group" id="s-views" aria-labelledby="g-views">
-      <div class="group__head"><h2 id="g-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</h2><span class="saved" aria-live="polite"></span></div>
-      <ol class="views" id="views"></ol>
-      <p class="field__help">The tray item "Next view" shows the next view that is on.</p>
-      <div class="field sub" id="agents-opts" data-keys="secrets show hide mask token password key commands privacy">
-        <h3 class="sub__head">Agents</h3>
-        <label class="switch">
-          <input type="checkbox" id="mask" aria-describedby="mask-help">
-          <span class="switch__track" aria-hidden="true"></span>
-          <span>Hide secrets in commands</span>
-        </label>
-        <p class="field__help" id="mask-help">Off shows tokens and keys in the commands on the board as they are.</p>
-      </div>
-      <div class="field sub" id="repos" data-keys="repositories github private days pushed">
-        <h3 class="sub__head">Repositories</h3>
-        <label class="switch">
-          <input type="checkbox" id="repos-private">
-          <span class="switch__track" aria-hidden="true"></span>
-          <span>Show private repositories</span>
-        </label>
-        <label for="repos-days">Pushed in the last</label>
-        <div class="unit"><input id="repos-days" type="number" min="1" max="365" step="1" required inputmode="numeric"><span>days</span></div>
-      </div>
-      <fieldset class="field sub" id="mashup" data-keys="mashup quadrants four corners grid">
-        <legend class="sub__head">Mashup quadrants</legend>
-        <div class="quads">
-          <label>Top left<select data-q="0"></select></label>
-          <label>Top right<select data-q="1"></select></label>
-          <label>Bottom left<select data-q="2"></select></label>
-          <label>Bottom right<select data-q="3"></select></label>
-        </div>
-        <p class="field__help">Each view shows once. Pick a view that shows elsewhere and the two swap.</p>
-      </fieldset>
-    </section>
-
-    <section class="group" id="s-alerts" aria-labelledby="g-alerts">
-      <div class="group__head"><h2 id="g-alerts"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</h2><span class="saved" aria-live="polite"></span></div>
-      <div class="row">
-        <label class="switch" data-keys="sound beep alert notify mute buzzer">
-          <input type="checkbox" id="chirp-on">
-          <span class="switch__track" aria-hidden="true"></span>
-          <span>Chirp when an agent needs you</span>
-        </label>
-        <button class="btn btn--small" type="button" id="chirp"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="btn__label">Test chirp</span></button>
-      </div>
-      <fieldset class="field">
-        <legend data-keys="sound beep alert minutes often">Gap between chirps</legend>
-        <div class="cells">
-          <label><input type="radio" name="gap" value="1"><span>1 min</span></label>
-          <label><input type="radio" name="gap" value="5"><span>5 min</span></label>
-          <label><input type="radio" name="gap" value="10"><span>10 min</span></label>
-        </div>
-      </fieldset>
-      <div class="field">
-        <label for="vol" data-keys="loud quiet sound beep buzzer mute">Volume <output id="vol-out" for="vol" class="num"></output></label>
-        <div class="vol">
-          <input type="range" id="vol" min="1" max="50" aria-describedby="vol-help">
-          <p class="field__help" id="vol-help">A change restarts the display.</p>
-          <div class="apply" id="vol-apply" hidden>
-            <p class="field__help cost" id="vol-cost" role="status"></p>
-            <button class="btn btn--small" type="button" id="vol-ok"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Apply and restart</span></button>
-            <button class="link" type="button" id="vol-only" hidden>Apply only</button>
-            <button class="link" type="button" id="vol-cancel">Cancel</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="group" id="s-display" aria-labelledby="g-display">
-      <div class="group__head"><h2 id="g-display"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>Display</h2><span class="saved" aria-live="polite"></span></div>
-      <fieldset class="field">
-        <legend data-keys="bluetooth link held always open battery">Connection</legend>
-        <div class="cells">
-          <label><input type="radio" name="mode" value="per_update"><span><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Per update</span></label>
-          <label><input type="radio" name="mode" value="held"><span><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg>Held link</span></label>
-        </div>
-      </fieldset>
-      <div class="field">
-        <label for="gap-s" data-keys="refresh gap rate interval rest pause between updates minutes seconds slow">Wait between updates</label>
-        <div class="unit unit--pick"><input id="gap-s" type="number" min="0" max="3600" step="1" required inputmode="numeric" aria-describedby="gap-help"><select id="gap-unit" aria-label="Unit of the wait between updates"><option value="1">seconds</option><option value="60">minutes</option></select></div>
-        <p class="field__help ticker-err" id="gap-s-err" role="alert"></p>
-        <p class="field__help" id="gap-help">The shortest time between two updates of the display. <span id="gap-range">From 0 to 3600 seconds.</span></p>
-      </div>
-      <div class="field">
-        <label for="full-after" data-keys="ghosting clean partial full refresh">Full frame after</label>
-        <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric"><span>partial</span></div>
-      </div>
-    </section>
-
-    <section class="group" id="stocks" aria-labelledby="g-stocks">
-      <div class="group__head"><h2 id="g-stocks"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>Stocks</h2><span class="saved" aria-live="polite"></span></div>
-      <div class="field">
-        <span class="field__label" id="tickers-label">Tickers</span>
-        <ol class="views tickers" id="tickers" aria-labelledby="tickers-label"></ol>
-        <label for="ticker-new" class="sr">Add a ticker</label>
-        <div class="adder">
-          <div class="unit"><input id="ticker-new" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="AAPL" aria-describedby="ticker-err tickers-help"></div>
-          <button class="btn btn--small" type="button" id="ticker-add"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
-        </div>
-        <p class="field__help ticker-err" id="ticker-err" role="alert"></p>
-        <p class="field__help" id="tickers-help">Press Enter to add. Up to 6 symbols, as the source writes them: AAPL, RELIANCE.BSE. The display shows them in this order.</p>
-        <label for="fetch-at" data-keys="time morning daily download">Fetch time each day</label>
-        <div class="adder">
-          <div class="unit"><input id="fetch-at" type="time" required data-invalid="Use a time as HH:MM, for example 06:00."></div>
-          <button class="btn btn--small" type="button" id="stocks-fetch" aria-describedby="fetch-help"><svg class="ico" aria-hidden="true"><use href="#i-fetch"/></svg><span class="btn__label" data-wide="Asked, wait 1 min">Fetch now</span></button>
-        </div>
-        <p class="field__help ticker-err" id="fetch-at-err" role="alert"></p>
-        <p class="field__help" id="fetch-help">One request for each ticker. The free key allows 25 a day and gives one close a day. A US ticker asks only after a new New York close.</p>
-        <label for="stock-key" data-keys="api key alpha vantage token">Stock key</label>
-        <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state"><span id="key-state">No key</span></div>
-        <div class="apply">
-          <button class="btn btn--small" type="button" id="key-save"><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg>Save key</button>
-          <button class="icon-btn" type="button" id="key-clear" aria-label="Remove key" title="Remove key"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button>
-        </div>
-      </div>
-    </section>
-
-    <section class="group" id="s-app" aria-labelledby="g-app">
-      <div class="group__head"><h2 id="g-app"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>App</h2><span class="saved" aria-live="polite"></span></div>
-      <label class="switch" data-keys="startup boot autostart login">
-        <input type="checkbox" id="login">
-        <span class="switch__track" aria-hidden="true"></span>
-        <span>Start at login</span>
-      </label>
-      <fieldset class="field">
-        <legend data-keys="dark light mode appearance colour color">Theme</legend>
-        <div class="cells">
-          <label><input type="radio" name="theme" value="light"><span><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg>Light</span></label>
-          <label><input type="radio" name="theme" value="dark"><span><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>Dark</span></label>
-          <label><input type="radio" name="theme" value="system"><span><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg>System</span></label>
-        </div>
-      </fieldset>
-      <div class="row">
-        <span class="field__help">Closing the window keeps stillboard in the tray.</span>
-        <button class="btn btn--small" type="button" id="quit"><svg class="ico" aria-hidden="true"><use href="#i-power"/></svg><span class="btn__label">Quit</span></button>
-      </div>
-    </section>
-    <p class="field__help find__none" id="find-none" role="status"></p>
-    <div class="file">
-      <span>Settings file</span>
-      <code id="path"></code>
-      <button class="link" type="button" id="copy"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>Copy path</button>
-    </div>
-  </div></aside>
   <figure class="panel">
     <div class="panel__tools">
-      <h1>On the display</h1>
+      <h2 id="panel-head">On the display</h2>
       <label class="switch">
-        <input type="checkbox" id="ov">
+        <input type="checkbox" role="switch" id="ov">
         <span class="switch__track" aria-hidden="true"></span>
-        <span>Needs you overlay</span>
+        <span>Preview the "needs you" overlay</span>
       </label>
     </div>
     <div class="panel__glass">
@@ -262,6 +110,174 @@
       <span id="meta-scale"></span>
     </figcaption>
   </figure>
+  <section class="side" aria-label="Settings"><div class="settings" inert>
+    <div class="find" role="search"><label class="sr" for="find">Find a setting</label><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Find a setting" aria-describedby="find-none"></div>
+    <div class="tabs" role="tablist" aria-label="Setting groups">
+      <button type="button" role="tab" id="t-views" aria-controls="s-views" aria-selected="true">Views</button>
+      <button type="button" role="tab" id="t-alerts" aria-controls="s-alerts" aria-selected="false" tabindex="-1">Alerts</button>
+      <button type="button" role="tab" id="t-display" aria-controls="s-display" aria-selected="false" tabindex="-1">Display</button>
+      <button type="button" role="tab" id="t-stocks" aria-controls="s-stocks" aria-selected="false" tabindex="-1">Stocks</button>
+      <button type="button" role="tab" id="t-app" aria-controls="s-app" aria-selected="false" tabindex="-1">App</button>
+    </div>
+    <section class="group" id="s-views" role="tabpanel" aria-labelledby="t-views">
+      <div class="group__head"><h2 class="sr" id="g-views"><svg class="ico" aria-hidden="true"><use href="#i-views"/></svg>Views</h2><span class="saved sr" id="saved-views" aria-live="polite"></span></div>
+      <p class="field__label" id="views-label">The white buttons on the display, and Next view and Previous view in the tray menu, go through the views that are on, in this order.</p>
+      <ol class="views" id="view-list" aria-labelledby="views-label"></ol>
+      <div class="field sub" id="agents-opts" data-keys="secrets show hide mask token password key commands privacy">
+        <h3 class="sub__head">Agents</h3>
+        <label class="switch">
+          <input type="checkbox" role="switch" id="mask" aria-describedby="mask-help">
+          <span class="switch__track" aria-hidden="true"></span>
+          <span>Hide secrets in commands</span>
+        </label>
+        <p class="field__help" id="mask-help">When this is off, the board shows the tokens and keys in commands.</p>
+      </div>
+      <div class="field sub" id="repos" data-keys="repositories github private days pushed">
+        <h3 class="sub__head">Repositories</h3>
+        <label class="switch">
+          <input type="checkbox" role="switch" id="repos-private">
+          <span class="switch__track" aria-hidden="true"></span>
+          <span>Show private repositories</span>
+        </label>
+        <label for="repos-days">Pushed in the last</label>
+        <div class="unit"><input id="repos-days" type="number" min="1" max="365" step="1" required inputmode="numeric" aria-describedby="repos-days-err repos-days-unit"><span id="repos-days-unit">days</span></div>
+        <p class="field__help ticker-err" id="repos-days-err" role="alert"></p>
+      </div>
+      <fieldset class="field sub" id="mashup" data-keys="mashup quadrants four corners grid">
+        <legend class="sub__head">Mashup quadrants</legend>
+        <div class="quads">
+          <label>Top left<select data-q="0"></select></label>
+          <label>Top right<select data-q="1"></select></label>
+          <label>Bottom left<select data-q="2"></select></label>
+          <label>Bottom right<select data-q="3"></select></label>
+        </div>
+        <p class="field__help">Each view shows once. Pick a view that shows elsewhere and the two swap.</p>
+      </fieldset>
+    </section>
+
+    <section class="group" id="s-alerts" role="tabpanel" aria-labelledby="t-alerts" hidden>
+      <div class="group__head"><h2 class="sr" id="g-alerts"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Alerts</h2><span class="saved sr" id="saved-alerts" aria-live="polite"></span></div>
+      <div class="row">
+        <label class="switch" data-keys="sound beep alert notify mute buzzer">
+          <input type="checkbox" role="switch" id="chirp-on">
+          <span class="switch__track" aria-hidden="true"></span>
+          <span>Chirp when an AI agent needs you</span>
+        </label>
+        <div class="try">
+          <button class="btn btn--small" type="button" id="chirp"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg><span class="btn__label">Test chirp</span></button>
+          <p class="fault" id="chirp-err" hidden><span class="fault__mark" aria-hidden="true"><svg class="ico"><use href="#i-warn"/></svg></span><strong>The chirp did not play</strong><span class="fault__why" id="chirp-why"></span></p>
+        </div>
+      </div>
+      <fieldset class="field">
+        <legend data-keys="sound beep alert minutes often">Gap between chirps</legend>
+        <div class="cells">
+          <label><input type="radio" name="gap" value="1"><span>1 min</span></label>
+          <label><input type="radio" name="gap" value="5"><span>5 min</span></label>
+          <label><input type="radio" name="gap" value="10"><span>10 min</span></label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label for="vol" data-keys="loud quiet sound beep buzzer mute">Volume <output id="vol-out" for="vol" class="num" aria-hidden="true"></output></label>
+        <div class="vol">
+          <input type="range" id="vol" min="1" max="50" aria-describedby="vol-help">
+          <p class="field__help" id="vol-help">A change restarts the display.</p>
+          <div class="apply" id="vol-apply" hidden>
+            <p class="field__help cost" id="vol-cost"></p>
+            <button class="btn btn--small" type="button" id="vol-ok"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Apply and restart</span></button>
+            <button class="link" type="button" id="vol-only" hidden>Apply only</button>
+            <button class="link" type="button" id="vol-cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="group" id="s-display" role="tabpanel" aria-labelledby="t-display" hidden>
+      <div class="group__head"><h2 class="sr" id="g-display"><svg class="ico" aria-hidden="true"><use href="#i-panel"/></svg>Display</h2><span class="saved sr" id="saved-display" aria-live="polite"></span></div>
+      <fieldset class="field" aria-describedby="mode-help">
+        <legend data-keys="bluetooth link held always open battery mode sleep">Connection</legend>
+        <div class="cells">
+          <label><input type="radio" name="mode" value="per_update"><span>Per update</span></label>
+          <label><input type="radio" name="mode" value="held"><span>Held link</span></label>
+        </div>
+        <p class="field__help" id="mode-help">Per update connects for each frame. Held link keeps one link open: a frame goes out about 5 s sooner, but the display stays awake and uses more battery.</p>
+      </fieldset>
+      <div class="field">
+        <label for="gap-s" data-keys="refresh gap rate interval rest pause between updates minutes seconds slow">Wait between updates</label>
+        <div class="pair">
+          <div class="unit"><input id="gap-s" type="number" min="0" max="3600" step="1" required inputmode="numeric" aria-describedby="gap-s-err gap-help"></div>
+          <div class="cells" role="radiogroup" aria-label="Unit of the wait between updates">
+            <label><input type="radio" name="gap-unit" value="1"><span>seconds</span></label>
+            <label><input type="radio" name="gap-unit" value="60"><span>minutes</span></label>
+          </div>
+        </div>
+        <p class="field__help ticker-err" id="gap-s-err" role="alert"></p>
+        <p class="field__help" id="gap-help">The shortest time between two updates. When one more AI agent needs you, the update does not wait. <span id="gap-range">From 0 to 3600 seconds.</span></p>
+      </div>
+      <div class="field">
+        <label for="full-after" data-keys="ghosting clean partial full refresh frame">Full refresh after</label>
+        <div class="unit"><input id="full-after" type="number" min="0" max="100" step="1" required inputmode="numeric" aria-describedby="full-after-err full-after-unit full-after-help"><span id="full-after-unit">partial refreshes</span></div>
+        <p class="field__help ticker-err" id="full-after-err" role="alert"></p>
+        <p class="field__help" id="full-after-help">A full refresh removes the marks that partial refreshes leave. 0 sets no limit.</p>
+      </div>
+    </section>
+
+    <section class="group" id="s-stocks" role="tabpanel" aria-labelledby="t-stocks" hidden>
+      <div class="group__head"><h2 class="sr" id="g-stocks"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>Stocks</h2><span class="saved sr" id="saved-stocks" aria-live="polite"></span></div>
+      <div class="field">
+        <span class="field__label" id="tickers-label">Tickers</span>
+        <ol class="views tickers" id="tickers" aria-labelledby="tickers-label"></ol>
+        <label for="ticker-new" class="sr">Add a ticker</label>
+        <div class="adder">
+          <div class="unit"><input id="ticker-new" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="AAPL" aria-describedby="ticker-new-err tickers-help"></div>
+          <button class="btn btn--small" type="button" id="ticker-add"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add</button>
+        </div>
+        <p class="field__help ticker-err" id="ticker-new-err" role="alert"></p>
+        <p class="field__help" id="tickers-help">Type a symbol as Alpha Vantage writes it, for example AAPL or RELIANCE.BSE, and press Enter. Up to 6 symbols. The display shows them in this order.</p>
+        <label for="fetch-at" data-keys="time morning daily download">Fetch time each day</label>
+        <div class="adder">
+          <div class="unit"><input id="fetch-at" type="time" required aria-describedby="fetch-at-err" data-invalid="Use a time as HH:MM, for example 06:00."></div>
+          <button class="btn btn--small" type="button" id="stocks-fetch" aria-describedby="fetch-why fetch-help"><svg class="ico" aria-hidden="true"><use href="#i-fetch"/></svg><span class="btn__label" data-wide="Asked, wait 1 min">Fetch now</span></button>
+        </div>
+        <p class="field__help ticker-err" id="fetch-at-err" role="alert"></p>
+        <p class="field__help" id="fetch-why"></p>
+        <p class="field__help" id="fetch-help">Each fetch asks at most once for each ticker. A free key allows 25 requests a day and gives one closing price a day. The daily fetch skips a US ticker until a new close, at 16:30 New York time on a weekday.</p>
+        <label for="stock-key" data-keys="api key alpha vantage token">Stock key</label>
+        <div class="unit"><input id="stock-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-state key-help"><span id="key-state">No key</span></div>
+        <div class="apply">
+          <button class="btn btn--small" type="button" id="key-save"><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg>Save key</button>
+          <button class="icon-btn" type="button" id="key-clear" aria-label="Remove key" title="Remove key"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button>
+        </div>
+        <p class="field__help" id="key-help">A key from Alpha Vantage. The window does not show a saved key.</p>
+      </div>
+    </section>
+
+    <section class="group" id="s-app" role="tabpanel" aria-labelledby="t-app" hidden>
+      <div class="group__head"><h2 class="sr" id="g-app"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>App</h2><span class="saved sr" id="saved-app" aria-live="polite"></span></div>
+      <label class="switch" data-keys="startup boot autostart login">
+        <input type="checkbox" role="switch" id="login">
+        <span class="switch__track" aria-hidden="true"></span>
+        <span>Start at login</span>
+      </label>
+      <fieldset class="field">
+        <legend data-keys="dark light mode appearance colour color">Theme</legend>
+        <div class="cells">
+          <label><input type="radio" name="theme" value="light"><span><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg>Light</span></label>
+          <label><input type="radio" name="theme" value="dark"><span><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>Dark</span></label>
+          <label><input type="radio" name="theme" value="system"><span><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg>System</span></label>
+        </div>
+      </fieldset>
+      <div class="row">
+        <button class="btn btn--small" type="button" id="quit" aria-describedby="quit-help"><svg class="ico" aria-hidden="true"><use href="#i-power"/></svg><span class="btn__label">Quit</span></button>
+        <p class="field__help" id="quit-help">Quit sends "stillboard stopped at" and the time to the display, if the display answers. Closing the window keeps stillboard in the tray.</p>
+      </div>
+      <div class="file">
+        <span>Settings file</span>
+        <code id="path"></code>
+        <button class="link" type="button" id="copy"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg><span class="btn__label">Copy path</span></button>
+      </div>
+    </section>
+    <p class="field__help find__none" id="find-none" role="status"></p>
+  </div></section>
  </div>
 </main>
 <script type="module" src="./src/main.ts"></script>

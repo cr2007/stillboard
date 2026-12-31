@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, preview } from "vite";
 import { chromium, webkit, type Browser, type Page } from "playwright";
+import AxeBuilder from "@axe-core/playwright";
 
 /** freePort gives a TCP port on 127.0.0.1 that is free now. */
 const freePort = () =>
@@ -57,6 +58,9 @@ export async function open(browser: Browser, url: string, query = "nobar", size 
   return { ctx, page, problems };
 }
 
+/** TAB moves to the next control. WebKit on macOS moves Tab only between text fields and Option+Tab to all, as Safari. */
+export const TAB = process.platform === "darwin" && process.env.E2E_BROWSER === "webkit" ? "Alt+Tab" : "Tab";
+
 /** eventually runs `check` again until it passes or `ms` ends. playwright (the library) has no web-first expect. */
 export async function eventually(check: () => unknown | Promise<unknown>, ms = 5000) {
   const end = Date.now() + ms;
@@ -68,4 +72,17 @@ export async function eventually(check: () => unknown | Promise<unknown>, ms = 5
       await new Promise((r) => setTimeout(r, 50));
     }
   }
+}
+
+/**
+ * axe gives the WCAG 2.2 A and AA faults that axe-core finds on the page, one line each. The fake data bar is not part
+ * of the page. A text in the middle of a fade has no fixed contrast, so the scan waits until a good result (1.8 s) and
+ * each fade end.
+ */
+export async function axe(page: Page) {
+  const still = () =>
+    !document.querySelector('.tag[data-on]:not([data-tone="error"])') && document.getAnimations().every((a) => a.playState !== "running");
+  await page.waitForFunction(still, undefined, { polling: 100, timeout: 5000 });
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).exclude('nav[aria-label="Fake data"]').analyze();
+  return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }

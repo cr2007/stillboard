@@ -35,6 +35,9 @@ type fakeDisplay struct {
 	sends int
 }
 
+// busyLock keeps the lock of the "lockbusy" case: the garbage collector closes the file of a lock that nothing keeps.
+var busyLock func()
+
 func (d *fakeDisplay) Name() string                           { return "Board1A2B" }
 func (d *fakeDisplay) Address() string                        { return "fake" }
 func (d *fakeDisplay) Chirp(context.Context) error            { return nil }
@@ -247,7 +250,7 @@ func runCase(name string) {
 			p, _ := lock.InstancePath()
 			rel, err := lock.Try(p)
 			say("test holds the lock: %v", err)
-			_ = rel // held until the process ends
+			busyLock = rel
 		},
 		"deadlock": func() {
 			started()

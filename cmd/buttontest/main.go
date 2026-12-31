@@ -104,12 +104,12 @@ func (p *printer) run(ctx context.Context, hold bool, cycle, poll time.Duration)
 	}
 	scanFor := cycle
 	if hold {
-		scanFor = 5 * time.Second // the same scan time as ble.Open
+		scanFor = 5 * time.Second // the first scan time of ble.Open
 	}
 	for {
 		// Step 1: scan, then open a link to the display.
 		sctx, cancel := context.WithTimeout(ctx, scanFor)
-		err := p.scan(sctx) // one process can run one scan: it ends before the connect
+		err := p.scan(sctx) // the scan ends before the connect
 		cancel()
 		if err != nil || ctx.Err() != nil {
 			return err

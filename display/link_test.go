@@ -826,3 +826,19 @@ func TestTryLock(t *testing.T) {
 	}
 	none()
 }
+
+// ble.Open applies the key rule itself for an empty target: the person still gets the text with no address.
+func TestFirstConnectOpenRefuses(t *testing.T) {
+	const stranger = "11:22:33:44:55:66"
+	l, d, lockPath := linkNew(t)
+	if err := opendisplay.SaveKey(opendisplay.KeyPath(linkAddr), make([]byte, 16)); err != nil { // a dummy key
+		t.Fatal(err)
+	}
+	d.found.Address = stranger
+	d.openErr = opendisplay.CheckNamed("", stranger)
+	_, err := l.Send(t.Context(), linkFrame(), linkPer)
+	if err != errNoKey || d.count("close") != 0 || l.Address() != "" {
+		t.Fatalf("Send = %v, calls %v, want errNoKey and no pin", err, d.calls)
+	}
+	linkLockFree(t, lockPath)
+}

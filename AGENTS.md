@@ -9,7 +9,7 @@
 - `tuios ask-agent` refuses a pane that waits on a question. Do not type at it: send mail, and tell the person.
 
 ## Machine
-- Free RAM is often under 4 GiB. Run builds and tests through `~/.local/bin/capped -m 2G -f 4` (a 4 GiB floor since the 2026-12-08 memory crash).
+- Other agents use this machine too. Read `MemAvailable` first, and run builds and tests through `~/.local/bin/capped -f 4` with `-m 2G`, or `-m 3G` for a race run, e2e or `mygo build` (a 4 GiB floor since the 2026-12-08 memory crash).
 - A kernel "Memory cgroup out of memory" kill in a `run-*.scope` is a capped command at its own cap, not a machine OOM. Read `journalctl -k` before you blame memory for a test fault.
 
 ## Run and stop

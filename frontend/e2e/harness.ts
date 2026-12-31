@@ -54,7 +54,11 @@ export async function open(browser: Browser, url: string, query = "nobar", size 
   page.on("requestfailed", (r) => problems.push(`request failed: ${r.url()}`));
   page.on("response", (r) => r.status() >= 400 && problems.push(`http ${r.status()}: ${r.url()}`));
   await page.goto(`${url}?${query}`);
-  if (wait) await page.waitForFunction(() => !!document.documentElement.dataset.shape);
+  // the page sets data-shape before it decodes the picture, so wait for the first pixel too
+  if (wait) await page.waitForFunction(() => {
+    const c = document.querySelector<HTMLCanvasElement>("#frame")!;
+    return !!document.documentElement.dataset.shape && c.getContext("2d")!.getImageData(0, 0, 1, 1).data[3] === 255;
+  });
   return { ctx, page, problems };
 }
 

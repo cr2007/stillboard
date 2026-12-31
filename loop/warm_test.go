@@ -79,7 +79,8 @@ func TestWarmBeforeHoldEnd(t *testing.T) {
 	})
 }
 
-// The earlier of the two due times counts: the hold ends in the refresh gap, then the frame of the gap end is gone.
+// The earlier of the two due times counts: the hold ends in the refresh gap, then the frame of the gap end is gone. With
+// a gap of 15 s the frame goes first, and the hold is next.
 func TestWarmHoldInGap(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -94,6 +95,22 @@ func TestWarmHoldInGap(t *testing.T) {
 		r.at(3 * time.Minute)
 		r.wantTimes(t, 0, time.Minute, 80*time.Second)
 		r.wantWarms(t, polls(70*time.Second, 79*time.Second, 80*time.Second))
+	})
+	synctest.Test(t, func(t *testing.T) {
+		const half = 500 * time.Millisecond // no due time comes together with a poll
+		r := newRig(t)
+		r.writeCfg(t, `{"display":{"refresh_gap_s":15}}`)
+		r.run(t)
+		r.at(time.Minute + half)
+		r.tu.add(ag("b", "needs_input", 0))
+		r.fire()
+		r.at(65 * time.Second)
+		r.tu.add(ag("c", "working", 0))
+		r.fire()
+		r.at(3 * time.Minute)
+		r.wantTimes(t, 0, 60*time.Second+half, 75*time.Second+half, 80*time.Second+half)
+		r.wantWarms(t, polls(66*time.Second, 75*time.Second, 75*time.Second+half),
+			polls(76*time.Second, 80*time.Second, 80*time.Second+half))
 	})
 }
 

@@ -287,19 +287,24 @@ func TestWarmDuringScan(t *testing.T) {
 // A chirp closes the link of the last send. It reads the buttons first, so a press since the send is not lost. A failed
 // read does not stop the chirp.
 func TestChirpReadsOpenLink(t *testing.T) {
-	l, d, _ := linkKnown(t)
-	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
-		t.Fatal(err)
-	}
-	d.calls, d.msd = nil, pressAdvert(0x11)
-	if err := l.Chirp(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"msd", "close", "buzzer", "close"}; !slices.Equal(d.calls, want) {
-		t.Fatalf("calls %v, want %v", d.calls, want)
-	}
-	if r := next(t, l); r.Source != buttons.Link || r.Advert.DynamicData[0] != 0x11 {
-		t.Fatalf("report %+v", r)
+	for _, readErr := range []error{nil, opendisplay.ErrDisconnected} {
+		l, d, _ := linkKnown(t)
+		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
+			t.Fatal(err)
+		}
+		d.calls, d.msd, d.msdErr = nil, pressAdvert(0x11), readErr
+		if err := l.Chirp(t.Context()); err != nil {
+			t.Fatalf("read error %v: Chirp = %v", readErr, err)
+		}
+		if want := []string{"msd", "close", "buzzer", "close"}; !slices.Equal(d.calls, want) {
+			t.Fatalf("read error %v: calls %v, want %v", readErr, d.calls, want)
+		}
+		if readErr != nil {
+			continue
+		}
+		if r := next(t, l); r.Source != buttons.Link || r.Advert.DynamicData[0] != 0x11 {
+			t.Fatalf("report %+v", r)
+		}
 	}
 }
 

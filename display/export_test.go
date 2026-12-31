@@ -11,6 +11,6 @@ type Device = device
 
 // SetRadio gives l a fake radio in place of BlueZ. Only this function knows the private fields of l.
 func (l *Link) SetRadio(open func(ctx context.Context, target string) (Device, ble.Found, error),
-	dial func(ble.Found) (Device, error), scan func(context.Context, func(ble.Found)) error) {
+	dial func(context.Context, ble.Found) (Device, error), scan func(context.Context, func(ble.Found)) error) {
 	l.open, l.dial, l.scan = open, dial, scan
 }

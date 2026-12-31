@@ -66,7 +66,7 @@ type Link struct {
 	dir, lockPath string
 	size          Size
 	open          func(ctx context.Context, target string) (device, ble.Found, error) // ble.Open: a 5 to 20 s scan, then a connect
-	dial          func(f ble.Found) (device, error)                                   // a connect from a scan report
+	dial          func(ctx context.Context, f ble.Found) (device, error)              // a connect from a scan report
 	scan          func(ctx context.Context, fn func(ble.Found)) error                 // ble.Scan
 
 	dev      device
@@ -121,8 +121,8 @@ func NewLink(dir, lockPath string) *Link {
 		d, err := l.login(ctx, f, target)
 		return d, f, err
 	}
-	l.dial = func(f ble.Found) (device, error) { // ble.OpenFound, with the time of the link
-		return l.login(context.Background(), f, f.Address)
+	l.dial = func(ctx context.Context, f ble.Found) (device, error) { // ble.OpenFound, with the time of the link
+		return l.login(ctx, f, f.Address)
 	}
 	return l
 }
@@ -561,7 +561,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	found := l.found
 	l.linked = time.Time{}
 	if l.reported() {
-		dev, err = l.dial(found)
+		dev, err = l.dial(ctx, found)
 	} else {
 		dev, found, err = l.open(ctx, pin)
 	}

@@ -56,7 +56,10 @@ func TestLinkProp(t *testing.T) {
 			}
 			return addrDev{d, d.found.Address, &got}, d.found, nil
 		}
-		l.dial = func(f ble.Found) (device, error) { d.dials++; return addrDev{d, f.Address, &got}, nil }
+		l.dial = func(_ context.Context, f ble.Found) (device, error) {
+			d.dials++
+			return addrDev{d, f.Address, &got}, nil
+		}
 		l.scan = d.scan
 		defer l.Close()
 		pin, over := "", false // over: the next Poll closes the link

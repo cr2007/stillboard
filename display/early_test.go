@@ -1,10 +1,14 @@
 package display_test
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/cr2007/stillboard/loop"
 )
 
 // earlyBench runs script on the loop and the link on the fake radio of the stress test, with a connect of 4.8 s and one
@@ -23,6 +27,9 @@ func earlyBench(t *testing.T, script func(t *testing.T, b *bench, at func(time.D
 		b.stopping = true
 		b.mu.Unlock()
 		_ = stop()
+		if strings.Contains(out.String(), context.Canceled.Error()) {
+			t.Error("the log shows the quit as a failure")
+		}
 		if t.Failed() {
 			t.Logf("log:\n%s", out)
 		}
@@ -73,6 +80,33 @@ func TestRestartBeforeEarlyConnect(t *testing.T) {
 		defer b.mu.Unlock()
 		if b.glass == nil {
 			t.Error("the start screen is still on the display after 1 h")
+		}
+	})
+}
+
+// The display is gone and the person quits just after an early connect started. The connect must end then: a hang of
+// 20 s and the tries of the stop frame together take longer than the app waits.
+func TestQuitInEarlyConnect(t *testing.T) {
+	earlyBench(t, func(t *testing.T, b *bench, at func(time.Duration), stop func() error) {
+		at(20 * time.Second) // the first picture came at 15 s
+		b.change(false, nil)
+		at(34500 * time.Millisecond) // the early connect starts at 35 s
+		b.mu.Lock()
+		b.goneFrom, b.goneTo = time.Now(), time.Now().Add(time.Hour)
+		b.mu.Unlock()
+		at(35500 * time.Millisecond)
+		b.mu.Lock()
+		if b.link == nil || b.link.up {
+			t.Error("no early connect runs")
+		}
+		b.stopping = true
+		b.mu.Unlock()
+		quit := time.Now()
+		if err := stop(); err == nil {
+			t.Error("the stop frame went to a display that is gone")
+		}
+		if took := time.Since(quit); took >= loop.StopWait {
+			t.Errorf("the quit took %v, want less than %v", took, loop.StopWait)
 		}
 	})
 }

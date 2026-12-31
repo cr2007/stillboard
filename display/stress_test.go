@@ -558,7 +558,7 @@ func launch(t *testing.T, c stressCase, seed uint64) (b *bench, out *bytes.Buffe
 	go func() {
 		done <- loop.Run(ctx, cfg, list, b.focus, b.trig, watched{link, b}, log.New(out, "", log.Ltime), nil)
 	}()
-	return b, out, func() error { cancel(); return <-done }
+	return b, out, sync.OnceValue(func() error { cancel(); return <-done })
 }
 
 // play runs the loop for case c in a synctest bubble, checks the rules and adds its numbers to r.

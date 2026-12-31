@@ -1,6 +1,7 @@
 package display_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"image"
@@ -209,14 +210,14 @@ func (b *bench) open(ctx context.Context, target string) (display.Device, ble.Fo
 		}
 		b.mu.Unlock()
 		if there {
-			d, err := b.dial(f)
+			d, err := b.dial(ctx, f)
 			return d, f, err
 		}
 	}
 }
 
-// dial connects and logs in. A connect during a close is good at once, and then the link drops: BlueZ does this.
-func (b *bench) dial(ble.Found) (display.Device, error) {
+// dial connects and logs in; the end of ctx ends the connect. A connect during a close is good at once, and then the link drops: BlueZ does this.
+func (b *bench) dial(ctx context.Context, _ ble.Found) (display.Device, error) {
 	// Step 1: the rules of a new link, and how it will go.
 	c := &conn{b: b, start: time.Now()}
 	b.mu.Lock()
@@ -238,13 +239,17 @@ func (b *bench) dial(ble.Found) (display.Device, error) {
 		return c, nil
 	}
 	// Step 2: the connect and the login.
-	time.Sleep(wait)
+	select {
+	case <-time.After(wait):
+	case <-ctx.Done():
+		bad = true
+	}
 	b.mu.Lock()
 	bad = bad || b.gone()
 	c.up = !bad
 	b.rebooted = b.rebooted && bad
 	b.mu.Unlock()
-	err := errors.New("the connect failed")
+	err := cmp.Or(ctx.Err(), errors.New("the connect failed"))
 	if !bad {
 		err = c.run(inLogin, loginTime)
 	}

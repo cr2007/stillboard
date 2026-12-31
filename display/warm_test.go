@@ -1,6 +1,7 @@
 package display
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -136,7 +137,7 @@ func TestWarmFails(t *testing.T) {
 	}{
 		{"connect", func(l *Link, _ *linkFake) func() {
 			dial := l.dial
-			l.dial = func(ble.Found) (device, error) { return nil, secret }
+			l.dial = func(context.Context, ble.Found) (device, error) { return nil, secret }
 			return func() { l.dial = dial }
 		}},
 		{"config read", func(_ *Link, d *linkFake) func() {
@@ -269,7 +270,7 @@ func TestWarmWithNoSend(t *testing.T) {
 // Warm reads the last report while the scan writes it: the race detector checks this.
 func TestWarmDuringScan(t *testing.T) {
 	l, d, _ := linkKnown(t)
-	l.dial = func(ble.Found) (device, error) { return nil, errors.New("connect failed") }
+	l.dial = func(context.Context, ble.Found) (device, error) { return nil, errors.New("connect failed") }
 	for range 50 {
 		select {
 		case d.adverts <- ble.Found{Address: linkAddr, MSD: linkAdvert(0x01), Cached: true}:

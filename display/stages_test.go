@@ -59,7 +59,7 @@ func slowLink(t *testing.T, sent ...int) (*Link, *linkFake, string) {
 		return &slowDev{d, sent}
 	}
 	l.open = func(context.Context, string) (device, ble.Found, error) { d.opens++; return up(), d.found, nil }
-	l.dial = func(ble.Found) (device, error) { d.dials++; return up(), nil }
+	l.dial = func(context.Context, ble.Found) (device, error) { d.dials++; return up(), nil }
 	return l, d, lockPath
 }
 

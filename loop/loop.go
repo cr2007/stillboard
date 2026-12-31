@@ -792,7 +792,7 @@ func (l *loop) warm(ctx context.Context, now time.Time) {
 	if !soon || due.Equal(l.coldFor) {
 		return
 	}
-	if err := l.d.Warm(ctx, due); err != nil {
+	if err := l.d.Warm(ctx, due); err != nil && ctx.Err() == nil { // a quit is no failure
 		l.coldFor = due
 		l.log.Printf("early connect failed: %v", err)
 	}

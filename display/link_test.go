@@ -171,7 +171,7 @@ func linkNew(t *testing.T) (*Link, *linkFake, string) {
 		}
 		return d, d.found, nil
 	}
-	l.dial = func(ble.Found) (device, error) { d.dials++; return d, nil }
+	l.dial = func(context.Context, ble.Found) (device, error) { d.dials++; return d, nil }
 	l.scan = d.scan
 	t.Cleanup(func() { l.Close() })
 	return l, d, lockPath

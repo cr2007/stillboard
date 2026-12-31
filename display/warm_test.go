@@ -72,7 +72,7 @@ func TestWarm(t *testing.T) {
 		if sent.MV != 3720 || sent.Chemistry != 5 || !sent.Seen.Equal(seen) {
 			t.Errorf("MV %d, Chemistry %d, Seen %v, want 3720 mV at the start of Send, %v", sent.MV, sent.Chemistry, sent.Seen, seen)
 		}
-		want := Stages{slowConnect, slowLogin, slowConfig, 1400 * time.Millisecond, slowPanel, slowClose}
+		want := Stages{slowConnect, slowLogin, slowConfig, slowStart, slowData, slowPanel, slowClose}
 		if sent.Stages != want {
 			t.Errorf("stages %+v, want %+v", sent.Stages, want)
 		}

@@ -13,16 +13,19 @@ import (
 	"github.com/cr2007/go-opendisplay/transport/ble"
 )
 
-// The time of each call of a slowDev. Update gives its progress after each part of slowData.
+// The time of each call of a slowDev. Update gives its first progress call after slowStart, and each later one slowData
+// after the one before it.
 const (
 	slowConnect = 4800 * time.Millisecond
 	slowLogin   = 200 * time.Millisecond
 	slowConfig  = 100 * time.Millisecond
-	slowPanel   = 2400 * time.Millisecond
+	slowStart   = 1400 * time.Millisecond
+	slowData    = 700 * time.Millisecond
+	slowPanel   = 1400 * time.Millisecond
 	slowClose   = 2100 * time.Millisecond
 )
 
-// slowDev is a linkFake that takes a known time in each stage. sent holds the progress calls of an Update, 700 ms apart.
+// slowDev is a linkFake that takes a known time in each stage. sent holds the progress calls of an Update.
 type slowDev struct {
 	*linkFake
 	sent []int
@@ -34,8 +37,10 @@ func (d *slowDev) Config() (*config.Config, error) {
 }
 
 func (d *slowDev) Update(p *image.Paletted, f opendisplay.Frame, s *imaging.PartialState, o opendisplay.UploadOptions) (opendisplay.UpdateResult, error) {
+	wait := slowStart
 	for _, n := range d.sent {
-		time.Sleep(700 * time.Millisecond)
+		time.Sleep(wait)
+		wait = slowData
 		o.Progress(n, 100)
 	}
 	time.Sleep(slowPanel)
@@ -63,12 +68,12 @@ func slowLink(t *testing.T, sent ...int) (*Link, *linkFake, string) {
 	return l, d, lockPath
 }
 
-// Send gives the time of each stage. The data ends at the last progress call, also when it goes backwards: a refused
-// partial goes full. With no progress call, all of the Update time is the panel. A retry adds its stages. The close is
+// Send gives the time of each stage. The data goes from the first to the last progress call, also when it goes backwards:
+// a refused partial goes full. With no progress call, all of the Update time is the panel. A retry adds its stages. The close is
 // the last one before the return of Send: for a send with no retry, that of the send before it.
 func TestStages(t *testing.T) {
-	one := Stages{Connect: slowConnect, Login: slowLogin, Config: slowConfig, Data: 1400 * time.Millisecond, Panel: slowPanel,
-		Close: slowClose}
+	one := Stages{Connect: slowConnect, Login: slowLogin, Config: slowConfig, Start: slowStart, Data: slowData,
+		Panel: slowPanel, Close: slowClose}
 	for _, c := range []struct {
 		name string
 		sent []int
@@ -77,9 +82,9 @@ func TestStages(t *testing.T) {
 	}{
 		{"one try", []int{50, 100}, nil, one},
 		{"progress goes backwards", []int{100, 10}, nil, one},
-		{"no progress", nil, nil, Stages{one.Connect, one.Login, one.Config, 0, one.Panel, one.Close}},
+		{"no progress", nil, nil, Stages{one.Connect, one.Login, one.Config, 0, 0, one.Panel, one.Close}},
 		{"retry", []int{50, 100}, []error{opendisplay.ErrDisconnected},
-			Stages{2 * one.Connect, 2 * one.Login, 2 * one.Config, 2 * one.Data, 2 * one.Panel, one.Close}},
+			Stages{2 * one.Connect, 2 * one.Login, 2 * one.Config, 2 * one.Start, 2 * one.Data, 2 * one.Panel, one.Close}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

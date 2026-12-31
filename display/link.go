@@ -520,11 +520,16 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 		}
 		dev, before := l.dev, l.dev.BytesSent()
 		begin := time.Now()
-		out := begin // the last time that data went out; a refused partial that goes full starts the count again
-		uo.Progress = func(int, int) { out = time.Now() }
+		first, last := begin, begin // when data went out; a refused partial that goes full starts the count again
+		uo.Progress = func(int, int) {
+			if last = time.Now(); first.Equal(begin) {
+				first = last
+			}
+		}
 		sent.Refresh, err = dev.Update(f.Idx, of, &l.state, uo)
-		sent.Stages.Data += out.Sub(begin)
-		sent.Stages.Panel += time.Since(out)
+		sent.Stages.Start += first.Sub(begin)
+		sent.Stages.Data += last.Sub(first)
+		sent.Stages.Panel += time.Since(last)
 		sent.Bytes += int(dev.BytesSent() - before) // a retry adds its own bytes
 		lost := errors.Is(err, opendisplay.ErrDisconnected) || errors.Is(err, opendisplay.ErrSessionLost)
 		if try > 0 || !lost {

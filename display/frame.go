@@ -132,13 +132,14 @@ type Stages struct {
 	Connect time.Duration // up to the link, with the scan when there is one
 	Login   time.Duration // the session with the key of the display
 	Config  time.Duration // the read of the device config
-	Data    time.Duration // the upload, up to its last bytes
+	Start   time.Duration // the start of the upload, up to its first bytes: the display powers the panel up
+	Data    time.Duration // from there to the last bytes
 	Panel   time.Duration // from there to the picture
 	Close   time.Duration // the last close of a link before the return of Send
 }
 
-// String gives the seconds of each stage, as in "connect 4.8, login 0.2, config 0.1, data 1.4, panel 2.4, close 2.1".
+// String gives the seconds of each stage, as in "connect 4.8, login 0.2, config 0.1, start 1.4, data 0.7, panel 1.4, close 2.1".
 func (s Stages) String() string {
-	return fmt.Sprintf("connect %.1f, login %.1f, config %.1f, data %.1f, panel %.1f, close %.1f", s.Connect.Seconds(),
-		s.Login.Seconds(), s.Config.Seconds(), s.Data.Seconds(), s.Panel.Seconds(), s.Close.Seconds())
+	return fmt.Sprintf("connect %.1f, login %.1f, config %.1f, start %.1f, data %.1f, panel %.1f, close %.1f",
+		s.Connect.Seconds(), s.Login.Seconds(), s.Config.Seconds(), s.Start.Seconds(), s.Data.Seconds(), s.Panel.Seconds(), s.Close.Seconds())
 }

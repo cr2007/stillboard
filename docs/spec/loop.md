@@ -16,7 +16,7 @@ type names, so they stay right when lines move.
 | Times | `lastSent` (the picture is there: the refresh gap runs from it), `lastTry`, `shownAt`, `agentsAt` | `loop` struct |
 | Model | the last built model `m`, the model of the shown frame `shown` | `loop` struct |
 | Buttons | tracker counts, last focus press, board page | `presses`, `buttons.Tracker` |
-| Link | closed (scan runs), or open: in held mode, in a send, after a per_update send up to the next poll, or from an early connect up to its frame (15 s and one poll at most) | `display.Link` |
+| Link | closed (scan runs), or open: in held mode, in a send, after a per_update send up to the next poll, or from an early connect up to its frame (else up to the first poll 5 s after the due time) | `display.Link` |
 | Sleep | the panel sleeps or not; awake or not; `owed` (the force of a send that waits for the wake) | `Link.Awake`, `loop` struct |
 
 ## Events
@@ -32,9 +32,9 @@ Run waits in one `select`. One goroutine owns all state, so events never overlap
 | app command | runs on the loop; "send", "full", "next", "prev", "show" force a pass; commands that wait join in one pass. A view switch, also from a button, reads the config on disk first, so it sees a view that a waiting "config" turns on. "fetch" does the same | `Run`, `loop.commandsFrom`, `loop.switchView` |
 | button report | the tracker gives actions; a page or view press forces a pass, else no pass | `Run`, `loop.buttons`, `loop.press` |
 | advert with the reboot flag | more than 1 min after the last try: the last frame is not known any more, and a pass sends the board in full | `loop.buttons` |
-| poll (1 s) | reads the buttons over an open link, then closes a per_update link whose time is over. With no link it keeps the scan on. A pass only when the panel woke and a frame waits. With no advert and no connect for the silent limit the status is "not_found" | `Run`, `loop.poll`, `Link.Poll` |
-| early connect | at a poll 10 s or less before a frame is due, the loop opens the link, one time for each due time. Due is the end of the refresh gap of a frame that waits, or of a hold that opens the overlay, the earlier of the two. None in held mode, after a failed try, for a panel that sleeps, or with no scan report under 1 min old. A failure gives a log line, costs no try and changes no status | `Run`, `loop.warm`, `Link.Warm` |
-| quit (ctx ends) | the stop frame, with new tries for 40 s only after a good send in this run, then Run returns | `Run`, `loop.stopAt` |
+| poll (1 s) | reads the buttons over an open link, then closes a per_update link whose time is over. With no link it keeps the scan on. A pass only when the panel woke and a frame waits, or when a connect with no frame saw the reboot flag: then the last frame is not known any more. With no advert and no connect for the silent limit the status is "not_found" | `Run`, `loop.poll`, `Link.Poll`, `Link.Rebooted` |
+| early connect | at each poll in the 10 s before a frame is due, and before the read of that poll, the loop opens the link, or keeps an open per_update link until 5 s after the due time. When the connect ends after the due time, the 5 s start there. Due is the end of the refresh gap of a frame that waits, or of a hold that opens the overlay, the earlier of the two. None in held mode, after a failed try, for a panel that sleeps, or with no scan report under 1 min old. A failure ends it for that due time. It gives a log line, costs no try and changes no status | `Run`, `loop.warm`, `Link.Warm` |
+| quit (ctx ends) | ends a connect that runs, also an early one; the library waits up to 5 s for BlueZ. Then the stop frame, with new tries for 40 s only after a good send in this run, then Run returns | `Run`, `loop.stopAt`, `Link.connect` |
 | send result | ok, failed try, ErrAsleep, ErrSize, or ErrNotMono (Run returns it) | `loop.send`, `loop.result` |
 
 ## Transitions of a pass
@@ -127,7 +127,9 @@ and `internal/specdiff` compares `display.SilentAfter` with it.
   end ack, a link drop in the refresh; go-opendisplay confirmed it), so the next pass sends in full, also when the
   board goes back to the recorded frame. `Loop_lostack.cfg` checks it; before the fix it gave a Converge trace.
 - The firmware clears the reboot flag at each connect, so the link keeps it until a good Update (`Link.connect`,
-  `Link.Send`). The loop ignores the flag for 1 min after a try: an advert can be older than the try.
+  `Link.Send`). The loop ignores the flag for 1 min after a try: an advert can be older than the try. An early
+  connect, a chirp or a baseline read can take the flag in that time, so the loop also asks the link at each poll
+  (`Link.Rebooted`, `loop.poll`).
 - The baseline comes from the first ReadMSD, fed twice. Each advert before it does nothing (`Tracker.Feed`).
   When the read over the link of a send fails before there is a baseline, `Link.Poll` connects and reads again: at
   once, then each minute, 3 times for a send.
@@ -138,8 +140,12 @@ and `internal/specdiff` compares `display.SilentAfter` with it.
 - A full report channel (64) drops a report (`Link.report`).
 - Each close of a good per_update link, but at a quit, comes after a read of the buttons: in the poll (`Link.Poll`),
   in a send to a panel that sleeps (`Link.Send`), and before a chirp or a volume (`Link.fresh`).
-- The battery reading and the stage times of an early connect go out with the next send over that link. With no send,
-  they go with the link (`Link.release`).
+- The stage times of an early connect go out with the next send over that link, and that send reads the battery again:
+  a reading less than 2 min after the last upload does not count (`Battery.Take`). With no send, they go with the link
+  (`Link.release`).
+- Two accepted cases make a frame later than with no early connect. An urgent frame can wait up to 2.1 s for the close
+  of an early link that no frame used. An early connect that fails after the due time moves the frame by at most the
+  rest of that connect (the library stops it after 20 s).
 - The green button never focuses the pane that has the focus (`buttons.GreenTarget`).
 - Run gives up the stop frame 45 s after the quit (`StopWait`, `loop.stopAt`) and gives its last error.
 

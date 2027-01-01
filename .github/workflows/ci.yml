@@ -1,4 +1,5 @@
-# The checks on each push to main and each pull request: the jobs that saw the real faults of our history.
+# The checks on each push to main and each pull request: the fast jobs, and the
+# slower ones that saw a real fault or whose inputs changed.
 # With full, every check runs on every system and takes no earlier result: each night (night.yml) and before a release.
 name: CI
 
@@ -314,6 +315,8 @@ jobs:
 
   gate:
     # The one check that the branch rule of main asks for, so a change of the jobs needs no change of the rule.
+    # GitHub counts a skipped check as green: a full run must not have a check with this name.
+    name: ${{ inputs.full && 'full run, no gate' || 'gate' }}
     needs: [test, test-32bit, lint, frontend, tlc, lean, ui]
     if: ${{ always() && !inputs.full }}
     runs-on: ubuntu-24.04

@@ -73,7 +73,7 @@ jobs:
           CITEST_PKGS=./loop
           [ "$PART" = loop ] || CITEST_PKGS=$(go list ./... | grep -v '/loop$')
           export CITEST_PKGS
-          scripts/citest.sh $RACE -timeout 20m
+          scripts/citest.sh ${RACE:+"$RACE"} -timeout 20m
       # Only main saves, so a pull request cannot give main a result.
       - uses: actions/cache/save@v6
         if: ${{ !inputs.full && runner.os == 'Linux' && github.ref == 'refs/heads/main' }}
@@ -84,7 +84,7 @@ jobs:
         if: inputs.full || runner.os == 'Windows'
         run: |
           go vet ./...
-          go test $RACE -count=1 -timeout 20m -json ./... >"$RUNNER_TEMP/test.json" || code=$?
+          go test ${RACE:+"$RACE"} -count=1 -timeout 20m -json ./... >"$RUNNER_TEMP/test.json" || code=$?
           jq -rj 'select(.Output) | .Output' "$RUNNER_TEMP/test.json"
           exit "${code:-0}"
       - name: Find the commit of each fault

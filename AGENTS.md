@@ -108,6 +108,7 @@
 - `scripts/citest.sh` lets Go reuse a test result. Go does not see what a child process reads, so a package with `os/exec` always runs.
 - A red night opens one issue for each fault (label `night`), with the commit that caused it. Propose the fix in a PR. Never merge it, and never weaken the test.
 - A Mac job that gets no runner opens no issue: look at the last night before a release or a change of Mac code.
+- On GitHub, actionlint also runs `shellcheck` on the scripts in the workflow files. Without `shellcheck` on your `PATH` it is silent here and red there. Get it with `uvx --from shellcheck-py which shellcheck`.
 - A release dry run (build and the file checks, no gates): `gh workflow run release.yml --ref BRANCH`. Push a `v*` tag only when the person asks.
 - The packaged binary renders a fixed frame: `stillboard render -agents board/testdata/agents.json -at 2026-12-07T14:32:00Z -o X.png`. It must match `cmd/stillboard/testdata/render-800x480.png` byte for byte. After a wanted board change, run `go test ./cmd/stillboard -update`.
 - Windows: file modes are only read-only or not, so skip 0600 checks there. An `O_APPEND` handle cannot truncate.

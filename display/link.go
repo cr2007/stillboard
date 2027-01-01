@@ -141,7 +141,7 @@ func (l *Link) login(ctx context.Context, f ble.Found, target string) (device, e
 
 // errUnclaimed tells the person what to do when the display has a key file but answers as unclaimed: the frame
 // would go with no encryption, and another device can answer so with the address of the display.
-var errUnclaimed = errors.New(`the display says it is not claimed, but it has a key file: run "opendisplay claim", or delete its key file`)
+var errUnclaimed = errors.New(`the display says it is not claimed, but it has a key file. Keep the key file, and run "opendisplay claim" only after a factory reset`)
 
 // errNoKey refuses the first display of a run when it has no key file and another display has one. The text has no
 // address, unlike the error of [opendisplay.CheckNamed].
@@ -412,14 +412,14 @@ func (l *Link) buzz() error {
 		return err
 	}
 	err = l.dev.Buzzer(0, m)
-	if err != nil && strings.Contains(err.Error(), "refused") { // the library has no error type for a refusal
+	if errors.Is(err, opendisplay.ErrRefused) {
 		return fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	return err
 }
 
-// SetVolume writes the buzzer duty v (1 to 50) into the device config and restarts the display, as the opendisplay
-// CLI "volume -set" does. The raw config holds the device key: it stays in memory. Its error is scrubbed.
+// SetVolume writes the buzzer duty v (1 to 50) into the device config, as the opendisplay CLI "volume -set" does.
+// The raw config holds the device key: it stays in memory. Its error is scrubbed.
 func (l *Link) SetVolume(ctx context.Context, v int) error {
 	return l.fresh(ctx, func() error {
 		c, err := l.dev.Config()
@@ -429,8 +429,8 @@ func (l *Link) SetVolume(ctx context.Context, v int) error {
 		if len(c.Buzzers) == 0 {
 			return errNoBuzzer
 		}
-		l.state.Invalidate()               // the restart clears the panel memory: the next frame goes full
-		return l.dev.SetBuzzerVolume(c, v) // writes the config and restarts the display
+		l.state.Invalidate() // a new config can clear the panel memory: the next frame goes full
+		return l.dev.SetBuzzerVolume(c, v)
 	})
 }
 

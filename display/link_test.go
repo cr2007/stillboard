@@ -35,7 +35,7 @@ type linkFake struct {
 
 	opens   int
 	targets []string // the target of each open
-	calls   []string // "update", "buzzer", "write", "reboot", "close"
+	calls   []string // "update", "buzzer", "write", "close"
 	opts    []opendisplay.UploadOptions
 	sawLast []bool // state.Last() != nil at each Update
 	atClose func() // runs in Close
@@ -86,7 +86,7 @@ func (d *linkFake) Close() error {
 	return d.closeErr
 }
 
-// SetBuzzerVolume does what the library helper does: set every buzzer, write the config, restart.
+// SetBuzzerVolume does what the library helper does: set every buzzer, write the config.
 func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
 	for i := range c.Buzzers {
 		c.Buzzers[i].DutyPercent = uint8(percent)
@@ -95,7 +95,7 @@ func (d *linkFake) SetBuzzerVolume(c *config.Config, percent int) error {
 	if err != nil {
 		return err
 	}
-	d.calls = append(d.calls, "write", "reboot")
+	d.calls = append(d.calls, "write")
 	d.written = b
 	return d.volErr
 }
@@ -769,7 +769,7 @@ func TestSetVolume(t *testing.T) {
 	if err := l.SetVolume(t.Context(), 10); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"update", "close", "write", "reboot", "close"}; !slices.Equal(d.calls, want) {
+	if want := []string{"update", "close", "write", "close"}; !slices.Equal(d.calls, want) {
 		t.Errorf("calls %v, want %v", d.calls, want)
 	}
 	c, err := config.Parse(d.written, false)
@@ -780,7 +780,7 @@ func TestSetVolume(t *testing.T) {
 		t.Errorf("written config %+v", c)
 	}
 	linkLockFree(t, lockPath)
-	// the restart clears the panel memory: the next frame is full
+	// a new config can clear the panel memory: the next frame is full
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
@@ -789,7 +789,7 @@ func TestSetVolume(t *testing.T) {
 	}
 }
 
-// The display can restart although the answer is lost: the panel memory is then empty, so the next frame is full.
+// The display can take the config although the answer is lost, so the next frame is full.
 func TestSetVolumeLostAnswer(t *testing.T) {
 	l, d, lockPath := linkNew(t)
 	b, err := config.Serialize(&config.Config{
@@ -823,8 +823,8 @@ func TestSetVolumeNoBuzzer(t *testing.T) {
 	} else if !errors.Is(err, ErrRefused) {
 		t.Errorf("SetVolume = %v, want ErrRefused", err)
 	}
-	if d.count("write") != 0 || d.count("reboot") != 0 {
-		t.Errorf("calls %v, want no write and no reboot", d.calls)
+	if d.count("write") != 0 {
+		t.Errorf("calls %v, want no write", d.calls)
 	}
 	linkLockFree(t, lockPath)
 }
@@ -864,15 +864,16 @@ func TestChirpNoDisplay(t *testing.T) {
 
 // A chirp that the display refuses is ErrRefused; a chirp that fails on the link is not.
 func TestChirpRefused(t *testing.T) {
-	for text, refused := range map[string]bool{
-		"buzzer command refused: this display has no buzzer": true,
-		"command 0x0077 refused (0xff)":                      true,
-		"no response in time":                                false,
+	for answer, refused := range map[error]bool{
+		opendisplay.ErrPanelBusy:                                 true,
+		fmt.Errorf("command 0x0077: %w", opendisplay.ErrRefused): true,
+		errors.New("no response in time"):                        false,
+		errors.New("bluez: connection refused"):                  false,
 	} {
 		l, d, _ := linkNew(t)
-		d.buzzErr = errors.New(text)
+		d.buzzErr = answer
 		if err := l.Chirp(t.Context()); err == nil || errors.Is(err, ErrRefused) != refused {
-			t.Errorf("%q: Chirp = %v, want ErrRefused %v", text, err, refused)
+			t.Errorf("%v: Chirp = %v, want ErrRefused %v", answer, err, refused)
 		}
 	}
 }

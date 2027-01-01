@@ -131,7 +131,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30 # each new test runs all older tests of its package once
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

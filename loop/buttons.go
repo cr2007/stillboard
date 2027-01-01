@@ -27,6 +27,8 @@ type presses struct {
 	chem    int       // the battery chemistry of the last connect
 	last    string    // the window of the last focus press
 	focusAt time.Time // the time of the last focus press
+	wrote   bool      // a volume write set the reboot flag, and no good send cleared it yet
+	flagTo  time.Time // an advert before this time can show that flag late
 	page    int       // the board page, 0 for page 1
 	pageAt  time.Time // the time of the last page press
 	pollErr string    // the last Poll error in the log
@@ -46,6 +48,9 @@ func (l *loop) buttons(ctx context.Context, r buttons.Report) (force string, pas
 			l.last, pass = nil, true
 		}
 		l.btn.track.Inputs = l.d.ButtonInputs()
+		if l.btn.wrote || r.At.Before(l.btn.flagTo) { // a config write keeps the press counts: its flag is no restart
+			r.Advert.RebootFlag = false
+		}
 		for _, a := range l.btn.track.Feed(r) {
 			force = joinForce(force, l.press(ctx, a))
 		}

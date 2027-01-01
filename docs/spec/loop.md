@@ -206,8 +206,8 @@ question at least each 15 s, each with its answer in less than 20 s, keeps the l
   reset window; a restart clears them (`device_control.cpp:795-806, 924-931`).
 - The byte holds only the button that changed last. A press and its release both publish (`:663-674`).
 - Each publish adds 1 to a 4-bit loop counter in the status byte. Publishes come every 60 s and at each button
-  edge. The status byte also has the reboot flag: on at a restart, off at the next connect
-  (`main.cpp:258-264, 614`).
+  edge. The status byte also has the reboot flag: on at a restart (`main.cpp:258-264, 614`) and at a config write
+  (`main.cpp:394`), off at the next connect. A config write keeps the counts.
 - A quick tap shows the down byte for only 50 to 220 ms, so a scan often sees only the release with a new count.
   `buttons/scan_test.go` holds the raw scan.
 - An advert can be old: BlueZ can replay a cached advert at the start of a scan, and the live panel kept an old
@@ -219,7 +219,8 @@ Rule `pt2mr` is the live rule. It is `advert.PressTracker` of go-opendisplay: th
 comes twice in a row; a report 1 to 4 loop steps behind, or equal to one of the last 8 kept reports, changes nothing
 (with the reboot flag: equal to a flag report of the last 45 s, a rule that the model does not have); a later raw 0
 makes the other counts unknown and counts no press. A count step of 2 to 4 gives one action for each press, a step of 5
-or more gives one action. stillboard adds rule A (below). Rule `pt2m` is `pt2mr` without rule A. NoPhantom counts each
+or more gives one action. After a volume write the loop hides the reboot flag from the tracker until 1 min after the next
+good send, because a config write keeps the counts (`loop.buttons`; not in the model). stillboard adds rule A (below). Rule `pt2m` is `pt2mr` without rule A. NoPhantom counts each
 action: the actions of a report are at most the presses that wait for an action.
 
 | Config | Old adverts | Result | Trace |
@@ -245,6 +246,9 @@ What stillboard adds to the library tracker (`pt2mr`):
 
 ## Known limits
 
+- A config write of another program sets the reboot flag too. With a count of 1, its first advert gives one action with no
+  press, and the next press can count up to 4 times. After a volume write, a restart or a wake from deep sleep before the
+  next good send, or in the minute after it, can lose a press. After 13 to 15 presses it can count one press 2 to 4 times.
 - A 4-bit loop counter cannot tell an advert 5 or more publishes old from a new one. A link of 14 to 26 s with
   presses can pass 5 publishes, so `pt2mr` still needs a firmware fact: an advert never older than 4 publishes, or a
   wider counter.

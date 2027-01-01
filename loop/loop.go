@@ -52,7 +52,7 @@ type Display interface {
 	// Warm opens the link for a frame that goes at due, or keeps the open one for it.
 	Warm(ctx context.Context, due time.Time) error
 	Chirp(ctx context.Context) error            // plays the chirp with no frame
-	SetVolume(ctx context.Context, v int) error // writes the buzzer duty v (1 to 50) and restarts the display
+	SetVolume(ctx context.Context, v int) error // writes the buzzer duty v (1 to 50) to the display
 	Name() string                               // the device name of the last connect, or ""
 	Address() string                            // the address of the last connect, or ""
 	Close() error                               // closes the link, unlocks and stops the scan
@@ -243,8 +243,10 @@ func (l *loop) command(ctx context.Context, c Command) string {
 		l.staleConfig() // the app wrote alerts.volume before this command
 		err = l.d.SetVolume(ctx, c.Volume)
 		if err == nil {
-			l.last = nil // the display restarted and shows its boot screen: the next pass sends the board in full
+			l.last = nil // some firmware shows its boot screen after a config write: the next pass sends the board in full
 		}
+		unwritten := errors.Is(err, display.ErrAsleep) || errors.Is(err, display.ErrRefused) || errors.Is(err, ble.ErrNotFound)
+		l.btn.wrote = l.btn.wrote || !unwritten // also after a lost answer: the display can have the new config
 	}
 	l.st.Busy = ""
 	switch {
@@ -707,6 +709,9 @@ func (l *loop) send(ctx context.Context, p display.Policy, draw func(*screen.Can
 	prev := l.lastSent
 	l.retry.Sent()
 	l.last, l.lastSent, l.shownAt, l.agentsAt, l.shown = f.Idx, l.lastTry, t, at, l.m
+	if l.btn.wrote { // this connect cleared the reboot flag
+		l.btn.wrote, l.btn.flagTo = false, time.Now().Round(0).Add(oldAdvert)
+	}
 	l.settle()
 	l.rechirp = sent.ChirpErr != nil && !l.rechirp
 	secs := time.Since(begin).Seconds()

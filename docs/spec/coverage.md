@@ -81,7 +81,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Display refuses a chirp or a volume | Link.buzz, Link.SetVolume, loop.result | TestChirpRefused, TestSetVolumeNoBuzzer, TestHookRefused | none | test |
 | Chirp fails | Link.Send, loop.send | TestFailedChirpGoesAgain, TestAnswerAfterFailedChirp, TestChirpNoDisplay | none | test |
 | Volume write, or a display with no buzzer | Link.SetVolume, loop.command | TestSetVolume, TestSetVolumeNoBuzzer, TestHookChirpVolume | none | test |
-| Volume config write or restart fails | Link.SetVolume | TestSetVolumeLostAnswer (display side; the loop sends the next frame only when the board changes) | none | test |
+| Volume config write fails | Link.SetVolume | TestSetVolumeLostAnswer (display side; the loop sends the next frame only when the board changes) | none | test |
 | Upload hangs at a quit (the library ignores ctx) | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Upload or connect hangs while the app runs | loop.send, Link.Send | none | none | gap |
 | Address or name leaks in an error | display.Scrub | TestScrub, TestScrubForms, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
@@ -132,6 +132,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Press before the start acts | Tracker.Feed | TestCachedAdvertIsNoBaseline | Buttons_pt2mr NoPhantom (Buttons_pt2m shows the fault) | both |
 | Count wrap at 16 | Tracker.Feed | TestWakeGuardKeepsWrap | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
 | Count step of 5 to 15 | Tracker.Feed | TestStepLimit, TestCountJumpOverMaxGivesOne, TestUnknownButtonHighCount | Lean Buttons press_each, press_burst, press_old | both |
+| Volume write looks like a restart and a press | loop.buttons | TestVolumeIsNoPress | none | test |
 | Panel restart gives a duplicate action | Tracker.Feed | TestWakeZeroGivesNoAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
 | Deep sleep restarts the press counts | Tracker.Feed | TestWakeClickAfterHigherCount, TestWakeClickSeenByRelease, TestWakeZeroGivesNoAction, TestPropertyPressesAcrossSleeps, FuzzPressesAcrossSleeps | none | test |
 | Contact bounce | Tracker.Feed | TestDebounceEdge | none | test |

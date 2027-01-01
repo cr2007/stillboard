@@ -260,7 +260,7 @@ PressApply ==
           /\ UNCHANGED <<file, owed, apply>>
     /\ UNCHANGED <<dvol, drawn, copy, wrev, late, q, run, drag, cfgErr, added, drift, hands>>
 
-(* The display takes the volume and restarts, and a new status comes. *)
+(* The display takes the volume, and a new status comes. *)
 Took ==
     /\ dvol' = apply.v
     /\ copy' = [copy EXCEPT !.vol = apply.v] /\ shown' = [shown EXCEPT !.vol = apply.v]

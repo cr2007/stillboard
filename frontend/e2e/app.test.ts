@@ -407,7 +407,7 @@ expect(await wrong(page)).toEqual(["", null, null]); // the field holds a good v
   const own = await open(browser, site.url);
   const wait = own.page.getByLabel("Wait between updates", { exact: true }), unit = own.page.locator('input[name="gap-unit"]:checked');
   const mask = own.page.getByRole("tabpanel", { name: "Views" }).getByText("Hide secrets in commands");
-  const apply = own.page.getByRole("button", { name: "Apply and restart" });
+  const apply = own.page.getByRole("button", { name: "Apply", exact: true });
   const full = own.page.locator("#full-after");
   /** handGap sets gap_min by hand between the read and the write of the next save. */
   const handGap = (min: number) => own.page.evaluate((m) => (window as unknown as Fake).fake.afterNextRead((c) => (c.alerts.gap_min = m)), min);
@@ -1065,16 +1065,16 @@ test("the eye button shows and hides the display address", async () => {
   await ctx.close();
 });
 
-// A volume change restarts the display, so it waits for Apply. A volume that the display did not take is not saved:
+// A volume change takes a connect and a full refresh, so it waits for Apply. A volume that the display did not take is not saved:
 // the error shows, and Apply works again.
 test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets it apply again", async () => {
   const { ctx, page } = await open(browser, site.url);
   const alerts = await pane(page, "Alerts");
-  const apply = alerts.getByRole("button", { name: "Apply and restart" });
+  const apply = alerts.getByRole("button", { name: "Apply", exact: true });
   // Step 1: Cancel puts the saved value back.
   expect(await apply.isHidden()).toBe(true);
   await setVolume(page, 20);
-  await eventually(async () => expect(await page.locator("#live").textContent()).toEndWith("with volume 20.")); // a drag says it, too
+  await eventually(async () => expect(await page.locator("#live").textContent()).toEndWith("to volume 20.")); // a drag says it, too
   expect(await page.locator("#vol-out").textContent()).toBe("20");
   // a keyboard press on a button that hides leaves the focus in the pane (WCAG 2.4.3)
   const focused = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
@@ -1093,8 +1093,8 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(100); // the status line gets its text after 30 ms
   }
-  expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(["Not applied yet. Apply restarts the display with volume 11."]);
-  expect(await page.locator("#vol-cost").evaluate((e) => [e.textContent, e.getAttribute("role")])).toEqual(["Not applied yet. Apply restarts the display with volume 13.", null]);
+  expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(["Not applied yet. Apply sets the display to volume 11."]);
+  expect(await page.locator("#vol-cost").evaluate((e) => [e.textContent, e.getAttribute("role")])).toEqual(["Not applied yet. Apply sets the display to volume 13.", null]);
   // Step 2: a display that is not found refuses it; the next Apply saves it. Cancel waits with Apply: the display can
   // still take the volume.
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
@@ -1114,7 +1114,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
   await apply.focus();
   await page.keyboard.press("Enter");
-  await alerts.locator(".tag").getByText("Saved, display restarts").waitFor();
+  await alerts.locator(".tag").getByText("Saved on the display").waitFor();
   expect(await apply.isHidden()).toBe(true);
   await eventually(async () => expect(await focused()).toBe("vol")); // Apply hides with its row
   expect(await page.locator("#t-alerts").getAttribute("data-error")).toBeNull(); // a good Apply clears the mark
@@ -1122,7 +1122,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await alerts.getByText("Chirp when an AI agent needs you").click();
   await eventually(async () => expect(await page.evaluate(() => (window as unknown as Fake).fake.file().alerts.chirp)).toBe(false));
   await setVolume(page, 30);
-  await alerts.getByText('Not applied yet. The chirp is off. "Turn on and apply" turns it on at 30 and restarts the display.').waitFor();
+  await alerts.getByText('Not applied yet. The chirp is off. "Turn on and apply" turns it on at volume 30.').waitFor();
   expect(await alerts.getByRole("button", { name: "Apply only" }).isVisible()).toBe(true);
   expect(await axe(page)).toEqual([]);
   // a display that refuses Turn on and apply: the file gets back the volume of before the press, not the refused one
@@ -1131,10 +1131,10 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   await alerts.getByRole("button", { name: "Turn on and apply" }).click();
   await alerts.locator('.saved[data-tone="error"]').getByText("The display does not answer.").waitFor();
   await eventually(async () => expect(await fileVolume(page)).toBe(was));
-  expect(await alerts.getByRole("button", { name: "Apply and restart" }).isEnabled()).toBe(true); // after the restore
+  expect(await alerts.getByRole("button", { name: "Apply", exact: true }).isEnabled()).toBe(true); // after the restore
   await page.evaluate(() => ((window as unknown as Fake).fake.lost = false));
-  await alerts.getByRole("button", { name: "Apply and restart" }).click();
-  await alerts.locator(".tag").getByText("Saved, display restarts").waitFor();
+  await alerts.getByRole("button", { name: "Apply", exact: true }).click();
+  await alerts.locator(".tag").getByText("Saved on the display").waitFor();
   const a = await page.evaluate(() => (window as unknown as Fake).fake.file().alerts);
   expect({ chirp: a.chirp, volume: a.volume }).toEqual({ chirp: true, volume: 30 });
   await ctx.close();
@@ -1165,7 +1165,7 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   const pane5 = await pane(back.page, "Alerts");
   await back.page.evaluate(() => ((window as unknown as Fake).fake.lost = true));
   await setVolume(back.page, 20);
-  await pane5.getByRole("button", { name: "Apply and restart" }).click();
+  await pane5.getByRole("button", { name: "Apply", exact: true }).click();
   await pane5.getByRole("button", { name: "Retry" }).waitFor();
   await pane5.getByRole("button", { name: "Cancel" }).click();
   await eventually(async () => expect((await markOf(back.page, "vol")).text).toBe("Cancelled"));
@@ -1177,9 +1177,9 @@ test("apply a volume: Cancel undoes it, Apply saves it, and a lost display lets 
   const both = await open(browser, site.url, "nobar&link=not_found");
   const pane6 = await pane(both.page, "Alerts");
   await setVolume(both.page, 20);
-  await pane6.getByRole("button", { name: "Apply and restart" }).click();
+  await pane6.getByRole("button", { name: "Apply", exact: true }).click();
   await pane(both.page, "Views");
-  await eventually(async () => expect(await both.page.locator("#live").textContent()).toBe("Display connected. Saved, display restarts"), 10_000);
+  await eventually(async () => expect(await both.page.locator("#live").textContent()).toBe("Display connected. Saved on the display"), 10_000);
   await both.ctx.close();
 });
 

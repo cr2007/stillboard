@@ -23,7 +23,7 @@ One look tells: how many agents work, which agent needs input, which is blocked,
 - A full refresh takes about 4.2 to 4.8 s and flashes the panel. A partial refresh took 12.9 to 21.6 s in total in the
   first tests. A full refresh after some partial refreshes removes the ghost of old frames.
 - A new connection costs about 5 to 9 s (scan, connect, auth, config read). One took 25.8 s.
-- A change of the volume (1 to 50) restarts the display. A new buzzer frame stops the current melody at once.
+- A change of the volume (1 to 50) writes the device config. The next frame is full. A new buzzer frame stops the current melody at once.
 - Button presses come in the BLE advert, so a client must scan for them.
 - A Bluetooth headset in call mode (HFP) can break the BLE link to the display.
 - The BLE connection interval is the BlueZ default of 45 ms. No client can set it without root.

@@ -118,7 +118,7 @@ export interface View {
 export const Service = {
   /** Address gives the display address of the last connect, for the eye button only. */
   address: bind<[], string>("Service.Address", () => []),
-  /** ApplyVolume saves alerts.volume and writes it to the display, which restarts. The result comes in a status event. */
+  /** ApplyVolume saves alerts.volume and writes it to the display. The result comes in a status event. */
   applyVolume: bind<[number], void>("Service.ApplyVolume", (v: number) => [v]),
   /** BuiltViews gives the names of the views that this program can show, in the default order. */
   builtViews: bind<[], string[]>("Service.BuiltViews", () => []),

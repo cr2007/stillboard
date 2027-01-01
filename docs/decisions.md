@@ -21,7 +21,7 @@ The measurements ran on 24 Dec 2026 on the PR #38 tree.
 | No jitter anywhere | Jitter is for many clients that retry against one server at the same time. stillboard has one client for each key and each panel. |
 | No version in `display.json` | It is a cache of the panel size and sleep times. It loads without the strict unknown-field rule, and a bad file gives zero values, which a connect reads again from the panel. |
 | No idempotency key for queued commands | Two `send` or `full` commands in the queue give one send. A second command during a send gives a second send: one extra refresh, no data loss. A second `volume` sets the same value. |
-| No skip of a volume that the display already has | The library writes the config, then restarts the display, and the restart gets no answer. After a lost restart, a skip could report success while the old volume stays. The write gives the same end state each time. |
+| No skip of a volume that the display already has | The answer of a config write can get lost. A skip could then report success while the old volume stays. The write gives the same end state each time. |
 | No `recover` around a view | A panic in a view ends the app, and the watchdog sends the stop frame. The live logs of 469 sends show no panic. A fuzz run of the two GitHub views (73,309 inputs, any panel size) found none. |
 | No new feature flag | A flag must earn its cost: two paths to test. One person has one install, so a release is on or off as a whole. |
 | No data-oriented rewrite of the render path | A pass costs about 30 ms of CPU. A send waits 10.0 s at p50 and 15.3 s at p95 (141 live sends). |

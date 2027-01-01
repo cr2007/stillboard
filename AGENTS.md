@@ -96,6 +96,8 @@
 - The tests of `app.Run` run the real `Run` in a child process with a fake MyGo backend (`-tags runchild`, a temporary
   `go.work`; Linux only). Add a start or quit case there, not a second harness.
 - Before you call a test weak or strong, put its fault into the code and see it fail. `go test -run X -count 1`.
+- A new Go test needs a line in `PKG/go.faults`: a fault in the code that this test catches and no older test catches.
+  `scripts/newtests.sh origin/main` checks it and shows the format. If you find no such fault, delete the test.
 
 ## Goldens
 - The stocks goldens update with `UPDATE=1 go test ./views/stocks`. The other packages use the `-update` flag.

@@ -45,6 +45,9 @@ func feed(p press) int {
 func lean(t *testing.T, cases any, n int) []int {
 	t.Helper()
 	bin, err := exec.LookPath(cmp.Or(os.Getenv("LEAN"), "lean"))
+	if err != nil && os.Getenv("LEAN") != "" {
+		t.Fatal(err)
+	}
 	if err != nil {
 		t.Skip("no lean binary")
 	}

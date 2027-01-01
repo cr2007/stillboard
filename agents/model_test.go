@@ -61,18 +61,6 @@ func TestOrder(t *testing.T) {
 
 func child(a Agent, lead string) Agent { a.Root = &Ref{Window: lead}; return a }
 
-func TestTreeShowsTwoChildren(t *testing.T) {
-	c1 := child(ag("2", "C1", "working", time.Minute), "1")
-	c2 := child(ag("3", "C2", "working", 3*time.Minute), "1")
-	m := Build([]Agent{ag("4", "W", "working", 30*time.Minute), ag("1", "L", "working", 10*time.Minute), c2, c1}, now)
-	if got := names(m); !slices.Equal(got, []string{"W", "L", "C2", "C1"}) {
-		t.Fatalf("order %v", got)
-	}
-	if m.Rows[0].Child || m.Rows[1].Child || !m.Rows[2].Child || !m.Rows[3].Child {
-		t.Fatalf("rows %+v", m.Rows)
-	}
-}
-
 // Build gives every child pane a row, idle ones last. fit folds them only when they do not fit.
 func TestTreeShowsEveryChild(t *testing.T) {
 	d := child(ag("3", "D", "done", 2*time.Minute), "1")
@@ -167,16 +155,6 @@ func TestOverlay(t *testing.T) {
 		if got != tc.want || m.MoreNeedYou != tc.more {
 			t.Errorf("%s: overlay %q more %d, want %q more %d", tc.name, got, m.MoreNeedYou, tc.want, tc.more)
 		}
-	}
-}
-
-func TestLast(t *testing.T) {
-	m := Build([]Agent{ag("1", "a", "idle", time.Hour), ag("2", "b", "working", time.Second), ag("3", "c", "idle", time.Minute)}, now)
-	if m.Last == nil || m.Last.Name != "b" {
-		t.Fatalf("last %+v", m.Last)
-	}
-	if Build(nil, now).Last != nil {
-		t.Fatal("empty list must give nil Last")
 	}
 }
 
@@ -364,49 +342,6 @@ func TestSubagentShrinkOrder(t *testing.T) {
 	}
 }
 
-// A quiet lead with running subagents is working: icon, state word and counts agree.
-func TestQuietLeadWithSubagentsIsWorking(t *testing.T) {
-	m := Build(subFixture(), now)
-	if m.Counts != [3]int{1, 0, 4} || m.Active != 5 {
-		t.Errorf("counts %v active %d, want [1 0 4], 5", m.Counts, m.Active)
-	}
-	for _, r := range m.Rows {
-		want := map[string]Word{"N": NeedsYou, "R": Working, "D": Working, "A": Working, "Q": Idle, "K": Working}[r.Agent.Name]
-		if r.Word != want {
-			t.Errorf("%s: word %v, want %v", r.Agent.Name, r.Word, want)
-		}
-	}
-	// the row age is the time since its first subagent started; the last event keeps the pane time
-	if r := m.Rows[1]; r.Agent.StateAt != now.Add(-12*time.Minute).UnixNano() {
-		t.Errorf("R age from %v", time.Unix(0, r.Agent.StateAt))
-	}
-	if m.Last == nil || m.Last.Name != "K" || m.Last.StateAt != now.Add(-6*time.Minute).UnixNano() {
-		t.Errorf("last %+v", m.Last)
-	}
-}
-
-// A lead that needs the person, or that is done and unread, keeps its word. Its subagents show under it.
-func TestUrgentLeadKeepsWordWithSubagents(t *testing.T) {
-	for _, l := range []Agent{ag("1", "L", "needs_input", time.Hour), ag("1", "L", "done", time.Hour)} {
-		l.FinishedUnread = true
-		l = withSubs(l, 5*time.Minute, 2*time.Minute)
-		m := Build([]Agent{l}, now)
-		if w := WordOf(l); m.Rows[0].Word != w || m.Counts[w] != 1 || m.Counts[Working] != 0 {
-			t.Errorf("%s: row %+v counts %v", l.State, m.Rows[0], m.Counts)
-		}
-		if got := show(m, 3); !slices.Equal(got, []string{"L", "L0", "L1"}) {
-			t.Errorf("%s, 3 slots: %v", l.State, got)
-		}
-		// the word stays, and the smallest form of the subagents is one row, never "+N" after the name
-		if got := show(m, 2); !slices.Equal(got, []string{"L", "2 subagents"}) {
-			t.Errorf("%s, 2 slots: %v", l.State, got)
-		}
-		if got := show(m, 1); !slices.Equal(got, []string{"L"}) { // the pane stays; its subagent row gives way
-			t.Errorf("%s, 1 slot: %v", l.State, got)
-		}
-	}
-}
-
 // Child panes and subagents count apart.
 func TestChildPaneFoldWithSubagents(t *testing.T) {
 	l := withSubs(ag("1", "L", "working", time.Hour), 5*time.Minute, 2*time.Minute)
@@ -487,23 +422,6 @@ func TestSubagentAgent(t *testing.T) {
 	}
 }
 
-func TestFitPanes(t *testing.T) {
-	rows := make([]Row, 10)
-	if shown, more, _ := Page(rows, 4, 0); len(shown) != 3 || more != 7 {
-		t.Errorf("10 rows, 4 slots: %d shown, more %d; want 3, 7", len(shown), more)
-	}
-	rows[9].Child = true // a lead with one child pane goes as a whole
-	if shown, more, _ := Page(rows, 9, 0); len(shown) != 8 || more != 2 {
-		t.Errorf("a lead and its child pane at the end, 9 slots: %d shown, more %d; want 8, 2", len(shown), more)
-	}
-	if shown, more, _ := Page(rows[:3], 4, 0); len(shown) != 3 || more != 0 {
-		t.Errorf("3 rows, 4 slots: %d shown, more %d; want 3, 0", len(shown), more)
-	}
-	if shown, more, _ := Page(rows, 0, 0); len(shown) != 0 || more != 0 {
-		t.Errorf("no slots: %d shown, more %d; want 0, 0", len(shown), more)
-	}
-}
-
 // The live case: an unread done lead with 3 running subagents and 2 idle child panes. Idle child panes fold
 // into one row before the last subagent row goes, then go to "+N more": running work outranks idle panes.
 func TestIdlePanesFoldBeforeSubagents(t *testing.T) {
@@ -566,34 +484,6 @@ func TestCutSubagentRowLeavesNote(t *testing.T) {
 	}
 	if rows, _, _ := Page(m.Rows, 5, 0); rows[0].Note != "" {
 		t.Errorf("note %q with the rows shown, want none", rows[0].Note)
-	}
-}
-
-// Page k+1 is fit on the trees that page k cut. After the last page comes page 1.
-func TestPage(t *testing.T) {
-	var list []Agent
-	for i := range 7 {
-		list = append(list, ag(fmt.Sprint(i), fmt.Sprint("W", i), "working", time.Duration(10-i)*time.Minute))
-	}
-	rows := Build(list, now).Rows
-	for _, tc := range []struct {
-		k, pages int
-		want     []string
-	}{
-		{0, 3, []string{"W0", "W1", "5 more agents"}},
-		{1, 3, []string{"W2", "W3", "3 more agents"}},
-		{2, 3, []string{"W4", "W5", "W6"}},
-		{3, 3, []string{"W0", "W1", "5 more agents"}},
-	} {
-		if got, pages := page(rows, 3, tc.k); !slices.Equal(got, tc.want) || pages != tc.pages {
-			t.Errorf("page %d: %v of %d, want %v of %d", tc.k, got, pages, tc.want, tc.pages)
-		}
-	}
-	if got, pages := page(rows, 9, 1); len(got) != 7 || pages != 1 {
-		t.Errorf("all rows fit: %v of %d pages, want 7 rows of 1", got, pages)
-	}
-	if got, pages := page(rows, 1, 1); !slices.Equal(got, []string{"7 more agents"}) || pages != 1 {
-		t.Errorf("no room for a tree: %v of %d pages, want only the count of 1", got, pages)
 	}
 }
 

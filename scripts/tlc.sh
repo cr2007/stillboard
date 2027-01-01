@@ -5,7 +5,8 @@
 # NAME.faults lists faults for NAME.tla and the rule that must catch each one: a rule that catches nothing fails too.
 # tlc-jar.sh downloads the pinned tla2tools.jar once and checks its SHA-256. It needs java 11 or later.
 # Usage: scripts/tlc.sh [CFG...]. TLA_DIR sets the folder of the jar (default ~/.local/share/tla).
-# TLC_SHARD=I/N runs only shard I of N.
+# TLC_SHARD=I/N runs only shard I of N. TLC_QUICK=1 leaves out each config with the line "\* night": a push does not
+# wait for it, the night runs it.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -41,6 +42,12 @@ if [ $# -eq 0 ]; then
 			} >"$d/${mod}_fault$n.cfg"
 			set -- "$@" "$d/${mod}_fault$n.cfg"
 		done <"$faults"
+	done
+fi
+if [ -n "${TLC_QUICK:-}" ]; then
+	for cfg in "$@"; do
+		shift
+		grep -q "^.\* night" "$cfg" || set -- "$@" "$cfg"
 	done
 fi
 # TLC_SHARD=I/N keeps every Nth config from index I (0-based), so CI runs the models in N parallel jobs.

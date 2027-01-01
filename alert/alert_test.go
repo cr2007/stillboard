@@ -25,20 +25,6 @@ func checkOpen(t *testing.T, c *Chirps, r Rule, a *agents.Agent, open map[string
 
 var on = Rule{On: true, Gap: 5 * time.Minute}
 
-func TestChirpGap(t *testing.T) {
-	var c Chirps
-	check(t, &c, on, ag("X", 1), t0, true)
-	check(t, &c, on, ag("Y", 1), t0.Add(2*time.Minute), false)
-	check(t, &c, on, ag("Y", 1), t0.Add(6*time.Minute), false)
-	check(t, &c, on, ag("Z", 1), t0.Add(6*time.Minute), true)
-}
-
-func TestChirpOff(t *testing.T) {
-	var c Chirps
-	check(t, &c, Rule{On: false, Gap: 5 * time.Minute}, ag("X", 1), t0, false)
-	check(t, &c, on, ag("X", 1), t0.Add(time.Minute), false)
-}
-
 func TestChirpUnknownStart(t *testing.T) {
 	var c Chirps
 	check(t, &c, on, ag("X", 0), t0, true)

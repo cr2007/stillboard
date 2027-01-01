@@ -1,58 +1,111 @@
-# Tests on each push to main and each pull request. The release workflow calls it before it builds.
+# The checks on each push to main and each pull request: the fast jobs, and the
+# slower ones that saw a real fault or whose inputs changed.
+# With full, every check runs on every system and takes no earlier result: each night (night.yml) and before a release.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_call:
   workflow_dispatch:
+    inputs:
+      full:
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: true
+      good: # only from night.yml: the commit of the last green night, or none. A failed Go test is bisected from it.
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.full }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.os }}${{ matrix.part && format(', {0}', matrix.part) }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.good && 90 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        # The oldest and the newest supported image of each system, on each CPU type GitHub has.
-        os:
-          - ubuntu-24.04
-          - ubuntu-24.04-arm
-          - ubuntu-26.04
-          - windows-2025
-          - windows-11-arm
-          - macos-15
-          - macos-26
-          - macos-26-intel
+        # Full: the oldest and the newest supported image of each system, on each CPU type GitHub has.
+        os: ${{ fromJSON(inputs.full && '["ubuntu-24.04","ubuntu-24.04-arm","ubuntu-26.04","windows-2025","windows-11-arm","macos-15","macos-26","macos-26-intel"]' || '["windows-2025"]') }}
+        # On a push, loop has its own job: it takes half of the time of the suite.
+        include: ${{ fromJSON(inputs.full && '[]' || '[{"os":"ubuntu-24.04","part":"loop"},{"os":"ubuntu-24.04","part":"others"}]') }}
+    env:
+      # The race detector needs cgo. The Windows images have no C compiler set up for it.
+      RACE: ${{ !startsWith(matrix.os, 'windows') && '-race' || '' }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ inputs.good && '0' || '1' }}
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go vet ./...
-      - name: Test
-        shell: bash
-        # The race detector needs cgo. The Windows images have no C compiler set up for it.
+          # Its key does not change with the code, so on Linux it would keep an old test cache. On Windows all tests
+          # take 23 s, about the time to fetch a cache.
+          cache: ${{ !inputs.full && runner.os == 'Windows' }}
+      - uses: actions/cache/restore@v6
+        if: ${{ !inputs.full && runner.os == 'Linux' }}
+        with:
+          path: &go |
+            ~/go/pkg/mod
+            ${{ runner.temp }}/go-build
+          key: go-${{ matrix.part }}-${{ github.sha }}
+          restore-keys: go-${{ matrix.part }}-
+      - name: Test what changed
+        if: ${{ !inputs.full && runner.os == 'Linux' }}
+        env:
+          GOCACHE: ${{ runner.temp }}/go-build
+          PART: ${{ matrix.part }}
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            go test -count=1 -timeout 20m ./...
-          else
-            go test -race -count=1 -timeout 20m ./...
-          fi
+          CITEST_PKGS=./loop
+          [ "$PART" = loop ] || CITEST_PKGS=$(go list ./... | grep -v '/loop$')
+          export CITEST_PKGS
+          scripts/citest.sh ${RACE:+"$RACE"} -timeout 20m
+      # Only main saves, so a pull request cannot give main a result.
+      - uses: actions/cache/save@v6
+        if: ${{ !inputs.full && runner.os == 'Linux' && github.ref == 'refs/heads/main' }}
+        with:
+          path: *go
+          key: go-${{ matrix.part }}-${{ github.sha }}
+      - name: Test everything
+        if: inputs.full || runner.os == 'Windows'
+        run: |
+          go vet ./...
+          go test ${RACE:+"$RACE"} -count=1 -timeout 20m -json ./... >"$RUNNER_TEMP/test.json" || code=$?
+          jq -rj 'select(.Output) | .Output' "$RUNNER_TEMP/test.json"
+          exit "${code:-0}"
+      - name: Find the commit of each fault
+        if: failure() && inputs.good
+        timeout-minutes: 50
+        env:
+          GOOD: ${{ inputs.good }}
+          NIGHT_JOB: test (${{ matrix.os }})
+          GOFLAGS: ${{ env.RACE }}
+        run: scripts/night.sh blame "$RUNNER_TEMP/test.json" "$GOOD"
+      - uses: actions/upload-artifact@v7
+        if: failure() && inputs.good
+        with:
+          name: night-${{ matrix.os }}
+          path: night-faults
 
   test-32bit:
     # 32-bit builds: x86 runs natively on the x86-64 runner; 32-bit ARM (older Raspberry Pi) runs under QEMU.
     # No cgo, so the window code and the race detector are out; the board, loop and views code is in.
     name: test (linux ${{ matrix.arch }})
+    if: inputs.full
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -64,8 +117,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - if: matrix.arch == 'arm'
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm
       - name: Test
@@ -77,7 +131,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30 # each new test runs all older tests of its package once
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -87,12 +141,23 @@ jobs:
         run: |
           out=$(gofmt -l .)
           if [ -n "$out" ]; then echo "Not formatted:"; echo "$out"; exit 1; fi
+      - run: go vet ./...
       - name: go.mod and go.sum are tidy
         run: go mod tidy -diff
+      # A new entry in the list is no fault of a push.
       - name: Known vulnerabilities
+        if: inputs.full
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: Workflow files
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Each new test catches a new fault
+        if: github.event_name == 'pull_request'
+        # HEAD is the merge of the pull request, so HEAD^1 is the newest main. The checkout has only HEAD.
+        run: |
+          git fetch -q --depth=2 origin "$GITHUB_SHA"
+          scripts/newtests.sh HEAD^1
+      - name: The CI scripts catch their faults
+        run: for t in scripts/*_test.sh; do echo "== $t"; "$t"; done
 
   frontend:
     runs-on: ubuntu-24.04
@@ -116,26 +181,43 @@ jobs:
 
   tlc:
     # The TLA+ models of the loop and the buttons (spec/tla). Each config must give the result it names.
-    # Two shards: tlc.sh takes every second config, so a new config always runs in one of them.
-    name: TLA+ models (${{ matrix.shard }}/2)
+    # Three shards: tlc.sh takes every third config, so a new config always runs in one of them.
+    name: TLA+ models (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v7
+      # The mark says that these inputs were green before. A wrong path fails here; the cache saves only a green job.
+      - id: inputs
+        shell: bash
+        run: |
+          hash=$(git rev-parse HEAD:{spec/tla,scripts/tlc.sh,scripts/tlc-jar.sh,.github/workflows/ci.yml} | git hash-object --stdin)
+          echo "key=green-tlc-${{ matrix.shard }}-$hash" >>"$GITHUB_OUTPUT"
+          touch "$GITHUB_WORKSPACE/.green"
+      - id: green
+        if: ${{ !inputs.full }}
+        uses: actions/cache@v6
+        with:
+          path: .green
+          key: ${{ steps.inputs.outputs.key }}
       - uses: actions/setup-java@v6
+        if: steps.green.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: "17"
       - run: scripts/tlc.sh
+        if: steps.green.outputs.cache-hit != 'true'
         env:
-          TLC_SHARD: ${{ matrix.shard }}/2
+          TLC_QUICK: ${{ !inputs.full && '1' || '' }}
+          TLC_SHARD: ${{ matrix.shard }}/3
 
   lean:
-    # scripts/lean.sh checks the proofs of spec/lean and their faults.
+    # scripts/lean.sh checks the proofs of spec/lean and their faults. internal/specdiff compares the Go code with them;
+    # no other job has Lean, so there it skips.
     name: Lean proofs
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -145,14 +227,32 @@ jobs:
       LEAN_SHA256: dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1
     steps:
       - uses: actions/checkout@v7
+      # The mark says that these inputs were green before. A wrong path fails here; the cache saves only a green job.
+      - id: inputs
+        shell: bash
+        run: |
+          hash=$(git rev-parse HEAD:{spec/lean,scripts/lean.sh,internal/specdiff,agents,buttons,config,display,go.mod,go.sum,.github/workflows/ci.yml} | git hash-object --stdin)
+          echo "key=green-lean-$hash" >>"$GITHUB_OUTPUT"
+          touch "$GITHUB_WORKSPACE/.green"
+      - id: green
+        if: ${{ !inputs.full }}
+        uses: actions/cache@v6
+        with:
+          path: .green
+          key: ${{ steps.inputs.outputs.key }}
+      - uses: actions/setup-go@v7
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          go-version-file: go.mod
       # The archive is 661 MB: keep the unpacked toolchain between runs. The key is the pinned hash.
       - uses: actions/cache@v6
+        if: steps.green.outputs.cache-hit != 'true'
         id: cache
         with:
           path: ~/.cache/lean
           key: lean-${{ env.LEAN_SHA256 }}
       - name: Get Lean
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.green.outputs.cache-hit != 'true' && steps.cache.outputs.cache-hit != 'true'
         run: |
           tar=$RUNNER_TEMP/lean.tar.zst
           curl -fsSL --retry 3 -o "$tar" "https://github.com/leanprover/lean4/releases/download/v$LEAN_VERSION/lean-$LEAN_VERSION-linux.tar.zst"
@@ -160,7 +260,12 @@ jobs:
           mkdir -p ~/.cache/lean
           tar -xf "$tar" -C ~/.cache/lean --strip-components=1
       - name: Check the proofs
-        run: LEAN="$HOME/.cache/lean/bin/lean" scripts/lean.sh
+        if: steps.green.outputs.cache-hit != 'true'
+        env:
+          LEAN: /home/runner/.cache/lean/bin/lean
+        run: |
+          scripts/lean.sh
+          go test -count=1 ./internal/specdiff
 
   ui:
     # The page tests run in the engine each system ships: WebKitGTK, WKWebView or WebView2.
@@ -170,20 +275,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-24.04, engine: webkit }
-          - { os: ubuntu-24.04, engine: chromium }
-          # the arm64 macOS pool is short of runners (actions/runner-images#15291); the Intel pool takes the job
-          - { os: macos-26-intel, engine: webkit }
-          - { os: windows-2025, engine: chromium }
+        # The arm64 macOS pool is short of runners (actions/runner-images#15291); the Intel pool takes the job.
+        include: ${{ fromJSON(inputs.full && '[{"os":"ubuntu-24.04","engine":"webkit"},{"os":"ubuntu-24.04","engine":"chromium"},{"os":"macos-26-intel","engine":"webkit"},{"os":"windows-2025","engine":"chromium"}]' || '[{"os":"ubuntu-24.04","engine":"webkit"}]') }}
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7
+      # The mark says that these inputs were green before. A wrong path fails here; the cache saves only a green job.
+      - id: inputs
+        shell: bash
+        run: |
+          hash=$(git rev-parse HEAD:frontend HEAD:board/testdata HEAD:.github/workflows/ci.yml | git hash-object --stdin)
+          echo "key=green-ui-${{ matrix.engine }}-$hash" >>"$GITHUB_OUTPUT"
+          touch "$GITHUB_WORKSPACE/.green"
+      - id: green
+        if: ${{ !inputs.full }}
+        uses: actions/cache@v6
+        with:
+          path: .green
+          key: ${{ steps.inputs.outputs.key }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.green.outputs.cache-hit != 'true'
       - run: bun install --frozen-lockfile
+        if: steps.green.outputs.cache-hit != 'true'
       - name: Install the browser engine
+        if: steps.green.outputs.cache-hit != 'true'
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
@@ -192,5 +309,19 @@ jobs:
             bunx --bun playwright install "${{ matrix.engine }}"
           fi
       - run: bun run e2e
+        if: steps.green.outputs.cache-hit != 'true'
         env:
           E2E_BROWSER: ${{ matrix.engine }}
+
+  gate:
+    # The one check that the branch rule of main asks for, so a change of the jobs needs no change of the rule.
+    # GitHub counts a skipped check as green: a full run must not have a check with this name.
+    name: ${{ inputs.full && 'full run, no gate' || 'gate' }}
+    needs: [test, test-32bit, lint, frontend, tlc, lean, ui]
+    if: ${{ always() && !inputs.full }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Each job of a push is green
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'del(.["test-32bit"]) | all(.[]; .result == "success")' <<<"$NEEDS"

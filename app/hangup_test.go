@@ -12,13 +12,20 @@ import (
 func TestQuitOnHangup(t *testing.T) {
 	quits := make(chan struct{}, 2)
 	quitOnHangup(func() { quits <- struct{}{} })
-	for range 2 {
+	hangup := func() {
 		if err := syscall.Kill(syscall.Getpid(), syscall.SIGHUP); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(100 * time.Millisecond)
 	}
-	if len(quits) != 1 {
-		t.Fatalf("%d quits, want 1", len(quits))
+	hangup()
+	select {
+	case <-quits:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no quit after the first SIGHUP")
+	}
+	hangup()
+	time.Sleep(100 * time.Millisecond) // time for a second quit, or for the kill
+	if len(quits) != 0 {
+		t.Fatal("the second SIGHUP quits again")
 	}
 }

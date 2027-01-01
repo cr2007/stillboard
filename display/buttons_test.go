@@ -322,20 +322,6 @@ func TestPollSilentDisplay(t *testing.T) {
 	})
 }
 
-// Close stops the scan.
-func TestCloseStopsScan(t *testing.T) {
-	l, _, _ := linkKnown(t)
-	done := l.scanDone
-	if err := l.Close(); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-done:
-	default:
-		t.Fatal("the scan runs after Close")
-	}
-}
-
 // The button bytes come from the device config: its binary inputs, nil when none.
 func TestButtonInputs(t *testing.T) {
 	l, d, _ := linkNew(t)

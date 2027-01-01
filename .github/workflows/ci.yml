@@ -142,6 +142,13 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: Workflow files
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Each new test catches a new fault
+        if: github.event_name == 'pull_request'
+        # HEAD is the merge of the pull request, so HEAD^1 is the newest main. The checkout has only HEAD.
+        run: |
+          git fetch -q --depth=2 origin "$GITHUB_SHA"
+          scripts/newtests.sh HEAD^1
+          scripts/newtests_test.sh
 
   frontend:
     runs-on: ubuntu-24.04

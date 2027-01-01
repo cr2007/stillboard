@@ -165,21 +165,21 @@ jobs:
 
   tlc:
     # The TLA+ models of the loop and the buttons (spec/tla). Each config must give the result it names.
-    # Two shards: tlc.sh takes every second config, so a new config always runs in one of them.
-    name: TLA+ models (${{ matrix.shard }}/2)
+    # Three shards: tlc.sh takes every third config, so a new config always runs in one of them.
+    name: TLA+ models (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v7
       # The mark says that these inputs were green before. A wrong path fails here; the cache saves only a green job.
       - id: inputs
         shell: bash
         run: |
-          hash=$(git rev-parse HEAD:spec/tla HEAD:scripts HEAD:.github/workflows/ci.yml | git hash-object --stdin)
+          hash=$(git rev-parse HEAD:{spec/tla,scripts/tlc.sh,scripts/tlc-jar.sh,.github/workflows/ci.yml} | git hash-object --stdin)
           echo "key=green-tlc-${{ matrix.shard }}-$hash" >>"$GITHUB_OUTPUT"
           touch "$GITHUB_WORKSPACE/.green"
       - id: green
@@ -197,7 +197,7 @@ jobs:
         if: steps.green.outputs.cache-hit != 'true'
         env:
           TLC_QUICK: ${{ !inputs.full && '1' || '' }}
-          TLC_SHARD: ${{ matrix.shard }}/2
+          TLC_SHARD: ${{ matrix.shard }}/3
 
   lean:
     # scripts/lean.sh checks the proofs of spec/lean and their faults. internal/specdiff compares the Go code with them;
@@ -215,7 +215,7 @@ jobs:
       - id: inputs
         shell: bash
         run: |
-          hash=$(git rev-parse HEAD:{spec/lean,scripts,internal/specdiff,agents,buttons,config,display,go.mod,go.sum,.github/workflows/ci.yml} | git hash-object --stdin)
+          hash=$(git rev-parse HEAD:{spec/lean,scripts/lean.sh,internal/specdiff,agents,buttons,config,display,go.mod,go.sum,.github/workflows/ci.yml} | git hash-object --stdin)
           echo "key=green-lean-$hash" >>"$GITHUB_OUTPUT"
           touch "$GITHUB_WORKSPACE/.green"
       - id: green

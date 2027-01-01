@@ -545,7 +545,7 @@ on("#full-after", (c, el) => (c.display.full_after = el.valueAsNumber));
 on("#mask", (c, el) => (c.board.mask_secrets = el.checked));
 on('input[name="theme"]', (c, el) => (c.app.theme = el.value));
 
-// Volume restarts the display, so it waits for a yes.
+// A volume change takes a connect and a full refresh, so it waits for a yes.
 const vol = $in("#vol");
 /** volume shows the saved volume `v` and hides Apply. */
 function volume(v: number) {
@@ -556,13 +556,13 @@ function volume(v: number) {
 }
 const volOk = $<HTMLButtonElement>("#vol-ok"), volOnly = $<HTMLButtonElement>("#vol-only"), chirpOn = $in("#chirp-on");
 const volBtns = document.querySelectorAll("#vol-apply button"); // Apply, Apply only and Cancel lock together
-/** volCost says what Apply does before the press: it restarts the display, and with the chirp off it can turn it on. */
+/** volCost says what Apply does before the press: it sets the volume, and with the chirp off it can turn it on. */
 function volCost() {
   const off = !chirpOn.checked;
   $("#vol-cost").textContent = "Not applied yet. " + (off
-    ? `The chirp is off. "Turn on and apply" turns it on at ${vol.value} and restarts the display.`
-    : `Apply restarts the display with volume ${vol.value}.`);
-  volOk.querySelector(".btn__label")!.textContent = off ? "Turn on and apply" : "Apply and restart";
+    ? `The chirp is off. "Turn on and apply" turns it on at volume ${vol.value}.`
+    : `Apply sets the display to volume ${vol.value}.`);
+  volOk.querySelector(".btn__label")!.textContent = off ? "Turn on and apply" : "Apply";
   volOnly.hidden = !off;
 }
 vol.addEventListener("input", () => {
@@ -576,14 +576,14 @@ chirpOn.addEventListener("change", volCost);
 $("#vol-cancel").addEventListener("click", () => {
   if (volOk.hasAttribute("aria-disabled")) return; // the display can still take the volume
   volume(cfg.alerts.volume);
-  // the error of an Apply goes with its change: no Retry is left that restarts the display for nothing
+  // the error of an Apply goes with its change: no Retry is left that refreshes the display for nothing
   if (spotOf(vol).live.dataset.by === "vol") mark(vol, "Cancelled");
 });
 // Apply is done when the display has taken the volume: the status says Busy "volume", then the result.
 let applying: { busy: boolean; end: (err: string) => void } | null = null;
 /** applyVolume sends the volume to the display and waits until the display took it. With `chirp`, it turns the chirp on first. */
 async function applyVolume(chirp: boolean) {
-  // Step 1: one press, one restart; the chirp save goes first in the queue. The buttons stay focusable while it runs.
+  // Step 1: one press, one write; the chirp save goes first in the queue. The buttons stay focusable while it runs.
   if (volOk.hasAttribute("aria-disabled")) return;
   const v = vol.valueAsNumber, old = cfg.alerts.volume; // before the chirp save: it reads the file, which Go may change
   for (const b of volBtns) b.setAttribute("aria-disabled", "true");
@@ -607,7 +607,7 @@ async function applyVolume(chirp: boolean) {
     if (err) throw new Error(err);
     cfg.alerts.volume = v;
     volume(v);
-    mark(vol, "Saved, display restarts");
+    mark(vol, "Saved on the display");
   } catch (e) {
     // Step 3: Go wrote the volume to the file before the display refused it. The file gets back the volume that
     // the display has, in the save queue, so no status shows the new value as applied. Apply stays.

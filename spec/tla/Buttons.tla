@@ -165,7 +165,7 @@ Tick ==
     /\ Publish(cur, rf, (loop + 1) % 16, curK)
     /\ UNCHANGED <<cnt, down, bootSeq, presses, restarts, connects, running, starts, tracker, pno, ackd>>
 
-(* A panel restart (a volume change, a reset): counts, byte and loop counter go to 0, the reboot flag on. *)
+(* A panel restart (a reset, a new battery): counts, byte and loop counter go to 0, the reboot flag on. *)
 PanelRestart ==
     /\ down = None /\ restarts < MaxPanelRestarts /\ restarts' = restarts + 1
     /\ cnt' = [b \in Btns |-> 0]

@@ -180,10 +180,10 @@
         <label for="vol" data-keys="loud quiet sound beep buzzer mute">Volume <output id="vol-out" for="vol" class="num" aria-hidden="true"></output></label>
         <div class="vol">
           <input type="range" id="vol" min="1" max="50" aria-describedby="vol-help">
-          <p class="field__help" id="vol-help">A change restarts the display.</p>
+          <p class="field__help" id="vol-help">A change refreshes the whole display once.</p>
           <div class="apply" id="vol-apply" hidden>
             <p class="field__help cost" id="vol-cost"></p>
-            <button class="btn btn--small" type="button" id="vol-ok"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Apply and restart</span></button>
+            <button class="btn btn--small" type="button" id="vol-ok"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span class="btn__label">Apply</span></button>
             <button class="link" type="button" id="vol-only" hidden>Apply only</button>
             <button class="link" type="button" id="vol-cancel">Cancel</button>
           </div>

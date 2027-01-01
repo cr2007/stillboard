@@ -212,7 +212,7 @@ function buttons() {
   else if (!$("#chirp-err").hidden) BTN.chirp[0].setAttribute("aria-describedby", "chirp-why");
   else BTN.chirp[0].removeAttribute("aria-describedby");
   $("#hint").textContent = quitting ? "Sending the stop frame"
-    : running === "volume" ? "The display restarts now."
+    : running === "volume" ? "The display takes the new volume."
     : running ? "The other buttons wait until this ends."
     : st.Link === "not_found" ? "Send now and Full refresh wait for the display."
     : st.Link === "connecting" ? "Connecting to the display."

@@ -221,7 +221,7 @@ func (s *Service) FullRefresh() error { return s.queue(loop.Command{Do: "full"})
 // TestChirp plays the chirp on the display. The result comes in a status event.
 func (s *Service) TestChirp() error { return s.queue(loop.Command{Do: "chirp"}) }
 
-// ApplyVolume saves alerts.volume and writes it to the display, which restarts. The result comes in a status event.
+// ApplyVolume saves alerts.volume and writes it to the display. The result comes in a status event.
 func (s *Service) ApplyVolume(v int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

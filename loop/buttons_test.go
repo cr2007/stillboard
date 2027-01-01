@@ -448,3 +448,49 @@ func TestNotFoundBacksOff(t *testing.T) {
 		}
 	})
 }
+
+// A config write sets the reboot flag and keeps the press counts, so a flagged advert after a volume is no restart: it
+// gives no press, and a real press in it counts once. The answer of the write can be lost. Later the flag is a restart,
+// and also after a volume command that wrote nothing.
+func TestVolumeIsNoPress(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newBtnRig(t)
+		r.hooked()
+		r.run(t)
+		step := func(at time.Duration, id, count byte, loop int, flag bool, prev, next int) {
+			t.Helper()
+			r.at(at)
+			r.b.ch <- buttons.Report{Source: buttons.Advert, At: time.Now(), Advert: advert.Advertisement{
+				Format: advert.FormatV1, DynamicData: append([]byte{id | count<<3}, make([]byte, 10)...), LoopCounter: loop, RebootFlag: flag}}
+			synctest.Wait()
+			r.logs(t, "button: prev view", prev)
+			r.logs(t, "button: next view", next)
+		}
+		const s = time.Second
+		step(10*s, 2, 1, 1, false, 1, 0)
+		step(11*s, 2, 2, 2, false, 2, 0)
+		step(12*s, 1, 1, 3, false, 2, 1)
+		r.do(Command{Do: "volume", Volume: 20})
+		step(13*s, 1, 1, 4, true, 2, 1) // the write: no press
+		step(14*s, 2, 3, 5, true, 3, 1) // one press of the other button
+		step(50*s, 1, 2, 6, false, 3, 2)
+		step(51*s, 2, 3, 5, true, 3, 2)      // a late advert after the next send
+		step(time.Hour, 1, 3, 1, true, 3, 5) // a restart, then three presses: a known restart counts from 0
+		step(time.Hour+s, 2, 1, 2, false, 4, 5)
+		volume := func(err error) {
+			r.d.mu.Lock()
+			r.d.actErr = err
+			r.d.mu.Unlock()
+			r.do(Command{Do: "volume", Volume: 30})
+		}
+		volume(errors.New("no answer"))
+		step(time.Hour+2*s, 2, 1, 3, true, 4, 5)
+		for i, err := range []error{display.ErrAsleep, display.ErrRefused, ble.ErrNotFound} {
+			at := time.Duration(i+2) * time.Hour
+			step(at, 2, 1, 8+i, false, 4+i, 5)
+			volume(err)
+			step(at+2*time.Minute, 2, 1, 1+i, true, 5+i, 5) // a wake click: a restart with a press
+		}
+	})
+}

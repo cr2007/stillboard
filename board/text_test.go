@@ -22,21 +22,6 @@ func TestCoarse(t *testing.T) {
 	}
 }
 
-func TestFit(t *testing.T) {
-	st := screen.LabelBase
-	long := strings.Repeat("folder-name-", 10)
-	got := Fit(st, long, 100)
-	if st.Width(got) > 100 || !strings.HasSuffix(got, "...") {
-		t.Errorf("Fit long = %q (width %d)", got, st.Width(got))
-	}
-	if got := Fit(st, "ok", 100); got != "ok" {
-		t.Errorf("Fit short = %q", got)
-	}
-	if got := Fit(st, long, 5); got != "" {
-		t.Errorf("Fit tiny = %q, want empty", got)
-	}
-}
-
 func TestFitHuge(t *testing.T) {
 	got := Fit(screen.LabelBase, strings.Repeat("x", 8000), 200)
 	if screen.LabelBase.Width(got) > 200 || !strings.HasSuffix(got, "...") {

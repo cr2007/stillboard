@@ -48,7 +48,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Display not found or out of reach | Link.connect, loop.result | TestNotFoundKept, TestRetry; e2e alert | Loop Drop, Converge | both |
 | Link lost during an upload, one reconnect | Link.Send | TestLostLink, TestLostLinkTwice | none | test |
 | Failed try can still show its frame (lost ack) | loop.send | TestSpecFailedTryThenRevert | Loop_lostack Converge | both |
-| Another program holds the device lock | Link.connect | TestBusy, TestBusyKeepsState | none | test |
+| Another program holds the device lock | Link.connect | TestBusyKeepsState | none | test |
 | Device lock folder fails | Link.connect | TestLockFolderFails | none | test |
 | Another display answers | Link.connect | TestReconnectKeepsTheDisplay | none | test |
 | Display says unclaimed but a key file exists | display.refused | TestRefused | none | test |
@@ -80,7 +80,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| Two sends at once | loop.Run, watchdog.Watch | TestBusy, TestCrashWaitsForTheInstanceLock | Loop OneSender | both |
+| Two sends at once | loop.Run, watchdog.Watch | TestBusyKeepsState, TestCrashWaitsForTheInstanceLock | Loop OneSender | both |
 | Frames closer than the refresh gap | Policy.SendAt | TestSendAt, TestGapJoins, TestSendGapProp, TestSpecWalks | Loop GapKept; Lean gap_kept | both |
 | Urgent frame waits for the refresh gap | display.Urgent, loop.pass | TestUrgent, TestNeedsYouSkipsGap | Loop GapKept; Lean urgent_bound | both |
 | Retry round, 3 tries, 10 s apart | display.Retry | TestRetry, TestRetrySpent, TestRetryAfterSlowSend, TestSpecWalks | Loop RetryBound, TriesApart | both |
@@ -109,22 +109,22 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 
 | Failure point | Code place | Test | Model | Status |
 |---|---|---|---|---|
-| Phantom action from an old advert | Tracker.Feed | TestOldByteIsIgnored, TestStaleReplayAtScanStart, TestTwoStaleAdvertsInARow, TestProtocolOldPressByte, TestProtocolOldRelease | Buttons NoPhantom | both |
+| Phantom action from an old advert | Tracker.Feed | TestStaleReplayAtScanStart, TestTwoStaleAdvertsInARow, TestProtocolOldPressByte, TestProtocolOldRelease | Buttons NoPhantom | both |
 | Advert 5 or more publishes old (known limit) | Tracker.Feed | none (known limit) | Buttons_pt2mr_old NoPhantom (shows the fault) | model |
 | Lost press | Tracker.Feed | TestCountJumpGivesEachPress, TestLiveScanReleasesOnly, TestProtocolFirstRelease | Buttons PressActs, ReleaseActs | both |
-| Press before the start acts | Tracker.Feed | TestNoActionOnFirstReport, TestCachedAdvertIsNoBaseline | Buttons_pt2mr NoPhantom (Buttons_pt2m shows the fault) | both |
+| Press before the start acts | Tracker.Feed | TestCachedAdvertIsNoBaseline | Buttons_pt2mr NoPhantom (Buttons_pt2m shows the fault) | both |
 | Count wrap at 16 | Tracker.Feed | TestWakeGuardKeepsWrap | Buttons_pt2mr_14 PressActs; Buttons_pt2mr_wrap ReleaseActs (shows a lost press) | both |
 | Count step of 5 to 15 | Tracker.Feed | TestStepLimit, TestCountJumpOverMaxGivesOne, TestUnknownButtonHighCount | Lean Buttons press_each, press_burst, press_old | both |
 | Panel restart gives a duplicate action | Tracker.Feed | TestWakeZeroGivesNoAction, TestRebootThenStale, TestProtocolRestartNotSeen, TestProtocolRestartOnlyReadMSDSees | Buttons_pt2mr_restart NoPhantom (shows a known limit) | both |
 | Deep sleep restarts the press counts | Tracker.Feed | TestWakeClickAfterHigherCount, TestWakeClickSeenByRelease, TestWakeZeroGivesNoAction, TestPropertyPressesAcrossSleeps, FuzzPressesAcrossSleeps | none | test |
-| Contact bounce | Tracker.Feed | TestDebounceIsPerButton, TestDebounceEdge | none | test |
+| Contact bounce | Tracker.Feed | TestDebounceEdge | none | test |
 | Button bytes of the device config (two blocks, ladder) | Link.connect, Tracker.Feed | TestInputsTwoBytes, TestInputsLadder, TestButtonInputs | none | test |
 | Tracker keeps the old baseline after an input change | Tracker.Feed | none | none | gap |
 | Full report channel drops a report | Link.report | none | none | gap |
 | Advert bytes that do not parse | Link.report | TestScanReports | none | test |
 | Focus call fails | loop.press | TestGreenFocusFails, TestFocus | none | test |
 | Focus target choice (empty, all focused, one pane) | buttons.GreenTarget | TestGreenTarget | none | test |
-| Page number after a change or a timeout | loop.paged, agents.Page | TestGreenPages, TestPage, TestPageProp | none | test |
+| Page number after a change or a timeout | loop.paged, agents.Page | TestGreenPages, TestPageProp | none | test |
 | View buttons with one view | loop.switchView | TestButtonOneView, TestButtonViews | none | test |
 | View switch before the loop read a new config | loop.switchView, loop.readConfig | TestSwitchAfterConfig, TestSwitchConfigMissing | none | test |
 | Fetch now before the loop read a new config | loop.command | TestFetchAfterConfig | none | test |
@@ -143,7 +143,7 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Socket path from a bad TUIOS_SERVER | agents.socketPath, agents.validServer | TestSocketPath, TestValidServerEdges | none | test |
 | Root cycle or orphan child | agents.Build, agents.rootOf | TestOrphanChildIsTopLevel, TestBuildLongChain, FuzzBuild, TestBuildProp | none | test |
 | Unknown state or unknown start time | agents.WordOf, agents.Build | TestUnknownState, TestUnknownTime, TestChirpUnknownStart | none | test |
-| More agents than the board holds | agents.fit, agents.Page | TestFitProp, TestFitPanes, TestFoldCounts | none | test |
+| More agents than the board holds | agents.fit, agents.Page | TestFitProp, TestFoldCounts | none | test |
 | Secret or home path in a pane name or command | agents.Mask, loop.logOverlay | TestMaskTable, FuzzMaskSecret, TestNameMasked, TestEventLog | none | test |
 
 ## Board frame

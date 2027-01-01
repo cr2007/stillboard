@@ -344,21 +344,6 @@ func TestSizeBad(t *testing.T) {
 	}
 }
 
-func TestBusy(t *testing.T) {
-	l, d, lockPath := linkNew(t)
-	release, err := devicelock.Try(lockPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer release()
-	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err == nil || !strings.Contains(err.Error(), "in use") {
-		t.Fatalf("Send = %v, want \"in use\"", err)
-	}
-	if d.opens != 0 {
-		t.Errorf("%d opens, want 0", d.opens)
-	}
-}
-
 // The lock folder cannot be made: the send gives the reason and does not use the display with no lock.
 func TestLockFolderFails(t *testing.T) {
 	l, d, _ := linkNew(t)

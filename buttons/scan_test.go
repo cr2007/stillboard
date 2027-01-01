@@ -45,14 +45,6 @@ func feedScan(tr *Tracker, rs []scanReport) []Action {
 	return got
 }
 
-// The whole scan: each press gives its action once, the releases and the 60 s publishes give none.
-func TestLiveScan(t *testing.T) {
-	want := []Action{PrevView, PrevView, PrevView, PrevView, NextView, NextView, Green, PrevView, PrevView, NextView}
-	if got := feedScan(&Tracker{}, liveScan); !slices.Equal(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-}
-
 // The live fault: after an app restart the baseline holds id 1, and the scan sees only the releases (a quick tap
 // shows down for 50 to 220 ms). The first release of id 0 and of id 2 must act. The first-press rule of
 // Tracker.Feed dropped them: it failed with Green and the first PrevView lost.

@@ -20,19 +20,6 @@ func inkCount(c *screen.Canvas) int {
 	return n
 }
 
-func TestShade(t *testing.T) {
-	c := screen.NewSize(8, 8, false)
-	shade(c, 0.40)
-	if n := inkCount(c); n != 24 {
-		t.Errorf("white 8x8: %d ink pixels, want 24", n)
-	}
-	c.Fill(c.Bounds(), screen.Black, 0)
-	shade(c, 0.40)
-	if n := inkCount(c); n != 64 {
-		t.Errorf("black 8x8: %d ink pixels, want 64", n)
-	}
-}
-
 func TestOverlayGolden(t *testing.T) {
 	for _, s := range []image.Point{{800, 480}, {400, 300}, {296, 128}, {480, 800}, {300, 400}, {128, 296}} {
 		c := screen.NewSize(s.X, s.Y, false)

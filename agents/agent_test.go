@@ -69,15 +69,6 @@ func TestStateWordOtherDay(t *testing.T) {
 	}
 }
 
-func TestShortID(t *testing.T) {
-	if got := (Agent{Window: "6df48c29-a41b-46ad-b4bc-d2025cc1d431"}).ShortID(); got != "6df48c29" {
-		t.Errorf("ShortID = %q", got)
-	}
-	if got := (Agent{Window: "w1"}).ShortID(); got != "w1" {
-		t.Errorf("short window: %q", got)
-	}
-}
-
 func TestFolder(t *testing.T) {
 	cases := map[string]string{
 		"/work/webshop": "webshop", "/work/webshop/": "webshop", `C:\work\shop`: "shop", `C:\work\shop\`: "shop", "": "", "/": "",

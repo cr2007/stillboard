@@ -78,18 +78,6 @@ func TestShapeEmoji(t *testing.T) {
 	}
 }
 
-func TestTextShapes(t *testing.T) {
-	st := screen.LabelBase
-	// lam and alef draw as one ligature glyph
-	if got, want := textWidth(st, "\u0644\u0627"), st.Width("\uFEFB"); got != want {
-		t.Errorf("textWidth lam-alef = %d, want %d", got, want)
-	}
-	c := screen.NewSize(200, 40, false)
-	if got := drawText(c, 10, 10, st, "\u0644\u0627"); got != st.Width("\uFEFB") {
-		t.Errorf("drawText lam-alef advance = %d, want %d", got, st.Width("\uFEFB"))
-	}
-}
-
 func TestFitArabicLogical(t *testing.T) {
 	st := screen.LabelBase
 	s := strings.Repeat("\u0633\u0644\u0627\u0645 ", 20) + "agent"

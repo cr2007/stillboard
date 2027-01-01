@@ -31,7 +31,7 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.good && 90 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +83,7 @@ jobs:
           exit "${code:-0}"
       - name: Find the commit of each fault
         if: failure() && inputs.good
+        timeout-minutes: 50
         env:
           GOOD: ${{ inputs.good }}
           NIGHT_JOB: test (${{ matrix.os }})
@@ -148,7 +149,8 @@ jobs:
         run: |
           git fetch -q --depth=2 origin "$GITHUB_SHA"
           scripts/newtests.sh HEAD^1
-          scripts/newtests_test.sh
+      - name: The CI scripts catch their faults
+        run: for t in scripts/*_test.sh; do echo "== $t"; "$t"; done
 
   frontend:
     runs-on: ubuntu-24.04

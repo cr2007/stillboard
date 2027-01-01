@@ -34,7 +34,7 @@ jobs:
 
   report:
     needs: all
-    if: always() && needs.all.result != 'success'
+    if: ${{ !cancelled() && needs.all.result != 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read

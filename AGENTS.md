@@ -101,6 +101,10 @@
 - The stocks goldens update with `UPDATE=1 go test ./views/stocks`. The other packages use the `-update` flag.
 
 ## CI and release
+- A push runs the checks that saw a real fault in our history (`ci.yml`). `night.yml` and `release.yml` run all checks on all systems, with no earlier result. To run all on a branch: `gh workflow run ci.yml --ref BRANCH`.
+- TLA+, Lean and the window tests skip when the git hash of their inputs was green before. A check that reads a new folder needs that folder in its `git rev-parse` line. If not sure, name more.
+- `scripts/citest.sh` lets Go reuse a test result. Go does not see what a child process reads, so a package with `os/exec` always runs.
+- A red night opens one issue for each fault (label `night`), with the commit that caused it. Propose the fix in a PR. Never merge it, and never weaken the test.
 - A release dry run (build and the file checks, no gates): `gh workflow run release.yml --ref BRANCH`. Push a `v*` tag only when the person asks.
 - The packaged binary renders a fixed frame: `stillboard render -agents board/testdata/agents.json -at 2026-12-07T14:32:00Z -o X.png`. It must match `cmd/stillboard/testdata/render-800x480.png` byte for byte. After a wanted board change, run `go test ./cmd/stillboard -update`.
 - Windows: file modes are only read-only or not, so skip 0600 checks there. An `O_APPEND` handle cannot truncate.

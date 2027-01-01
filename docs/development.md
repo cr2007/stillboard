@@ -3,7 +3,8 @@
 Back to the [README](../README.md).
 
 Read [AGENTS.md](../AGENTS.md) before a change. It has the code rules and the test rules.
-`.github/workflows/ci.yml` has the checks that CI runs.
+`.github/workflows/ci.yml` has the checks that CI runs: a short set on each push, and all of them each night and before a
+release.
 
 ## Build
 
@@ -35,7 +36,7 @@ GoDoc. After a change to them, commit that file too. CI checks it.
 Push a tag such as `v0.0.1`, or `v0.0.2-rc.1` for a pre-release. The workflow in `.github/workflows/release.yml` does
 these steps in order. A step starts only when the steps before it pass.
 
-1. The CI tests on Linux, Windows and macOS runners, x64 and arm64.
+1. All the CI checks on Linux, Windows and macOS runners, x64 and arm64.
 2. One build of each file, then `SHA256SUMS` and a provenance attestation.
 3. Checks of those exact files on each system: package checks, install, a render from the installed app that must
    match the golden image, an app start, and uninstall.

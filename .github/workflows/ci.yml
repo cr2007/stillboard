@@ -29,14 +29,16 @@ concurrency:
 
 jobs:
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.os }}${{ matrix.part && format(', {0}', matrix.part) }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.good && 90 || 30 }}
     strategy:
       fail-fast: false
       matrix:
         # Full: the oldest and the newest supported image of each system, on each CPU type GitHub has.
-        os: ${{ fromJSON(inputs.full && '["ubuntu-24.04","ubuntu-24.04-arm","ubuntu-26.04","windows-2025","windows-11-arm","macos-15","macos-26","macos-26-intel"]' || '["ubuntu-24.04","windows-2025"]') }}
+        os: ${{ fromJSON(inputs.full && '["ubuntu-24.04","ubuntu-24.04-arm","ubuntu-26.04","windows-2025","windows-11-arm","macos-15","macos-26","macos-26-intel"]' || '["windows-2025"]') }}
+        # On a push, loop has its own job: it takes half of the time of the suite.
+        include: ${{ fromJSON(inputs.full && '[]' || '[{"os":"ubuntu-24.04","part":"loop"},{"os":"ubuntu-24.04","part":"others"}]') }}
     env:
       # The race detector needs cgo. The Windows images have no C compiler set up for it.
       RACE: ${{ !startsWith(matrix.os, 'windows') && '-race' || '' }}
@@ -59,21 +61,24 @@ jobs:
           path: &go |
             ~/go/pkg/mod
             ${{ runner.temp }}/go-build
-          key: go-${{ matrix.os }}-${{ github.sha }}
-          restore-keys: go-${{ matrix.os }}-
+          key: go-${{ matrix.part }}-${{ github.sha }}
+          restore-keys: go-${{ matrix.part }}-
       - name: Test what changed
         if: ${{ !inputs.full && runner.os == 'Linux' }}
         env:
           GOCACHE: ${{ runner.temp }}/go-build
+          PART: ${{ matrix.part }}
         run: |
-          go vet ./...
+          CITEST_PKGS=./loop
+          [ "$PART" = loop ] || CITEST_PKGS=$(go list ./... | grep -v '/loop$')
+          export CITEST_PKGS
           scripts/citest.sh $RACE -timeout 20m
       # Only main saves, so a pull request cannot give main a result.
       - uses: actions/cache/save@v6
         if: ${{ !inputs.full && runner.os == 'Linux' && github.ref == 'refs/heads/main' }}
         with:
           path: *go
-          key: go-${{ matrix.os }}-${{ github.sha }}
+          key: go-${{ matrix.part }}-${{ github.sha }}
       - name: Test everything
         if: inputs.full || runner.os == 'Windows'
         run: |
@@ -135,6 +140,7 @@ jobs:
         run: |
           out=$(gofmt -l .)
           if [ -n "$out" ]; then echo "Not formatted:"; echo "$out"; exit 1; fi
+      - run: go vet ./...
       - name: go.mod and go.sum are tidy
         run: go mod tidy -diff
       # A new entry in the list is no fault of a push.

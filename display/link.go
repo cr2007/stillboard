@@ -9,6 +9,7 @@ import (
 	"image"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -41,6 +42,13 @@ const silentFor = 3 * time.Minute
 // awakeFor is how long after a fresh advert a sleeping panel still takes a connect.
 const awakeFor = 5 * time.Second
 
+// Poll closes a per update link this long after a good send (linger), or after the due time of a frame that Warm opened
+// or kept it for (spare).
+const (
+	linger = 0 * time.Second // 45 s would keep the link for the next frame, but it costs panel battery
+	spare  = 5 * time.Second
+)
+
 // device is what Link uses of *opendisplay.Device.
 type device interface {
 	Config() (*config.Config, error)
@@ -58,10 +66,14 @@ type Link struct {
 	dir, lockPath string
 	size          Size
 	open          func(ctx context.Context, target string) (device, ble.Found, error) // ble.Open: a 5 to 20 s scan, then a connect
-	dial          func(f ble.Found) (device, error)                                   // a connect from a scan report
+	dial          func(ctx context.Context, f ble.Found) (device, error)              // a connect from a scan report
 	scan          func(ctx context.Context, fn func(ble.Found)) error                 // ble.Scan
 
 	dev      device
+	linked   time.Time     // when open or dial got the link, before the login
+	closing  time.Duration // how long the last close took, until a Send reports it
+	until    time.Time     // when Poll closes the open link; zero for a held link
+	early    Sent          // what the connect of Warm read and took, for the next Send over that link
 	unlock   func()
 	addr     string // the address of the last good connect, in memory only
 	name     string // the device name of the last good connect, in memory only, for scrub
@@ -83,10 +95,12 @@ type Link struct {
 	sleep   time.Duration // the deep sleep time of the panel, 0 for none; from the config or display.json
 	hold    time.Duration // how long it stays awake with no link before each sleep
 
-	// The scan goroutine writes these. The other methods read them only after the scan ends (scanDone).
+	// The scan goroutine writes these. The other methods read them only after the scan ends (scanDone), but
+	// l.reported can read found and foundAt at any time.
 	scanStop context.CancelFunc
 	scanDone chan struct{}
 	scanErr  error
+	foundMu  sync.Mutex
 	found    ble.Found // the last scan report of the display
 	foundAt  time.Time
 }
@@ -99,21 +113,30 @@ func NewLink(dir, lockPath string) *Link {
 	if l.sleep > 0 {
 		l.hear() // the silent limit runs from the start: a sleeping panel that never wakes must show
 	}
-	l.open = func(ctx context.Context, target string) (device, ble.Found, error) {
-		d, f, err := ble.Open(ctx, target, "") // target "": the only OpenDisplay device in range
+	l.open = func(ctx context.Context, target string) (device, ble.Found, error) { // ble.Open, with the time of the link
+		f, err := ble.FindTarget(ctx, target) // target "": the only OpenDisplay device in range
 		if err != nil {
-			return nil, f, refused(err) // not a nil *Device in a non-nil interface
+			return nil, f, err
 		}
-		return d, f, nil
+		d, err := l.login(ctx, f, target)
+		return d, f, err
 	}
-	l.dial = func(f ble.Found) (device, error) { // what ble.Open does after its scan
-		d, err := ble.OpenFound(f, "")
-		if err != nil {
-			return nil, refused(err)
-		}
-		return d, nil
+	l.dial = func(ctx context.Context, f ble.Found) (device, error) { // ble.OpenFound, with the time of the link
+		return l.login(ctx, f, f.Address)
 	}
 	return l
+}
+
+// openWith is a variable for the test of login: the real one needs Bluetooth.
+var openWith = ble.OpenWith
+
+// login connects to f, which the scan for target found, and opens it with its key file. It sets l.linked.
+func (l *Link) login(ctx context.Context, f ble.Found, target string) (device, error) {
+	o, err := openWith(ctx, f, ble.OpenOptions{Target: target, Connected: func(*ble.Conn) { l.linked = time.Now() }})
+	if err != nil {
+		return nil, refused(err) // not a nil *Device in a non-nil interface
+	}
+	return o.Device, nil
 }
 
 // errUnclaimed tells the person what to do when the display has a key file but answers as unclaimed: the frame
@@ -180,6 +203,10 @@ func (l *Link) Awake() bool {
 // SetSleepGate turns the wait for a sleeping panel on (the default) or off, by display.sleep_gate.
 func (l *Link) SetSleepGate(on bool) { l.ungated.Store(!on) }
 
+// Rebooted reports whether a connect after the last good [Link.Send] saw the reboot flag of the display. That connect
+// cleared the flag, so the later adverts do not have it.
+func (l *Link) Rebooted() bool { return l.rebooted }
+
 // SleepTime is the deep sleep time of the panel, 0 when it does not sleep.
 func (l *Link) SleepTime() time.Duration { return l.sleep }
 
@@ -201,15 +228,19 @@ func SilentAfter(sleep, hold time.Duration) time.Duration {
 // silentAfter is [SilentAfter] of the sleep times of the panel.
 func (l *Link) silentAfter() time.Duration { return SilentAfter(l.sleep, l.hold) }
 
-// Poll keeps the buttons read between sends. Call it every 1 s. A held link: it reads the advert data over the
-// link (ReadMSD), because the display sends no adverts then; a failed read closes the link. No link: it keeps the scan
-// on. It gives the scrubbed error of a scan that ended, and [ble.ErrNotFound] after [Link.silentAfter] with no advert.
+// Poll reads the buttons between sends. Call it every 1 s. An open link: it reads the advert data over it, then closes a
+// per update link whose time is over. No link: it keeps the scan on. It gives the scrubbed error of a read or of a scan
+// that ended, and [ble.ErrNotFound] after [Link.silentAfter] with no advert.
 func (l *Link) Poll() error {
-	// Step 1: a held link: read over it. A failed read closes it.
+	// Step 1: an open link: read over it, because the display sends no adverts then. A failed read closes it too.
 	if l.dev != nil {
-		if err := l.readMSD(); err != nil {
+		err := l.readMSD()
+		over := !l.until.IsZero() && !time.Now().Before(l.until)
+		if err != nil || over {
 			_ = l.release()
 			_ = l.listen()
+		}
+		if err != nil {
 			return l.scrub(fmt.Errorf("read the buttons over the link: %w", err))
 		}
 		return nil
@@ -234,8 +265,12 @@ func (l *Link) needsBaseline() bool {
 
 // readBaseline reads the buttons on a new link. A sleeping panel gets no connect: that is no error and no try.
 func (l *Link) readBaseline() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	ctx := context.Background()
+	if !l.reported() { // a scan ends after 10 s, but a connect that is slow is still good
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+	}
 	err := l.fresh(ctx, l.readMSD)
 	if errors.Is(err, ErrAsleep) {
 		return nil
@@ -310,7 +345,9 @@ func (l *Link) listen() error {
 			if otherDisplay || staleStranger {
 				return
 			}
+			l.foundMu.Lock()
 			l.found, l.foundAt = f, time.Now().Round(0) // wall clock: the age must count a suspend
+			l.foundMu.Unlock()
 			if f.Cached {
 				return // BlueZ data from before this scan, of any age: a press tracker must not see it
 			}
@@ -328,6 +365,13 @@ func (l *Link) listen() error {
 		})
 	}()
 	return err
+}
+
+// reported tells whether the last scan report of the display is good for a connect. The scan can run.
+func (l *Link) reported() bool {
+	l.foundMu.Lock()
+	defer l.foundMu.Unlock()
+	return l.found.Address != "" && time.Since(l.foundAt) < foundFor
 }
 
 // scanStopLimit is how long [Link.stopScan] waits. The library bounds each D-Bus call of the stop at 30 s.
@@ -390,10 +434,13 @@ func (l *Link) SetVolume(ctx context.Context, v int) error {
 	})
 }
 
-// fresh runs fn on a new link, then closes it. A held link can be stale, and these actions are rare.
+// fresh runs fn on a new link, then closes it. An open link can be stale, and these actions are rare.
 func (l *Link) fresh(ctx context.Context, fn func() error) (err error) {
 	if l.dev != nil {
-		l.sawAwake() // a held link keeps the panel awake
+		l.sawAwake() // an open link keeps the panel awake
+		if perUpdate := !l.until.IsZero(); perUpdate {
+			_ = l.readMSD() // the presses since the last Poll
+		}
 	}
 	_ = l.release()
 	defer func() {
@@ -408,26 +455,61 @@ func (l *Link) fresh(ctx context.Context, fn func() error) (err error) {
 	return fn()
 }
 
-// Send shows f on the display and plays the chirp when o.Chirp. Per update, it reads the advert data over the
-// link before the close, for the presses during the send.
+// Warm opens the link for a frame that goes at due, or keeps an open one for it: the next [Link.Send] uses it. It opens
+// none to a panel that sleeps or with no fresh scan report. A new size is no error: the caller paints at [Link.Size]
+// anyway. A failed connect gives its scrubbed error and starts the scan again.
+func (l *Link) Warm(ctx context.Context, due time.Time) error {
+	if l.dev == nil {
+		if l.sleep > 0 || !l.reported() {
+			return nil
+		}
+		err := l.connect(ctx, &l.early)
+		if err == ErrSize {
+			l.state.Invalidate() // the first frame at the new size goes in full
+		} else if err != nil {
+			_ = l.release()
+			_ = l.listen()
+			return l.scrub(err)
+		}
+		l.until = time.Now().Add(spare)
+	}
+	if end := due.Add(spare); !l.until.IsZero() && end.After(l.until) { // zero: a held link
+		l.until = end
+	}
+	return nil
+}
+
+// Send shows f on the display and plays the chirp when o.Chirp. After a good per update send, the next [Link.Poll]
+// reads the buttons and closes the link, so the caller does not wait for the close.
 // Every error except ErrSize is scrubbed of the address and the name.
 func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err error) {
-	// Step 1: at the end, read the buttons, close a per update link and start the scan again.
-	held := o.Mode == "held"
+	// Step 1: at the end, close the link or set when Poll closes it. An open link keeps a panel that sleeps awake.
+	sent, l.early = l.early, Sent{}
 	defer func() {
-		if err == nil && !held {
-			_ = l.readMSD()
-			l.reads, l.readAt = 0, time.Time{}
-		}
-		if err != nil || !held {
+		l.until = time.Time{}
+		switch {
+		case err != nil:
 			_ = l.release()
+		case o.Mode != "held":
+			l.reads, l.readAt, l.until = 0, time.Time{}, time.Now().Add(linger)
+			if l.sleep > 0 {
+				_ = l.readMSD()
+				_ = l.release()
+			}
 		}
+		sent.Stages.Close, l.closing = l.closing, 0
 		_ = l.listen()
 		if err != ErrSize {
 			err = l.scrub(err)
 		}
 	}()
-	// Step 2: send the frame. A lost link gets one retry on a new link.
+	// Step 2: read the battery again over a link of Warm: its reading can be too soon after the last upload.
+	if sent.MV > 0 {
+		if msd, err := l.dev.ReadMSD(); err == nil {
+			sent.battery(msd)
+		}
+	}
+	// Step 3: send the frame. A lost link gets one retry on a new link.
 	if o.Full {
 		l.state.Invalidate()
 	}
@@ -444,7 +526,17 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 			of.Compressed = imaging.Compress(f.Data)
 		}
 		dev, before := l.dev, l.dev.BytesSent()
+		begin := time.Now()
+		first, last := begin, begin // when data went out; a refused partial that goes full starts the count again
+		uo.Progress = func(int, int) {
+			if last = time.Now(); first.Equal(begin) {
+				first = last
+			}
+		}
 		sent.Refresh, err = dev.Update(f.Idx, of, &l.state, uo)
+		sent.Stages.Start += first.Sub(begin)
+		sent.Stages.Data += last.Sub(first)
+		sent.Stages.Panel += time.Since(last)
 		sent.Bytes += int(dev.BytesSent() - before) // a retry adds its own bytes
 		lost := errors.Is(err, opendisplay.ErrDisconnected) || errors.Is(err, opendisplay.ErrSessionLost)
 		if try > 0 || !lost {
@@ -456,7 +548,7 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	if err != nil {
 		return sent, err
 	}
-	// Step 3: play the chirp. Its error does not fail the send.
+	// Step 4: play the chirp. Its error does not fail the send.
 	l.rebooted = false
 	if o.Chirp {
 		sent.ChirpErr = l.scrub(l.buzz())
@@ -464,7 +556,14 @@ func (l *Link) Send(ctx context.Context, f Frame, o SendOptions) (sent Sent, err
 	return sent, nil
 }
 
-// connect takes the device lock, opens the display and reads its config. It fills the battery fields of sent.
+// battery takes the battery reading of the advert data msd, seen now.
+func (s *Sent) battery(msd []byte) {
+	if a, err := advert.Parse(msd); err == nil {
+		s.MV, s.Seen = a.BatteryMV, time.Now()
+	}
+}
+
+// connect takes the device lock, opens the display and reads its config. It fills the battery and stages of sent.
 // It connects from the last scan report when that is less than 1 min old, else with ble.Open. A panel that is not
 // [Link.Awake] gives [ErrAsleep] before the scan stops.
 func (l *Link) connect(ctx context.Context, sent *Sent) error {
@@ -472,6 +571,7 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 		return ErrAsleep
 	}
 	// Step 1: stop the scan and take the device lock.
+	begin := time.Now()
 	if err := l.stopScan(); err != nil {
 		return err
 	}
@@ -484,10 +584,15 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	var dev device
 	pin := l.Address() // after the first connect of the run, only that display
 	found := l.found
-	if found.Address != "" && time.Since(l.foundAt) < foundFor {
-		dev, err = l.dial(found)
+	l.linked = time.Time{}
+	if l.reported() {
+		dev, err = l.dial(ctx, found)
 	} else {
 		dev, found, err = l.open(ctx, pin)
+	}
+	if !l.linked.IsZero() {
+		sent.Stages.Connect += l.linked.Sub(begin)
+		sent.Stages.Login += time.Since(l.linked)
 	}
 	otherDisplay := pin != "" && found.Address != "" && !strings.EqualFold(found.Address, pin) // ble.Open also matches a name
 	// ble.Open applies the key rule for an empty target, but its text has the address; l.dial does not apply it
@@ -512,11 +617,11 @@ func (l *Link) connect(ctx context.Context, sent *Sent) error {
 	// Step 3: read the advert of the connect for the reboot flag and the battery.
 	l.dev = dev
 	l.rebooted = l.rebooted || found.Rebooted() // the connect clears the flag of the display: keep it until a good Update
-	if a, err := advert.Parse(found.MSD); err == nil {
-		sent.MV, sent.Seen = a.BatteryMV, time.Now()
-	}
+	sent.battery(found.MSD)
 	// Step 4: read the device config and set the upload options from it. Config also sets the session timeout.
+	begin = time.Now()
 	cfg, err := dev.Config()
+	sent.Stages.Config += time.Since(begin)
 	if err != nil {
 		return Scrub(err, found.Address, found.Name) // l.scrub does not know this display
 	}
@@ -569,7 +674,7 @@ func sleepTimes(p *config.PowerOption) (sleep, hold time.Duration) {
 	return time.Duration(p.DeepSleepTimeSeconds) * time.Second, time.Duration(p.SleepTimeoutMs) * time.Millisecond
 }
 
-// Close closes a held link, unlocks and stops the scan.
+// Close closes the link, unlocks and stops the scan.
 func (l *Link) Close() error {
 	err := l.stopScan()
 	if rerr := l.release(); err == nil {
@@ -578,17 +683,19 @@ func (l *Link) Close() error {
 	return err
 }
 
-// release closes a held link and unlocks.
+// release closes the link and unlocks. A reading of Warm that no Send took goes with its link.
 func (l *Link) release() error {
 	var err error
 	if l.dev != nil {
+		begin := time.Now()
 		err = l.scrub(l.dev.Close())
-		l.dev = nil
+		l.dev, l.closing = nil, time.Since(begin)
 	}
 	if l.unlock != nil {
 		l.unlock()
 		l.unlock = nil
 	}
+	l.early = Sent{}
 	return err
 }
 

@@ -18,9 +18,10 @@ import (
 )
 
 // Class: a link that goes to the wrong display or leaves state behind (see docs/bug-classes.md).
-// Rule: for any order of sends, lost links, refusals, scan reports and answers from another display, the link keeps
-// the address of its first connect, sends no frame to another display, frees the device lock after each send that
-// fails or does not hold the link, and writes no file but display.json.
+// Rule: for any order of sends, polls, early connects, lost links, refusals, scan reports and answers from another
+// display, the link keeps the address of its first connect, sends no frame to another display, holds the device lock
+// only while a link is open, and writes no file but display.json. A send that fails closes the link at once, a good
+// per update send at the next Poll.
 
 // addrDev is the fake display that answered at addr. It records the address of each frame in got.
 type addrDev struct {
@@ -55,11 +56,37 @@ func TestLinkProp(t *testing.T) {
 			}
 			return addrDev{d, d.found.Address, &got}, d.found, nil
 		}
-		l.dial = func(f ble.Found) (device, error) { d.dials++; return addrDev{d, f.Address, &got}, nil }
+		l.dial = func(_ context.Context, f ble.Found) (device, error) {
+			d.dials++
+			return addrDev{d, f.Address, &got}, nil
+		}
 		l.scan = d.scan
 		defer l.Close()
-		pin := ""
+		pin, over := "", false // over: the next Poll closes the link
 		rt.Repeat(map[string]func(*rapid.T){
+			"": func(rt *rapid.T) {
+				release, err := devicelock.Try(lockPath)
+				if err == nil {
+					release()
+				}
+				if locked := err != nil; locked != (l.dev != nil) {
+					rt.Fatalf("lock held %v with an open link %v", locked, l.dev != nil)
+				}
+			},
+			"poll": func(rt *rapid.T) {
+				_ = l.Poll()
+				if over && l.dev != nil {
+					rt.Fatal("the link of a per update send is open after a Poll")
+				}
+				over = false
+			},
+			"warm": func(rt *rapid.T) {
+				_ = l.Warm(context.Background(), time.Now().Add(10*time.Second))
+				over = false // it keeps the open link for the next frame
+				if pin == "" {
+					pin = l.Address()
+				}
+			},
 			"send": func(rt *rapid.T) {
 				o := rapid.SampledFrom([]SendOptions{linkPer, linkHeld}).Draw(rt, "mode")
 				_, err := l.Send(context.Background(), linkFrame(), o)
@@ -74,13 +101,10 @@ func TestLinkProp(t *testing.T) {
 				if l.Address() != pin {
 					rt.Fatalf("address %q, want the first one %q", l.Address(), pin)
 				}
-				if err != nil || o.Mode != "held" {
-					release, lerr := devicelock.Try(lockPath)
-					if lerr != nil {
-						rt.Fatalf("send (%v, %s): the lock is not free: %v", err, o.Mode, lerr)
-					}
-					release()
+				if err != nil && l.dev != nil {
+					rt.Fatalf("send (%v, %s): the link is open", err, o.Mode)
 				}
+				over = err == nil && o.Mode != "held"
 				es, _ := os.ReadDir(dir)
 				for _, e := range es {
 					if e.Name() != "display.json" && e.Name() != "run" {

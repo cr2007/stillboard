@@ -29,6 +29,9 @@ type fakeSend struct {
 	size image.Point // the Idx bounds
 }
 
+// fakeWarm is one call of fakeDisplay.Warm, since t0.
+type fakeWarm struct{ at, due time.Duration }
+
 // fakeDisplay records each Send. It can fail every Send, block the first one, or answer the first one with ErrSize.
 type fakeDisplay struct {
 	mu     sync.Mutex
@@ -50,6 +53,31 @@ type fakeDisplay struct {
 	sleep   time.Duration // SleepTime
 	refused int           // Sends that found the panel asleep
 	gate    []bool        // each SetSleepGate
+
+	warms    []fakeWarm
+	warmTime time.Duration // how long a Warm with no open link takes
+	linked   bool          // Warm opened a link, and no Send used it
+	rebooted bool          // Rebooted, until a good Send
+	warmErr  error         // each Warm fails with it
+}
+
+func (d *fakeDisplay) Warm(_ context.Context, due time.Time) error {
+	d.mu.Lock()
+	d.warms = append(d.warms, fakeWarm{time.Since(d.t0), due.Sub(d.t0)})
+	took, err := d.warmTime, d.warmErr
+	if d.linked {
+		took = 0
+	}
+	d.linked = err == nil
+	d.mu.Unlock()
+	time.Sleep(took)
+	return err
+}
+
+func (d *fakeDisplay) Rebooted() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.rebooted
 }
 
 func (d *fakeDisplay) SetSleepGate(on bool) {
@@ -116,6 +144,7 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 		return display.Sent{}, display.ErrSize
 	}
 	first := len(d.sends) == 0
+	d.linked = false
 	d.sends = append(d.sends, fakeSend{time.Since(d.t0), o, f.Idx.Bounds().Size()})
 	block, err, chem := d.block, d.err, d.chem
 	if first && d.resize != nil {
@@ -128,6 +157,9 @@ func (d *fakeDisplay) Send(ctx context.Context, f display.Frame, o display.SendO
 	if err = cmp.Or(ctx.Err(), err); err != nil {
 		return display.Sent{}, err
 	}
+	d.mu.Lock()
+	d.rebooted = false
+	d.mu.Unlock()
 	sent := display.Sent{MV: 3730, Seen: time.Now(), Chemistry: chem}
 	if d.deaf && o.Chirp {
 		sent.ChirpErr = errors.New("no response in time")

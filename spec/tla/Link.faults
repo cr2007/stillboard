@@ -1,0 +1,25 @@
+# Faults that the rules of Link.tla must catch (scripts/tlc.sh). Each line has three parts with a tab between them:
+# the rule, the text in Link.tla, and the text with the fault. The faults use the constants of Link_all.cfg.
+# LateBound has no line: it is the longest failed connect, a constant (connectTimeout of go-opendisplay). It holds for
+# each order of the events, and with 1 step less it fails.
+# The three exceptions of R4 have configs in place of lines: Link_late, Link_urgent, Link_close and Link_linger.
+# The first Primed line is one Warm for each due time: a link that then drops gets no new one. The second is a Warm that
+# does nothing when the link is open: that link closes before the due time. Together they were the first design.
+INVARIANT OneLink	op = "close" /\ link = "down"	op = "close"
+PROPERTY NoCutSend	    /\ Free /\ PollDue	    /\ op \in {"none", "data"} /\ PollDue
+INVARIANT LockKept	age' = 0 /\ lock' = "free" /\ drops' = drops + 1	age' = 0 /\ lock' = lock /\ drops' = drops + 1
+PROPERTY NeverLater	until' = warmed + Extra	until' = until
+PROPERTY NeverLater	until' = warmed + Extra	until' = IF age > Lead THEN 0 ELSE warmed + Extra
+PROPERTY Primed	warmed' = None	warmed' = warmed
+PROPERTY Primed	(Dev => until < Due + Extra)	~Dev
+PROPERTY NoIdleLink	(until = 0 \/ pressed > seen)	((until = 0 /\ early) \/ pressed > seen)
+PROPERTY PauseKept	gap' = Gap	gap' = Gap - age
+PROPERTY PauseKept	IF Urgent(Board) THEN 0	IF Urgent(Board) \/ early THEN 0
+PROPERTY Fresh	fly' = IF sends THEN	fly' = IF sends /\ ~early THEN
+INVARIANT NoWarmAsleep	warmed # Due /\ ~sleeps	warmed # Due
+INVARIANT NoWarmAsleep	closes == sleeps	closes == FALSE
+PROPERTY WarmNoTry	fails' = fails  	fails' = fails + 1
+INVARIANT PressOnce	/\ seen' = n	/\ seen' = seen
+PROPERTY PressActs	Scans == Free	Scans == FALSE /\ Free
+PROPERTY Converge	lwait' = ~Same	lwait' = sends
+PROPERTY NoReopen	/\ PollDue /\ ~WarmDue	/\ PollDue

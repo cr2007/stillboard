@@ -315,6 +315,29 @@ func TestRebootAdvertSendsBoard(t *testing.T) {
 	})
 }
 
+// A chirp or another connect with no frame clears the reboot flag before an advert tells it: the board goes again in
+// full, once, at the end of the pause.
+func TestRebootSeenByConnect(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.tu.list = []agents.Agent{ag("a", "idle", time.Minute)}
+		r.run(t)
+		r.at(10 * time.Second)
+		r.d.mu.Lock()
+		r.d.rebooted = true
+		r.d.mu.Unlock()
+		r.at(time.Hour)
+		r.wantTimes(t, 0, 30*time.Second)
+		if !r.sends()[1].o.Full {
+			t.Fatalf("send %+v, want Full", r.sends()[1])
+		}
+		if n := strings.Count(r.log.String(), "the display restarted"); n != 1 {
+			t.Fatalf("%d log lines, want 1\nlog:\n%s", n, r.log)
+		}
+	})
+}
+
 // A silent display must not look connected, and it looks connected again when it is back. The status of a failed try
 // stays.
 func TestSilentDisplayStatus(t *testing.T) {

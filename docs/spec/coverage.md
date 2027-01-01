@@ -12,7 +12,7 @@ A model is a TLA+ property in `spec/tla` or a Lean theorem in `spec/lean`.
 
 ## Names
 
-- `Loop`, `Buttons` and `Settings` names are TLA+ properties or actions. CI runs the models with `scripts/tlc.sh`.
+- `Loop`, `Link`, `Buttons` and `Settings` names are TLA+ properties or actions. CI runs the models with `scripts/tlc.sh`.
 - `Lean` names are theorems. They prove a hand copy of the rule, not the code. CI runs them with `scripts/lean.sh`.
 - `e2e` names are short forms of the tests in `frontend/e2e/app.test.ts`. A step is a `// Step N:` comment.
 
@@ -66,8 +66,18 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Cached BlueZ advert | Link.listen | TestScanSkipsCached, TestCachedAdvertIsNoBaseline | Buttons PressActs, NoPhantom | both |
 | Held link stale or ReadMSD fails | Link.Poll, Link.Send | TestHeldPoll, TestHeld | none | test |
 | No button baseline after a failed read | Link.Poll | TestPollReadsAgain | none | test |
-| Mode change from held to per_update keeps the link | Link.Send | TestHeldToPerUpdate | none | test |
-| Display restarts (reboot flag) | loop.buttons, Link.connect | TestRebootAdvertSendsBoard, TestRebooted, TestRebootedKept | Loop Restart, TakeReboot | both |
+| Mode change between held and per_update keeps the link | Link.Send, Link.Poll | TestHeldToPerUpdate, TestPerUpdateToHeld | none | test |
+| Link of a per_update send or an early connect stays open | Link.Poll | TestPerUpdate, TestWarmWithNoSend, TestLinkProp, TestStress | Link NoIdleLink; Lean idle_unused, idle_next | both |
+| Press lost while a per_update link opens, is open or closes | Link.Poll, Link.Send, Link.fresh, Link.listen | TestPerUpdateReadsBeforeClose, TestSleepClosesInSend, TestChirpReadsOpenLink, TestStress | Link PressOnce, PressActs | both |
+| Early connect with no fresh report, to a panel that sleeps, or over a held link | Link.Warm, Link.Send | TestWarmDoesNothing, TestSleepClosesInSend, TestStress | Link NoWarmAsleep (the panel that sleeps) | both |
+| Early connect fails: it costs no try, the frame still goes, and the lock is free | Link.Warm, loop.warm | TestWarmFails, TestWarmFailure, TestStress | Link WarmNoTry, Converge, LockKept | both |
+| Early link closes before the frame that needs it | Link.Warm, loop.warm, Run | TestEarlyLinkAfterAnswer, TestWarmWithNoSend, TestWarmBeforePoll | Link Primed, NoReopen, NeverLater; Lean link_waits, extended_waits | both |
+| Quit during a connect takes longer than StopWait | Link.connect, loop.warm | TestQuitInEarlyConnect | none | test |
+| Early link drops before its frame | Link.Poll, Link.Send | TestWarmLinkDrops, TestStress | Link NeverLater, LateBound | both |
+| Early connect finds a new size | Link.Warm | TestWarmNewSize | none | test |
+| Early connect reads the scan report while the scan writes it | Link.reported | TestWarmDuringScan (race detector) | none | test |
+| Battery reading or stage times lost, given twice or stale | Link.Send, Link.connect, Link.release | TestWarm, TestWarmWithNoSend, TestStages, TestStagesOpenLink, TestSendLogsStages | none | test |
+| Display restarts (reboot flag), also when a connect with no frame takes the flag | loop.buttons, loop.poll, Link.connect | TestRebootAdvertSendsBoard, TestRebootSeenByConnect, TestRestartBeforeEarlyConnect, TestRebooted, TestRebootedKept | Loop Restart, TakeReboot | both |
 | Display refuses a chirp or a volume | Link.buzz, Link.SetVolume, loop.result | TestChirpRefused, TestSetVolumeNoBuzzer, TestHookRefused | none | test |
 | Chirp fails | Link.Send, loop.send | TestFailedChirpGoesAgain, TestAnswerAfterFailedChirp, TestChirpNoDisplay | none | test |
 | Volume write, or a display with no buzzer | Link.SetVolume, loop.command | TestSetVolume, TestSetVolumeNoBuzzer, TestHookChirpVolume | none | test |
@@ -75,6 +85,11 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 | Upload hangs at a quit (the library ignores ctx) | serve, app.Run | TestServeGivesUp, TestRunStopTimeout | none | test |
 | Upload or connect hangs while the app runs | loop.send, Link.Send | none | none | gap |
 | Address or name leaks in an error | display.Scrub | TestScrub, TestScrubForms, TestScrubHidesAll, FuzzScrub, TestScrubName, TestKeyFileAddress | none | test |
+| Early connect that fails late makes the frame late (accepted) | Link.Warm, loop.warm | none | Link NeverLater, LateBound (Link_late and Link_urgent show the cases); Lean failed_late, failed_due | model |
+| An open link closes just as an unexpected change comes (accepted) | Link.Poll | none | Link NeverLater (Link_close and Link_linger show the cases) | model |
+| Connect while the old link closes, or a close in a send | Link.release, Link.Poll | TestStress | Link OneLink, NoCutSend | both |
+| Old board goes over an early link | loop.pass | TestStress | Link Fresh (Link_fresh: a send with no open link misses a change in its connect, as before) | both |
+| Pause counted from the start of a send | loop.send | TestStress | Link PauseKept | both |
 
 ## Send loop and timing
 
@@ -82,6 +97,8 @@ This map comes from code reading. Some rows use only the name and the doc of a t
 |---|---|---|---|---|
 | Two sends at once | loop.Run, watchdog.Watch | TestBusy, TestCrashWaitsForTheInstanceLock | Loop OneSender | both |
 | Frames closer than the refresh gap | Policy.SendAt | TestSendAt, TestGapJoins, TestSendGapProp, TestSpecWalks | Loop GapKept; Lean gap_kept | both |
+| Early connect at the wrong time, again after a failed one, in held mode, after a failed try or with no frame | loop.warm | TestWarmBeforeGapEnd, TestWarmBeforeHoldEnd, TestWarmHoldInGap, TestWarmFailure, TestNoWarm | none | test |
+| Early connect delays an urgent frame, or ends after the due time | loop.warm | TestWarmUrgent | none | test |
 | Urgent frame waits for the refresh gap | display.Urgent, loop.pass | TestUrgent, TestNeedsYouSkipsGap | Loop GapKept; Lean urgent_bound | both |
 | Retry round, 3 tries, 10 s apart | display.Retry | TestRetry, TestRetrySpent, TestRetryAfterSlowSend, TestSpecWalks | Loop RetryBound, TriesApart | both |
 | Failed round, then an urgent frame | loop.pass | TestUrgentAfterFailedRound, TestFailedTriesKeepGap | Loop TriesApart; Lean urgent_bound | both |

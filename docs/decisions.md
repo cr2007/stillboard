@@ -26,7 +26,7 @@ The measurements ran on 24 Dec 2026 on the PR #38 tree.
 | No new feature flag | A flag must earn its cost: two paths to test. One person has one install, so a release is on or off as a whole. |
 | No data-oriented rewrite of the render path | A pass costs about 30 ms of CPU. A send waits 10.0 s at p50 and 15.3 s at p95 (141 live sends). |
 | No change to the partial bytes | A partial send carries the old and the new plane because the firmware needs both. Half the bytes saves about 0.7 s, about 5% of p95. |
-| No change to the connect in this pass | The connect sets the tail: 4.8 s median, up to 9.8 s (go-opendisplay btmon run). The fixes live in go-opendisplay, or cost panel battery (`display.mode: "held"` already keeps one link). |
+| No faster connect | The connect sets the tail: 4.8 s median, up to 9.8 s (go-opendisplay btmon run). The fixes live in go-opendisplay, or cost panel battery (`display.mode: "held"` already keeps one link). The loop hides the connect: it opens the link 10 s before a frame is due (`loop.warm`). |
 | No 50% cut of the code | Dead-code tools found no dead code. The safe cuts are about 60 lines, under 1% (branch `refactor/lean-cuts`). |
 | No canary or staged rollout | There is one panel for each install. A soak run on the real panel takes its place. |
 

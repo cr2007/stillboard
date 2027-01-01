@@ -122,10 +122,10 @@ func (l *loop) advertBattery(r buttons.Report) {
 	}
 }
 
-// poll reads the buttons over a held link, or keeps the scan on. It logs each new error once. A display that went silent
-// must not look connected: its status is "not_found" until it is there again. It reports whether a sleeping panel woke
-// while a frame waits.
-func (l *loop) poll() (woke bool) {
+// poll reads the buttons over an open link, or keeps the scan on. It logs each new error once. A display that went silent
+// must not look connected: its status is "not_found" until it is there again. It reports whether a pass must run: a
+// sleeping panel woke while a frame waits, or a connect with no frame found that the display restarted.
+func (l *loop) poll() (pass bool) {
 	err := l.d.Poll()
 	if err != nil && err.Error() != l.btn.pollErr {
 		l.btn.pollErr = err.Error()
@@ -143,7 +143,11 @@ func (l *loop) poll() (woke bool) {
 	}
 	l.report()
 	awake := l.d.Awake()
-	woke = awake && !l.awake && l.waiting
+	pass = awake && !l.awake && l.waiting
 	l.awake = awake
-	return woke
+	if l.last != nil && l.d.Rebooted() {
+		l.log.Print("the display restarted: the board goes again")
+		l.last, pass = nil, true
+	}
+	return pass
 }

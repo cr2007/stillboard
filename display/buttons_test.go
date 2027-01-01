@@ -45,7 +45,7 @@ func none(t *testing.T, l *Link) {
 	}
 }
 
-// linkKnown gives a Link that sent one frame per update, so it knows the display and scans.
+// linkKnown gives a Link that sent one frame per update and closed its link, so it knows the display and scans.
 func linkKnown(t *testing.T) (*Link, *linkFake, string) {
 	t.Helper()
 	l, d, lockPath := linkNew(t)
@@ -53,6 +53,7 @@ func linkKnown(t *testing.T) (*Link, *linkFake, string) {
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
+	hangUp(t, l)
 	none(t, l) // the read before the close failed: the fake has no data
 	return l, d, lockPath
 }
@@ -111,6 +112,7 @@ func TestConnectFromScan(t *testing.T) {
 	if d.opens != 1 || d.dials != 1 {
 		t.Fatalf("%d opens, %d dials, want 1, 1", d.opens, d.dials)
 	}
+	hangUp(t, l)
 	scans(t, d, 2)
 	linkLockFree(t, lockPath)
 	// a report 60 s old or older: ble.Open scans again
@@ -140,6 +142,7 @@ func TestReconnectKeepsTheDisplay(t *testing.T) {
 	if got := d.targets; len(got) != 2 || got[0] != "" || got[1] != linkAddr {
 		t.Fatalf("open targets %q, want first \"\" then the saved address", got)
 	}
+	hangUp(t, l)
 	l.stopScan()
 	l.foundAt = time.Time{}
 	d.found.Address = "11:22:33:44:55:66"
@@ -158,13 +161,14 @@ func TestReconnectKeepsTheDisplay(t *testing.T) {
 	}
 }
 
-// Per update: one read over the link before each close catches the presses during the send.
+// Per update: one read over the link before each close catches the presses during and after the send.
 func TestPerUpdateReadsBeforeClose(t *testing.T) {
 	l, d, _ := linkKnown(t)
 	d.calls, d.msd = nil, pressAdvert(0x11)
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
+	hangUp(t, l)
 	if want := []string{"update", "msd", "close"}; !slices.Equal(d.calls, want) {
 		t.Fatalf("calls %v, want %v", d.calls, want)
 	}
@@ -178,8 +182,8 @@ func TestPerUpdateReadsBeforeClose(t *testing.T) {
 	}
 }
 
-// The read at the end of the first send fails: the buttons have no baseline and do nothing. Poll connects and reads again
-// at once, then each minute, 3 times for a send.
+// The read over the link of the first send fails: the buttons have no baseline and do nothing. Poll connects and reads
+// again at once, then each minute, 3 times for a send.
 func TestPollReadsAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l, d, lockPath := linkNew(t)
@@ -213,8 +217,10 @@ func TestPollReadsAgain(t *testing.T) {
 		}
 		send() // ErrSize
 		send()
-		polls(3)
+		polls(1 + 3) // one over the link of the send, then the new connects
 		polls(0)
+		send() // it gives 3 new tries
+		polls(1 + 3)
 		send()
 		d.msdErr, d.msd = nil, pressAdvert(0x11)
 		polls(1)
@@ -279,6 +285,7 @@ func TestScanEnds(t *testing.T) {
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		t.Fatal(err)
 	}
+	hangUp(t, l)
 	<-l.scanDone
 	if err := l.Poll(); err == nil || !strings.Contains(err.Error(), "bluetooth is off") {
 		t.Fatalf("Poll = %v, want the scan error", err)
@@ -351,6 +358,7 @@ func TestButtonInputs(t *testing.T) {
 	if in := l.ButtonInputs(); len(in) != 1 || in[0].ButtonDataByteIndex != 3 {
 		t.Fatalf("ButtonInputs() = %+v, want one input on byte 3", in)
 	}
+	hangUp(t, l)
 	d.cfg = linkConfig(t, 800, 480)
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != ErrSize || l.Size().Buttons || l.ButtonInputs() != nil {
 		t.Fatalf("Send = %v, Buttons %v, ButtonInputs() = %+v; want ErrSize, false and nil with no binary inputs", err,

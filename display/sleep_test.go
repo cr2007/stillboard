@@ -53,7 +53,11 @@ func advertise(d *linkFake, cached bool) {
 
 // slowDial makes each connect from a report take 8 s: longer than a fresh advert stays good.
 func slowDial(l *Link, d *linkFake) {
-	l.dial = func(ble.Found) (device, error) { d.dials++; time.Sleep(8 * time.Second); return d, nil }
+	l.dial = func(context.Context, ble.Found) (device, error) {
+		d.dials++
+		time.Sleep(8 * time.Second)
+		return d, nil
+	}
 }
 
 // No dial and no scan stop while the panel is asleep; only a fresh advert under 5 s old lets a send through.
@@ -117,6 +121,7 @@ func TestSleepTime(t *testing.T) {
 		if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 			t.Fatal(err)
 		}
+		hangUp(t, l) // an open link is awake
 		if got := l.SleepTime(); got != c.want || c.want == 0 && !l.Awake() {
 			t.Errorf("mode %d, %d s: SleepTime %v, Awake %v, want %v", c.mode, c.secs, got, l.Awake(), c.want)
 		}
@@ -211,7 +216,7 @@ func TestSleepFirstConnect(t *testing.T) {
 		var target string
 		l.scan = d.scan
 		l.open = func(context.Context, string) (device, ble.Found, error) { d.opens++; return d, ble.Found{}, nil }
-		l.dial = func(f ble.Found) (device, error) { d.dials++; target = f.Address; return d, nil }
+		l.dial = func(_ context.Context, f ble.Found) (device, error) { d.dials++; target = f.Address; return d, nil }
 		send := func() error {
 			_, err := l.Send(t.Context(), linkFrame(), linkPer)
 			synctest.Wait()

@@ -1,0 +1,20 @@
+# Faults that the theorems of Link.lean must catch (scripts/lean.sh). Each line has three parts with a tab between
+# them: the theorem, the text in Link.lean, and the text with the fault.
+# linger_edge has no line: it is the counterexample to a false rule.
+never_later	max go (s + conn)	go + (s + conn)
+slow_connect	max go (s + conn)	max (go + 1) (s + conn)
+gain	wait - lead + p	wait + p
+full_gain	wait - lead + p	wait + p
+idle_lead	wait - lead + p	wait - 2 * lead + p
+link_time	wait - lead + p	wait - 2 * lead + p
+link_waits	max due connEnd + extra	due + extra
+link_waits	max due connEnd + extra	connEnd + extra
+extended_waits	max old (due + extra)	old
+idle_unused	max due connEnd + extra	max due connEnd + 2 * extra
+idle_next	max old (due + extra)	old + (due + extra)
+linger_helps	t < linger + poll	t < linger + 2 * poll
+linger_longer	t < linger + poll	t + poll < linger
+linger_15	t < linger + poll	t < 2 * linger + poll
+failed_late	max go (s + f) + conn	max go (s + f) + 2 * conn
+failed_due	max go (s + f) + conn	max go (s + f + conn) + conn
+failed_20	max go (s + f) + conn	max go (s + 2 * f) + conn

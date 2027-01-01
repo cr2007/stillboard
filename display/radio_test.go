@@ -1,6 +1,7 @@
 package display
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -53,12 +54,12 @@ func radioRun(t *testing.T, script []radioOp, seen map[string]bool) string {
 	d.cfg, d.found.Address = sleepConfig(t, 1, 120), linkAddr
 	fail := false
 	dial := l.dial
-	l.dial = func(f ble.Found) (device, error) {
+	l.dial = func(ctx context.Context, f ble.Found) (device, error) {
 		if fail {
 			d.dials++
 			return nil, errors.New("connect failed")
 		}
-		return dial(f)
+		return dial(ctx, f)
 	}
 	if _, err := l.Send(t.Context(), linkFrame(), linkPer); err != nil {
 		return err.Error()

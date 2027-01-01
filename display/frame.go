@@ -4,6 +4,7 @@ package display
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"time"
@@ -118,9 +119,27 @@ type SendOptions struct {
 // Sent is the result of Link.Send.
 type Sent struct {
 	Refresh   opendisplay.UpdateResult
-	MV        int       // battery from the advert of a new connect; 0 when Send made no new connect
-	Seen      time.Time // when that advert was seen
+	MV        int       // battery of a link that opened for this send, also by Warm; 0 over an older link
+	Seen      time.Time // when that reading was seen
 	Chemistry int       // power.capacity_estimator of that connect, for Battery.Text; 0 with MV 0
 	ChirpErr  error     // a failed chirp does not fail the send
 	Bytes     int       // bytes written to the link for the frame, after encryption
+	Stages    Stages
+}
+
+// Stages is the time of each part of a send, for the log. A part that did not run is 0; a retry adds its parts.
+type Stages struct {
+	Connect time.Duration // up to the link, with the scan when there is one
+	Login   time.Duration // the session with the key of the display
+	Config  time.Duration // the read of the device config
+	Start   time.Duration // the start of the upload, up to its first bytes: the display powers the panel up
+	Data    time.Duration // from there to the last bytes
+	Panel   time.Duration // from there to the picture
+	Close   time.Duration // the last close of a link before the return of Send
+}
+
+// String gives the seconds of each stage, as in "connect 4.8, login 0.2, config 0.1, start 1.4, data 0.7, panel 1.4, close 2.1".
+func (s Stages) String() string {
+	return fmt.Sprintf("connect %.1f, login %.1f, config %.1f, start %.1f, data %.1f, panel %.1f, close %.1f",
+		s.Connect.Seconds(), s.Login.Seconds(), s.Config.Seconds(), s.Start.Seconds(), s.Data.Seconds(), s.Panel.Seconds(), s.Close.Seconds())
 }

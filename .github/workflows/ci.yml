@@ -16,7 +16,7 @@ on:
       full:
         type: boolean
         default: true
-      good: # the commit of the last green night; a failed Go test is bisected from here
+      good: # only from night.yml: the commit of the last green night, or none. A failed Go test is bisected from it.
         type: string
         default: ''
 
@@ -50,9 +50,11 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false # its key does not change with the code, so it would keep an old cache
+          # Its key does not change with the code, so on Linux it would keep an old test cache. On Windows all tests
+          # take 23 s, about the time to fetch a cache.
+          cache: ${{ !inputs.full && runner.os == 'Windows' }}
       - uses: actions/cache/restore@v6
-        if: ${{ !inputs.full }}
+        if: ${{ !inputs.full && runner.os == 'Linux' }}
         with:
           path: &go |
             ~/go/pkg/mod
@@ -60,18 +62,20 @@ jobs:
           key: go-${{ matrix.os }}-${{ github.sha }}
           restore-keys: go-${{ matrix.os }}-
       - name: Test what changed
-        if: ${{ !inputs.full }}
+        if: ${{ !inputs.full && runner.os == 'Linux' }}
         env:
           GOCACHE: ${{ runner.temp }}/go-build
-        run: scripts/citest.sh $RACE -timeout 20m
+        run: |
+          go vet ./...
+          scripts/citest.sh $RACE -timeout 20m
       # Only main saves, so a pull request cannot give main a result.
       - uses: actions/cache/save@v6
-        if: ${{ !inputs.full && github.ref == 'refs/heads/main' }}
+        if: ${{ !inputs.full && runner.os == 'Linux' && github.ref == 'refs/heads/main' }}
         with:
           path: *go
           key: go-${{ matrix.os }}-${{ github.sha }}
       - name: Test everything
-        if: inputs.full
+        if: inputs.full || runner.os == 'Windows'
         run: |
           go vet ./...
           go test $RACE -count=1 -timeout 20m -json ./... >"$RUNNER_TEMP/test.json" || code=$?
@@ -81,12 +85,14 @@ jobs:
         if: failure() && inputs.good
         env:
           GOOD: ${{ inputs.good }}
+          NIGHT_JOB: test (${{ matrix.os }})
+          GOFLAGS: ${{ env.RACE }}
         run: scripts/night.sh blame "$RUNNER_TEMP/test.json" "$GOOD"
       - uses: actions/upload-artifact@v7
         if: failure() && inputs.good
         with:
           name: night-${{ matrix.os }}
-          path: night
+          path: night-faults
 
   test-32bit:
     # 32-bit builds: x86 runs natively on the x86-64 runner; 32-bit ARM (older Raspberry Pi) runs under QEMU.
@@ -104,8 +110,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - if: matrix.arch == 'arm'
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm
       - name: Test
@@ -193,7 +200,8 @@ jobs:
           TLC_SHARD: ${{ matrix.shard }}/2
 
   lean:
-    # scripts/lean.sh checks the proofs of spec/lean and their faults.
+    # scripts/lean.sh checks the proofs of spec/lean and their faults. internal/specdiff compares the Go code with them;
+    # no other job has Lean, so there it skips.
     name: Lean proofs
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -207,7 +215,7 @@ jobs:
       - id: inputs
         shell: bash
         run: |
-          hash=$(git rev-parse HEAD:spec/lean HEAD:scripts HEAD:.github/workflows/ci.yml | git hash-object --stdin)
+          hash=$(git rev-parse HEAD:{spec/lean,scripts,internal/specdiff,agents,buttons,config,display,go.mod,go.sum,.github/workflows/ci.yml} | git hash-object --stdin)
           echo "key=green-lean-$hash" >>"$GITHUB_OUTPUT"
           touch "$GITHUB_WORKSPACE/.green"
       - id: green
@@ -216,6 +224,10 @@ jobs:
         with:
           path: .green
           key: ${{ steps.inputs.outputs.key }}
+      - uses: actions/setup-go@v7
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          go-version-file: go.mod
       # The archive is 661 MB: keep the unpacked toolchain between runs. The key is the pinned hash.
       - uses: actions/cache@v6
         if: steps.green.outputs.cache-hit != 'true'
@@ -233,7 +245,11 @@ jobs:
           tar -xf "$tar" -C ~/.cache/lean --strip-components=1
       - name: Check the proofs
         if: steps.green.outputs.cache-hit != 'true'
-        run: LEAN="$HOME/.cache/lean/bin/lean" scripts/lean.sh
+        env:
+          LEAN: /home/runner/.cache/lean/bin/lean
+        run: |
+          scripts/lean.sh
+          go test -count=1 ./internal/specdiff
 
   ui:
     # The page tests run in the engine each system ships: WebKitGTK, WKWebView or WebView2.
@@ -280,3 +296,14 @@ jobs:
         if: steps.green.outputs.cache-hit != 'true'
         env:
           E2E_BROWSER: ${{ matrix.engine }}
+
+  gate:
+    # The one check that the branch rule of main asks for, so a change of the jobs needs no change of the rule.
+    needs: [test, test-32bit, lint, frontend, tlc, lean, ui]
+    if: ${{ always() && !inputs.full }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Each job of a push is green
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'del(.["test-32bit"]) | all(.[]; .result == "success")' <<<"$NEEDS"
